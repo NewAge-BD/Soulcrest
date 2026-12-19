@@ -16,6 +16,7 @@ using Xunit;
 
 namespace Soulcrest.App.Tests;
 
+[Collection("Settings file")] // shares the global UI language with the other serialized UiText tests
 public sealed class PresentationTests
 {
     private const int Build = 42, Family = 500, First = 1101, Middle = 1327, Last = 1599;

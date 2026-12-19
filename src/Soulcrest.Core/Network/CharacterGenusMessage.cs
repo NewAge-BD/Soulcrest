@@ -12,6 +12,8 @@ public sealed record CharacterGenusRoll(byte CreatureType, byte Panel, Immutable
 /// <summary>Only independently observed current reply variants are decoded here.</summary>
 public static class CharacterGenusMessage
 {
+    public const byte MaximumPreset = 5;
+
     public static CharacterGenusRoll? TryParseRoll(ReadOnlySpan<byte> message)
     {
         if (!PetProgressMessage.HasOpcode(message, 0x9018)) return null;
@@ -20,7 +22,7 @@ public static class CharacterGenusMessage
             var r = new ProgressPacketReader(message[2..]);
             if (r.U16() != 0) return null;
             var type = r.U8(); var panel = r.U8();
-            if (type is < 2 or > 6 || panel is < 1 or > 3) return null;
+            if (type is < 2 or > 6 || panel is < 1 or > MaximumPreset) return null;
             var count = r.Count(12, 9);
             if (count == 0) return null;
             var slots = ImmutableArray.CreateBuilder<CharacterGenusEffect>(count);
@@ -48,7 +50,7 @@ public static class CharacterGenusMessage
         var type = r.U8(); var panel = r.U8(); var slot = r.U8(); var locked = r.U8();
         // The successful six-byte payload was captured for lock-on and lock-off. Extra
         // flag bits and unknown board/panel/slot variants must not become current facts.
-        return type is >= 2 and <= 6 && panel is >= 1 and <= 3 && slot <= 8 && locked <= 1
+        return type is >= 2 and <= 6 && panel is >= 1 and <= MaximumPreset && slot <= 8 && locked <= 1
             ? new(type, panel, slot, locked == 1) : null;
     }
 }

@@ -11,6 +11,7 @@ using Xunit;
 
 namespace Soulcrest.App.Tests;
 
+[Collection("Settings file")] // shares the global UI language with the other serialized UiText tests
 public sealed class WorldLocationStatusTests
 {
     private static WorldContextSnapshot Confirmed => new(WorldContextStatus.Confirmed, WorldContextKind.Instance,

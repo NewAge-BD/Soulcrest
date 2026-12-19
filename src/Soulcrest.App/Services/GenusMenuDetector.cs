@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using OpenCvSharp;
+using Soulcrest.Core.Network;
 
 namespace Soulcrest.App.Services;
 
@@ -84,13 +85,21 @@ public sealed class GenusMenuDetector
                 minimumMatch = Math.Min(minimumMatch, value);
                 centers[index] = new(left + position.X + symbol.Width / 2d, top + position.Y + symbol.Height / 2d);
             }
-            if (matched && Wheel.Count(offset => CircleScore(image,
-                new(origin.X + offset.X * pattern.Scale, origin.Y + offset.Y * pattern.Scale), pattern.Scale, selected: false) >= .65) >= 7)
+            if (matched)
             {
-                var rings = centers.Select(center => CircleScore(image, center, pattern.Scale, selected: true)).ToArray();
-                var ranking = Enumerable.Range(0, 5).OrderByDescending(index => rings[index]).ToArray();
-                var selected = rings[ranking[0]] >= .55 && rings[ranking[0]] - rings[ranking[1]] >= .30 ? Genera[ranking[0]] : null;
-                return new(selected, minimumMatch, SelectedPreset(image, origin, pattern.Scale));
+                var wheelScores = Wheel.Select(offset => CircleScore(image,
+                    new(origin.X + offset.X * pattern.Scale, origin.Y + offset.Y * pattern.Scale), pattern.Scale, selected: false)).ToArray();
+                var preset = SelectedPreset(image, origin, pattern.Scale);
+                // Unanalyzed slots have dimmer outlines. Accept them only with stronger glyphs
+                // and an independently recognized preset border.
+                if (wheelScores.Count(value => value >= .65) >= 7
+                    || minimumMatch >= .90 && preset is not null && wheelScores.Count(value => value >= .50) >= 7)
+                {
+                    var rings = centers.Select(center => CircleScore(image, center, pattern.Scale, selected: true)).ToArray();
+                    var ranking = Enumerable.Range(0, 5).OrderByDescending(index => rings[index]).ToArray();
+                    var selected = rings[ranking[0]] >= .55 && rings[ranking[0]] - rings[ranking[1]] >= .30 ? Genera[ranking[0]] : null;
+                    return new(selected, minimumMatch, preset);
+                }
             }
             var excludeLeft = Math.Max(0, at.X - anchor.Width); var excludeTop = Math.Max(0, at.Y - anchor.Height);
             var excludeRight = Math.Min(scores.Width, at.X + anchor.Width); var excludeBottom = Math.Min(scores.Height, at.Y + anchor.Height);
@@ -102,9 +111,15 @@ public sealed class GenusMenuDetector
 
     private static byte? SelectedPreset(Mat image, Point2d origin, double scale)
     {
-        var scores = Enumerable.Range(0, 3).Select(index =>
+        const int legacyPresetCount = 3;
+        var scores = Enumerable.Range(0, CharacterGenusMessage.MaximumPreset).Select(index =>
+            Math.Max(Score(index, 48), index < legacyPresetCount ? Score(index, 56) : 0)).ToArray();
+        var order = Enumerable.Range(0, scores.Length).OrderByDescending(index => scores[index]).ToArray();
+        return scores[order[0]] >= .65 && scores[order[0]] - scores[order[1]] >= .35 ? (byte)(order[0] + 1) : null;
+
+        double Score(int index, int spacing)
         {
-            var center = new Point2d(origin.X + (1689 + index * 56) * scale, origin.Y - 616 * scale);
+            var center = new Point2d(origin.X + (1689 + index * spacing) * scale, origin.Y - 616 * scale);
             var hits = 0;
             // Selected native preset has a bright square perimeter. The digits are never sampled.
             for (var side = 0; side < 4; side++)
@@ -125,9 +140,7 @@ public sealed class GenusMenuDetector
                     if (hit) hits++;
                 }
             return hits / 36d;
-        }).ToArray();
-        var order = Enumerable.Range(0, 3).OrderByDescending(index => scores[index]).ToArray();
-        return scores[order[0]] >= .65 && scores[order[0]] - scores[order[1]] >= .35 ? (byte)(order[0] + 1) : null;
+        }
     }
 
     private static double CircleScore(Mat image, Point2d center, double scale, bool selected)

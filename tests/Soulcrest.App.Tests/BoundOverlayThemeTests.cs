@@ -9,6 +9,7 @@ using Xunit;
 namespace Soulcrest.App.Tests;
 
 /// <summary>Pure theme regression coverage; no live window, capture or game inputs.</summary>
+[Collection("Settings file")] // shares the global UI language with the other serialized UiText tests
 public sealed class BoundOverlayThemeTests
 {
     public static IEnumerable<object[]> ThemeIds => OverlayThemeDefinition.All.Select(theme => new object[] { theme.Id });

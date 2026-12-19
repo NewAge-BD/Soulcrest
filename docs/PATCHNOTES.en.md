@@ -2,6 +2,15 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.18.6 – 2026-12-19
+
+- **Fixed:** After the Season 2 update, Soulcrest recognizes your own character again. Features that
+  wait for your character start working again too.
+- **Fixed:** Genus Insight supports the five presets per genus from Season 2 and also detects presets
+  4 and 5 in the menu bar. Before, the overlay stayed hidden.
+- **Fixed:** The bundled .NET runtime includes the fix for the ASP.NET Core security vulnerability
+  CVE-2026-136568.
+
 ## 0.18.5 – 2026-11-24
 
 - **New:** "Daily Gathering Limit" overlay widget under Lifeskill, with a progress bar up to 1,000. It

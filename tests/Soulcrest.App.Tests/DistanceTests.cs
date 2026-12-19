@@ -8,6 +8,7 @@ namespace Soulcrest.App.Tests;
 /// targets, the NPCs Ninir (3539.7, 4332.8) and Ulgorn (2390.1, 3134.7), marked by the user: the game
 /// showed 258 m, 998 m and 906 m.
 /// </summary>
+[Collection("Settings file")] // shares the global UI language with the other serialized UiText tests
 public sealed class DistanceTests
 {
     private const double AltgardMetersPerPixel = 0.996094; // manifest value: world units are centimetres

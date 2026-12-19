@@ -2,6 +2,15 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.18.6 – 2026-12-19
+
+- **Behoben:** Nach dem Season-2-Update erkennt Soulcrest den eigenen Charakter wieder. Damit laufen
+  auch die Funktionen wieder an, die auf den eigenen Charakter warten.
+- **Behoben:** Genus Insight unterstützt die fünf Presets je Gattung aus Season 2 und erkennt auch
+  Preset 4 und 5 in der Menüleiste. Bisher blieb das Overlay verborgen.
+- **Behoben:** Die mitgelieferte .NET-Laufzeit enthält die Korrektur für die ASP.NET-Core-Sicherheitslücke
+  CVE-2026-136568.
+
 ## 0.18.5 – 2026-11-24
 
 - **Neu:** Overlay-Widget „Tägliches Sammellimit“ unter Lifeskill mit Fortschrittsbalken bis 1.000.

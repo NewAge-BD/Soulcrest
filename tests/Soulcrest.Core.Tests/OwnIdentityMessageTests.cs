@@ -43,6 +43,36 @@ public sealed class OwnIdentityMessageTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnAcceptedOwnWorldEntryNeverHasAnAcceptedShorterPrefix(bool? additionalEquipmentFlag)
+    {
+        // User decision 2026-12-19: only the Season 2 layout. Trying the earlier layout as well accepted
+        // both a complete pre-Season-2 message and a 112-byte shorter prefix of it as complete entries.
+        var message = OwnMessage(true, mapId: 1010, additionalEquipmentFlag: additionalEquipmentFlag);
+        if (OwnIdentityMessage.TryParseWorld(message) is null) return;
+
+        for (var length = 0; length < message.Length; length++)
+            Assert.Null(OwnIdentityMessage.TryParseWorld(message[..length]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReadsSeasonTwoEquipmentFlagsAcrossRowsOnlyInACompleteOwnMessage(bool flagValue)
+    {
+        var message = OwnMessage(true, mapId: 1010, combatScore: 210, additionalEquipmentFlag: flagValue);
+
+        var world = Assert.IsType<OwnWorldObservation>(OwnIdentityMessage.TryParseWorld(message));
+        Assert.Equal(new OwnCharacterIdentity(123456789, 42, 300, "Testchar"), world.Identity);
+        Assert.Equal(1010, world.MapDataId);
+        Assert.Equal(210, world.CombatScore);
+        NetworkProgressMessageTests.EveryCutRejected(message, data => OwnIdentityMessage.TryParseWorld(data));
+        Assert.Null(OwnIdentityMessage.TryParseWorld([.. message, 0]));
+    }
+
+    [Theory]
     [InlineData(5, "Gladiator")] [InlineData(8, "Gladiator")]
     [InlineData(9, "Templar")] [InlineData(12, "Templar")]
     [InlineData(13, "Ranger")] [InlineData(16, "Ranger")]
@@ -182,7 +212,7 @@ public sealed class OwnIdentityMessageTests
         return w.Bytes;
     }
 
-    internal static byte[] OwnMessage(bool optional, ushort server = 42, long characterId = 123456789, string name = "Testchar", long mapKey = 0, int mapId = 0, int pcId = 0, int gearScore = 0, int highestGearScore = 0, long combatScore = 0, long highestCombatScore = 0, long? abyssRankPoints = null, bool? abyssRankPointsPresent = null, ulong health = 128, ulong maximumHealth = 300, byte appearReason = 0, int characterLevel = 0, int combatLevel = 0, int conquerorLevel = 0, int maximumMana = 0, int? wingId = null, byte? wingLevel = null, int? wingSkinId = null, CharacterCraftingProficiency[]? crafting = null)
+    internal static byte[] OwnMessage(bool optional, ushort server = 42, long characterId = 123456789, string name = "Testchar", long mapKey = 0, int mapId = 0, int pcId = 0, int gearScore = 0, int highestGearScore = 0, long combatScore = 0, long highestCombatScore = 0, long? abyssRankPoints = null, bool? abyssRankPointsPresent = null, ulong health = 128, ulong maximumHealth = 300, byte appearReason = 0, int characterLevel = 0, int combatLevel = 0, int conquerorLevel = 0, int maximumMana = 0, int? wingId = null, byte? wingLevel = null, int? wingSkinId = null, CharacterCraftingProficiency[]? crafting = null, bool? additionalEquipmentFlag = false)
     {
         using var w = new Packet(0x3633);
         var hasAbyssRankPoints = abyssRankPointsPresent ?? optional;
@@ -229,7 +259,9 @@ public sealed class OwnIdentityMessageTests
             {
                 w.Z(14); w.Bool(i == 0); w.I(0); w.V(1);
                 w.Z(4); w.Bool(true); w.Z(11); w.Bool(false); w.Z(9); w.Bool(true); w.Z(4);
-                w.V(1); w.I(0); w.Bool(true); w.Bool(false); w.Bool(true); w.V(300);
+                w.V(1); w.I(0); w.Bool(true); w.Bool(false); w.Bool(true);
+                if (additionalEquipmentFlag is { } flag) w.Bool(flag);
+                w.V(300);
             }
         }
         if (optional) w.B(appearReason);

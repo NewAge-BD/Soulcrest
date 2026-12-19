@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Soulcrest.Core.Network;
 
 namespace Soulcrest.App.Services;
 
@@ -46,7 +47,7 @@ internal sealed class GenusActivePresetSelection(Func<long>? clock = null)
             }
             var qualified = MenuQualified(menu);
             if (qualified) _observed = menu.ViewedPreset;
-            return new(_observed ?? (_networkValid && character.Pets.Value?.SelectedGenusPanel is >= 1 and <= 3
+            return new(_observed ?? (_networkValid && character.Pets.Value?.SelectedGenusPanel is >= 1 and <= CharacterGenusMessage.MaximumPreset
                 ? character.Pets.Value.SelectedGenusPanel : null), qualified);
         }
     }
@@ -59,5 +60,5 @@ internal sealed class GenusActivePresetSelection(Func<long>? clock = null)
         lock (_gate) return _profile is not null && MenuQualified(menu);
     }
     private bool MenuQualified(GenusMenuSnapshot menu) => menu.SourceGeneration == _menuGeneration && menu.FrameAt > _barrier
-        && menu.MenuVisible == true && GenusInsightPresentation.KnownGenus(menu.Genus) && menu.ViewedPreset is >= 1 and <= 3;
+        && menu.MenuVisible == true && GenusInsightPresentation.KnownGenus(menu.Genus) && menu.ViewedPreset is >= 1 and <= CharacterGenusMessage.MaximumPreset;
 }

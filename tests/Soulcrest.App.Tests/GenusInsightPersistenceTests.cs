@@ -113,6 +113,7 @@ public sealed class GenusInsightPersistenceTests
     [Theory]
     [InlineData("partial")] [InlineData("stale")] [InlineData("conflict")] [InlineData("unknown")] [InlineData("source")]
     [InlineData("boards")] [InlineData("panels")] [InlineData("slots")] [InlineData("duplicate")] [InlineData("type")]
+    [InlineData("mixedPanelCounts")] [InlineData("invalidPanelKey")]
     public void IncompleteOrDamagedSourcesNeverEraseHistory(string variant)
     {
         using var f = new Fixture(); var own = f.Bind(); var profile = f.Service.ActiveId;
@@ -134,6 +135,10 @@ public sealed class GenusInsightPersistenceTests
             {
                 "boards" => boards.Remove(6),
                 "panels" => boards.SetItem(2, board with { Panels = board.Panels.Remove(3) }),
+                "mixedPanelCounts" => boards.SetItem(2, board with
+                    { Panels = board.Panels.Add(4, board.Panels[1]).Add(5, board.Panels[2]) }),
+                "invalidPanelKey" => boards.SetItem(2, board with
+                    { Panels = board.Panels.Remove(3).Add(4, board.Panels[3]) }),
                 "slots" => boards.SetItem(2, board with { Panels = board.Panels.SetItem(1, board.Panels[1].RemoveAt(8)) }),
                 "duplicate" => boards.SetItem(2, board with { Panels = board.Panels.SetItem(1, board.Panels[1].SetItem(8, board.Panels[1][0])) }),
                 "type" => boards.SetItem(2, board with { CreatureType = 3 }),

@@ -30,7 +30,8 @@ public sealed partial class ExplorationService
         {
             if (_state.GenusInsight is not { } saved || !ValidGenusHistory(saved)
                 || _state.Characters.SingleOrDefault(character => character.Id == (profileId ?? _state.Active)) is not { } profile) return null;
-            var preset = profile.GenusInsightPreset is { } selected && ValidGenusPreset(selected) ? selected : null;
+            var preset = profile.GenusInsightPreset is { } selected && ValidGenusPreset(selected)
+                && saved.Boards.Values.All(board => board.Panels.ContainsKey(selected.Preset)) ? selected : null;
             return new(profile.Id, saved.Boards, preset?.Preset, saved.ObservedAt, saved.Source)
             { ActivePresetObservedAt = preset?.ObservedAt, ActivePresetSource = preset?.Source };
         }
@@ -59,7 +60,9 @@ public sealed partial class ExplorationService
             }
             // Roll/lock replies do not acknowledge an active-preset choice. A retained raw
             // SelectedGenusPanel must never acquire the timestamp of an unrelated update.
-            if (observation.Source == "own-pet-genus-list" && value.SelectedGenusPanel is >= 1 and <= 3)
+            if (observation.Source == "own-pet-genus-list"
+                && value.SelectedGenusPanel is >= 1 and <= CharacterGenusMessage.MaximumPreset
+                && next.Boards.Values.All(board => board.Panels.ContainsKey(value.SelectedGenusPanel.Value)))
             {
                 var selected = new CharacterGenusInsightPreset(value.SelectedGenusPanel.Value, at, observation.Source);
                 var priorPreset = profile.GenusInsightPreset;
@@ -82,13 +85,14 @@ public sealed partial class ExplorationService
     /// <summary>Save only a visually confirmed choice under the exact current own binding. No stat freshness is created.</summary>
     internal bool ApplyObservedGenusPreset(OwnCharacterContext expected, string profileId, byte preset, DateTimeOffset observedAt)
     {
-        if (preset is < 1 or > 3 || observedAt == default
+        if (preset is < 1 or > CharacterGenusMessage.MaximumPreset || observedAt == default
             || expected.ObservedAt is { } entered && observedAt < entered) return false;
         var next = new CharacterGenusInsightPreset(preset, observedAt, "game-menu-preset");
         lock (_gate)
         {
             var profile = GenusOwnProfile(expected, profileId);
-            if (profile is null || _state.GenusInsight is not { } boards || !ValidGenusHistory(boards)) return false;
+            if (profile is null || _state.GenusInsight is not { } boards || !ValidGenusHistory(boards)
+                || !boards.Boards.Values.All(board => board.Panels.ContainsKey(preset))) return false;
             var previous = profile.GenusInsightPreset;
             if (previous is not null && ValidGenusPreset(previous)
                 && (observedAt < previous.ObservedAt || observedAt == previous.ObservedAt
@@ -114,17 +118,26 @@ public sealed partial class ExplorationService
     private static bool ValidGenusSource(string source) => source is
         "own-pet-genus-list" or "own-pet-genus-lock-update" or "own-pet-genus-roll-update";
 
-    private static bool ValidGenusPreset(CharacterGenusInsightPreset preset) => preset.Preset is >= 1 and <= 3
+    private static bool ValidGenusPreset(CharacterGenusInsightPreset preset) => preset.Preset is >= 1 and <= CharacterGenusMessage.MaximumPreset
         && preset.ObservedAt != default && preset.Source is "own-pet-genus-list" or "game-menu-preset";
 
-    internal static bool ValidGenusHistory(GenusInsightHistory history) => history.ObservedAt != default
-        && ValidGenusSource(history.Source) && history.Boards is { Count: 5 }
-        && history.Boards.Values.All(board => board is not null && board.CreatureType is >= 2 and <= 6
-            && board.Level is >= 0 and <= 10 && board.Experience >= 0
-            && board.Panels is { Count: 3 } && board.Panels.All(panel => panel.Key is >= 1 and <= 3
-                && !panel.Value.IsDefault && panel.Value.Length == 9 && panel.Value.All(slot => slot is not null && slot.Slot <= 8)
-                && panel.Value.Select(slot => slot.Slot).Distinct().Count() == 9))
-        && history.Boards.Values.Select(board => board.CreatureType).Distinct().Count() == 5;
+    internal static bool ValidGenusHistory(GenusInsightHistory history)
+    {
+        if (history.ObservedAt == default || !ValidGenusSource(history.Source) || history.Boards is not { Count: 5 })
+            return false;
+
+        // Season 2 sends five panels per genus. Older complete snapshots contain three.
+        var panelCount = history.Boards.Values.First()?.Panels?.Count ?? 0;
+        return panelCount is 3 or CharacterGenusMessage.MaximumPreset
+            && history.Boards.Values.All(board => board is not null && board.CreatureType is >= 2 and <= 6
+                && board.Level is >= 0 and <= 10 && board.Experience >= 0
+                && board.Panels is not null && board.Panels.Count == panelCount
+                && board.Panels.All(panel => panel.Key >= 1 && panel.Key <= panelCount
+                    && !panel.Value.IsDefault && panel.Value.Length == 9
+                    && panel.Value.All(slot => slot is not null && slot.Slot <= 8)
+                    && panel.Value.Select(slot => slot.Slot).Distinct().Count() == 9))
+            && history.Boards.Values.Select(board => board.CreatureType).Distinct().Count() == 5;
+    }
 
     private static bool SameGenusBoards(ImmutableDictionary<byte, CharacterGenusBoard> left,
         ImmutableDictionary<byte, CharacterGenusBoard> right) => left.Count == right.Count && left.All(pair =>

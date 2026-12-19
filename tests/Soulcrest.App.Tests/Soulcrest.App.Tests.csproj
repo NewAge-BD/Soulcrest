@@ -6,6 +6,9 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Same shared framework as the app: ASP.NET packages such as Microsoft.Extensions.Validation come from the
+         serviced runtime instead of the vulnerable 10.0.0 package pulled in through the WebView chain (GHSA-rqwp-67g9-2w53). -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4">

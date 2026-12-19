@@ -98,7 +98,7 @@ public static class DiagnosticContributors
     {
         var age = runtime is null ? (double?)null : (now - runtime.ObservedAt).TotalMilliseconds;
         var categoryKnown = GenusInsightPresentation.KnownGenus(menu?.Genus);
-        var presetKnown = menu?.ViewedPreset is >= 1 and <= 3;
+        var presetKnown = menu?.ViewedPreset is >= 1 and <= CharacterGenusMessage.MaximumPreset;
         var current = source is { IsCurrent: true, IsHistorical: false, Generation: > 0 }
             && !string.IsNullOrWhiteSpace(source.ProfileId);
         var board = categoryKnown ? source?.Boards.FirstOrDefault(item => item.Genus == menu!.Genus) : null;

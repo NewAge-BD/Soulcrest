@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Soulcrest.Core.Network;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using OpenCvSharp;
@@ -145,7 +146,7 @@ public sealed class GenusMenuObservationService : IDisposable
                     && Stopwatch.GetElapsedTime(_candidateAt, at) <= ObservationLifetime) _confirmations++;
                 else { _candidate = selected; _candidatePreset = detection.ViewedPreset; _confirmations = 1; }
                 _candidateAt = at;
-                if (_confirmations >= 2) { genus = selected; preset = detection.ViewedPreset is >= 1 and <= 3 ? detection.ViewedPreset : null; }
+                if (_confirmations >= 2) { genus = selected; preset = detection.ViewedPreset is >= 1 and <= CharacterGenusMessage.MaximumPreset ? detection.ViewedPreset : null; }
             }
             else { _candidate = null; _confirmations = 0; _candidateAt = 0; }
             var next = new GenusMenuSnapshot(detection is not null, genus, at, _generation, preset);

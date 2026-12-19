@@ -24,13 +24,28 @@ public sealed class GenusMenuDetectorTests
     }
 
     [Theory]
-    [InlineData((byte)1)] [InlineData((byte)2)] [InlineData((byte)3)]
-    public void SelectedPresetIsReadFromItsSquareFrameWithoutAnyDigit(byte preset)
+    [InlineData((byte)1, 3)] [InlineData((byte)2, 3)] [InlineData((byte)3, 3)]
+    [InlineData((byte)1, 5)] [InlineData((byte)2, 5)] [InlineData((byte)3, 5)]
+    [InlineData((byte)4, 5)] [InlineData((byte)5, 5)]
+    public void SelectedPresetIsReadFromItsSquareFrameWithoutAnyDigit(byte preset, int presetCount)
     {
-        using var frame = Menu("natura", preset: preset);
+        using var frame = Menu("natura", preset: preset, presetCount: presetCount);
         Assert.Equal(preset, new GenusMenuDetector().Detect(frame)?.ViewedPreset);
-        using var ambiguous = Menu("natura", preset: preset, secondPreset: (byte)(preset % 3 + 1));
+        using var ambiguous = Menu("natura", preset: preset, secondPreset: (byte)(preset % presetCount + 1), presetCount: presetCount);
         Assert.Null(new GenusMenuDetector().Detect(ambiguous)?.ViewedPreset);
+    }
+
+    [Fact]
+    public void DimUnanalyzedWheelRequiresTheConfirmedPresetBorder()
+    {
+        using var selected = Menu("cogni", preset: 5, presetCount: 5, dimWheel: true);
+        var found = new GenusMenuDetector().Detect(selected);
+        Assert.NotNull(found);
+        Assert.Equal("cogni", found.Genus);
+        Assert.Equal((byte)5, found.ViewedPreset);
+
+        using var noSelection = Menu("cogni", preset: null, presetCount: 5, dimWheel: true);
+        Assert.Null(new GenusMenuDetector().Detect(noSelection));
     }
 
     [Theory]
@@ -78,9 +93,9 @@ public sealed class GenusMenuDetectorTests
     }
 
     private static Mat Menu(string selected, double scale = 1, bool symbols = true, bool wheel = true, string? secondSelected = null,
-        byte? preset = 1, byte? secondPreset = null)
+        byte? preset = 1, byte? secondPreset = null, int presetCount = 3, bool dimWheel = false)
     {
-        var frame = new Mat(1440, Math.Max(2560, (int)Math.Ceiling(450 + 1850 * scale)), MatType.CV_8UC3, Scalar.All(4));
+        var frame = new Mat(1440, Math.Max(2560, (int)Math.Ceiling(450 + 1910 * scale)), MatType.CV_8UC3, Scalar.All(4));
         var origin = new Point2d(450, 720);
         if (symbols)
         {
@@ -102,12 +117,16 @@ public sealed class GenusMenuDetectorTests
             foreach (var offset in Wheel)
             {
                 var center = new OpenCvSharp.Point((int)Math.Round(origin.X + offset.X * scale), (int)Math.Round(origin.Y + offset.Y * scale));
-                Cv2.Circle(frame, center, (int)Math.Round(38 * scale), new Scalar(180, 210, 230), Math.Max(3, (int)Math.Round(8 * scale)));
+                var radius = (int)Math.Round(38 * scale);
+                var color = new Scalar(180, 210, 230);
+                var thickness = Math.Max(3, (int)Math.Round(8 * scale));
+                if (dimWheel) Cv2.Ellipse(frame, center, new OpenCvSharp.Size(radius, radius), 0, 0, 188, color, thickness);
+                else Cv2.Circle(frame, center, radius, color, thickness);
             }
-        for (byte index = 1; index <= 3; index++)
+        for (byte index = 1; index <= presetCount; index++)
         {
             if (index != preset && index != secondPreset) continue;
-            var x = (int)Math.Round(origin.X + (1689 + (index - 1) * 56) * scale);
+            var x = (int)Math.Round(origin.X + (1689 + (index - 1) * (presetCount == 3 ? 56 : 48)) * scale);
             var y = (int)Math.Round(origin.Y - 616 * scale); var half = (int)Math.Round(20 * scale);
             if (x + half < frame.Width && y - half >= 0)
                 Cv2.Rectangle(frame, new Rect(x - half, y - half, half * 2, half * 2), new Scalar(225, 235, 245), Math.Max(2, (int)Math.Round(3 * scale)));

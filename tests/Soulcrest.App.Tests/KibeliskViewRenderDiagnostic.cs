@@ -14,6 +14,7 @@ using Xunit;
 namespace Soulcrest.App.Tests;
 
 /// <summary>Production component with anonymous goal examples; no window, capture or profile store.</summary>
+[Collection("Settings file")] // shares the global UI language with the other serialized UiText tests
 public sealed class KibeliskViewRenderDiagnostic
 {
     [DiagnosticTheory]

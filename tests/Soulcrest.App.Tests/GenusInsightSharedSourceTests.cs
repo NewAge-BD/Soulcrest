@@ -17,11 +17,16 @@ public sealed class GenusInsightSharedSourceTests
 {
     private static readonly DateTimeOffset At = new(2026, 11, 8, 12, 0, 0, TimeSpan.Zero);
 
-    [Fact]
-    public Task ASharedBaselineReceivedBeforeOwnBindingShowsNineNativeRowsAfterFreshMenuConfirmation() => RunSta(() =>
+    [Theory]
+    [InlineData(3, (byte)2, false)]
+    [InlineData(5, (byte)2, false)]
+    [InlineData(5, (byte)4, false)]
+    [InlineData(5, (byte)5, false)]
+    [InlineData(5, (byte)5, true)]
+    public Task ASharedBaselineReceivedBeforeOwnBindingShowsNineNativeRowsAfterFreshMenuConfirmation(int panelCount, byte preset, bool unanalyzed) => RunSta(() =>
     {
         using var fixture = new Fixture();
-        fixture.Shared.Publish(FullPets());
+        fixture.Shared.Publish(FullPets(panelCount, unanalyzedPreset: unanalyzed ? preset : null));
         Assert.False(GenusInsightOverlayContent.Available(fixture.State.Snapshot));
         using var panel = new GenusInsightOverlayForm(fixture.State, fixture.Settings);
         panel.Start(); panel.Show();
@@ -31,24 +36,28 @@ public sealed class GenusInsightSharedSourceTests
         Assert.Equal(NetworkCombatSourceStatus.Unknown, fixture.Character.Snapshot.Pets.Status);
         Assert.Null(fixture.Character.Snapshot.Pets.Value);
         Assert.False(GenusInsightOverlayContent.Available(fixture.State.Snapshot));
-        fixture.SelectGamePreset(2);
+        fixture.SelectGamePreset(preset);
         var snapshot = fixture.State.Snapshot;
         Assert.True(GenusInsightOverlayContent.Available(snapshot));
         Assert.Equal(profile, snapshot.ProfileId);
-        Assert.Equal((byte)2, snapshot.ViewedPreset);
+        Assert.Equal(preset, snapshot.ViewedPreset);
         Assert.Equal(9, snapshot.ViewedBoard!.Slots.Count);
-        Assert.All(snapshot.ViewedBoard.Slots, slot => Assert.True(slot.IsCurrent));
+        Assert.All(snapshot.ViewedBoard.Slots, slot => Assert.Equal(!unanalyzed, slot.IsCurrent));
         panel.ApplySettings();
         Assert.True(panel.Visible);
         Assert.True(panel.RuntimeAvailable);
         var saved = fixture.Exploration.TryGetSavedGenusInsight(profile)!;
         Assert.Equal(5, saved.Boards.Count);
-        Assert.Equal((byte)2, saved.ActivePreset);
+        Assert.All(saved.Boards.Values, board => Assert.Equal(panelCount, board.Panels.Count));
+        Assert.Equal(preset, saved.ActivePreset);
         if (Environment.GetEnvironmentVariable("SOULCREST_SHARED_GENUS_EXPORT") is { Length: > 0 } output)
         {
             Directory.CreateDirectory(output);
             using var image = GenusInsightOverlayRenderer.Render(snapshot, language: "en");
-            image.Save(Path.Combine(output, "genus-shared-source-en.png"), System.Drawing.Imaging.ImageFormat.Png);
+            if (preset == 2 && panelCount == 3)
+                image.Save(Path.Combine(output, "genus-shared-source-en.png"), System.Drawing.Imaging.ImageFormat.Png);
+            else if (preset == 5 && unanalyzed)
+                image.Save(Path.Combine(output, "genus-season-two-preset-five.png"), System.Drawing.Imaging.ImageFormat.Png);
         }
     });
 
@@ -267,7 +276,7 @@ public sealed class GenusInsightSharedSourceTests
         board.Value.Panels.OrderBy(row => row.Key).SelectMany(panel => panel.Value.OrderBy(row => row.Slot)
             .Select(slot => (board.Key, panel.Key, slot.Slot, slot.StatType, slot.Value))));
 
-    private static PetProgressSnapshot FullPets()
+    private static PetProgressSnapshot FullPets(int panelCount = 3, byte? unanalyzedPreset = null)
     {
         var catalog = GenusInsightCatalog.Default;
         var boards = ImmutableDictionary.CreateBuilder<byte, CharacterGenusBoard>();
@@ -275,11 +284,16 @@ public sealed class GenusInsightSharedSourceTests
             { ("cogni", 2), ("fera", 3), ("natura", 4), ("varian", 5), ("special", 6) })
         {
             var panels = ImmutableDictionary.CreateBuilder<byte, ImmutableArray<CharacterGenusEffect>>();
-            for (byte preset = 1; preset <= 3; preset++)
+            for (byte preset = 1; preset <= panelCount; preset++)
             {
                 var slots = ImmutableArray.CreateBuilder<CharacterGenusEffect>(9);
                 for (byte number = 1; number <= 9; number++)
                 {
+                    if (preset == unanalyzedPreset)
+                    {
+                        slots.Add(new((byte)(number - 1), 0, 0, 0, false, false));
+                        continue;
+                    }
                     var (stat, wire) = number switch
                     {
                         1 or 4 or 5 => ("FixingDamage", (ushort)19),

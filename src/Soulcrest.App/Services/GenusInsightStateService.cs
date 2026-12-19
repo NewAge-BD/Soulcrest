@@ -104,9 +104,10 @@ public sealed class GenusInsightStateService : IDisposable
             result = GenusInsightProjection.Create(character with { Pets = character.Pets with
                 { Value = character.Pets.Value with { SelectedGenusPanel = selection.Preset } } }, favorites);
         GenusInsightBoardView? viewed = null;
-        if (result.IsCurrent && selection.MenuQualified && menu.ViewedPreset is >= 1 and <= 3)
+        if (result.IsCurrent && selection.MenuQualified && menu.ViewedPreset is { } viewedPreset
+            && character.Pets.Value is { } pets && pets.GenusBoards.Values.Any(board => board.Panels.ContainsKey(viewedPreset)))
         {
-            var viewedState = character with { Pets = character.Pets with { Value = character.Pets.Value! with { SelectedGenusPanel = menu.ViewedPreset } } };
+            var viewedState = character with { Pets = character.Pets with { Value = pets with { SelectedGenusPanel = viewedPreset } } };
             viewed = GenusInsightProjection.Create(viewedState, favorites).Boards.FirstOrDefault(board => board.Genus == menu.Genus);
         }
         return result with { MenuVisible = menu.MenuVisible, SelectedGenus = menu.Genus,

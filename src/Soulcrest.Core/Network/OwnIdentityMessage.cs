@@ -64,6 +64,8 @@ public static class OwnIdentityMessage
     /// <summary>Same complete Own contract, plus its own map definition. RawMapKey is never retained.</summary>
     public static OwnWorldObservation? TryParseWorld(ReadOnlySpan<byte> message)
     {
+        // Only the Season 2 layout (user decision 2026-12-19): additionally accepting the earlier equipment
+        // layout let its packed flag shift the byte alignment, so truncated messages parsed as complete ones.
         if (!PetProgressMessage.HasOpcode(message, 0x3633)) return null;
         try
         {
@@ -79,7 +81,7 @@ public static class OwnIdentityMessage
             var abnormalValues = ImmutableArray.CreateBuilder<CharacterAbnormal>(abnormals);
             for (var i = 0; i < abnormals; i++) abnormalValues.Add(ReadAbnormal(ref r));
             var equips = r.Count(21);
-            for (var i = 0; i < equips; i++) Equip(ref r);
+            for (var i = 0; i < equips; i++) Equip(ref r, hasAdditionalEquipmentFlag: true);
             var appearReason = (flags & 2) != 0 ? r.U8() : (byte?)null;
             r.Skip(8); // Opaque map key: no unique instance/run meaning established.
             var mapDataId = r.I32();
@@ -269,7 +271,7 @@ public static class OwnIdentityMessage
         return new(abnormalId, level, readyToRemove);
     }
 
-    internal static void Equip(ref ProgressPacketReader r)
+    internal static void Equip(ref ProgressPacketReader r, bool hasAdditionalEquipmentFlag = false)
     {
         r.Skip(14); r.Bool(); r.I32();
         var decorations = r.Count(28);
@@ -278,7 +280,10 @@ public static class OwnIdentityMessage
             r.Skip(4); r.Bool(); r.Skip(11); r.Bool(); r.Skip(9); r.Bool(); r.Skip(4);
         }
         r.Skip(r.Count(4) * 4);
-        r.Bool(); r.Bool(); r.Bool(); r.Vi32();
+        r.Bool(); r.Bool(); r.Bool();
+        // Season 2 adds a packed flag to each own equipment entry. Its meaning is unknown.
+        if (hasAdditionalEquipmentFlag) r.Bool();
+        r.Vi32();
     }
 
     private static void MapPin(ref ProgressPacketReader r)

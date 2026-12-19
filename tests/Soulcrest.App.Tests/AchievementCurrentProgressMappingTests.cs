@@ -16,6 +16,7 @@ using Xunit;
 
 namespace Soulcrest.App.Tests;
 
+[Collection("Settings file")] // shares the global UI language with the other serialized UiText tests
 public sealed class AchievementCurrentProgressMappingTests
 {
     private const int Nezekan = 401100500, Zikel = 401100600, Vaizel = 401100700;

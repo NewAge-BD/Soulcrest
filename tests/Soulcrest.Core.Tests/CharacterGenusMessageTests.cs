@@ -22,6 +22,17 @@ public sealed class CharacterGenusMessageTests
         Assert.Equal(long.MinValue, CharacterGenusMessage.TryParseRoll(extreme)!.Slots[0].Value);
     }
 
+    [Theory]
+    [InlineData((byte)4)]
+    [InlineData((byte)5)]
+    public void RollAndLockRepliesPreserveNewPresetNumbers(byte preset)
+    {
+        var roll = CurrentRoll();
+        roll[5] = preset;
+        Assert.Equal(preset, CharacterGenusMessage.TryParseRoll(roll)!.Panel);
+        Assert.Equal(preset, CharacterGenusMessage.TryParseSlotLock([0x1A, 0x90, 0, 0, 2, preset, 1, 1])!.Panel);
+    }
+
     [Fact]
     public void RollRejectsTruncationTrailingDataDuplicateSlotsUnknownFieldsAndMismatchedTail()
     {
@@ -29,7 +40,7 @@ public sealed class CharacterGenusMessageTests
         for (var length = 0; length < valid.Length; length++)
             Assert.Null(CharacterGenusMessage.TryParseRoll(valid.AsSpan(0, length)));
         Assert.Null(CharacterGenusMessage.TryParseRoll([.. valid, 0]));
-        foreach (var (index, value) in new (int, byte)[] { (0, 0x19), (2, 1), (4, 1), (5, 4), (6, 0), (6, 10), (7, 9), (8, 6), (20, 0), (118, 3), (119, 11) })
+        foreach (var (index, value) in new (int, byte)[] { (0, 0x19), (2, 1), (4, 1), (5, 6), (6, 0), (6, 10), (7, 9), (8, 6), (20, 0), (118, 3), (119, 11) })
         {
             var invalid = CurrentRoll(); invalid[index] = value;
             Assert.Null(CharacterGenusMessage.TryParseRoll(invalid));
@@ -51,7 +62,7 @@ public sealed class CharacterGenusMessageTests
         for (var length = 0; length < valid.Length; length++)
             Assert.Null(CharacterGenusMessage.TryParseSlotLock(valid.AsSpan(0, length)));
         Assert.Null(CharacterGenusMessage.TryParseSlotLock([.. valid, 0]));
-        foreach (var (index, value) in new (int, byte)[] { (0, 0x19), (2, 1), (4, 1), (4, 7), (5, 0), (5, 4), (6, 9), (7, 2), (7, 0x81) })
+        foreach (var (index, value) in new (int, byte)[] { (0, 0x19), (2, 1), (4, 1), (4, 7), (5, 0), (5, 6), (6, 9), (7, 2), (7, 0x81) })
         {
             var invalid = (byte[])valid.Clone(); invalid[index] = value;
             Assert.Null(CharacterGenusMessage.TryParseSlotLock(invalid));
