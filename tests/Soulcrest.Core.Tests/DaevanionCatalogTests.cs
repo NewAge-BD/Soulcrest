@@ -12,18 +12,18 @@ public sealed class DaevanionCatalogTests
     public void CompleteSixFamilyCatalogKeepsAllClassesNodesAndEffects()
     {
         var catalog = DaevanionCatalog.Default;
-        Assert.Equal(8, catalog.Classes.Count);
+        Assert.Equal(9, catalog.Classes.Count);
         Assert.Equal(new[] { "nezekan", "zikel", "vaizel", "triniel", "ariel", "azphel" }, DaevanionCatalog.Families);
-        Assert.Equal(48, catalog.Boards.Count);
-        Assert.Equal(176, catalog.Skills.Count);
-        Assert.Equal(34, catalog.Stats.Count);
+        Assert.Equal(54, catalog.Boards.Count);
+        Assert.Equal(198, catalog.Skills.Count);
+        Assert.Equal(36, catalog.Stats.Count);
         var nodes = catalog.Boards.SelectMany(board => board.Nodes).ToArray();
-        Assert.Equal(5520, nodes.Length);
-        Assert.Equal(4768, nodes.Count(node => node.Kind == DaevanionNodeKind.Stat));
-        Assert.Equal(5152, nodes.SelectMany(node => node.Effects).Count(effect => effect.Kind == DaevanionEffectKind.StatBonus));
-        Assert.Equal(704, nodes.Count(node => node.Kind == DaevanionNodeKind.Skill));
-        Assert.Equal(48, nodes.Count(node => node.Kind == DaevanionNodeKind.Start));
-        Assert.Equal(384, nodes.Count(node => node.Effects.Count == 2));
+        Assert.Equal(6438, nodes.Length);
+        Assert.Equal(5592, nodes.Count(node => node.Kind == DaevanionNodeKind.Stat));
+        Assert.Equal(6024, nodes.SelectMany(node => node.Effects).Count(effect => effect.Kind == DaevanionEffectKind.StatBonus));
+        Assert.Equal(792, nodes.Count(node => node.Kind == DaevanionNodeKind.Skill));
+        Assert.Equal(54, nodes.Count(node => node.Kind == DaevanionNodeKind.Start));
+        Assert.Equal(432, nodes.Count(node => node.Effects.Count == 2));
         foreach (var characterClass in catalog.Classes)
             foreach (var family in DaevanionCatalog.Families)
                 Assert.NotNull(catalog.GetBoard(characterClass.Id, family));
@@ -149,7 +149,7 @@ public sealed class DaevanionCatalogTests
     }
 
     [Fact]
-    public void RecognitionMasksAreSharedByClassAndDistinctBetweenFamilies()
+    public void RecognitionMasksDistinguishAllFamiliesAndBrawlerLayouts()
     {
         var catalog = DaevanionCatalog.Default;
         var masks = new List<string>();
@@ -157,11 +157,15 @@ public sealed class DaevanionCatalogTests
         {
             var first = catalog.GetBoard(catalog.Classes[0].Id, family)!;
             var mask = Mask(first);
-            Assert.All(catalog.Boards.Where(board => board.FamilyId == family), board => Assert.Equal(mask, Mask(board)));
-            masks.Add(string.Join(";", first.Nodes.OrderBy(node => node.Row).ThenBy(node => node.Column)
-                .Select(node => $"{node.Row},{node.Column}")));
+            Assert.All(catalog.Boards.Where(board => board.FamilyId == family && board.ClassId != "Fighter"), board => Assert.Equal(mask, Mask(board)));
+            var brawler = catalog.GetBoard("Fighter", family)!;
+            if (family is "ariel" or "azphel") Assert.Equal(mask, Mask(brawler));
+            else Assert.NotEqual(mask, Mask(brawler));
+            foreach (var layout in new[] { first, brawler })
+                masks.Add(string.Join(";", layout.Nodes.OrderBy(node => node.Row).ThenBy(node => node.Column)
+                    .Select(node => $"{node.Row},{node.Column}")));
         }
-        Assert.Equal(6, masks.Distinct().Count());
+        Assert.Equal(10, masks.Distinct().Count());
         foreach (var family in new[] { "ariel", "azphel" })
         {
             Assert.Equal(1, catalog.Boards.Where(board => board.FamilyId == family).Min(board => board.Nodes.Min(node => node.Row)));
@@ -173,8 +177,8 @@ public sealed class DaevanionCatalogTests
     public void EveryOriginalPngIsLocalHashVerifiedAndReferenced()
     {
         var catalog = DaevanionCatalog.Default;
-        Assert.Equal(171, catalog.Assets.Count);
-        Assert.Equal(161, catalog.Skills.Select(skill => skill.ImageAssetId).Distinct().Count());
+        Assert.Equal(191, catalog.Assets.Count);
+        Assert.Equal(181, catalog.Skills.Select(skill => skill.ImageAssetId).Distinct().Count());
         var root = RepositoryRoot();
         foreach (var asset in catalog.Assets)
         {
@@ -186,33 +190,36 @@ public sealed class DaevanionCatalogTests
         Assert.NotNull(catalog.GetAsset("ut_fwindow_daevanion_node_startbg_sprite"));
     }
 
+    // Global skill pages (https://aion2.gaming.tools/skills/{id}) and the Cleric screenshot.
+    // Shared artwork and non-sequential suffixes are intentional.
     [Theory]
-    [InlineData(17740000, "skill-icon_cl_skill_passive_004", "eb27abdab5683e7b9a90808b46d2b3e5e5fa1f4e828950a1318c51bed3ee5c0f")]
-    [InlineData(17750000, "skill-icon_cl_skill_passive_005", "5515c73236560492c0d0453cfb08a59c58542e52d0a8b65bee1c100409274ac3")]
-    [InlineData(17760000, "skill-icon_cl_skill_passive_006", "e4a2829750f4964b5d7e3deec650b718a42e50a1d8b497d0274f3c27202fcc3a")]
-    [InlineData(17770000, "skill-icon_cl_skill_passive_007", "fd76485c56a7f7d263d0962349b7f8f4ff45d239e6d9a4c66453f5f58d8fa6f8")]
-    [InlineData(17790000, "skill-icon_cl_skill_passive_009", "3c17f5234620ab5562f793b005e29c0df0a82c2fec6a9ca56367176fa4563990")]
-    [InlineData(17800000, "skill-icon_cl_skill_passive_010", "cf08b16b19b1e4730bb7f86a96a14ea1368c406a0cca683416f9061b567e5dad")]
-    public void ClericPassiveSkillsUseTheirQualifiedOriginalImages(int skillId, string imageId, string sha256)
+    [InlineData(11790000, "skill-icon_gl_skill_passive_009")]
+    [InlineData(12760000, "skill-icon_gl_skill_passive_006")]
+    [InlineData(12790000, "skill-icon_gl_skill_passive_009")]
+    [InlineData(14790000, "skill-icon_as_skill_passive_009")]
+    [InlineData(17710000, "skill-icon_cl_skill_passive_001")]
+    [InlineData(17720000, "skill-icon_cl_skill_passive_002")]
+    [InlineData(17730000, "skill-icon_cl_skill_passive_012")]
+    [InlineData(17740000, "skill-icon_cl_skill_passive_003")]
+    [InlineData(17750000, "skill-icon_cl_skill_passive_011")]
+    [InlineData(17760000, "skill-icon_cl_skill_passive_005")]
+    [InlineData(17770000, "skill-icon_cl_skill_passive_006")]
+    [InlineData(17780000, "skill-icon_cl_skill_passive_008")]
+    [InlineData(17790000, "skill-icon_gl_skill_passive_009")]
+    [InlineData(17800000, "skill-icon_cl_skill_passive_007")]
+    [InlineData(18120000, "skill-icon_ch_skill_013")]
+    [InlineData(18710000, "skill-icon_ch_skill_passive_012")]
+    [InlineData(18730000, "skill-icon_ch_skill_passive_001")]
+    [InlineData(18750000, "skill-icon_gl_skill_passive_005")]
+    [InlineData(18760000, "skill-icon_gl_skill_passive_006")]
+    [InlineData(18780000, "skill-icon_ch_skill_passive_010")]
+    [InlineData(18790000, "skill-icon_gl_skill_passive_009")]
+    [InlineData(18800000, "skill-icon_ch_skill_passive_008")]
+    public void SkillArtworkMatchesGlobalSkillIds(int skillId, string imageId)
     {
         var catalog = DaevanionCatalog.Default;
-        var skill = Assert.IsType<DaevanionSkill>(catalog.GetSkill(skillId));
-        Assert.Equal("Cleric", skill.ClassId);
-        Assert.Equal(imageId, skill.ImageAssetId);
-        Assert.Equal(sha256, catalog.GetAsset(imageId)!.Sha256);
-        Assert.Equal("2026-10-21", catalog.DataVersion); // Artwork corrections do not assert new progression data.
-    }
-
-    [Fact]
-    public void ClericArtworkCorrectionPreservesOtherClassesSharedImage()
-    {
-        var catalog = DaevanionCatalog.Default;
-        foreach (var skillId in new[] { 11790000, 12790000, 18790000 })
-            Assert.Equal("skill-icon_gl_skill_passive_009", catalog.GetSkill(skillId)!.ImageAssetId);
-        Assert.Equal("b04b76a0704cc17ca0ed37dee7013c6ba3202008a12d9482e33181e97cb4930d",
-            catalog.GetAsset("skill-icon_gl_skill_passive_009")!.Sha256);
-        Assert.Null(catalog.GetAsset("skill-icon_cl_skill_passive_003"));
-        Assert.Null(catalog.GetAsset("skill-icon_cl_skill_passive_011"));
+        Assert.Equal(imageId, catalog.GetSkill(skillId)!.ImageAssetId);
+        Assert.NotNull(catalog.GetAsset(imageId));
     }
 
     [Fact]
@@ -225,7 +232,7 @@ public sealed class DaevanionCatalogTests
         Assert.Throws<NotSupportedException>(() => nodes.Clear());
         var effects = Assert.IsAssignableFrom<IList<DaevanionEffect>>(catalog.Boards[0].Nodes[0].Effects);
         Assert.Throws<NotSupportedException>(() => effects.Clear());
-        Assert.Null(catalog.GetBoard("Fighter", "nezekan"));
+        Assert.Null(catalog.GetBoard("Unknown", "nezekan"));
         Assert.Null(catalog.GetBoard("Cleric", "unknown"));
         Assert.Null(catalog.GetSkill(-1));
         Assert.Null(catalog.GetStat("unknown"));

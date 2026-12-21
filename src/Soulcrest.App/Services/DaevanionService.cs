@@ -28,7 +28,7 @@ public sealed class DaevanionService : IDisposable
     private readonly object _publicationGate = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly DaevanionLayoutStability _stability = new();
-    private readonly DaevanionBoardPattern[] _patterns;
+    private readonly Dictionary<string, DaevanionBoardPattern[]> _patterns;
     private sealed record PresentationPreferences(bool Enabled, string Language, string ShowMode);
     private PresentationPreferences _preferences;
     private Task? _worker;
@@ -54,9 +54,10 @@ public sealed class DaevanionService : IDisposable
         // WGC window against fresh native metadata, never enumerate processes or read pixels.
         _presentationGameBounds = presentationGameBounds ?? gameBounds
             ?? (() => _capture.TryGetCurrentGameWindowBounds(_settings.Current.OverlayShowMode != "always"));
-        _patterns = DaevanionCatalog.Default.Boards.GroupBy(b => b.FamilyId).Select(g =>
-            new DaevanionBoardPattern(g.Key, g.First().Nodes.Select(n =>
-                new DaevanionPatternCell(n.Row, n.Column, n.Kind == DaevanionNodeKind.Start)).ToArray())).ToArray();
+        _patterns = DaevanionCatalog.Default.Boards.GroupBy(b => b.ClassId).ToDictionary(
+            group => group.Key, group => group.Select(board => new DaevanionBoardPattern(board.FamilyId,
+                board.Nodes.Select(n => new DaevanionPatternCell(n.Row, n.Column, n.Kind == DaevanionNodeKind.Start))
+                    .ToArray())).ToArray());
         _network.OwnCharacterChanged += ContextChanged;
         _settings.Changed += SettingsChanged;
     }
@@ -161,7 +162,9 @@ public sealed class DaevanionService : IDisposable
         if (preferred is not null) preferred = ScaleDetection(preferred, scale);
         // Like the shop: validate the frozen layout against this new game-window image before
         // allowing a noisy global fit to move it. A preferred layout is never capture evidence.
-        var found = DaevanionBoardLocator.Find(image, _patterns, preferred, out var metrics);
+        if (!_patterns.TryGetValue(context.Identity.ClassId, out var patterns))
+        { _stability.Reset(); Publish(null, "Warte auf Klassenerkennung.", revision); return; }
+        var found = DaevanionBoardLocator.Find(image, patterns, preferred, out var metrics);
         RecordRecognition(metrics, found is not null, !DaevanionLayoutStability.Fresh(at));
         if (found is not null) found = ScaleDetection(found, 1 / scale);
         if (!_stability.Update(key, bounds.Value, at, found))

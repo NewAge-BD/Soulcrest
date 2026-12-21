@@ -35,6 +35,7 @@ public sealed class CombatScoreNavigationTests
     [Theory]
     [InlineData("stat-overview")]
     [InlineData("daevanion")]
+    [InlineData("arcana")]
     [InlineData("wings")]
     [InlineData("gear")]
     [InlineData("pets")]

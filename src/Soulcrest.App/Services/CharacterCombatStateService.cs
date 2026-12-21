@@ -122,6 +122,26 @@ public sealed class CharacterCombatStateService : IDisposable
         }
     }
 
+    public bool GearStorageError => _exploration?.GearStorageError == true;
+    // Before the first login, only show the explicitly labelled local history.
+    public string? SelectedProfile => _source.Running && _source.CombatSnapshot.Character != null ? null : _exploration?.ActiveId;
+    public string? SelectedGearClass => SelectedProfile is {} id ? _exploration?.SavedGear(id)?.ClassId : null;
+
+    public CharacterEquipmentItem[] ReadGear(CharacterCombatSnapshot state)
+    {
+        if (state.IsFresh)
+        {
+            var current = _exploration == null ? state : Snapshot;
+            if (current.ProfileId != state.ProfileId || current.Generation != state.Generation) return [];
+            if (GearHistory.Current(current)) return GearHistory.Equipped(current);
+        }
+        var id = state.IsFresh ? state.ProfileId : SelectedProfile;
+        if (id == null || _exploration?.SavedGear(id) is not { Items: not null } saved ||
+            (state.IsFresh ? saved.ClassId != state.ClassId : SelectedProfile != id) ||
+            !GearHistory.Compatible(saved.ClassId, saved.Items)) return [];
+        return saved.Items;
+    }
+
     public CharacterCombatStateService(INetworkCharacterCombatSource source, OwnSkillStateService skills, ExplorationService exploration)
         : this(source, skills, exploration.TryGetBoundCharacter, exploration: exploration) { }
 
@@ -278,7 +298,7 @@ public sealed class CharacterCombatStateService : IDisposable
         var startWorker = false;
         lock (_gate)
         {
-            if (_disposed || ReferenceEquals(_evidence, evidence) && _skillEvidence == skills && _snapshot.IsFresh == next.IsFresh) return;
+            if (_disposed || ReferenceEquals(_evidence, evidence) && _skillEvidence == skills && _snapshot.IsFresh == next.IsFresh && _snapshot.ProfileId == next.ProfileId) return;
             _evidence = evidence; _skillEvidence = skills; _snapshot = next;
             var revision = ++_revision;
             _pending = next.IsFresh ? (next, revision) : null;
@@ -289,6 +309,7 @@ public sealed class CharacterCombatStateService : IDisposable
             && _source.Running && ReferenceEquals(evidence, _source.CombatSnapshot)
             && _resolve(own)?.ProfileId == profileId)
         {
+            _exploration.ApplyNetworkGear(own, next);
             _exploration.ApplyNetworkTitleOwnership(own, profileId, next.TitleOwnership);
             // The title callback can reentrantly publish a later source/profile revision.
             if (_source.Running && ReferenceEquals(evidence, _source.CombatSnapshot)

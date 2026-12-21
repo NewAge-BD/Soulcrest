@@ -14,6 +14,11 @@
     <div class="db-actions">
         <span class="db-status" role="status">@UiText.T(State.IsActive ? "Lokale Planung aktiv" : "Aktuelle Boards")</span>
         <div>
+            @if (State.IsFresh && Planner?.Solution != null && Planner.ClassId == State.ClassId && Planner.Build.Skills.Count > 0)
+            {
+                <button class="btn" type="button" disabled="@Planner.Checking"
+                    @onclick="() => Planner.CompareBoard(actionBinding.ClassId!, actionBinding.Boards.SelectMany(b => b.DesiredNodeIds))">@UiText.T("Mit Skill Planner vergleichen")</button>
+            }
             <button class="btn" type="button" data-board-reset disabled="@(!State.IsFresh || !State.Boards.Any(board => board.CanEdit))" @onclick="@(() => Reset(actionBinding))">@UiText.T("Änderungen zurücksetzen")</button>
             <button class="btn" type="button" data-board-end disabled="@(!State.IsActive || !State.IsFresh)" @onclick="@(() => End(actionBinding))">@UiText.T("Lokale Planung beenden")</button>
         </div>
@@ -62,6 +67,7 @@
 </section>
 
 @code {
+    [Parameter] public ArcanaDraft? Planner { get; set; }
     private DaevanionBoardEditSnapshot State = new();
     private int? _boardId;
     private int? _nodeId;

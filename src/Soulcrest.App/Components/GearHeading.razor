@@ -1,0 +1,45 @@
+@using Soulcrest.Core.Combat
+@using Soulcrest.Core.Network
+@using static Soulcrest.App.Services.UiText
+@{
+    var detail = Item?.Detail;
+    var icon = Model?.Image ?? (Item == null ? null : MonsterLootIconCatalog.Default.ItemAsset(Item.ItemId));
+    var level = Model?.Level is > 0 && Model.Level <= (detail?.ItemLevel ?? int.MaxValue) ? Model.Level : detail?.ItemLevel;
+    var growth = detail?.ItemLevel - level;
+    // Equipped +15 with five diamonds arrives as growth 20 on the observed gear.
+    var enhanced = Model is { Grade: "Unique" or "Heroic" } && detail is { EnchantLevel: > 15, SurpassEnchantLevel: 0 };
+    int breakthrough = enhanced ? detail!.EnchantLevel - 15 : detail?.SurpassEnchantLevel ?? 0;
+    var pending = Lines.Where(x => x.Missing).ToArray();
+
+    var title = Model?.Name ?? (Item == null ? Label : CombatScoreCalculatorPresentation.ItemName(Item.ItemId));
+    if (Item != null && title == $"Item {Item.ItemId}") title = $"{Label} · {Item.ItemId}";
+}
+<div class="sg-head @(Model?.Grade == "Heroic" ? "heroic" : "") @(level == null ? "empty" : "")" data-item-level="@level">
+    <strong title="@title">@(detail != null ? "+" + (enhanced ? 15 : detail.EnchantLevel) + " " : "")@title</strong>
+    <div class="sg-info">
+        @if (level.HasValue)
+        {
+            <b>@level@if (growth > 0) {<span>(+@growth)</span>}</b>
+        }
+        @if (pending.Length > 0)
+        {
+            <small class="sg-odds" title="@T("Summe der Einzelchancen")">Σ @GearPresentation.Percent(pending.All(x => x.Chance.HasValue) ? pending.Sum(x => x.Chance) : null)</small>
+        }
+    </div>
+    @if (icon != null)
+    {
+        <img src="@icon" alt="@title" />
+        @if (detail != null && Model is { Grade: "Unique" or "Heroic" })
+        {
+            <div class="sg-diamonds" aria-hidden="true">@for (var i = 0; i < 5; i++) { <i class="@(i < breakthrough ? "filled" : "")"></i> }</div>
+        }
+    }
+    @ChildContent
+</div>
+@code {
+    [Parameter] public GearPresentation.Line[] Lines { get; set; } = [];
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public SkillGearItem? Model { get; set; }
+    [Parameter] public CharacterEquipmentItem? Item { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

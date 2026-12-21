@@ -1,0 +1,275 @@
+using Soulcrest.Core.Combat;
+using Soulcrest.Core.Daevanion;
+
+namespace Soulcrest.App.Services;
+
+public sealed partial class ArcanaDraft
+{
+    private readonly Dictionary<string, Dictionary<int, int>> _legacy = [];
+    private readonly Dictionary<string, SkillBuild> _builds = [];
+    private CancellationTokenSource? _work;
+    private SkillBuild? _pending;
+    private bool _showMaxima, _showArcana;
+    private readonly Dictionary<int, int> _arcanaMaxima = [];
+    public int? ArcanaMaximum(int id) => !Build.Skills.Values.Any(s => s.Target.HasValue)
+        ? Plan.Allowed[id][^1] : _arcanaMaxima.TryGetValue(id, out var value) ? value : null;
+    public sealed record Alternative(int Id, string Label, int Value, SkillBuild Build);
+    public Alternative? Suggestion { get; private set; }
+    public Task ApplySuggestion() => Suggestion == null ? Task.CompletedTask : Submit(Suggestion.Build);
+    private readonly Dictionary<int, int> _maxima = [];
+    public event Action? Changed;
+    public SkillSolution? Solution { get; private set; }
+    public (int Used, int Capacity) SoulbindBudget(string[] pieces)
+    {
+        int used = 0, capacity = 0;
+        var build = Build;
+        foreach (var piece in pieces)
+        {
+            if (!build.Gear.TryGetValue(piece, out var binding)) continue;
+            capacity += binding.All.Count(line => line == "" || int.TryParse(line, out _));
+            used += Solution?.Gear.GetValueOrDefault(piece)?.Count(id => id > 0) ?? 0;
+        }
+        return (used, capacity);
+    }
+
+    public bool Checking => _pending != null;
+    public IReadOnlyDictionary<int, int> Maxima => _maxima;
+    public bool CanImport => _legacy.GetValueOrDefault(ClassId)?.Count > 0;
+    public string? Problem { get; private set; }
+    public int Revision { get; private set; }
+    public SkillBuild Build => _builds.GetValueOrDefault(ClassId) ?? new(
+        Goals.ToDictionary(x => x.Key, x => new SkillInput(Arcana: x.Value)), []);
+    public SkillBuild Editing => _pending ?? Build;
+    public Dictionary<int, int> BoardResult { get; private set; } = [];
+    public IEnumerable<int> BoardDifferences => BoardResult.Keys.Where(id =>
+        Solution != null && Build.For(id) is { } pin && (pin.Board.HasValue || pin.Target.HasValue)
+        && Solution.Levels[id].Board != BoardResult[id]);
+
+    private void ChangePlannerClass(string job)
+    {
+        _work?.Cancel();
+        _pending = null;
+        Solution = null;
+        Problem = null;
+        _maxima.Clear();
+        _arcanaMaxima.Clear();
+        Suggestion = null;
+        BoardResult = [];
+        Revision++;
+        if (_builds.TryGetValue(job, out var saved) && saved != null)
+        {
+            // Do not display a partial plan while reloading a class.
+            Apply([], persist: false);
+            _ = Submit(saved, restoring: true);
+        }
+        else
+        {
+            Apply(_drafts.GetValueOrDefault(job) ?? [], persist: false);
+            if (_showMaxima) _ = Submit(Build);
+        }
+    }
+
+    public void FocusSection(string section)
+    {
+        if (section != "arcana") _showArcana = false;
+        if (section != "skill-planner") _showMaxima = false;
+    }
+
+    public void ShowArcanaMaxima()
+    {
+        _showArcana = true;
+        if (!Checking && _arcanaMaxima.Count < Plan.Allowed.Count && Build.Skills.Values.Any(s => s.Target.HasValue))
+            _ = Submit(Build);
+    }
+
+    public void ShowMaxima()
+    {
+        _showMaxima = true;
+        if (!Checking && _maxima.Count < Plan.Allowed.Count) _ = Submit(Build);
+    }
+
+    public Task Edit(int id, SkillInput input) => Submit(Editing.Set(id, input));
+    public Task Bind(string piece, GearBinding binding)
+    {
+        var next = Editing;
+        return Submit(next with { Gear = new(next.Gear) { [piece] = binding } });
+    }
+
+    public Task Import()
+    {
+        var next = Build;
+        if (_legacy.TryGetValue(ClassId, out var values))
+            foreach (var (id, value) in values)
+                next = next.Set(id, next.For(id) with { Arcana = value });
+        return Submit(next);
+    }
+
+    public Task ClearArcana()
+    {
+        var next = Editing;
+        foreach (var (id, pin) in next.Skills)
+            next = next.Set(id, pin with { Arcana = null });
+        return Submit(next);
+    }
+
+    public void CompareBoard(string job, IEnumerable<int> nodes)
+    {
+        if (ClassId != job || Solution == null) return;
+        var ids = nodes.ToHashSet();
+        var gains = DaevanionCatalog.Default.Boards.Where(b => b.ClassId == job)
+            .SelectMany(b => b.Nodes).Where(n => ids.Contains(n.Id)).SelectMany(n => n.Effects)
+            .Where(e => e.SkillId != null).GroupBy(e => e.SkillId!.Value)
+            .ToDictionary(g => g.Key, g => g.Sum(e => e.LevelIncrement));
+        BoardResult = Solution.Levels.Keys.ToDictionary(id => id, id => gains.GetValueOrDefault(id));
+        Changed?.Invoke();
+    }
+
+    public Task UseBoard()
+    {
+        var next = Build;
+        foreach (var (id, value) in BoardResult)
+        {
+            var pin = next.For(id);
+            if (pin.Board is int locked && locked != value)
+            {
+                Suggestion = null;
+                Problem = "Board-Fixierung lösen, bevor die Route übernommen wird.";
+                Changed?.Invoke();
+                return Task.CompletedTask;
+            }
+            if (pin.Target.HasValue && !pin.Board.HasValue)
+                next = next.Set(id, pin with { Board = value });
+        }
+        return Submit(next);
+    }
+
+    // Suggest only a change proven feasible with all other user constraints intact.
+    private static Alternative? Suggest(string job, SkillBuild before, SkillBuild next, CancellationToken token)
+    {
+        foreach (var (id, pin) in next.Skills.OrderBy(pair => before.For(pair.Key) == pair.Value))
+        {
+            if (!ArcanaPools.ForClass(job).ContainsKey(id)) continue;
+            if (pin.Target is int target)
+            {
+                var best = SkillPlanner.Solve(job, next.Set(id, pin with { Target = null }), id, token);
+                if (best != null && best.Levels[id].Total < target)
+                {
+                    var value = best.Levels[id].Total;
+                    return new(id, "Ziellevel", value, next.Set(id, pin with { Target = value }));
+                }
+            }
+            foreach (var (label, free) in new[] {
+                ("Ränge", pin with { Ranks = null }), ("Board", pin with { Board = null }),
+                ("Arcana", pin with { Arcana = null }), ("Gear", pin with { Gear = null }) })
+            {
+                if (free == pin || free == before.For(id) && before.Gear == next.Gear) continue;
+                var alternative = next.Set(id, free);
+                if (SkillPlanner.Solve(job, alternative, token: token) != null)
+                    return new(id, label, -1, alternative);
+            }
+        }
+        return null;
+    }
+
+    public async Task Submit(SkillBuild next, bool restoring = false)
+    {
+        _work?.Cancel();
+        using var source = new CancellationTokenSource();
+        _work = source;
+        var token = source.Token;
+        var job = ClassId;
+        var calculator = _calculator;
+        _pending = next;
+        Suggestion = null;
+        Problem = null;
+        Changed?.Invoke();
+        try
+        {
+            var previous = Build;
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            var (solution, allowed, suggestion) = await Task.Run(() =>
+            {
+                var result = SkillPlanner.Solve(job, next, token: token);
+                var manual = next.Skills.Where(x => x.Value.Arcana.HasValue)
+                    .ToDictionary(x => x.Key, x => x.Value.Arcana!.Value);
+                return (result, result == null ? null : calculator.Calculate(manual)?.Allowed,
+                    result == null && !restoring ? Suggest(job, previous, next, token) : null);
+            }, token);
+            token.ThrowIfCancellationRequested();
+            _pending = null;
+            Revision++;
+            if (solution == null || allowed == null)
+            {
+                Problem = restoring ? "Gespeicherter Plan ist ungültig. Bitte Eingaben prüfen."
+                    : "Änderung nicht möglich. Ziel anpassen, eine Fixierung lösen oder einen passenden Gear-Slot freigeben.";
+                Suggestion = suggestion;
+                if (restoring) _builds.Remove(job);
+            }
+            else
+            {
+                if (next.Skills.Count == 0 && next.Gear.Count == 0) BoardResult = [];
+                _builds[job] = next;
+                Solution = solution;
+                Plan = new(solution.Cards, allowed);
+                var goals = new Dictionary<int, int>();
+                foreach (var (id, pin) in next.Skills)
+                {
+                    if (pin.Arcana is int value) goals[id] = value;
+                    else if (pin.Target.HasValue && solution.Levels[id].Arcana > 0)
+                        goals[id] = solution.Levels[id].Arcana;
+                }
+                _drafts[job] = goals;
+                _maxima.Clear();
+                _arcanaMaxima.Clear();
+                Volatile.Write(ref _health, new Summary(true, solution.Cards.Count, solution.Levels.Count,
+                    goals.Count, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds));
+                if (!restoring) Save();
+            }
+            Changed?.Invoke();
+            if (Solution == null) return;
+            var current = Build;
+            // Coalesce rapid +/- edits and stop the previous pass before rendering more limits.
+            await Task.Delay(75, token);
+            int updated = 0;
+            foreach (int id in Solution.Levels.Keys)
+            {
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    if (_showMaxima && !_maxima.ContainsKey(id))
+                    {
+                        int maximum = await Task.Run(() => SkillPlanner.Solve(job, current, id, token)!.Levels[id].Total, token);
+                        token.ThrowIfCancellationRequested();
+                        _maxima[id] = maximum;
+                        if (++updated % 4 == 1) Changed?.Invoke();
+                    }
+                    if (_showArcana && ArcanaMaximum(id) == null)
+                    {
+                        int maximum = await Task.Run(() => SkillPlanner.Solve(job, current, id, token, maximizeArcana: true)!.Levels[id].Arcana, token);
+                        token.ThrowIfCancellationRequested();
+                        _arcanaMaxima[id] = maximum;
+                        if (++updated % 4 == 1) Changed?.Invoke();
+                    }
+                }
+                catch (SkillLimitException)
+                {
+                    token.ThrowIfCancellationRequested();
+                    Problem = "Berechnung unvollständig. Bitte erneut versuchen.";
+                    Changed?.Invoke();
+                }
+            }
+            if (updated > 0) Changed?.Invoke();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (InvalidOperationException) when (!token.IsCancellationRequested)
+        {
+            _pending = null;
+            Problem = "Berechnung unvollständig. Bitte erneut versuchen.";
+            Changed?.Invoke();
+        }
+        finally
+        {
+            if (_work == source) _work = null;
+        }
+    }
+}

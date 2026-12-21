@@ -1,0 +1,123 @@
+@using Soulcrest.Core.Combat
+@using Soulcrest.Core.Daevanion
+@using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
+@using static Soulcrest.App.Services.UiText
+
+<section class="arc sp" data-skill-planner>
+    <header>
+        <h2><img src="combat-icons/planner.svg" alt="" /> Skill Planner</h2>
+        <label>@T("Klasse")
+            <select value="@Draft.Selection" @onchange="SelectClass">
+                <option value="">@T("Automatisch") · @ClassName(Draft.Selection == "" ? Draft.ClassId : DetectedClass)</option>
+                @foreach (var job in Catalog.Classes)
+                {
+                    <option value="@job.Id">@ClassName(job.Id)</option>
+                }
+            </select>
+        </label>
+        @if (Draft.CanImport)
+        {
+            <button disabled="@Draft.Checking" @onclick="Draft.Import">@T("Arcana-Wünsche importieren")</button>
+        }
+        <button disabled="@Draft.Checking" @onclick="() => Draft.Submit(SkillBuild.Empty)">@T("Plan zurücksetzen")</button>
+    </header>
+    <div class="sp-budget">
+        <div><small>@T("Skillpunkte")</small><strong>@Draft.Solution?.Points <small>/ 383</small></strong>
+            <progress value="@(Draft.Solution?.Points ?? 0)" max="383"></progress>
+        </div>
+        <div><small>Arcana</small><strong>54 <small>/ 54</small></strong></div>
+        @foreach (var active in new[] { true, false })
+        {
+            var budget = Draft.SoulbindBudget(active ? SkillGear.Active : SkillGear.Passive);
+            <div><small>@T(active ? "Aktive Skill-Soulbinds" : "Passive Skill-Soulbinds")</small><strong>@budget.Used <small>/ @budget.Capacity</small></strong></div>
+        }
+        <div><small>@T("Ziellevel")</small><strong>@Draft.Build.Skills.Count(x => x.Value.Target.HasValue) <small>/ @Catalog.Skills.Count(s => s.ClassId == Draft.ClassId)</small></strong></div>
+    </div>
+    <small>@T("Leere Felder bleiben automatisch. Eingetragene Beiträge sind fixiert. Das Board-Budget begrenzt die Ziellevel nicht.")</small>
+    @foreach (var kind in Enum.GetValues<DaevanionSkillKind>())
+    {
+        <div class="arc-title">
+            <h3>@T(kind == DaevanionSkillKind.Active ? "Aktive Skills" : "Passive Skills")</h3>
+            <small>@T("Basislevel") 1 · @T("Max. je Skill bei unveränderten übrigen Zielen")</small>
+        </div>
+        <div class="sp-grid">
+        @foreach (var skill in Catalog.Skills.Where(s => s.ClassId == Draft.ClassId && s.Kind == kind))
+        {
+            var id = skill.Id;
+            var name = SkillName(id);
+            var pin = Draft.Editing.For(id);
+            var row = Draft.Solution?.Levels[id];
+            int? max = !Draft.Checking && Draft.Maxima.TryGetValue(id, out int limit) ? limit : null;
+            var level = pin.Target ?? row?.Total ?? 1;
+            <article @key="id" class="@(pin.Target != null ? "target" : "")" data-planner-skill="@id">
+                <div class="sp-name">
+                    <img alt="" src="@Catalog.GetAsset(skill.ImageAssetId)?.Path" />
+                    <strong>@name</strong>
+                    <span>@T("Max.") <b>@(max?.ToString() ?? "…")</b></span>
+                </div>
+                <div class="sp-target">
+                    <label for="@($"level-{id}")">@T("Ziellevel")</label>
+                    <button disabled="@(level <= 1)" aria-label="@T("Level senken")" @onclick="() => SetTarget(id, level - 1)">−</button>
+                    <input @key="Draft.Revision" id="@($"level-{id}")" type="number" min="1" max="@max" placeholder="@row?.Total" value="@pin.Target"
+                        @onchange="e => Change(id, -1, e)" />
+                    <button disabled="@(max != null && level >= max)" aria-label="@T("Level erhöhen")" @onclick="() => SetTarget(id, level + 1)">+</button>
+                    <button disabled="@(pin.Target == null)" title="@T("Ziel entfernen")" @onclick="() => SetTarget(id, null)">×</button>
+                </div>
+                @if (kind == DaevanionSkillKind.Active)
+                {
+                    <div class="sp-marks">
+                        @foreach (var mark in new[] { 12, 16, 20 })
+                        {
+                            var reached = level >= mark;
+                            <button data-milestone="@mark" disabled="@(max < mark)" class="@(reached ? "met" : "")"
+                                @onclick="() => SetTarget(id, mark)">@(reached ? "✓" : "◇") @mark</button>
+                        }
+                    </div>
+                }
+                <div class="sp-pins">
+                    @foreach (var (index, label, value, actual, bound) in Sources(pin, row, kind))
+                    {
+                        <label class="@(value != null ? "fixed" : "")">
+                            @label
+                            <input @key="Draft.Revision" type="number" min="0" max="@bound" aria-label="@(name + " · " + label)"
+                                placeholder="@(actual?.ToString() ?? "·")" value="@value" @onchange="e => Change(id, index, e)" />
+                            @if (value.HasValue)
+                            {
+                                <button title="@T("Fixierung lösen")" @onclick="() => Update(id, index, null)">×</button>
+                            }
+                        </label>
+                    }
+                </div>
+                <div class="sp-total"><small>@T("Skillpunkte") <b>@row?.Cost</b></small><small>@T("Gesamt") <b>@row?.Total</b></small></div>
+            </article>
+        }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
+    [Parameter] public string? DetectedClass { get; set; }
+    private static DaevanionCatalog Catalog => DaevanionCatalog.Default;
+    protected override void OnInitialized() => Draft.ShowMaxima();
+    private void SelectClass(ChangeEventArgs args) => Draft.Select(args.Value?.ToString() ?? "", DetectedClass);
+    private static (int, string, int?, int?, int)[] Sources(SkillInput pin, SkillAllocation? row, DaevanionSkillKind kind) =>
+        [(0, T("Ränge"), pin.Ranks, row?.Ranks, 9), (1, "Board", pin.Board, row?.Board, 4),
+         (2, "Arcana", pin.Arcana, row?.Arcana, 12), (3, "Gear", pin.Gear, row?.Gear, kind == DaevanionSkillKind.Active ? 4 : 10)];
+    private Task SetTarget(int id, int? value) => Update(id, -1, value);
+    private Task Change(int id, int index, ChangeEventArgs args) =>
+        Update(id, index, string.IsNullOrEmpty(args.Value?.ToString()) ? null :
+            int.TryParse(args.Value?.ToString(), out int level) ? level : -1);
+    private Task Update(int id, int index, int? value)
+    {
+        var input = Draft.Editing.For(id);
+        return Draft.Edit(id, index switch
+        {
+            0 => input with { Ranks = value },
+            1 => input with { Board = value },
+            2 => input with { Arcana = value },
+            3 => input with { Gear = value },
+            _ => input with { Target = value }
+        });
+    }
+}

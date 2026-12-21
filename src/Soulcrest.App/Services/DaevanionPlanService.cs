@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Soulcrest.Core.Daevanion;
+using Soulcrest.Core.Combat;
 
 namespace Soulcrest.App.Services;
 
@@ -221,6 +222,8 @@ public sealed class DaevanionPlanService : IDisposable
                 if (DaevanionPoolSettings.Equivalent(current, request)) return true;
                 var stored = _store.Drafts.GetValueOrDefault(request.ClassId) ?? DaevanionPlanningDefaults.CreateRequest(request.ClassId);
                 var savedPreferences = UserPreferencesOnly(request, stored);
+                if (_plannedClass == request.ClassId && _plannedTargets != null)
+                    savedPreferences = savedPreferences with { CombatContext = stored.CombatContext };
                 var preferences = new Dictionary<string, DaevanionOptimizationRequest>(_store.Drafts, StringComparer.Ordinal)
                     { [request.ClassId] = Freeze(savedPreferences) };
                 saved = Commit(_store with { SelectedClassId = request.ClassId, Drafts = preferences });
@@ -633,7 +636,7 @@ public sealed class DaevanionPlanService : IDisposable
             && route.Request.CharacterLevel is null && route.Request.CombatContext?.SourceGraph is null;
         var versionKnown = route.RulesVersion == DaevanionRuleCatalog.Default.Version || readableLegacy;
         var comparable = readableLegacy ? route.Result with { RulesVersion = DaevanionRuleCatalog.Default.Version } : route.Result;
-        var valid = route.CatalogFingerprint == DaevanionRuleCatalog.Default.CatalogFingerprint
+        var valid = route.CatalogFingerprint == route.Result.CatalogFingerprint
             && versionKnown && route.Result.RulesVersion == route.RulesVersion && ValidRequest(route.Request)
             && route.Result.Status is DaevanionOptimizationStatus.Optimal or DaevanionOptimizationStatus.Cancelled
             && route.Result.Boards.Count == 6 && DaevanionPlanValidator.Validate(route.Request, comparable) is null;
@@ -695,8 +698,30 @@ public sealed class DaevanionPlanService : IDisposable
         };
     }
 
+    private string? _plannedClass;
+    private IReadOnlyDictionary<int, SkillAllocation>? _plannedTargets;
+
+    // This projection belongs only to the mounted planner. Never replace saved route preferences.
+    internal void SetPlannerTargets(string? job, SkillBuild? build, SkillSolution? solution)
+    {
+        CancellationTokenSource? stop;
+        lock (_gate)
+        {
+            if (_disposed || _characterSource == null) return;
+            _plannedClass = job;
+            _plannedTargets = solution == null || build == null ? null : solution.Levels
+                .Where(x => build.For(x.Key) is { Target: not null } or { Board: not null })
+                .ToDictionary();
+            stop = Invalidate();
+            _status = null;
+        }
+        Stop(stop);
+        Raise();
+    }
+
     private DaevanionLiveInputResolution LiveResolution() => DaevanionLiveInputResolver.Resolve(
-        _store.Drafts.GetValueOrDefault(EffectiveClassId) ?? DaevanionPlanningDefaults.CreateRequest(EffectiveClassId), _character);
+        _store.Drafts.GetValueOrDefault(EffectiveClassId) ?? DaevanionPlanningDefaults.CreateRequest(EffectiveClassId), _character,
+        _plannedClass == EffectiveClassId ? _plannedTargets : null);
 
     private static bool ValidRequest(DaevanionOptimizationRequest request)
     {

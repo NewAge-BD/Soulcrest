@@ -45,7 +45,7 @@ public sealed class UiState
     /// <summary>Opens a calculator section in RAM; saved routes and preferences remain unchanged.</summary>
     public void ShowCombatScoreSection(string section)
     {
-        CombatScoreSection = section is "stat-overview" or "daevanion" or "wings" or "gear" or "pets"
+        CombatScoreSection = section is "stat-overview" or "skill-planner" or "daevanion" or "arcana" or "wings" or "gear" or "pets"
             or "genus-insight" or "pantheon" or "achievements" or "titles" ? section : "stat-overview";
         Tab = "combat-score";
         Changed?.Invoke();

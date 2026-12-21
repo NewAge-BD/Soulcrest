@@ -2,6 +2,24 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.19.0 – 2026-12-21
+
+- **Neu:** Arcana-Rechner in der Werteübersicht. Er verteilt eingetragene Wunschlevel auf die sechs
+  Karten. Für jede Karte lässt sich das Set wählen, God Stats und Set-Effekte werden angezeigt. Die
+  Wünsche werden pro Klasse gespeichert.
+- **Neu:** Optionales Arcana-Overlay beim Öffnen, Ausrüsten und Aufwerten von Arcana. Es markiert
+  Wunschskills und Ausschlüsse und zeigt fehlende Wunschskills mit Icon und Ziellevel.
+- **Neu:** Skill Planner. Er verteilt Skillpunkte, Daevanion-Level, Arcana-Level und Soulbinds so,
+  dass die eingetragenen Ziellevel genau erreicht werden. Zusätzlich zeigt er den höchsten
+  erreichbaren Wert je Skill.
+- **Neu:** Der Gear-Tab zeigt die erkannte Ausrüstung mit ihren Soulbinds. Er markiert erreichte,
+  fehlende und übrige Bindungen und berechnet die Chancen beim Neubinden.
+- **Neu:** Das Daevanion-Board zeigt den Mindestbedarf an Punkten für die geplanten Skillziele und
+  Marchutan als siebtes Board.
+- **Neu:** Faustkämpfer (Brawler) wird als Klasse erkannt, auch bei Gegnern im Killfeed. Er hat
+  eigene Daevanion-Boards und Arcana.
+- **Behoben:** 16 Skillbilder in Arcana und auf dem Daevanion-Board zeigten ein falsches Motiv.
+
 ## 0.18.6 – 2026-12-19
 
 - **Behoben:** Nach dem Season-2-Update erkennt Soulcrest den eigenen Charakter wieder. Damit laufen

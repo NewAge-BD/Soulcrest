@@ -29,6 +29,7 @@ public sealed class MainForm : Form
     private readonly LevelingOverlayForm _levelingOverlay;
     private readonly RouteOverlayForm _routeOverlay;
     private readonly MerchantOverlayForm _merchantOverlay;
+    private readonly ArcanaOverlayForm _arcanaOverlay;
     private readonly DaevanionOverlayForm _daevanionOverlay;
     private readonly SettingsService _settings;
     private readonly AppThemeRuntime _appThemes;
@@ -174,6 +175,8 @@ public sealed class MainForm : Form
             sp.GetRequiredService<MapTrackingService>(), sp.GetRequiredService<Network.NetworkLootService>(),
             DiagnosticContributors.Create(sp.GetRequiredService<DiagnosticServiceRegistry>())));
         services.AddSingleton<UpdateService>();
+        services.AddSingleton(_ => new ArcanaDraft(Path.Combine(AppPaths.DataDirectory, "skill-planner.json"),
+            Path.Combine(AppPaths.DataDirectory, "arcana-drafts.json")));
         services.AddSingleton<UiState>();
         services.AddSingleton<Soulcrest.App.OverlayEditorKit.IOverlayService>(_ => new Soulcrest.App.OverlayEditorKit.OverlayService());
         services.AddSingleton<OverlayEditorMarketService>();
@@ -205,6 +208,8 @@ public sealed class MainForm : Form
         _gameCapture = _services.GetRequiredService<Capture.GameCaptureService>();
         var progress = _services.GetRequiredService<ProgressService>();
         _merchantOverlay = new MerchantOverlayForm(_services.GetRequiredService<MerchantService>(), _settings, _gameCapture);
+        _arcanaOverlay = new ArcanaOverlayForm(_gameCapture, _services.GetRequiredService<Network.NetworkLootService>(),
+            _services.GetRequiredService<ArcanaDraft>(), _settings);
         _daevanionOverlay = new DaevanionOverlayForm(_services.GetRequiredService<DaevanionService>(), _settings,
             _services.GetRequiredService<DaevanionPlanService>(), _services.GetRequiredService<DaevanionBoardEditService>());
         RestoreWindowBounds();
@@ -424,6 +429,7 @@ public sealed class MainForm : Form
         _genusInsightOverlay.Start();
         _ = _routeOverlay.Handle; // shown by itself while the map is tracked and targets are marked
         _merchantOverlay.Start();
+        _arcanaOverlay.Start();
         _daevanionOverlay.Start();
         SetOverlayInteractionEnabled(OverlayInteraction.IsAltHeld);
         _overlayInteractionTimer.Start();
@@ -588,6 +594,7 @@ public sealed class MainForm : Form
         _eventTimelineOverlay.SetForegroundSuppressed(suppressed);
         _routeOverlay.SetForegroundSuppressed(suppressed);
         _merchantOverlay.SetForegroundSuppressed(suppressed);
+        _arcanaOverlay.SetForegroundSuppressed(suppressed);
         _daevanionOverlay.SetForegroundSuppressed(suppressed);
         UpdateOverlayAudioContext();
     }
@@ -702,6 +709,7 @@ public sealed class MainForm : Form
         _eventTimelineOverlay.SetPlacementHidden(hidden);
         _routeOverlay.SetPlacementHidden(hidden);
         _merchantOverlay.SetPlacementHidden(hidden);
+        _arcanaOverlay.SetPlacementHidden(hidden);
         _daevanionOverlay.SetPlacementHidden(hidden);
     }
 
@@ -819,6 +827,7 @@ public sealed class MainForm : Form
         _levelingOverlay.Close();
         _routeOverlay.Close();
         _merchantOverlay.Close();
+        _arcanaOverlay.Close();
         _daevanionOverlay.Close();
     }
 
@@ -896,6 +905,7 @@ public sealed class MainForm : Form
             _levelingOverlay?.Dispose();
             _routeOverlay?.Dispose();
             _merchantOverlay?.Dispose();
+            _arcanaOverlay?.Dispose();
             _daevanionOverlay?.Dispose();
         }
         finally

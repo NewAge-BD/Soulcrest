@@ -87,6 +87,24 @@ public sealed class DaevanionPlanServiceTests : IDisposable
         Assert.Empty(service.Snapshot.Routes);
     }
 
+    [Fact]
+    public async Task OriginalEightClassRoutesRemainActiveAfterAddingBrawler()
+    {
+        using (var service = new DaevanionPlanService(StorePath, new EmptyOptimizer()))
+        {
+            await service.CalculateAsync();
+            Assert.True(service.SaveRoute("PvE"));
+            Assert.True(service.ActivateRoute(Assert.Single(service.Snapshot.Routes).Id));
+        }
+        var original = DaevanionCatalog.Default.Boards.Where(board => board.ClassId != "Fighter").ToArray();
+        var previous = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(original)));
+        Assert.False(DaevanionRuleCatalog.Default.MatchesCatalog("Fighter", previous));
+        var json = File.ReadAllText(StorePath).Replace(DaevanionRuleCatalog.Default.CatalogFingerprint, previous);
+        File.WriteAllText(StorePath, json);
+        using var restored = new DaevanionPlanService(StorePath, new EmptyOptimizer());
+        Assert.NotNull(restored.GetActiveRoute(ClassId));
+    }
+
     [Theory]
     [InlineData("CatalogFingerprint", "old-fingerprint")]
     [InlineData("RulesVersion", "2026-10-31-v1")]

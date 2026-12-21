@@ -1,6 +1,7 @@
 @implements IDisposable
 @using System.Globalization
 @using Soulcrest.Core.Daevanion
+@using Soulcrest.Core.Combat
 @using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
 @inject DaevanionPlanService Plans
 
@@ -9,6 +10,10 @@
     <div class="dc-workspace">
         <aside class="dc-panel dc-controls">
             <h3>@UiText.T("Planung")</h3>
+            @if (_projection != null && Draft.Mode == DaevanionOptimizationMode.Priority)
+            {
+                <p class="dc-hint">@UiText.T("Die Route nutzt die geplanten Board-Level und das erkannte Punktebudget.")</p>
+            }
             <div class="dc-fields">
                 <div class="dc-live-character" data-calculator-class><span>@UiText.T("Aktive Klasse")</span><strong>@ClassName(Snapshot.Character?.ClassId)</strong><small>@UiText.F("Charakterlevel: {0}", Snapshot.Character?.CharacterLevel?.ToString() ?? "—")</small></div>
                 <label>@UiText.T("Berechnungsmodus")<select @bind:get="Draft.Mode" @bind:set="ChangeMode" disabled="@Snapshot.IsBusy" data-calculator-mode><option value="@DaevanionOptimizationMode.Priority">@UiText.T("Nach Priorität")</option><option value="@DaevanionOptimizationMode.CombatScore">most combat score possible</option></select></label>
@@ -56,6 +61,14 @@
                 @if (Snapshot.Progress is { } progress) { <p class="dc-hint">@(progress.GlobalObjective ? UiText.T("Gesamte Route") : PoolName(progress.Pool)) · @StageLabel(progress.Stage)<br />@UiText.F("{0:0} Sekunden", progress.Elapsed.TotalSeconds)</p>
                     @if (progress.Stage == "Score" && progress.BestBound is double bound && double.IsFinite(bound)) { <p class="dc-hint" data-score-bound>@UiText.F("Obergrenze ({0}): {1}", progress.GlobalObjective ? UiText.T("Gesamte Route") : PoolName(progress.Pool), bound.ToString("0.##", CultureInfo.GetCultureInfo(Language == "de" ? "de-DE" : "en-US")))</p> }
                 }
+            }
+            @if (Planner?.Solution != null && Planner.ClassId == Draft.ClassId && DisplayPlans.Count == 6 &&
+                (Snapshot.IsBusy || Snapshot.Result?.Status == DaevanionOptimizationStatus.Cancelled))
+            {
+                <button class="btn" type="button" disabled="@Planner.Checking"
+                    @onclick="() => Planner.CompareBoard(Draft.ClassId, DisplayPlans.SelectMany(b => b.NodeIds))">
+                    @UiText.T("Zwischenstand mit Skill Planner vergleichen")
+                </button>
             }
             @if (Snapshot.Status is { } status) { <p class="dc-status" role="status" data-calculator-status>@UiText.T(status)</p> }
             @if (_localFeedback is { } feedback) { <p class="dc-status" role="status">@UiText.T(feedback)</p> }
@@ -130,6 +143,7 @@
 </section>
 
 @code {
+    [Parameter] public ArcanaDraft? Planner { get; set; }
     private static DaevanionCatalog Catalog => DaevanionCatalog.Default;
     private static DaevanionRuleCatalog Rules => DaevanionRuleCatalog.Default;
     private DaevanionPlanSnapshot Snapshot = null!;
@@ -166,11 +180,24 @@
     private IEnumerable<DaevanionSavedRoute> ClassRoutes => Snapshot.Routes.Where(route => route.ClassId == Draft.ClassId).OrderByDescending(route => route.UpdatedAt);
     private DaevanionSavedRoute? SelectedRoute => ClassRoutes.FirstOrDefault(route => route.Id == _selectedRouteId);
     private bool CanSave => !Snapshot.IsBusy && Snapshot.Result is { Boards.Count: 6, Status: DaevanionOptimizationStatus.Optimal or DaevanionOptimizationStatus.Cancelled } && !string.IsNullOrWhiteSpace(_routeName);
-    protected override void OnInitialized() { Snapshot = Plans.Snapshot; Plans.Changed += Refresh; }
+    protected override void OnInitialized()
+    {
+        if (Planner != null && Plans.Snapshot.Draft.ClassId != Planner.ClassId) Plans.SetClass(Planner.ClassId);
+        Snapshot = Plans.Snapshot;
+        Plans.Changed += Refresh;
+    }
     private void Refresh()
     {
         if (_disposed) return;
         _ = InvokeAsync(() => { if (_disposed) return; Snapshot = Plans.Snapshot; StateHasChanged(); });
+    }
+    private SkillSolution? _projection;
+    protected override void OnParametersSet()
+    {
+        if (Planner == null || ReferenceEquals(_projection, Planner.Solution)) return;
+        _projection = Planner.Solution;
+        Plans.SetPlannerTargets(Planner.ClassId, Planner.Build, _projection);
+        Snapshot = Plans.Snapshot;
     }
     private void ChangeClass(string? classId) { if (classId is not null && Plans.SetClass(classId)) { Snapshot = Plans.Snapshot; _nodeId = null; _selectedRouteId = _deleteRouteId = null; _routeName = ""; _localFeedback = null; } }
     private void ChangeMode(DaevanionOptimizationMode mode) => Update(Draft with { Mode = mode });
@@ -185,10 +212,15 @@
         if (Snapshot.IsBusy || classId != Draft.ClassId) return;
         Update(Draft with { CombatContext = context });
     }
-    private void ChangeSkill(DaevanionSkillEdit edit, DaevanionBudgetPool pool, string classId)
+    private async Task ChangeSkill(DaevanionSkillEdit edit, DaevanionBudgetPool pool, string classId)
     {
         if (edit.Field != DaevanionSkillEditField.TargetLevel || Snapshot.IsBusy || pool != SelectedPool || classId != Draft.ClassId || !int.TryParse(edit.Key, CultureInfo.InvariantCulture, out var skillId)
             || Catalog.GetSkill(skillId)?.ClassId != classId) return;
+        if (Planner != null && Planner.ClassId == classId)
+        {
+            await Planner.Edit(skillId, Planner.Editing.For(skillId) with { Target = edit.Value });
+            return;
+        }
         var context = CombatContext;
         var current = context.Skills.FirstOrDefault(item => item.SkillId == skillId) ?? new(skillId);
         var next = edit.Field switch
@@ -214,7 +246,16 @@
         Update(DaevanionPoolSettings.WithPool(Draft, preferences with { Weights = kind switch
         { DaevanionPriorityKind.Stat => preferences.Weights with { Stats = value }, DaevanionPriorityKind.Skill => preferences.Weights with { Skills = value }, _ => preferences.Weights with { Passives = value } } }));
     }
-    private async Task Calculate() { _localFeedback = null; await Plans.CalculateAsync(); Snapshot = Plans.Snapshot; }
+    private async Task Calculate()
+    {
+        _localFeedback = null;
+        var solution = Planner?.Solution;
+        var job = Draft.ClassId;
+        await Plans.CalculateAsync();
+        Snapshot = Plans.Snapshot;
+        if (Planner != null && solution == Planner.Solution && Snapshot.Result is { Status: DaevanionOptimizationStatus.Optimal } result &&
+            result.ClassId == job) Planner.CompareBoard(job, result.Boards.SelectMany(b => b.NodeIds));
+    }
     private IReadOnlyList<DaevanionPriorityDisplayRow> RowsFor(DaevanionPriorityKind kind)
     {
         var poolNodes = Rules.ForClass(Draft.ClassId).Where(board => board.Pool == SelectedPool).SelectMany(board => board.Nodes).ToArray();
@@ -238,7 +279,7 @@
             var live = Snapshot.Character is { IsFresh: true, SkillStatus: Soulcrest.App.Network.NetworkCombatSourceStatus.Complete } character
                 && character.ClassId == Draft.ClassId && skill is not null ? character.Skills.GetValueOrDefault(skill.Id) : null;
             rows.Add(new(priority.Key, label, rank, DaevanionScoring.PriorityWeight(Draft, kind, priority.Key, SelectedPool), priority.Ignored, matching.Length, skill is null ? null : Catalog.GetAsset(skill.ImageAssetId)?.Path)
-                { CurrentLevel = live?.TotalLevel, CurrentBoardBonus = live?.AdditionalLevels?.Daevanion, TargetLevel = state?.TargetLevel, CostVariants = variants, Required = priority.Required, RequiredNodeCount = poolNodes.Count(node => node.Node.Effects.Any(Matches)) });
+                { CurrentLevel = live?.TotalLevel, CurrentBoardBonus = live?.AdditionalLevels?.Daevanion, TargetLevel = skill != null && Planner?.ClassId == Draft.ClassId ? Planner.Build.For(skill.Id).Target : state?.TargetLevel, CostVariants = variants, Required = priority.Required, RequiredNodeCount = poolNodes.Count(node => node.Node.Effects.Any(Matches)) });
         }
         return rows;
     }
@@ -278,5 +319,10 @@
     private static string Number(decimal value) => value.ToString("0.##", CultureInfo.GetCultureInfo(UiText.Language == "de" ? "de-DE" : "en-US"));
     private static string StatAmount(DaevanionPlannedStat stat) => "+" + stat.Amount.ToString("0.############################", CultureInfo.GetCultureInfo(UiText.Language == "de" ? "de-DE" : "en-US")) + (stat.Unit == DaevanionStatUnit.Percent ? "%" : "");
     private static string Signed(long value) => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
-    public void Dispose() { _disposed = true; Plans.Changed -= Refresh; }
+    public void Dispose()
+    {
+        _disposed = true;
+        Plans.Changed -= Refresh;
+        if (_projection != null) Plans.SetPlannerTargets(null, null, null);
+    }
 }

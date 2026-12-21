@@ -81,6 +81,7 @@ public sealed class OwnIdentityMessageTests
     [InlineData(25, "Sorcerer")] [InlineData(28, "Sorcerer")]
     [InlineData(29, "Cleric")] [InlineData(31, "Cleric")] [InlineData(32, "Cleric")]
     [InlineData(33, "Chanter")] [InlineData(36, "Chanter")]
+    [InlineData(45, "Fighter")] [InlineData(46, "Fighter")] [InlineData(47, "Fighter")] [InlineData(48, "Fighter")]
     public void NativePcVariantsMapToExactBoardClassKeysAfterFullOwnValidation(int pcId, string expected)
     {
         foreach (var optional in new[] { false, true })
@@ -97,7 +98,7 @@ public sealed class OwnIdentityMessageTests
     [Theory]
     [InlineData(int.MinValue)] [InlineData(-1)] [InlineData(0)]
     [InlineData(1)] [InlineData(4)] [InlineData(37)] [InlineData(40)]
-    [InlineData(41)] [InlineData(44)] [InlineData(45)] [InlineData(48)] [InlineData(int.MaxValue)]
+    [InlineData(41)] [InlineData(44)] [InlineData(49)] [InlineData(52)] [InlineData(int.MaxValue)]
     public void UnknownBaseTestAndFutureClassesKeepAValidOwnIdentity(int pcId)
     {
         var identity = Assert.IsType<OwnCharacterIdentity>(OwnIdentityMessage.TryParse(OwnMessage(true, pcId: pcId)));

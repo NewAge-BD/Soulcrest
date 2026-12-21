@@ -17,6 +17,21 @@ public sealed class DaevanionLiveInputTests
     private static readonly DateTimeOffset At = DateTimeOffset.UnixEpoch.AddDays(20000);
 
     [Fact]
+    public void PlannerPriorityUsesPlannedIncrementWithoutInventingObservedLevelsOrBudget()
+    {
+        var preferences = DaevanionPlanningDefaults.CreateRequest(ClassId);
+        var character = Ready() with { Skills = ImmutableDictionary<int, OwnSkillLevel>.Empty };
+        var targets = new Dictionary<int, SkillAllocation> { [17150000] = new(9, 4, 5, 1) };
+        var result = DaevanionLiveInputResolver.Resolve(preferences, character, targets);
+        Assert.True(result.Ready, string.Join(" ", result.MissingRequirements));
+        var skill = result.Request.CombatContext!.Skills.Single(row => row.SkillId == 17150000);
+        Assert.Equal(16, skill.CurrentLevel);
+        Assert.Equal(20, skill.TargetLevel);
+        Assert.Empty(character.Skills);
+        Assert.False(DaevanionLiveInputResolver.Resolve(preferences, null, targets).Ready);
+    }
+
+    [Fact]
     public void CapacityAndSpentAloneNeverBecomeAnOwnedBudget()
     {
         var character = Ready() with { PointPools = Pools().Select(pool => pool with

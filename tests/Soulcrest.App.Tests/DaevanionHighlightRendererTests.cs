@@ -23,12 +23,15 @@ public sealed class DaevanionHighlightRendererTests
     {
         var catalog = DaevanionCatalog.Default;
         var boards = catalog.Boards.Where(b => b.FamilyId == family).ToArray();
-        Assert.Equal(8, boards.Length);
+        Assert.Equal(9, boards.Length);
         var reference = Stats(boards[0]);
         Assert.Equal(expected, reference.Length);
         foreach (var board in boards)
         {
-            Assert.Equal(reference, Stats(board));
+            if (family == "zikel" && board.ClassId == "Fighter")
+                Assert.Equal(reference.Concat(["Accuracy", "Evasion"]).Order(), Stats(board).Order());
+            else
+                Assert.Equal(reference, Stats(board));
             Assert.All(Stats(board), stat => Assert.NotNull(catalog.GetStat(stat)));
         }
         if (family == "ariel")

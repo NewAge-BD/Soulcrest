@@ -1076,6 +1076,7 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
             if (stream == "*" || _abyssPointContinuity?.Stream == stream) RevokeAbyssPointContinuity();
             var titleOwnershipAffected = InvalidateTitleOwnershipForGap(stream);
             InvalidateUnprefixedGatheringEntry(stream);
+            InvalidateGearEntry(stream);
             var characterAffected = stream == "*" || _identityStream == stream || _entryCandidate?.Stream == stream;
             var characterGeneration = _progressGeneration;
             var ownCharacterChanged = characterAffected && _ownCharacter is not null;
@@ -1261,6 +1262,8 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
                 var kinaRevision = _kinaMessageRevision;
                 var dailyKinaRevision = _dailyKinaMessageRevision;
                 var dailyGatheringRevision = _dailyGatheringMessageRevision;
+                var gear = candidate == null && _gearEntry is { Prepared: null } list && list.Stream == stream &&
+                    at >= list.At && at - list.At <= TimeSpan.FromSeconds(10) ? list with { Prepared = at } : null;
                 var unprefixedGathering = PrepareUnprefixedGatheringEntry(stream, at);
                 var continuity = PrepareAbyssPointContinuity(stream, at);
                 ResetProgressContextCore("world-entry-preparation", at, continuity,
@@ -1269,6 +1272,7 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
                             ? new(stream, currentOwn.Identity.CharacterId, currentOwn.Identity.ServerId) : null);
                 CompleteAbyssPointTransitionReset(continuity);
                 if (_generation != captureGeneration || _progressGeneration != preparedGeneration || _identity is not null) return;
+                _gearEntry = gear;
                 if (candidate is { Prepared: false })
                 {
                     if (_kinaMessageRevision != kinaRevision)
@@ -1302,6 +1306,7 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
             if (opcode is 0x3633 or 0x3621)
             {
                 InvalidateUnprefixedGatheringEntry(stream);
+                InvalidateGearEntry(stream);
                 if (_identityStream == stream || _entryCandidate?.Stream == stream || _abyssPointContinuity?.Stream == stream)
                 {
                     RecordProgressRejection(opcode, at);
@@ -1686,6 +1691,8 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
             var captureGeneration = _generation;
             var transaction = _entryCandidate is { Prepared: true } candidate && candidate.Stream == stream &&
                 candidate.CharacterId == identity.CharacterId && candidate.EntityKey == identity.EntityKey ? candidate : null;
+            var gear = transaction == null && combatObservation != null && _gearEntry is { Prepared: {} prepared } list &&
+                list.Stream == stream && at >= prepared && at - list.At <= EntryCandidateLifetime ? list.Gear : null;
             var pending = transaction?.Baselines.ToArray() ?? [];
             var rejectedSources = transaction?.RejectedSources.ToArray() ?? [];
             var ownGeneration = _progressGeneration + 1;
@@ -1712,6 +1719,8 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
             _skillOwnQualified = skillsQualified;
             BindSkillBaseline(null);
             BindCombatBaseline(transaction, combatObservation);
+            if (gear is { IsFresh: true, Value: {} inventory } && GearHistory.Compatible(identity.ClassId, inventory.Items))
+                _combatSnapshot = _combatSnapshot with { Equipment = BindPending(gear, _combatSnapshot.Equipment, at), Sequence = _progressSequence };
             BindAbyssCombatOwnTransport(stream);
             if (transaction is not null && _kinaMessageRevision != kinaRevision)
             {

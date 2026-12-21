@@ -1,0 +1,120 @@
+@implements IDisposable
+@using Soulcrest.Core.Daevanion
+@using static Soulcrest.App.Services.UiText
+
+@if (Visible)
+{
+    <div class="sp-minimum" data-board-minimum role="status">
+        <div>
+            <strong>Daevanion · @T("Mindestbedarf")</strong>
+            <small>@T("Geplante Skill-Level mit gemeinsamen Wegen ab Start")</small>
+        </div>
+        @if (_pending || (Draft.Checking && Draft.Solution == null))
+        {
+            <span>@T("Mindestbedarf wird berechnet …")</span>
+        }
+        else if (_failed)
+        {
+            <span>@T("Berechnung unvollständig. Bitte erneut versuchen.")</span>
+            <button type="button" class="btn" @onclick="Retry">@T("Neu berechnen")</button>
+        }
+        else if (_points is int points)
+        {
+            <strong class="sp-amount">@F("{0} Punkte", points)</strong>
+            @if (Budget is int budget)
+            {
+                <span class="@(points > budget ? "short" : "")">
+                    @F("{0} verfügbar", budget) · @(points > budget ? F("{0} fehlen", points - budget) : F("{0} übrig", budget - points))
+                </span>
+            }
+            else
+            {
+                <span>@T("Budget unbekannt")</span>
+            }
+        }
+        else
+        {
+            <span class="short">@T("Diese Board-Level sind auf den freigeschalteten Boards nicht gemeinsam erreichbar.")</span>
+        }
+        @if (Level == int.MaxValue) { <small>@T("Alle vier normalen Boards angenommen")</small> }
+        @if (Section != "daevanion")
+        {
+            <button type="button" class="btn" @onclick="OpenBoard">@T("Board planen")</button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
+    [Parameter, EditorRequired] public CharacterCombatSnapshot Character { get; set; } = null!;
+    [Parameter] public string? Section { get; set; }
+    [Parameter] public EventCallback OpenBoard { get; set; }
+    private bool Visible => Section == "skill-planner";
+    private bool Matches => Character.IsFresh && Character.ClassId == Draft.ClassId;
+    private int Level => Matches && Character.CharacterLevel is > 0 ? Character.CharacterLevel.Value : int.MaxValue;
+    private int? Budget => Matches ? DaevanionLiveInputResolver.OwnedPoints(
+        Character.PointPools.FirstOrDefault(p => p.Pool == DaevanionBudgetPool.Normal)) : null;
+    private int? _points;
+    private bool _pending, _failed;
+    private CancellationTokenSource? _work;
+    private string? _job;
+    private int _unlocked;
+    private Dictionary<int, int> _targets = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Visible)
+        {
+            if (_work != null)
+            {
+                _work.Cancel();
+                _job = null;
+            }
+            return;
+        }
+        if (Draft.Checking) return;
+        var job = Draft.ClassId;
+        int level = Level;
+        int unlocked = DaevanionRuleCatalog.Default.ForClass(job)
+            .Count(b => b.Pool == DaevanionBudgetPool.Normal && b.MinimumLevel <= level);
+        var targets = Draft.Solution == null ? [] : Draft.Build.Skills
+            .Where(s => s.Value.Target.HasValue || s.Value.Board.HasValue)
+            .ToDictionary(s => s.Key, s => Draft.Solution.Levels[s.Key].Board);
+        // Remaining points, card choices and progressive maxima do not change path costs.
+        if (_job == job && _unlocked == unlocked && _targets.Count == targets.Count &&
+            targets.All(t => _targets.GetValueOrDefault(t.Key, -1) == t.Value)) return;
+
+        _work?.Cancel();
+        _job = job;
+        _targets = targets;
+        _unlocked = unlocked;
+        _failed = false;
+        _points = 0;
+        _pending = targets.Values.Any(x => x > 0);
+        if (!_pending) return;
+        using var source = new CancellationTokenSource();
+        _work = source;
+        var token = source.Token;
+        try
+        {
+            await Task.Delay(150, token);
+            var points = await Task.Run(() => DaevanionMinimum.Points(job, targets, level, token), token);
+            token.ThrowIfCancellationRequested();
+            _points = points;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (InvalidOperationException) when (!token.IsCancellationRequested) { _failed = true; }
+        finally
+        {
+            if (_work == source) { _work = null; _pending = false; }
+        }
+    }
+
+    private Task Retry()
+    {
+        _job = null;
+        return OnParametersSetAsync();
+    }
+
+    public void Dispose() => _work?.Cancel();
+}

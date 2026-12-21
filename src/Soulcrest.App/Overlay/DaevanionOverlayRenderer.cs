@@ -296,14 +296,9 @@ public sealed partial class DaevanionOverlayRenderer : IDisposable
     private Bitmap? Image(string relative)
     {
         if (_images.TryGetValue(relative, out var found)) return found;
-        var path = Path.GetFullPath(Path.Combine(_root, relative.Replace('/', Path.DirectorySeparatorChar)));
-        if (!path.StartsWith(_root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return null;
-        try
-        {
-            using var stream = File.OpenRead(path); using var source = System.Drawing.Image.FromStream(stream);
-            return _images[relative] = new Bitmap(source);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.ExternalException) { return null; }
+        var image = OverlayAsset.Load(_root, relative);
+        if (image != null) _images[relative] = image;
+        return image;
     }
 
     private static Bitmap ReadBackground()

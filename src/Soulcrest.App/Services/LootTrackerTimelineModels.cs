@@ -40,7 +40,7 @@ internal static class LootTrackerTimelineFacts
         DateTimeOffset at, TimeSpan elapsed) => new(Guid.NewGuid().ToString("N"), kind, at, elapsed);
 
     internal static string? ClassId(string? value) => value is "Gladiator" or "Templar" or "Ranger"
-        or "Assassin" or "Elementalist" or "Sorcerer" or "Cleric" or "Chanter" ? value : null;
+        or "Assassin" or "Elementalist" or "Sorcerer" or "Cleric" or "Chanter" or "Fighter" ? value : null;
 
     internal static LootTrackerSession Availability(LootTrackerSession session, LootTrackerTimelineMetric metric,
         bool available, DateTimeOffset at, TimeSpan elapsed)

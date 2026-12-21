@@ -1,0 +1,31 @@
+@using Soulcrest.Core.Network
+@using Soulcrest.Core.Daevanion
+@using static Soulcrest.App.Services.UiText
+@using static Soulcrest.App.Components.GearPresentation
+@{
+    var detail = Item.Detail;
+}
+@if (detail.Magicstones.Length > 0)
+{
+    <div class="sg-stones" aria-label="@T("Manasteine")">
+        @foreach (var stone in detail.Magicstones)
+        {
+            @if (stone.ItemId == 0)
+            {
+                <div>◇ @T("Leer")</div>
+                continue;
+            }
+            <div title="@($"{CombatScoreCalculatorPresentation.ItemName(stone.ItemId)} · {T("Stufe")} {stone.Grade}")">
+                @if (MonsterLootIconCatalog.Default.ItemAsset(stone.ItemId) is {} icon)
+                {
+                    <img src="@icon" alt="" />
+                }
+                <span>@Stat(stone.StatType)</span>
+                <small>@StoneValue(stone)</small>
+            </div>
+        }
+    </div>
+}
+@code {
+    [Parameter, EditorRequired] public CharacterEquipmentItem Item { get; set; } = null!;
+}

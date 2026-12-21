@@ -34,6 +34,13 @@ public static class CombatStatDerivation
                 else total.Level = checked(total.Level + skill.Level.Value);
             }
         }
+        // The current Brawler catalog covers skill levels but has no qualified passive stat curves.
+        foreach (var (id, skill) in skills)
+        {
+            if (skill.Level > 0 && skill.Kind == Daevanion.DaevanionSkillKind.Passive
+                && catalog.GetSkill(id)?.ClassId == "Fighter" && !catalog.PassiveEffects.Any(rule => rule.SkillId == id))
+                missing.Add("Passive stat curve is not qualified for skill " + id + ".");
+        }
         foreach (var rule in catalog.PassiveEffects)
         {
             if (!skills.TryGetValue(rule.SkillId, out var skill)) continue;

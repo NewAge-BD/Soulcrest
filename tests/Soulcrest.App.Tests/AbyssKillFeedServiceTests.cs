@@ -131,7 +131,7 @@ public sealed class AbyssKillFeedServiceTests
 
     [Theory]
     [InlineData("Gladiator")] [InlineData("Templar")] [InlineData("Ranger")] [InlineData("Assassin")]
-    [InlineData("Elementalist")] [InlineData("Sorcerer")] [InlineData("Cleric")] [InlineData("Chanter")]
+    [InlineData("Elementalist")] [InlineData("Sorcerer")] [InlineData("Cleric")] [InlineData("Chanter")] [InlineData("Fighter")]
     public void KnownClassMetadataAndActualGameRankAreRetainedUnchanged(string classId)
     {
         using var f = new Fixture();

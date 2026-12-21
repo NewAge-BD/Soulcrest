@@ -13,7 +13,19 @@ public sealed record DaevanionLiveInputResolution(DaevanionOptimizationRequest R
 /// <summary>Builds a RAM-only solve request; no stored manual quantity is evidence of current character state.</summary>
 public static class DaevanionLiveInputResolver
 {
-    public static DaevanionLiveInputResolution Resolve(DaevanionOptimizationRequest preferences, CharacterCombatSnapshot? character)
+    internal static int? OwnedPoints(CharacterCombatPointPoolSnapshot? state)
+    {
+        var sum = state?.Free is { } free && state.Spent is { } spent ? (long)free + spent : (long?)null;
+        var total = state?.Total ?? (sum is >= 0 and <= int.MaxValue ? (int)sum.Value : (int?)null);
+        var consistent = state is { Status: NetworkCombatSourceStatus.Complete } && total is >= 0
+            && state.Free is not < 0 && state.Spent is not < 0
+            && !(state.Free is { } f && state.Spent is { } s && state.Total is { } t && (long)f + s != t)
+            && !(state.Capacity is { } capacity && total > capacity);
+        return consistent ? total : null;
+    }
+
+    public static DaevanionLiveInputResolution Resolve(DaevanionOptimizationRequest preferences, CharacterCombatSnapshot? character,
+        IReadOnlyDictionary<int, SkillAllocation>? plan = null)
     {
         var missing = new List<string>();
         var matches = character is { IsFresh: true, ProfileId.Length: > 0 } && character.ClassId == preferences.ClassId;
@@ -27,14 +39,9 @@ public static class DaevanionLiveInputResolver
                 .Any(board => board.Pool == pool && board.MinimumLevel <= ownLevel);
             if (level is not null && !available) { budgets[pool] = 0; continue; }
             var state = matches ? character!.PointPools.SingleOrDefault(item => item.Pool == pool) : null;
-            var sum = state?.Free is { } free && state.Spent is { } spent ? (long)free + spent : (long?)null;
-            var total = state?.Total ?? (sum is >= 0 and <= int.MaxValue ? (int)sum.Value : (int?)null);
-            var consistent = state is { Status: NetworkCombatSourceStatus.Complete } && total is >= 0
-                && state.Free is not < 0 && state.Spent is not < 0
-                && !(state.Free is { } f && state.Spent is { } s && state.Total is { } t && (long)f + s != t)
-                && !(state.Capacity is { } capacity && total > capacity);
-            if (!consistent) missing.Add("Das bestätigte Gesamtbudget fehlt: " + pool + ".");
-            budgets[pool] = consistent ? total!.Value : 0;
+            var owned = OwnedPoints(state);
+            if (owned == null) missing.Add("Das bestätigte Gesamtbudget fehlt: " + pool + ".");
+            budgets[pool] = owned ?? 0;
         }
         var defaults = DaevanionCombatScoreModel.CreateContext(preferences.ClassId);
         var targets = (preferences.CombatContext?.Skills ?? []).ToDictionary(item => item.SkillId, item => item.TargetLevel);
@@ -42,6 +49,20 @@ public static class DaevanionLiveInputResolver
         var skills = defaults.Skills.Select(row =>
         {
             var observed = knownSkills ? character!.Skills.GetValueOrDefault(row.SkillId) : null;
+            // Priority mode needs the desired increment only. Model the planned base and target
+            // in the solver request without changing any character observations or CP inputs.
+            if (plan != null)
+            {
+                if (!plan.TryGetValue(row.SkillId, out var allocation))
+                    return preferences.Mode == DaevanionOptimizationMode.Priority ? row :
+                        row with { CurrentLevel = observed?.TotalLevel, CurrentBoardBonus = observed?.AdditionalLevels?.Daevanion };
+                if (preferences.Mode == DaevanionOptimizationMode.Priority)
+                    return row with { CurrentLevel = allocation.Total - allocation.Board,
+                        CurrentBoardBonus = 0, TargetLevel = allocation.Total };
+                int? baseline = observed?.TotalLevel - observed?.AdditionalLevels?.Daevanion;
+                return row with { CurrentLevel = observed?.TotalLevel, CurrentBoardBonus = observed?.AdditionalLevels?.Daevanion,
+                    TargetLevel = baseline is int value ? Math.Min(40, value + allocation.Board) : allocation.Total };
+            }
             return row with { CurrentLevel = observed?.TotalLevel, CurrentBoardBonus = observed?.AdditionalLevels?.Daevanion,
                 TargetLevel = targets.GetValueOrDefault(row.SkillId) };
         }).ToArray();

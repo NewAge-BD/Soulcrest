@@ -8,7 +8,7 @@ internal static class AbyssOpponentIconAssets
 {
     internal static string? ClassAsset(string? classId) => classId switch
     {
-        "Gladiator" or "Templar" or "Ranger" or "Assassin" or "Elementalist" or "Sorcerer" or "Cleric" or "Chanter"
+        "Gladiator" or "Templar" or "Ranger" or "Assassin" or "Elementalist" or "Sorcerer" or "Cleric" or "Chanter" or "Fighter"
             => $"class-icons/{classId}.png",
         _ => null
     };

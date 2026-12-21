@@ -1,0 +1,189 @@
+@using Soulcrest.Core.Combat
+@using Soulcrest.Core.Daevanion
+@using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
+@using static Soulcrest.App.Services.UiText
+
+<section class="arc" data-arcana-calculator>
+    <header>
+        <h2><img src="combat-icons/arcana.svg" alt="" /> Arcana Calculator</h2>
+        <label>@T("Klasse")
+            <select value="@Draft.Selection" @onchange="SelectClass">
+                <option value="">@T("Automatisch") · @ClassName(Draft.Selection == "" ? Draft.ClassId : DetectedClass)</option>
+                @foreach (var item in Catalog.Classes)
+                {
+                    <option value="@item.Id">@ClassName(item.Id)</option>
+                }
+            </select>
+        </label>
+        <label><input type="checkbox" checked="@Draft.OverlayEnabled" @onchange="Draft.ToggleOverlay" /> @T("Beim Öffnen markieren")</label>
+        <label><input type="checkbox" checked="@Draft.PanelOverlayEnabled" @onchange="Draft.TogglePanelOverlay" /> @T("Ausrüsten, Aufwerten und Umverteilen")</label>
+        <button disabled="@(Draft.Goals.Count == 0)" @onclick="Reset">@T("Wünsche zurücksetzen")</button>
+    </header>
+    @if (Draft.StorageError)
+    {
+        <p role="alert">@T("Arcana-Eingaben können derzeit nicht gespeichert werden.")</p>
+    }
+    @foreach (var kind in Enum.GetValues<DaevanionSkillKind>())
+    {
+        <div class="arc-title">
+            <h3>@T(kind == DaevanionSkillKind.Active ? "Aktive Skills" : "Passive Skills")</h3>
+            @if (kind == DaevanionSkillKind.Active) { <small>@T("Leer = automatisch · 0 = ausgeschlossen")</small> }
+        </div>
+        <div class="arc-skills">
+            @foreach (var skill in Catalog.Skills.Where(s => s.ClassId == Draft.ClassId && s.Kind == kind))
+            {
+                var id = skill.Id;
+                var name = SkillName(id);
+                var allowed = Draft.Plan.Allowed[id];
+                var goal = Draft.Goals.GetValueOrDefault(id, -1);
+                var max = Draft.ArcanaMaximum(id);
+                var pin = Draft.Editing.For(id);
+                var hint = Draft.Build.Skills.Values.Any(s => s.Target != null)
+                    ? T("Max.") + " " + (max?.ToString() ?? "…")
+                    : T("Zulässige Level") + " · " + string.Join(", ", allowed);
+                var down = Draft.Step(id, -1);
+                var up = Draft.Step(id, 1);
+                <article @key="id" data-arcana-skill="@id" class="@(goal == 0 ? "excluded" : goal > 0 ? "target" : "")">
+                    <img src="@Icon(id)" alt="" />
+                    <strong>@name</strong>
+                    <div class="arc-step">
+                        <button aria-label="@(T("Level senken") + " · " + name)" disabled="@(!allowed.Contains(down))" @onclick="() => Change(id, down.ToString())">−</button>
+                        <input @key="_revision" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="@(pin.Target != null ? "0" : "·")" title="@hint"
+                               aria-label="@(T("Wunschlevel") + " · " + name)" value="@(goal < 0 ? "" : goal.ToString())"
+                               @onchange="e => Change(id, e.Value?.ToString())" />
+                        <button aria-label="@(T("Level erhöhen") + " · " + name)" disabled="@(!allowed.Contains(up) || up > max)" @onclick="() => Change(id, up.ToString())">+</button>
+                    </div>
+                    <small title="@hint">@T("Max.") @(max?.ToString() ?? "…")
+                        @if (max.HasValue) { <b title="@T("Noch verfügbar")"><span>@T("Noch verfügbar") </span>+@(max - Math.Max(0, goal))</b> }
+                    </small>
+                    @if (_error == id) { <small role="alert">@T("Nicht erreichbares Level") · @hint</small> }
+                </article>
+            }
+        </div>
+    }
+    <div class="arc-title">
+        <h3>@T("Kartenverteilung")</h3>
+        <small><b>◆ @T("Wunschlevel")</b> · @T("Automatisch ergänzt")</small>
+    </div>
+    <div class="arc-cards">
+        @foreach (var (card, lines) in Draft.Plan.Cards)
+        {
+            var variant = Draft.SelectedSet(card);
+            var cardName = card == ArcanaCard.Compass ? T("Kompass") : card.ToString();
+            <article @key="card" data-arcana-card="@card" style="background-image:var(--shade),url('@variant.Image(card)')">
+                <h4><svg viewBox="0 0 24 24" aria-hidden="true"><path d="@Symbols[(int)card]" /></svg> @cardName <em>+5</em></h4>
+                <select aria-label="@cardName · Set" value="@variant.Id" @onchange="args => Draft.SelectSet(card, args.Value?.ToString())">
+                    @foreach (var option in ArcanaSet.For(card))
+                    {
+                        <option value="@option.Id">@option.Name</option>
+                    }
+                </select>
+                <p class="arc-god">
+                    <span>@StatName(variant.Stat) <b>@variant.PointsPerStatAtPlusFive</b></span>
+                    @if (variant.SecondStat is { } second)
+                    {
+                        <span>@StatName(second) <b>@variant.PointsPerStatAtPlusFive</b></span>
+                    }
+                </p>
+                @foreach (var line in lines)
+                {
+                    var requested = Draft.Goals.ContainsKey(line.SkillId);
+                    <div class="@(requested ? "target" : "")">
+                        <img src="@Icon(line.SkillId)" alt="" />
+                        <span>@SkillName(line.SkillId)</span>
+                        <strong>@(requested ? "◆ " : "")+@line.Level</strong>
+                    </div>
+                }
+            </article>
+        }
+    </div>
+    <div class="arc-title"><h3>@T("Set-Effekte")</h3></div>
+    <div class="arc-sets" aria-live="polite">
+        @foreach (var group in Draft.Plan.Cards.Keys.Select(Draft.SelectedSet).GroupBy(set => set.Id)
+            .OrderByDescending(group => group.Count()))
+        {
+            var count = group.Count();
+            <article @key="group.Key" data-arcana-set="@group.Key">
+                <h4>@group.First().Name <em>@(count == 1 ? T("1 Karte") : F("{0} Karten", count))</em></h4>
+                @foreach (var (threshold, effect) in SetEffects[group.Key])
+                {
+                    var unlocked = count >= threshold;
+                    var status = unlocked ? T("Freigeschaltet") : T("Nicht freigeschaltet");
+                    <p class="@(unlocked ? "unlocked" : "locked")" data-threshold="@threshold">
+                        <b aria-label="@F("Ab {0} Karten", threshold) · @status" title="@status">@threshold</b>
+                        <span>@T(effect)</span>
+                        @if (unlocked) { <strong aria-hidden="true">✓</strong> }
+                    </p>
+                }
+            </article>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter] public string? DetectedClass { get; set; }
+    [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
+    private static DaevanionCatalog Catalog => DaevanionCatalog.Default;
+    private static readonly Dictionary<string, (int Threshold, string Text)[]> SetEffects = new()
+    {
+        ["vigor"] = [(2, "+60 PvE-Angriff ab 70 % LP"),
+            (4, "+150 PvE-Angriff ab 70 % LP")],
+        ["magic"] = [(2, "Bei höchstens 20 % MP erhältst du 1.500 MP zurück (30 s Abklingzeit)."),
+            (4, "+1.000 PvE-Verteidigung ab 50 % MP")],
+        ["punishment"] = [(2, "+5 % PvE-Schadensresistenz"),
+            (4, "Ab 70 % LP erhältst du +100 PvE-Angriff und +5 % Bossschaden.")],
+        ["protection"] = [(2, "+5 % Wiederherstellung"),
+            (4, "+10 % Statuseffektresistenz. Bei höchstens 30 % LP absorbiert ein Schild 5 s lang bis zu 10.000 Schaden (120 s Abklingzeit).")],
+        ["indomitability"] = [(2, "+5 % PvP-Schadensresistenz"),
+            (4, "+1.000 kritische Trefferresistenz. Bei Betäubung, Niederschlag, Hochschleudern, Griff, Frost oder Furcht erhältst du 5 s lang +50 % PvP-Schadensresistenz (150 s Abklingzeit).")],
+    };
+
+    private static readonly string[] Symbols = [
+        "M5 3H19Q19 14 12 14Q5 14 5 3ZM12 14V21M7 21H17M6 7H18",
+        "M5 3H19Q22 3 21 7H17M5 3Q8 3 7 11L6 17M19 3Q16 3 17 18Q17 21 14 21H5Q2 21 3 17H17M10 8H14M10 12H13",
+        "M12 2A10 10 0 1 0 12 22A10 10 0 1 0 12 2ZM17 7L14 14L7 17L10 10ZM10 10L14 14",
+        "M3 18Q6 16 6 10A6 6 0 0 1 18 10Q18 16 21 18ZM10 21H14M12 4V2",
+        "M12 2A7 8 0 1 0 12 18A7 8 0 1 0 12 2ZM12 18V22M9 22H15M9 10L13 6M11 13L15 9",
+        "M12 2V21M7 21H17M3 6H21M5 6L1 15Q5 20 9 15ZM15 15L19 6L23 15Q19 20 15 15ZM1 15H9M15 15H23"
+    ];
+    private static string? Icon(int id) => Catalog.GetAsset(Catalog.GetSkill(id)!.ImageAssetId)?.Path;
+    private int? _error;
+    private int _revision;
+    private bool _initialized;
+
+    protected override void OnParametersSet()
+    {
+        var before = Draft.ClassId;
+        Draft.Select(Draft.Selection, DetectedClass);
+        if (before != Draft.ClassId) _error = null;
+        if (!_initialized)
+        {
+            _initialized = true;
+            Draft.ShowArcanaMaxima();
+        }
+    }
+
+    private void SelectClass(ChangeEventArgs args)
+    {
+        Draft.Select(args.Value?.ToString() ?? "", DetectedClass);
+        _error = null;
+    }
+
+    private async Task Reset() { _error = null; await Draft.ClearArcana(); }
+    private async Task Change(int id, string? text)
+    {
+        _revision++;
+        _error = null;
+        int? level = null;
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            if (!int.TryParse(text, out int value) || !Draft.Plan.Allowed[id].Contains(value))
+            {
+                _error = id;
+                return;
+            }
+            level = value;
+        }
+        await Draft.Edit(id, Draft.Editing.For(id) with { Arcana = level });
+    }
+}

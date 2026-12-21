@@ -1,0 +1,62 @@
+@using Soulcrest.Core.Daevanion
+@using static Soulcrest.App.Services.UiText
+@using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
+
+<section class="db-workspace sg-boards" data-daevanion-boards>
+    <nav class="db-tabs" aria-label="@T("Daevanion-Boards")">
+        @foreach (var board in _boards)
+        {
+            <button type="button" class="@(board == Current ? "selected" : "")" data-family="@board.FamilyId"
+                    data-board-tab="@board.Id" aria-pressed="@((board == Current).ToString().ToLowerInvariant())"
+                    @onclick="() => _selected = board.FamilyId">@board.Name.For(Language)</button>
+        }
+    </nav>
+    @if (Current is { } current)
+    {
+        var actual = Character.ClassId == current.ClassId && CombatSourceCategoryPresentation.IsCurrent(Character, Character.ActivatedBoards)
+            ? Character.ActivatedBoards.Value?.Boards.GetValueOrDefault(current.Id) : null;
+        <div class="sg-board-layout">
+            <div class="cw-daevanion">
+                <DaevanionBoardSvg Board="current" Language="@Language" EditMode="true" ActualNodeIds="actual" DesiredNodeIds="actual" />
+            </div>
+            <aside>
+                <h3>@current.Name.For(Language)</h3>
+                <p class="db-actual">@(actual == null ? T("Dieses Board wurde noch nicht aktuell erkannt.") : T("Aktuell erkannt") + " · " + current.Nodes.Count(n => actual.Contains(n.Id)))</p>
+                @if (Priorities.Length > 0)
+                {
+                    <h4>Skill Planner · @T("Priorität")</h4>
+                    @foreach (var (id, level) in Priorities)
+                    {
+                        var skill = DaevanionCatalog.Default.GetSkill(id)!;
+                        <div class="sg-prio" data-priority="@(level > 0 ? "high" : "low")">
+                            <img src="@DaevanionCatalog.Default.GetAsset(skill.ImageAssetId)?.Path" alt="" />
+                            <span>@SkillName(id)</span><b>@(level > 0 ? "+" + level : T("Niedrig"))</b>
+                        </div>
+                    }
+                }
+            </aside>
+        </div>
+    }
+</section>
+@code {
+    [Parameter, EditorRequired] public CharacterCombatSnapshot Character { get; set; } = null!;
+    [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
+    private string? _selected;
+    private DaevanionBoard[] _boards = [];
+    private DaevanionBoard? Current => _boards.FirstOrDefault(b => b.FamilyId == _selected) ?? _boards.FirstOrDefault();
+    private (int Id, int Level)[] Priorities => DaevanionCatalog.Default.Skills
+        .Where(s => s.ClassId == Draft.ClassId).Select(s => s.Id)
+        .Select(id => (Id: id, Level: Level(id))).OrderByDescending(x => x.Level).ToArray();
+    private int Level(int id)
+    {
+        var pin = Draft.Build.For(id);
+        return pin.Board ?? (pin.Target.HasValue ? Draft.Solution?.Levels.GetValueOrDefault(id)?.Board ?? 0 : 0);
+    }
+    protected override void OnParametersSet()
+    {
+        var job = Draft.ClassId;
+        if (_boards.FirstOrDefault()?.ClassId == job) return;
+        var boards = DaevanionCatalog.Default.Boards.Where(b => b.ClassId == job).OrderBy(b => b.Id).ToArray();
+        _boards = boards.Length == 0 ? [] : [.. boards, MarchutanBoard.For(boards[0])];
+    }
+}

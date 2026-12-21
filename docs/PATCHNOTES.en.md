@@ -2,6 +2,23 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.19.0 – 2026-12-21
+
+- **New:** Arcana calculator in the Stat Overview. It spreads your target levels across the six
+  cards. You can pick the set for each card, and god stats and set effects are shown. Targets are
+  saved per class.
+- **New:** Optional Arcana overlay when you open, equip and upgrade Arcana. It marks wanted and
+  excluded skills and shows missing wanted skills with icon and target level.
+- **New:** Skill Planner. It distributes skill points, Daevanion levels, Arcana levels and soulbinds
+  so your target levels are reached exactly. It also shows the highest reachable level per skill.
+- **New:** The Gear tab shows your detected equipment with its soulbinds. It marks reached, missing
+  and spare bindings and calculates the odds when you rebind.
+- **New:** The Daevanion board shows the minimum points needed for your planned skill targets, and
+  Marchutan as a seventh board.
+- **New:** Brawler is recognized as a class, also for opponents in the kill feed. It has its own
+  Daevanion boards and Arcana.
+- **Fixed:** 16 skill images in Arcana and on the Daevanion board showed the wrong artwork.
+
 ## 0.18.6 – 2026-12-19
 
 - **Fixed:** After the Season 2 update, Soulcrest recognizes your own character again. Features that

@@ -14,7 +14,7 @@ public static class DaevanionPlanValidator
             if (result.Status is not (DaevanionOptimizationStatus.Optimal or DaevanionOptimizationStatus.Cancelled))
                 return "No feasible optimization result.";
             if (result.ClassId != request.ClassId || result.CatalogVersion != DaevanionCatalog.Default.DataVersion
-                || result.CatalogFingerprint != DaevanionRuleCatalog.Default.CatalogFingerprint
+                || !DaevanionRuleCatalog.Default.MatchesCatalog(request.ClassId, result.CatalogFingerprint)
                 || result.RulesVersion != DaevanionRuleCatalog.Default.Version) return "Plan data version or class mismatch.";
             var score = DaevanionScoring.Compute(request);
             var rules = DaevanionRuleCatalog.Default.ForClass(request.ClassId);

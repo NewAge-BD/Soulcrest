@@ -18,14 +18,80 @@
             </button>
         }
     </nav>
+    <PlannerStatus Draft="Arcana" Section="@SelectedSection" />
+    <BoardMinimumView Draft="Arcana" Character="State" Section="@SelectedSection"
+                      OpenBoard="@(() => SelectSection("daevanion"))" />
     <div class="cw-content">
-        @if (SelectedSection == "stat-overview")
+        @if (SelectedSection == "gear")
+        {
+            var items = PlannerClass == Arcana.ClassId ? Character.ReadGear(State) : [];
+            var others = items.Where(i => GearPresentation.Piece(i.Detail.EquipSlot).StartsWith("slot-")).ToArray();
+            <section class="arc" @key="(State.ProfileId, State.Generation, Character.SelectedProfile)">
+                <div class="arc-title">
+                    <h3>@UiText.T("Ausrüstung") · @items.Length</h3>
+                    <small role="status">@UiText.T(Character.GearStorageError ? "Plan konnte nicht gespeichert werden." :
+                        GearHistory.Current(State) ? "Aktuell erkannt" : items.Length > 0 ? "Zuletzt erkannte Ausrüstung" : "Warte auf Charakterdaten")</small>
+                </div>
+                <SkillGearView Draft="Arcana" Active="true" Equipped="items" />
+                <SkillGearView Draft="Arcana" Active="false" Equipped="items" />
+                @if (others.Length > 0)
+                {
+                    <h3>@UiText.T("Weitere Ausrüstung")</h3>
+                    <div class="sg-grid">
+                        @foreach (var entry in others)
+                        {
+                            <article class="sg-card" @key="entry.Detail.EquipSlot">
+                                @{
+                                    var accessory = Soulcrest.Core.Combat.SkillGear.Identify(entry.ItemId);
+                                    var key = $"{State.ProfileId ?? Character.SelectedProfile}/{entry.Detail.EquipSlot}/{entry.ItemId}";
+                                    var rolls = GearPresentation.Rolls(entry.Detail).ToArray();
+                                    var targets = Arcana.AccessoryTargets(key);
+                                    if (targets?.Length != rolls.Length) targets = Enumerable.Repeat("", rolls.Length).ToArray();
+                                    var kind = entry.Detail.EquipSlot is 15 or 16 ? "bracelet" : "accessory";
+                                    var rows = GearPresentation.Compare(kind, targets, entry, 0);
+                                }
+                                <GearHeading Model="accessory" Item="entry" Lines="rows" />
+                                @foreach (var (row, index) in rows.Select((r, i) => (r, i)))
+                                {
+                                    <div class="sg-line @row.Status">
+                                        <b class="sg-marker">@row.Marker</b>
+                                        <select aria-label="@UiText.F("Slot {0}", index + 1)" value="@targets[index]"
+                                                @onchange="e => Arcana.SetAccessoryTargets(key, targets.Select((v,i) => i == index ? e.Value?.ToString() ?? v : v).ToArray())">
+                                            <option value="">@(row.Retained ? row.Current!.Name : UiText.T("Automatisch"))</option>
+                                            @foreach (var stat in Soulcrest.Core.Combat.SkillGear.Options(kind, accessory?.Pool ?? 10).Concat(rolls.Select(r => r.Name)).Append(row.Target).Distinct().Where(x => x.Length > 0 && (x == row.Target || !targets.Contains(x))))
+                                            {
+                                                <option value="@stat">@stat</option>
+                                            }
+                                        </select>
+                                        <small>@(row.Missing ? GearPresentation.Percent(row.Chance) : row.Current?.Value)</small>
+                                        @if (row.Missing && row.Current != null)
+                                        {
+                                            <span class="sg-from">@row.Current.Name · @row.Current.Value</span>
+                                        }
+                                    </div>
+                                }
+                                <GearObserved Item="entry" />
+                            </article>
+                        }
+                    </div>
+                }
+            </section>
+        }
+        else if (SelectedSection == "stat-overview")
         {
             <CombatStatOverviewView Snapshot="State" />
         }
+        else if (SelectedSection == "skill-planner")
+        {
+            <SkillPlannerView Draft="Arcana" DetectedClass="@PlannerClass" />
+        }
         else if (SelectedSection == "daevanion")
         {
-            <div class="cw-daevanion"><DaevanionBoardView /></div>
+            <CurrentBoards Character="State" Draft="Arcana" />
+        }
+        else if (SelectedSection == "arcana")
+        {
+            <ArcanaView DetectedClass="@PlannerClass" Draft="Arcana" />
         }
         else if (SelectedSection == "pantheon")
         {
@@ -48,6 +114,12 @@
 </section>
 
 @code {
+    private void PlannerChanged()
+    {
+        if (!_disposed) _ = InvokeAsync(StateHasChanged);
+    }
+    private ArcanaDraft? _arcana;
+    private ArcanaDraft Arcana => _arcana ??= Provider.GetService(typeof(ArcanaDraft)) as ArcanaDraft ?? new();
     [Parameter] public AchievementViewState? AchievementState { get; set; }
     [Parameter] public string? Faction { get; set; }
     [Parameter] public AchievementFavoriteSnapshot? Favorites { get; set; }
@@ -81,7 +153,11 @@
     private string SelectedSection => _section;
     protected override void OnInitialized()
     {
-        State = Character.Snapshot; SavedTitles = Character.SavedTitles; SavedWings = Character.SavedWings; Character.Changed += Refresh;
+        State = Character.Snapshot;
+        SavedTitles = Character.SavedTitles;
+        SavedWings = Character.SavedWings;
+        Character.Changed += Refresh;
+        Arcana.Changed += PlannerChanged;
         _genus = Provider.GetService(typeof(GenusInsightStateService)) as GenusInsightStateService;
         _genusFavorites = Provider.GetService(typeof(GenusInsightFavoriteService)) as GenusInsightFavoriteService;
         if (_genusFavorites is not null)
@@ -99,9 +175,16 @@
             PetState = CombatPetsPresentation.Create(_petProgress.ReadCollectionSnapshot());
         }
     }
+    private string? PlannerClass => State.IsFresh ? State.ClassId : Character.SelectedGearClass ?? Arcana.ClassId;
+    private void FollowCharacter() => Arcana.FollowCharacter(
+        State.IsFresh ? State.ProfileId : Character.SelectedProfile, State.Generation,
+        State.IsFresh ? State.ClassId : Character.SelectedGearClass);
+
     protected override void OnParametersSet()
     {
+        FollowCharacter();
         _section = CombatWorkspaceCatalog.NormalizeSection(Section);
+        Arcana.FocusSection(_section);
         UpdateGenusLease();
         ResetNavigationOnProfileChange();
     }
@@ -125,10 +208,11 @@
     private async Task SelectSection(string section)
     {
         _section = CombatWorkspaceCatalog.NormalizeSection(section);
+        Arcana.FocusSection(_section);
         UpdateGenusLease();
         await SectionChanged.InvokeAsync(_section);
     }
-    private void Refresh() { if (!_disposed) _ = InvokeAsync(() => { if (!_disposed) { State = Character.Snapshot; SavedTitles = Character.SavedTitles; SavedWings = Character.SavedWings; ResetNavigationOnProfileChange(); StateHasChanged(); } }); }
+    private void Refresh() { if (!_disposed) _ = InvokeAsync(() => { if (!_disposed) { State = Character.Snapshot; FollowCharacter(); SavedTitles = Character.SavedTitles; SavedWings = Character.SavedWings; ResetNavigationOnProfileChange(); StateHasChanged(); } }); }
     private void RefreshPets()
     {
         if (!_disposed) _ = InvokeAsync(() =>
@@ -189,7 +273,7 @@
     }
     public void Dispose()
     {
-        _disposed = true; Character.Changed -= Refresh;
+        _disposed = true; Arcana.Changed -= PlannerChanged; Character.Changed -= Refresh;
         _genusMenuLease?.Dispose(); _genusMenuLease = null;
         if (_genus is not null) _genus.Changed -= RefreshGenus;
         if (_genusFavorites is not null) _genusFavorites.Changed -= RefreshGenusFavorites;

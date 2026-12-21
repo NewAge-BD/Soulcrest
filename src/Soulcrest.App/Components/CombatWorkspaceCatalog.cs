@@ -10,9 +10,11 @@ public static class CombatWorkspaceCatalog
     public static IReadOnlyList<CombatWorkspaceSection> Sections { get; } = Array.AsReadOnly(new[]
     {
         new CombatWorkspaceSection("stat-overview", "Stat Overview"),
+        new CombatWorkspaceSection("skill-planner", "Skill Planner"),
+        new CombatWorkspaceSection("gear", "Gear"),
+        new CombatWorkspaceSection("arcana", "Arcana"),
         new CombatWorkspaceSection("daevanion", "Daevanion Board"),
         new CombatWorkspaceSection("wings", "Wings"),
-        new CombatWorkspaceSection("gear", "Gear"),
         new CombatWorkspaceSection("pets", "Pets"),
         new CombatWorkspaceSection("genus-insight", "Genus Insight"),
         new CombatWorkspaceSection("pantheon", "Pantheon"),
@@ -35,6 +37,8 @@ public static class CombatWorkspaceCatalog
     private static readonly IReadOnlyDictionary<string, string> Icons = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["stat-overview"] = "combat-icons/stat-overview.png", ["daevanion"] = "combat-icons/daevanion.png",
+        ["skill-planner"] = "combat-icons/planner.svg",
+        ["arcana"] = "combat-icons/arcana.svg",
         ["wings"] = "combat-icons/wings.png", ["gear"] = "combat-icons/gear.png", ["pets"] = "combat-icons/pets.png",
         ["genus-insight"] = "combat-icons/pets.png", ["pantheon"] = "combat-icons/pantheon.png",
         ["achievements"] = "combat-icons/achievements.png", ["titles"] = "combat-icons/titles.png",

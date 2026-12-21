@@ -172,6 +172,42 @@ public sealed class CharacterTitlePersistenceTests
         Assert.NotNull(fixture.State.SavedTitles);
     }
 
+    [Fact]
+    public void GearFollowsConfirmedLoginEvenBetweenCharactersOfSameClass()
+    {
+        using var f = new Fixture();
+        f.Login(101, 7, []);
+        var first = f.State.Snapshot;
+        var firstId = first.ProfileId!;
+        void Equip(int itemId)
+        {
+            var item = new CharacterEquipmentItem(itemId, new(10, 0, 0, 0, 0, 75, false, 1,
+                [], 0, [], [], [], [], [], [], [], [], 0)) { InstanceKey = 123 };
+            f.Source.CombatSnapshot = f.Source.CombatSnapshot with
+            {
+                Equipment = new(new([item]), NetworkCombatSourceStatus.Partial, true, At, 2, "own-observed-equipped-inventory")
+            };
+            f.Source.Raise();
+        }
+        Equip(110730105);
+        Assert.Equal(110730105, Assert.Single(f.State.ReadGear(f.State.Snapshot)).ItemId);
+        f.Login(102, 8, []);
+        Assert.Empty(f.State.ReadGear(first));
+        Assert.Empty(f.State.ReadGear(f.State.Snapshot));
+        Equip(110430048); // Ranger weapon cannot belong to this Cleric.
+        Assert.Empty(f.State.ReadGear(f.State.Snapshot));
+        Equip(110730046);
+        var secondId = f.State.Snapshot.ProfileId!;
+        Assert.NotEqual(firstId, secondId);
+        f.Login(101, 9, []);
+        Assert.Equal(110730105, Assert.Single(f.State.ReadGear(f.State.Snapshot)).ItemId);
+        var reloaded = new ExplorationService(f.Path, []);
+        Assert.Equal(110730105, Assert.Single(reloaded.SavedGear(firstId)!.Items).ItemId);
+        var second = Assert.Single(reloaded.SavedGear(secondId)!.Items);
+        Assert.Equal(110730046, second.ItemId);
+        Assert.Equal(0, second.InstanceKey);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "soulcrest-title-history-" + Guid.NewGuid().ToString("N"));

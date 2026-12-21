@@ -1,0 +1,54 @@
+@using Soulcrest.Core.Combat
+@using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
+@using static Soulcrest.App.Services.UiText
+
+@if (Draft.Problem != null || Draft.StorageError)
+{
+    <div class="sp-alert" role="alert">
+        @T(Draft.Problem ?? "Plan konnte nicht gespeichert werden.")
+        @if (Draft.Suggestion is { } alternative)
+        {
+            <button type="button" class="btn" @onclick="Draft.ApplySuggestion">
+                @SkillName(alternative.Id) · @T(alternative.Label) · @(alternative.Value < 0 ? T("Fixierung lösen") : "Lv. " + alternative.Value)
+            </button>
+        }
+    </div>
+}
+@if (Draft.Checking)
+{
+    <small role="status">@T("Verteilung wird geprüft …")</small>
+}
+@if (Draft.Solution != null && Draft.BoardDifferences.Any())
+{
+    <div class="sp-alert" role="status">
+        <b>Daevanion · @T("Ziellevel") → @T("Route")</b>
+        @foreach (int id in Draft.BoardDifferences)
+        {
+            <span>@SkillName(id) +@Draft.Solution.Levels[id].Board → +@Draft.BoardResult[id]</span>
+        }
+        <button class="btn" disabled="@Draft.Checking" @onclick="Draft.UseBoard">@T("Neu berechnen")</button>
+    </div>
+}
+else if (Draft.BoardResult.Count > 0 && Draft.Build.Skills.Values.Any(s => s.Target != null || s.Board != null))
+{
+    <p class="sp-summary" role="status">@T("Die verglichenen Board-Level stimmen mit dem Plan überein.")</p>
+}
+@if (Draft.Solution is { } plan && Section is not ("skill-planner" or "arcana" or "daevanion") && Draft.Build.Skills.Count > 0)
+{
+    var active = Draft.SoulbindBudget(SkillGear.Active);
+    var passive = Draft.SoulbindBudget(SkillGear.Passive);
+    <details class="sp-summary">
+        <summary>Skill Planner · @ClassName(Draft.ClassId) · @plan.Points / 383 @T("Skillpunkte") · Skill-Soulbinds · @T("Aktiv") @active.Used/@active.Capacity · @T("Passiv") @passive.Used/@passive.Capacity</summary>
+        @foreach (var (id, pin) in Draft.Build.Skills)
+        {
+            var row = plan.Levels[id];
+            <div><strong>@SkillName(id) · Lv. @row.Total</strong>
+                <span>@T("Ränge") +@row.Ranks</span><span>Board +@row.Board</span>
+                <span>Arcana +@row.Arcana</span><span>Gear +@row.Gear</span></div>
+        }
+    </details>
+}
+@code {
+    [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
+    [Parameter] public string? Section { get; set; }
+}

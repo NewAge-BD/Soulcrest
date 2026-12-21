@@ -362,6 +362,10 @@ public static class DiagnosticContributors
             "loot-market" => Market(), "loot-replay" => Replay(), "loot-alerts" => DropAlerts(),
             "loot-killfeed" => KillFeed(), "loot-abyss" => Abyss(),
             "loot-pve" or "loot-lifeskill" or "loot-sessions" or "loot-statistics" => Loot(),
+            "combat-arcana" or "combat-skill-planner" => Existing<ArcanaDraft>() is not { } draft ? Missing() : draft.Health is { } health
+                ? Result(health.Valid ? DiagnosticStatus.Healthy : DiagnosticStatus.Warning,
+                    ("cards", health.Cards), ("skills", health.Skills), ("goals", health.Goals), ("elapsedMs", health.ElapsedMs))
+                : Result(DiagnosticStatus.Waiting, ("calculated", false)),
             "character" => Character(), "combat-skills" => Skills(),
             "crafting-calculator" or "crafting-dependency-map" => Crafting(),
             "item-name-colors" => ItemNameColors(),

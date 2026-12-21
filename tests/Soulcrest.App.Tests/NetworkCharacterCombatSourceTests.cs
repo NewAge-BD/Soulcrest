@@ -736,6 +736,23 @@ public sealed class NetworkCharacterCombatSourceTests
         w.Write((byte)4); w.Write((ushort)0); w.Write((byte)5); w.Write((ushort)0); });
     private static byte[] Candidate(long character = 101, uint entity = 300) => Packet(0x3620, w =>
     { w.Write((ushort)0); V(w, entity); w.Write(0); w.Write(character); });
+    [Theory]
+    [InlineData(true, 5, "synthetic-own", true)]
+    [InlineData(false, 5, "synthetic-own", false)]
+    [InlineData(true, 20, "synthetic-own", false)]
+    [InlineData(true, 5, "other", false)]
+    public void InventoryBeforePreparationNeverBelongsToPreviousLogin(bool prepare, int at, string stream, bool accepted)
+    {
+        using var f = new Fixture();
+        f.Login();
+        f.Send(Packet(0x5611, w => { w.Write((ushort)528); w.Write(new byte[7]); }), 4, stream);
+        Assert.Null(f.Network.CombatSnapshot.Equipment.Value);
+        if (prepare) f.Send(Prepare(), at);
+        f.Send(Own(102, 301), at + 1);
+        Assert.Equal(102, f.Network.CombatSnapshot.Character!.Identity.CharacterId);
+        Assert.Equal(accepted, f.Network.CombatSnapshot.Equipment.IsFresh);
+    }
+
     private static byte[] Prepare() => Packet(0x3621, w => w.Write(new byte[46]));
     private static byte[] Own(long character = 101, uint entity = 300, uint maximumHp = 0, int maximumMp = 0, int classCode = 31,
         ushort server = 501) => Packet(0x3633, w =>

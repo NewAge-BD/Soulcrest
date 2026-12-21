@@ -43,7 +43,7 @@ public sealed class AbyssKillFeedRenderTests
 
     [Theory]
     [InlineData("Gladiator")] [InlineData("Templar")] [InlineData("Ranger")] [InlineData("Assassin")]
-    [InlineData("Elementalist")] [InlineData("Sorcerer")] [InlineData("Cleric")] [InlineData("Chanter")]
+    [InlineData("Elementalist")] [InlineData("Sorcerer")] [InlineData("Cleric")] [InlineData("Chanter")] [InlineData("Fighter")]
     public void KnownClassKeysUseExistingBundledOriginalIcons(string classId)
     {
         var asset = AbyssOpponentIconAssets.ClassAsset(classId);

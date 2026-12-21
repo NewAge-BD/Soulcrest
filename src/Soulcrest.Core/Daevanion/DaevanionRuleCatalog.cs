@@ -1,6 +1,5 @@
 using System.Collections.Frozen;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 
 namespace Soulcrest.Core.Daevanion;
@@ -19,13 +18,21 @@ public sealed class DaevanionRuleCatalog
     public static DaevanionRuleCatalog Default { get; } = new();
     public string Version => "2026-11-02-v4";
     public string CatalogFingerprint { get; }
+    private readonly string _beforeBrawler;
+
+    public bool MatchesCatalog(string classId, string fingerprint) =>
+        fingerprint == CatalogFingerprint || (classId != "Fighter" && fingerprint == _beforeBrawler);
+
+    private static string Fingerprint(IEnumerable<DaevanionBoard> boards) =>
+        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(boards)));
+
     public IReadOnlyList<DaevanionBoardRules> Boards { get; }
 
     private DaevanionRuleCatalog()
     {
         var catalog = DaevanionCatalog.Default;
-        CatalogFingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-            JsonSerializer.Serialize(catalog.Boards))));
+        CatalogFingerprint = Fingerprint(catalog.Boards);
+        _beforeBrawler = Fingerprint(catalog.Boards.Where(board => board.ClassId != "Fighter"));
         Boards = Array.AsReadOnly(catalog.Boards.Select(board =>
         {
             var positions = board.Nodes.ToDictionary(node => (node.Row, node.Column));

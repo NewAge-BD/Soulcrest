@@ -84,7 +84,7 @@ Redistributionsbedingungen. Auf Windows 10/11 wird die vorhandene Universal CRT 
 
 ## Spielgrafiken und Spieltexte
 
-Für Event-Timer, Daevanion-Boards, Charakterwerte, Titel, Achievements, Flügel, Pantheon, Jagdgebiete auf der Karte und die Rangentwicklung des Abyss
+Für Event-Timer, Arcana (ältere WebP-Motive aus AION2DB und AION2 Hub), Daevanion-Boards, Charakterwerte, Titel, Achievements, Flügel, Pantheon, Jagdgebiete auf der Karte und die Rangentwicklung des Abyss
 Rank Trackers bündelt Soulcrest einzelne Spielsymbole, Skillbilder und Spieltexte von Aion 2 lokal. Sie sind Eigentum von NCSOFT; eine freie Lizenz wird nicht behauptet.
 Es gibt keine Laufzeitabfragen.
 

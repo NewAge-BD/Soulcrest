@@ -33,6 +33,7 @@ public sealed class AbyssPlayerAppearanceMessageTests
     [InlineData(25, "Sorcerer")] [InlineData(28, "Sorcerer")]
     [InlineData(29, "Cleric")] [InlineData(32, "Cleric")]
     [InlineData(33, "Chanter")] [InlineData(36, "Chanter")]
+    [InlineData(45, "Fighter")] [InlineData(46, "Fighter")] [InlineData(47, "Fighter")] [InlineData(48, "Fighter")]
     public void StaticTemplateUsesTheSameClassKeysAsTheFullOwnForm(int template, string expected)
     {
         var player = Assert.IsType<AbyssPlayerAppearanceObservation>(AbyssPlayerAppearanceMessage.TryParse(Message(true, template: template).Bytes));

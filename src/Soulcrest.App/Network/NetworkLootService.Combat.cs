@@ -36,8 +36,20 @@ public sealed partial class NetworkLootService
         DateTimeOffset entered) where T : class => pending.Status == NetworkCombatSourceStatus.Unknown ? fallback :
         pending.ObservedAt is { } at && at > entered ? Conflict(fallback) : pending with { Sequence = ++_progressSequence };
 
+    // A login without 3620 can deliver 5611 while the previous Own is still bound.
+    // Keep only decoded equipment until Prepare and full Own on the same transport.
+    private sealed record GearEntry(string Stream, DateTimeOffset At, NetworkCombatDomain<CharacterEquipmentState> Gear,
+        DateTimeOffset? Prepared = null);
+    private GearEntry? _gearEntry;
+
+    private void InvalidateGearEntry(string stream)
+    {
+        if (stream == "*" || _gearEntry?.Stream == stream) _gearEntry = null;
+    }
+
     private void ResetCombatContext(bool softEntry = false, DateTimeOffset? at = null, TitleOwnershipEntry? entry = null)
     {
+        _gearEntry = null;
         ResetPantheonContext();
         var previousAchievementOwner = _combatSnapshot.Character ?? _achievementSnapshot?.Character;
         _combatOwnQualified = false;
@@ -133,6 +145,9 @@ public sealed partial class NetworkLootService
                 Pets = BindPending(pending.Pets, snapshot.Pets, own.ObservedAt.Value)
             };
         }
+        if (snapshot.Equipment is { IsFresh: true, Value: {} gear } &&
+            !GearHistory.Compatible(snapshot.ClassId, gear.Items))
+            snapshot = snapshot with { Equipment = NetworkCombatDomain<CharacterEquipmentState>.Unknown };
         RememberTitleOwnership(previousOwnership, snapshot.TitleOwnership, _identityStream!);
         _titleOwnershipTransitionStartedAt = null;
         _titleOwnershipTransitionCandidate = null;
@@ -203,6 +218,25 @@ public sealed partial class NetworkLootService
             && at >= candidate.StartedAt && (candidate.Prepared && candidate.PreparedAt is { } prepared && at >= prepared
                 || !candidate.Prepared && opcode is 0x5672 or 0x5679 or 0x5683 or 0xE226 or 0x5611 or 0x5684 or 0x561B)
             ? candidate : null;
+        // A full inventory has no owner field. Like the wallet baseline, bind it only
+        // through a matching entry transaction, never to the previous live character.
+        if (pending is null && opcode == 0x5611)
+        {
+            if (_entryCandidate != null || _identityStream != null && _identityStream != stream) return false;
+            var list = ApplyCombatMessage(NetworkCharacterCombatSnapshot.Empty, null, opcode, message, at, ++_progressSequence);
+            _gearEntry = new(stream, at, list.Equipment);
+            return false;
+        }
+        if (opcode == 0x561B && _gearEntry is { } entry && entry.Stream == stream)
+        {
+            if (at >= entry.At && at - entry.At <= (entry.Prepared == null ? TimeSpan.FromSeconds(10) : EntryCandidateLifetime))
+            {
+                var provisional = NetworkCharacterCombatSnapshot.Empty with { Equipment = entry.Gear };
+                _gearEntry = entry with { Gear = ApplyCombatMessage(provisional, null, opcode, message, at, ++_progressSequence).Equipment };
+                return false;
+            }
+            _gearEntry = null;
+        }
         if (own is null && pending is null) return false;
         if (own is not null && own.ObservedAt is { } entered && at < entered) return false;
         var snapshot = pending?.Combat ?? _combatSnapshot;

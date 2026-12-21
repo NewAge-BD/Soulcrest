@@ -196,7 +196,7 @@ public static class OwnIdentityMessage
     // User request 2026-10-20: class comes only from full MyCharAppear.detail.pcId (i32 LE).
     // Native PC rows use four gender/race variants per class. The local structural PC export,
     // independently inspected wire schema and own-PCAP observations (31, 28) agree on this bridge.
-    // Only the eight classes with a qualified Daevanion catalogue are supported; unknown stays null.
+    // Fighter is the client key for Brawler. Reserved blocks 37-44 remain unknown.
     internal static string? ClassIdForPcId(int pcId) => pcId switch
     {
         >= 5 and <= 8 => "Gladiator",
@@ -207,6 +207,7 @@ public static class OwnIdentityMessage
         >= 25 and <= 28 => "Sorcerer",
         >= 29 and <= 32 => "Cleric",
         >= 33 and <= 36 => "Chanter",
+        >= 45 and <= 48 => "Fighter",
         _ => null
     };
 

@@ -68,7 +68,7 @@ public sealed class CombatSourceModelTests
         Assert.Equal(16, catalog.PrimaryStatCurves.Count);
         Assert.All(catalog.PrimaryStatCurves, curve => Assert.Equal(1000, curve.Values.Count));
         Assert.Equal(900, catalog.BaseLevelTable.Count);
-        Assert.Equal(176, catalog.Skills.Count);
+        Assert.Equal(198, catalog.Skills.Count);
         var assassinHp = Assert.Single(catalog.PassiveEffects, row => row.EffectId == "1371000013");
         Assert.Equal(200m, assassinHp.ValueAt(1)); Assert.Equal(8000m, assassinHp.ValueAt(40));
         Assert.Equal(137100001, assassinHp.AbnormalId); Assert.True(assassinHp.HasUnconditionalPassiveChain);
@@ -446,6 +446,20 @@ public sealed class CombatSourceModelTests
             new() { StatId = "MaxHPRatio", Unit = CombatStatUnit.Percent, RawDivisor = 100 }],
         [new("HPMax", hpWeight, CombatStatUnit.Points), new("MaxHPRatio", ratioWeight, CombatStatUnit.Percent)],
         statRelations: [new("MaxHPRatio", "HPMax")]);
+    [Fact]
+    public void BrawlerPassiveRetainsLevelWithoutAssumingAnUnverifiedStatBonus()
+    {
+        var graph = Graph(Source("brawler") with
+        {
+            Skills = [new(19710000, DaevanionSkillKind.Passive, 5, CombatApplication.Confirmed)]
+        });
+        var result = CombatStatDerivation.Derive(graph);
+        Assert.Equal(5, Assert.Single(result.Skills).Level);
+        Assert.Equal(CombatKnowledgeStatus.Partial, result.Status);
+        Assert.Contains(result.MissingRequirements, reason => reason.Contains("19710000"));
+        Assert.Empty(result.Passives);
+    }
+
     private static CombatSourceGraph Graph(params CombatSource[] sources) => new() { Status = CombatKnowledgeStatus.Complete, Sources = sources };
     private static CombatSource Source(string id, params CombatEffect[] effects) => new() { Id = id, Status = CombatKnowledgeStatus.Complete, Effects = effects };
     private static CombatSource SkillSource(string id, int level) => new() { Id = id, Status = CombatKnowledgeStatus.Complete,

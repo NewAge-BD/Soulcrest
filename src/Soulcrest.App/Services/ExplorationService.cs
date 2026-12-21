@@ -30,6 +30,7 @@ public sealed class CharacterExploration
     public HashSet<string> Done { get; set; } = [];
     public int? ServerId { get; set; }
     public long? NetworkCharacterId { get; set; }
+    public CharacterGearHistory? Gear { get; set; }
     public CharacterTitleOwnershipHistory? TitleOwnership { get; set; }
     public CharacterWingOwnershipHistory? WingOwnership { get; set; }
     public CharacterPantheonHistory? Pantheon { get; set; }

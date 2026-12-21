@@ -45,6 +45,8 @@ public static class DiagnosticFeatureCatalog
         Feature("combat-pantheon", "Charakter", "Pantheon", "network"),
         Feature("combat-achievements", "Charakter", "Achievements", "network"),
         Feature("combat-titles", "Charakter", "Titles", "network"),
+        Feature("combat-skill-planner", "Charakter", "Skill Planner", "system"),
+        Feature("combat-arcana", "Charakter", "Arcana Calculator", "system"),
         Feature("combat-skills", "Charakter", "Skills", "network"),
         Feature("alerts", "Boss/Alerts", "Alerts und Erinnerungen", "system"),
         Feature("overlay-editor", "Overlays", "Overlay Editor", "system"),

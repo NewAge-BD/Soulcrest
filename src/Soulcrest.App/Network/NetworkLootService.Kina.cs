@@ -95,6 +95,8 @@ public sealed partial class NetworkLootService
             return;
         }
         var update = CurrencyInventoryMessage.TryParseChanges(message);
+        if (update != null && ArcanaOpening.Read(_ownCharacter, update) is { } opening)
+            Volatile.Write(ref _opening, opening);
         var ownBeforeAbyss = _ownCharacter;
         var revisionBeforeAbyss = _kinaAppliedRevision;
         ProcessAbyssInventoryChanges(update, at);

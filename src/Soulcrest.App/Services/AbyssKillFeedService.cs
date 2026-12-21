@@ -185,7 +185,7 @@ public sealed class AbyssKillFeedService : IDisposable
     };
 
     private static string? DisplayClassId(string? classId) => classId is "Gladiator" or "Templar" or "Ranger"
-        or "Assassin" or "Elementalist" or "Sorcerer" or "Cleric" or "Chanter" ? classId : null;
+        or "Assassin" or "Elementalist" or "Sorcerer" or "Cleric" or "Chanter" or "Fighter" ? classId : null;
 
     private void RaiseChanged()
     {

@@ -168,7 +168,7 @@ internal sealed class AbyssPlayerRegistry
     {
         entry.MetadataObservedAt = at;
         entry.ClassId = player.ClassId is "Gladiator" or "Templar" or "Ranger" or "Assassin"
-            or "Elementalist" or "Sorcerer" or "Cleric" or "Chanter" ? player.ClassId : null;
+            or "Elementalist" or "Sorcerer" or "Cleric" or "Chanter" or "Fighter" ? player.ClassId : null;
         entry.AbyssRankGrade = player.AbyssRankGrade is >= 1 and <= 19 ? player.AbyssRankGrade : null;
     }
 
