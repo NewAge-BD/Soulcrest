@@ -8,9 +8,10 @@
         <div class="cw-observed-cp"><span>@UiText.T("Beobachteter Ingame-CP")</span><strong data-native-combat-score>@Number(Snapshot.CurrentCombatScore)</strong></div>
     </div>
     <div class="cw-data-summary">
-        <span class="cw-status-dot @(Snapshot.IsFresh ? "known" : "missing")" aria-hidden="true"></span>
+        <span class="cw-status-dot @(Snapshot.IsFresh ? "known" : Saved ? "stale" : "missing")" aria-hidden="true"></span>
         <span data-display-known-count="@KnownRows">@UiText.F("{0} von {1} Werten zugeordnet", KnownRows, AllRows.Count)</span>
         <span>@(Snapshot.NativeStats.ObservedAt is { } at ? UiText.F("Stand: {0}", at.ToLocalTime().ToString("g", Culture)) : UiText.T("Noch keine eigenen Statdaten empfangen."))</span>
+        @if (Saved) { <span data-saved-stats>@UiText.T("Zuletzt gespeicherte Werte dieses Charakters")</span> }
         <InfoTip>@UiText.T("Die Werte deines Charakters werden direkt beobachtet oder aus belegten Zuordnungen und Rolltabellen abgeleitet. Fehlende Daten oder ungeklärte Zuordnungen bleiben als — sichtbar. Klicke auf einen Wert für seinen Belegstatus.")</InfoTip>
     </div>
 
@@ -39,6 +40,8 @@
 
 @code {
     [Parameter, EditorRequired] public CharacterCombatSnapshot Snapshot { get; set; } = CharacterCombatSnapshot.Empty;
+    /// <summary>The snapshot holds the last saved values; they stay visible and are labelled as saved.</summary>
+    [Parameter] public bool Saved { get; set; }
     private System.Globalization.CultureInfo Culture => System.Globalization.CultureInfo.GetCultureInfo(UiText.Language == "de" ? "de-DE" : "en-US");
     private IReadOnlyList<CharacterDisplayStatRow> AllRows = [];
     private IReadOnlyDictionary<string, CharacterDisplayStatRow> RowsById = new Dictionary<string, CharacterDisplayStatRow>();
@@ -53,7 +56,7 @@
     private CharacterDisplayStatRow Resolve(CombatStatOverviewRowDefinition definition)
     {
         var row = CombatStatOverviewCatalog.Resolve(definition, Snapshot.DisplayStats);
-        if ((!Snapshot.IsFresh || row.Status == CombatKnowledgeStatus.Stale) && (row.Value is not null || row.ObservedAt is not null || row.Status != CombatKnowledgeStatus.Unknown))
+        if (!Saved && (!Snapshot.IsFresh || row.Status == CombatKnowledgeStatus.Stale) && (row.Value is not null || row.ObservedAt is not null || row.Status != CombatKnowledgeStatus.Unknown))
             return row with { Value = null, UnroundedValue = null, Status = CombatKnowledgeStatus.Stale };
         return row;
     }

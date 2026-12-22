@@ -1,0 +1,158 @@
+using System.Text.Json;
+using Soulcrest.Core.Combat;
+using Soulcrest.Core.Daevanion;
+
+namespace Soulcrest.App.Services;
+
+/// <summary>A named copy of one character's own plan: skills, soulbinds, Arcana sets and accessory targets.</summary>
+public sealed record PlannerPreset(string Id, string Name, string ClassId, SkillBuild Build,
+    Dictionary<string, string> Sets, Dictionary<string, string[]> AccessoryTargets, DateTimeOffset SavedAt);
+
+/// <summary>User request 2026-12-22: the plan and any number of presets belong to one character profile.</summary>
+public sealed partial class ArcanaDraft
+{
+    public const int PresetLimit = 20;
+    public const int PresetNameLimit = 40;
+    private readonly Dictionary<string, List<PlannerPreset>> _presets = [];
+    private readonly Dictionary<string, string> _activePresets = [];
+    private string _key = "";
+
+    /// <summary>Own plans use "profile/class"; the plain class key is the older shared plan and the manual class preview.</summary>
+    private string KeyFor(string job) => _owner is { } owner && owner.Job == job ? owner.Profile + "/" + job : job;
+    private static string KeyClass(string key) => key[(key.LastIndexOf('/') + 1)..];
+    /// <summary>The older shared class plan stays the starting point until this character has an own one.</summary>
+    private T? Own<T>(Dictionary<string, T> values) where T : class =>
+        values.GetValueOrDefault(_key) ?? values.GetValueOrDefault(ClassId);
+    private Dictionary<string, string>? Sets => Own(_sets);
+
+    /// <summary>Null while another class is only previewed; presets always belong to a character.</summary>
+    public string? PresetProfile => _owner is { } owner && owner.Job == ClassId ? owner.Profile : null;
+    public IReadOnlyList<PlannerPreset> Presets => PresetProfile is { } profile && _presets.TryGetValue(profile, out var list)
+        ? list.Where(preset => preset.ClassId == ClassId).ToArray() : [];
+    public PlannerPreset? ActivePreset => PresetProfile is { } profile && _activePresets.TryGetValue(profile, out var id)
+        ? Presets.FirstOrDefault(preset => preset.Id == id) : null;
+    public bool PresetChanged => ActivePreset is { } preset && PresetProfile is { } profile &&
+        Fingerprint(preset.Build, preset.Sets, preset.AccessoryTargets) != Fingerprint(Build, Sets ?? [], AccessoriesOf(profile));
+
+    /// <summary>The current plan holds inputs that no preset of this character contains; loading a preset would lose them.</summary>
+    public bool PlanUnsaved
+    {
+        get
+        {
+            if (PresetProfile is not { } profile) return false;
+            var current = Fingerprint(Build, Sets ?? [], AccessoriesOf(profile));
+            return current != Fingerprint(new([], []), [], []) &&
+                Presets.All(preset => Fingerprint(preset.Build, preset.Sets, preset.AccessoryTargets) != current);
+        }
+    }
+
+    public const int MaximumMilestone = 20;
+    /// <summary>User request 2026-12-22: the active skills a preset plans at level 20 or higher, in catalogue order.
+    /// Without a target only the fixed sources count.</summary>
+    public static IReadOnlyList<(int Id, int Level)> PlannedMaximumSkills(PlannerPreset preset) =>
+        DaevanionCatalog.Default.Skills.Where(skill => skill.ClassId == preset.ClassId && skill.Kind == DaevanionSkillKind.Active)
+            .Select(skill => (skill.Id, Level: Planned(preset.Build.For(skill.Id)))).Where(row => row.Level >= MaximumMilestone).ToArray();
+    private static int Planned(SkillInput pin) => pin.Target ?? 1 + (pin.Ranks ?? 0) + (pin.Board ?? 0) + (pin.Arcana ?? 0) + (pin.Gear ?? 0);
+
+    public bool PresetNameAvailable(string? name, string? exceptId = null) => name?.Trim() is { Length: > 0 and <= PresetNameLimit } text
+        && Presets.All(preset => preset.Id == exceptId || !string.Equals(preset.Name, text, StringComparison.OrdinalIgnoreCase));
+
+    public bool AddPreset(string? name)
+    {
+        if (PresetProfile is not { } profile || Checking || Presets.Count >= PresetLimit || !PresetNameAvailable(name)) return false;
+        var preset = Capture(profile, Guid.NewGuid().ToString("N"), name!.Trim());
+        if (!_presets.TryGetValue(profile, out var list)) _presets[profile] = list = [];
+        list.Add(preset);
+        _activePresets[profile] = preset.Id;
+        return Commit();
+    }
+
+    /// <summary>Overwrites the active preset with the current plan.</summary>
+    public bool UpdatePreset()
+    {
+        if (PresetProfile is not { } profile || Checking || ActivePreset is not { } active) return false;
+        Replace(profile, Capture(profile, active.Id, active.Name));
+        return Commit();
+    }
+
+    public bool RenamePreset(string? name)
+    {
+        if (PresetProfile is not { } profile || ActivePreset is not { } active || !PresetNameAvailable(name, active.Id)) return false;
+        Replace(profile, active with { Name = name!.Trim() });
+        return Commit();
+    }
+
+    /// <summary>Removes only the saved copy; the current plan stays.</summary>
+    public bool DeletePreset()
+    {
+        if (PresetProfile is not { } profile || ActivePreset is not { } active) return false;
+        _presets[profile].RemoveAll(preset => preset.Id == active.Id);
+        _activePresets.Remove(profile);
+        return Commit();
+    }
+
+    /// <summary>The complete preset replaces the plan only after the planner accepted it.</summary>
+    public Task LoadPreset(string id)
+    {
+        if (PresetProfile is not { } profile || Presets.FirstOrDefault(preset => preset.Id == id) is not { } preset)
+            return Task.CompletedTask;
+        var key = _key;
+        return Submit(Copy(preset.Build), accepted: () =>
+        {
+            _sets[key] = new(preset.Sets);
+            foreach (var old in AccessoriesOf(profile).Keys) _accessoryTargets.Remove(old);
+            foreach (var (piece, values) in preset.AccessoryTargets) _accessoryTargets[piece] = [.. values];
+            _activePresets[profile] = preset.Id;
+        });
+    }
+
+    private PlannerPreset Capture(string profile, string id, string name) => new(id, name, ClassId, Copy(Build),
+        new(Sets ?? []), AccessoriesOf(profile), DateTimeOffset.UtcNow);
+
+    private void Replace(string profile, PlannerPreset preset)
+    {
+        var list = _presets[profile];
+        list[list.FindIndex(old => old.Id == preset.Id)] = preset;
+    }
+
+    private bool Commit()
+    {
+        Save();
+        Changed?.Invoke();
+        return !StorageError;
+    }
+
+    private Dictionary<string, string[]> AccessoriesOf(string profile) => _accessoryTargets
+        .Where(pair => pair.Key.StartsWith(profile + "/", StringComparison.Ordinal))
+        .ToDictionary(pair => pair.Key, pair => pair.Value.ToArray());
+
+    private static SkillBuild Copy(SkillBuild build) => build with { Skills = new(build.Skills), Gear = new(build.Gear) };
+
+    private static string Fingerprint(SkillBuild build, Dictionary<string, string> sets, Dictionary<string, string[]> accessories) =>
+        JsonSerializer.Serialize(new
+        {
+            Skills = build.Skills.Where(pair => pair.Value != new SkillInput()).OrderBy(pair => pair.Key).Select(pair => new { pair.Key, pair.Value }),
+            Gear = build.Gear.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new { pair.Key, pair.Value }),
+            // Kept automatic soulbinds are part of the saved plan as well.
+            Held = (build.Held ?? []).Where(pair => pair.Value?.Any(id => id > 0) == true).OrderBy(pair => pair.Key, StringComparer.Ordinal),
+            Sets = sets.OrderBy(pair => pair.Key, StringComparer.Ordinal),
+            Accessories = accessories.Where(pair => pair.Value.Any(value => value.Length > 0)).OrderBy(pair => pair.Key, StringComparer.Ordinal),
+        });
+
+    private void LoadPresets(Dictionary<string, List<PlannerPreset>>? presets, Dictionary<string, string>? active, HashSet<string> classes)
+    {
+        foreach (var (profile, list) in presets ?? [])
+        {
+            // One unreadable preset must fail the whole file; dropping it would delete it with the next save.
+            if (list == null || list.Any(p => p?.Id == null || p.Name == null || p.Sets == null || p.AccessoryTargets == null ||
+                p.Build?.Skills == null || p.Build.Gear == null || !classes.Contains(p.ClassId) ||
+                p.Build.Skills.Values.Any(s => s == null) || p.Build.Gear.Values.Any(g => g?.Lines == null)))
+                throw new InvalidDataException();
+            foreach (var preset in list)
+                foreach (var (piece, binding) in preset.Build.Gear.ToArray())
+                    preset.Build.Gear[piece] = SkillGear.Upgrade(preset.ClassId, piece, binding);
+            _presets[profile] = list;
+        }
+        foreach (var (profile, id) in active ?? []) _activePresets[profile] = id;
+    }
+}

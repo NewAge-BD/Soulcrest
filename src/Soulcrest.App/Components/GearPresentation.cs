@@ -62,6 +62,11 @@ public static class GearPresentation
         .SelectMany(detail => detail.SubStats.Concat(detail.SoulAdditionalSubStats)).Select(stat => stat.StatType).Distinct().Order()
         .Where(id => Stat(id) == $"Stat #{id}"));
 
+    /// <summary>Worn pieces without a bundled name, usually from a newer game update.</summary>
+    public static int UnidentifiedItems(IEnumerable<CharacterEquipmentItem> items) => items.Count(item =>
+        item.Detail.EquipSlot is > 0 and < 41 && SkillGear.Identify(item.ItemId) is null
+        && !Services.MonsterLootItemCatalog.Default.IsGear(item.ItemId));
+
     public static IEnumerable<Roll> Rolls(CharacterEquipmentDetail detail)
     {
         static Roll Attribute(CharacterStatValue stat, bool extra = false) =>

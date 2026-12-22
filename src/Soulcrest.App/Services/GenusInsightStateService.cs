@@ -13,13 +13,19 @@ public sealed class GenusInsightStateService : IDisposable
     private readonly GenusInsightFavoriteService _favorites;
     private readonly GenusMenuObservationService _menu;
     private readonly INetworkGenusInsightSource? _shared;
-    private readonly GenusActivePresetSelection _preset = new();
+    private readonly GenusActivePresetSelection _preset;
     private int _savingSelection, _refreshPending;
     private bool _disposed;
     public event Action? Changed;
     public GenusInsightStateService(CharacterCombatStateService character, GenusInsightFavoriteService favorites,
         GenusMenuObservationService menu, INetworkGenusInsightSource? shared = null)
+        : this(character, favorites, menu, shared, null) { }
+
+    /// <summary>The preset barrier must use the same clock as the menu frames it is compared with.</summary>
+    internal GenusInsightStateService(CharacterCombatStateService character, GenusInsightFavoriteService favorites,
+        GenusMenuObservationService menu, INetworkGenusInsightSource? shared, Func<long>? clock)
     {
+        _preset = new(clock);
         _character = character; _favorites = favorites; _menu = menu; _shared = shared;
         character.Changed += Refresh; favorites.Changed += Refresh; menu.Changed += Refresh; menu.FrameObserved += FreshMenuFrame;
         if (shared is not null) shared.GenusInsightChanged += Refresh;
@@ -42,6 +48,9 @@ public sealed class GenusInsightStateService : IDisposable
         };
     }
     public GenusInsightSnapshot Snapshot => ReadSnapshot(forNativeOverlay: false);
+    /// <summary>What the Genus Insight page shows. Overlays keep using <see cref="NativeOverlaySnapshot"/>.</summary>
+    public GenusInsightSnapshot ViewSnapshot => _disposed || !_character.TryViewOtherGenusInsight(out var saved) ? Snapshot
+        : saved is null ? GenusInsightSnapshot.Empty : GenusInsightProjection.CreateSaved(saved, _favorites.Snapshot.Favorites);
     internal GenusInsightSnapshot NativeOverlaySnapshot => ReadSnapshot(forNativeOverlay: true);
 
     private GenusInsightSnapshot ReadSnapshot(bool forNativeOverlay, bool retryOnChange = true)

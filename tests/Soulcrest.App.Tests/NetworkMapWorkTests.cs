@@ -175,6 +175,79 @@ public sealed class NetworkMapWorkTests
         Assert.True(f.Tracking.IsCurrentVisualContext(generation));
     }
 
+    [Fact]
+    public void UnusedMapIsReleasedAsAWholeWhileTheOwnMapStays()
+    {
+        using var f = new Fixture(references: true);
+        f.Context.ObserveOwn(100, 1, DateTimeOffset.UtcNow);
+        SetField(f.Tracking, "_currentMap", "synthetic-a");
+        var coarse = Field<Dictionary<string, MapLocator>>(f.Tracking, "_coarse");
+        var fine = Field<Dictionary<string, MapLocator>>(f.Tracking, "_fine");
+        var world = Field<Dictionary<string, MapLocator>>(f.Tracking, "_world");
+        world.Add("synthetic-b", new(coarse["synthetic-b"].Reference));
+        var references = new[] { coarse["synthetic-b"].Reference, fine["synthetic-b"].Reference };
+
+        Assert.Equal(0, f.Tracking.ReleaseUnusedMaps()); // the limit starts with the first look
+        Assert.Equal(2, f.Tracking.LoadedMapCount);
+        f.Tracking.UnusedMapLimit = TimeSpan.Zero;
+        Assert.Equal(1, f.Tracking.ReleaseUnusedMaps());
+
+        Assert.Equal(["synthetic-a"], coarse.Keys);
+        Assert.Equal(["synthetic-a"], fine.Keys);
+        Assert.Empty(world);
+        Assert.All(references, reference => Assert.Throws<ObjectDisposedException>(() => new MapLocator(reference)));
+        using var frame = new Mat(300, 300, MatType.CV_8UC3, Scalar.All(70));
+        f.Tracking.ProcessMiniMapFrame(new(0, 0, 300, 300), new(0, 0, 300, 300), frame, CancellationToken.None);
+        Assert.Contains(("synthetic-a", false), f.Searches);
+        Assert.Equal(0, f.Tracking.ReleaseUnusedMaps());
+    }
+
+    [Fact]
+    public void ForeignWorldMapStaysLoadedWhileItIsOpen()
+    {
+        using var f = new Fixture(references: true);
+        f.Context.ObserveOwn(100, 1, DateTimeOffset.UtcNow);
+        SetField(f.Tracking, "_currentMap", "synthetic-a");
+        SetField(f.Tracking, "_worldMapId", "synthetic-b");
+        SetField(f.Tracking, "_worldMapOpen", true);
+        f.Tracking.UnusedMapLimit = TimeSpan.Zero;
+        Assert.Equal(0, f.Tracking.ReleaseUnusedMaps());
+        SetField(f.Tracking, "_worldMapOpen", false);
+        Assert.Equal(1, f.Tracking.ReleaseUnusedMaps());
+    }
+
+    [Fact]
+    public void VisualFallbackKeepsEveryMapBecauseItSearchesThemAll()
+    {
+        using var f = new Fixture(networkEnabled: false, references: true);
+        f.Tracking.UnusedMapLimit = TimeSpan.Zero;
+        Assert.True(f.Tracking.UsesVisualFallback);
+        Assert.Equal(0, f.Tracking.ReleaseUnusedMaps());
+        Assert.Equal(2, f.Tracking.LoadedMapCount);
+    }
+
+    [Theory]
+    [InlineData(100)] // open world: before a detection
+    [InlineData(200)] // instance: tracking rests without capture
+    public async Task ProductionLoopReleasesUnusedMapsButNeverTheCurrentOne(int nativeMap)
+    {
+        using var f = new Fixture(references: true);
+        f.Context.ObserveOwn(nativeMap, 1, DateTimeOffset.UtcNow);
+        SetField(f.Tracking, "_currentMap", "synthetic-a");
+        f.Tracking.UnusedMapLimit = TimeSpan.FromMilliseconds(50);
+        Field<Dictionary<string, long>>(f.Tracking, "_mapUsedAt")["synthetic-b"] = Stopwatch.GetTimestamp() - Stopwatch.Frequency;
+        f.Tracking.Start();
+        Assert.True(await Task.Run(() => SpinWait.SpinUntil(() => f.Tracking.LoadedMapCount == 1, TimeSpan.FromSeconds(5))));
+        Assert.Equal(["synthetic-a"], Field<Dictionary<string, MapLocator>>(f.Tracking, "_coarse").Keys);
+        if (nativeMap == 200) Assert.Equal(0, f.Readbacks);
+        f.Tracking.Shutdown();
+        await Field<Task>(f.Tracking, "_loop").WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(f.Tracking.StatusIsError);
+    }
+
+    private static void SetField(object value, string field, object content) =>
+        value.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(value, content);
+
     private static T Field<T>(object value, string field) =>
         (T)value.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(value)!;
 

@@ -15,10 +15,10 @@ public sealed class CombatWingDisplayCatalogTests
     {
         var catalog = CombatWingDisplayCatalog.Default;
         Assert.Equal(26425393, catalog.MetadataBuild);
-        Assert.Equal(84, catalog.Count);
-        Assert.Equal(42, catalog.Entries.Values.Count(wing => wing.Race == "Dark"));
-        Assert.Equal(42, catalog.Entries.Values.Count(wing => wing.Race == "Light"));
-        Assert.Equal(46, catalog.Entries.Values.Select(wing => wing.IconPath).Distinct().Count());
+        Assert.Equal(108, catalog.Count);
+        Assert.Equal(54, catalog.Entries.Values.Count(wing => wing.Race == "Dark"));
+        Assert.Equal(54, catalog.Entries.Values.Count(wing => wing.Race == "Light"));
+        Assert.Equal(58, catalog.Entries.Values.Select(wing => wing.IconPath).Distinct().Count());
         foreach (var id in new[] { 30101100, 40101100 })
         {
             var wing = Assert.IsType<CombatWingDisplayEntry>(catalog.Find(id));

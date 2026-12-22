@@ -16,7 +16,11 @@ public sealed record CombatAchievementDisplayReward(string NameDe, string NameEn
     public int? ItemId { get; init; }
 }
 public sealed record CombatAchievementDisplayStage(int Id, string NameDe, string NameEn, string ConditionDe,
-    string ConditionEn, string? IconPath, long? NativeTarget, IReadOnlyList<CombatAchievementDisplayReward> Rewards);
+    string ConditionEn, string? IconPath, long? NativeTarget, IReadOnlyList<CombatAchievementDisplayReward> Rewards)
+{
+    /// <summary>False when only the family total or a single title reward is known for this stage.</summary>
+    public bool HasCompleteRewards { get; init; } = true;
+}
 public sealed record CombatAchievementDisplayDefinition(int Id, string? CategoryId, int? GroupId, string NameDe,
     string NameEn, string ConditionDe, string ConditionEn, string? IconPath, long? NativeTarget,
     IReadOnlyList<CombatAchievementDisplayReward> Rewards)
@@ -24,6 +28,8 @@ public sealed record CombatAchievementDisplayDefinition(int Id, string? Category
     public bool HasNativeName { get; init; } = true;
     public IReadOnlyList<CombatAchievementDisplayStage> Stages { get; init; } = [];
     public IReadOnlyList<int> UnknownStageIds { get; init; } = [];
+    /// <summary>Known reward sum of all stages, without title rewards, when the split per stage is not known.</summary>
+    public IReadOnlyList<CombatAchievementDisplayReward> TotalRewards { get; init; } = [];
 }
 
 /// <summary>
@@ -86,7 +92,7 @@ public sealed class CombatAchievementDisplayCatalog
             }
             foreach (var id in row.UnknownStageIds)
                 if (id <= 0 || !stageIds.Add(id)) throw new InvalidDataException("Invalid or duplicate unmapped achievement stage.");
-            var copy = row with { Rewards = FreezeRewards(row.Rewards), Stages = Array.AsReadOnly(stages.ToArray()),
+            var copy = row with { Rewards = FreezeRewards(row.Rewards), TotalRewards = FreezeRewards(row.TotalRewards), Stages = Array.AsReadOnly(stages.ToArray()),
                 UnknownStageIds = Array.AsReadOnly(row.UnknownStageIds.ToArray()) };
             if (!achievements.TryAdd(copy.Id, copy)) throw new InvalidDataException("Duplicate achievement display definition.");
         }

@@ -24,6 +24,22 @@ public sealed class ArcanaDraftTests
     }
 
     [Fact]
+    public void SavedGearFollowsTheCurrentCatalogue()
+    {
+        using var folder = new TempFolder();
+        var path = Path.Combine(folder.FullName, "drafts.json");
+        File.WriteAllText(path, """
+            {"Selection":"Cleric","Drafts":{},"Builds":{"Cleric":{"Skills":{},"Gear":{
+              "weapon":{"Item":"Yinglong Dragon Lord Mace","Lines":["Attack","-","Might","","Block","HP"],"Philosopher":"-"}}}}}
+            """);
+        var draft = new ArcanaDraft(path);
+        draft.Select("Cleric", null);
+        var weapon = draft.Editing.Gear["weapon"];
+        Assert.Equal("Noble Dragon Lord Mace", weapon.Item);
+        Assert.Equal(["Attack", "Might", "", "Block", "HP"], weapon.Lines);
+    }
+
+    [Fact]
     public void CardSetsAreIndependentOfGoalsAndPersistPerClass()
     {
         using var folder = new TempFolder();
@@ -146,5 +162,14 @@ public sealed class ArcanaDraftTests
         Assert.Equal(DiagnosticStatus.Healthy, result.Status);
         Assert.Equal(6, result.Facts["cards"]);
         Assert.Equal(22, result.Facts["skills"]);
+        Assert.Null(result.Facts["panelStage"]);
+        draft.ReportPanel("text", 2560, 1440);
+        draft.ReportPanel("read", 2560, 1440, 4, 3);
+        result = contributor.Collect("combat-arcana");
+        Assert.Equal("read", result.Facts["panelStage"]);
+        Assert.Equal(1, result.Facts["panelReads"]);
+        Assert.Equal(4, result.Facts["panelRows"]);
+        Assert.Equal(3, result.Facts["panelLevelsRead"]);
+        Assert.Equal(1, result.Facts["panelMisses"]);
     }
 }

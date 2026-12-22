@@ -1,0 +1,151 @@
+@using Soulcrest.App.Services
+@using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
+@inject IServiceProvider Provider
+@inject CharacterCombatStateService Character
+
+@if (Exploration is { } profiles)
+{
+    var active = profiles.ViewedId;
+    var live = Character.LiveProfile;
+    var preset = Draft.ActivePreset;
+    <div class="cw-profile-bar" data-character-profile-bar>
+        <label>@UiText.T("Charakterprofil")
+            <select value="@active" data-profile-select @onchange="e => ShowProfile(e.Value?.ToString())">
+                @foreach (var (id, name) in profiles.Characters)
+                {
+                    <option value="@id" selected="@(id == active)">@Label(profiles, id, name, live)</option>
+                }
+            </select>
+        </label>
+        @if (live is { Length: > 0 } && live != active)
+        {
+            <button type="button" class="btn" data-profile-live @onclick="() => ShowProfile(live)">@UiText.T("Zum eingeloggten Charakter")</button>
+        }
+        @if (Draft.PresetProfile is not null)
+        {
+            var busy = Draft.Checking;
+            var presets = Draft.Presets;
+            <ItemSelect Class="cw-preset-select" Label="@UiText.T("Preset")" Options="Options(presets)" Value="@Index(presets, preset)" Disabled="busy"
+                        Placeholder="@UiText.T(presets.Count == 0 ? "Noch kein Preset" : "Preset wählen")" ValueChanged="@(index => Choose(presets.ElementAtOrDefault(index)?.Id))" data-preset-select>
+                <SelectedContent Context="row">@row.Text</SelectedContent>
+                <OptionContent Context="row">
+                    @{ var planned = ArcanaDraft.PlannedMaximumSkills(presets[row.Value]); }
+                    <strong>@row.Text</strong>
+                    @if (planned.Count == 0) { <small data-preset-skills="0">@UiText.T("Kein aktiver Skill auf Level 20 geplant")</small> }
+                    else
+                    {
+                        <small>@UiText.T("Aktive Skills auf Level 20")</small>
+                        <span class="cw-preset-skills" data-preset-skills="@planned.Count">
+                            @foreach (var (id, level) in planned)
+                            {
+                                <span data-preset-skill="@id"><img src="@SkillIcon(id)" alt="" />@SkillName(id)@if (level > ArcanaDraft.MaximumMilestone) { <b>@level</b> }</span>
+                            }
+                        </span>
+                    }
+                </OptionContent>
+            </ItemSelect>
+            @if (_action is null)
+            {
+                @if (preset is not null)
+                {
+                    <button type="button" class="btn" data-preset-update disabled="@(busy || !Draft.PresetChanged)" @onclick="Update">@UiText.T("Änderungen speichern")</button>
+                    @if (Draft.PresetChanged)
+                    {
+                        <button type="button" class="btn" data-preset-revert disabled="@busy" @onclick="() => Load(preset.Id)">@UiText.T("Verwerfen")</button>
+                    }
+                    <button type="button" class="btn" data-preset-rename disabled="@busy" @onclick="@(() => Open("rename", preset.Name))">@UiText.T("Umbenennen")</button>
+                    <button type="button" class="btn" data-preset-delete disabled="@busy" @onclick="@(() => Open("delete", ""))">@UiText.T("Löschen")</button>
+                }
+                <button type="button" class="btn" data-preset-new disabled="@(busy || Draft.Presets.Count >= ArcanaDraft.PresetLimit)" @onclick="@(() => Open("new", ""))">@UiText.T("Als neues Preset speichern")</button>
+            }
+            else if (_action == "load")
+            {
+                <span>@UiText.F("Der aktuelle Plan ist in keinem Preset gespeichert. Preset „{0}“ trotzdem laden?", Draft.Presets.FirstOrDefault(p => p.Id == _choice)?.Name ?? "")</span>
+                <button type="button" class="btn" data-preset-confirm disabled="@busy" @onclick="() => Load(_choice)">@UiText.T("Trotzdem laden")</button>
+                <button type="button" class="btn" @onclick="Close">@UiText.T("Abbrechen")</button>
+            }
+            else if (_action == "delete")
+            {
+                <span>@UiText.F("Preset „{0}“ löschen? Der aktuelle Plan bleibt.", preset?.Name ?? "")</span>
+                <button type="button" class="btn" data-preset-confirm @onclick="Confirm">@UiText.T("Löschen")</button>
+                <button type="button" class="btn" @onclick="Close">@UiText.T("Abbrechen")</button>
+            }
+            else
+            {
+                <input autocomplete="off" spellcheck="false" maxlength="@ArcanaDraft.PresetNameLimit" aria-label="@UiText.T("Name des Presets")"
+                       placeholder="@UiText.T("Name des Presets")" @bind="_name" @bind:event="oninput" data-preset-name />
+                <button type="button" class="btn" data-preset-confirm disabled="@(busy || !NameOk)" @onclick="Confirm">@UiText.T("Speichern")</button>
+                <button type="button" class="btn" @onclick="Close">@UiText.T("Abbrechen")</button>
+                @if (_name.Trim().Length > 0 && !NameOk) { <small>@UiText.T("Diesen Namen gibt es schon.")</small> }
+            }
+            @if (Status(preset) is { } status) { <small role="status" data-preset-status>@status</small> }
+        }
+        @if (live is { Length: > 0 } && live != active)
+        {
+            <p>@UiText.T("Du siehst ein gespeichertes Profil mit den zuletzt gespeicherten Stats. Daevanion-Boards gibt es nur für den eingeloggten Charakter. Beim nächsten Welteintritt zeigt Soulcrest ihn wieder an.")</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
+    private ExplorationService? Exploration => Provider.GetService(typeof(ExplorationService)) as ExplorationService;
+    private string? _action, _message, _profile, _choice;
+    private string _name = "";
+    private bool NameOk => Draft.PresetNameAvailable(_name, _action == "rename" ? Draft.ActivePreset?.Id : null);
+
+    protected override void OnParametersSet()
+    {
+        if (_profile == Draft.PresetProfile) return;
+        _profile = Draft.PresetProfile; _message = null; Close();
+    }
+    private static string Label(ExplorationService profiles, string id, string name, string? live)
+    {
+        var job = profiles.SavedGear(id)?.ClassId;
+        return name + (job is null ? "" : " · " + ClassName(job)) + (id == live ? " · " + UiText.T("eingeloggt") : "");
+    }
+    // While playing, looking at another profile must not switch map targets, routes or overlays.
+    private void ShowProfile(string? id)
+    {
+        if (id is null) return;
+        if (Character.LiveProfile is { Length: > 0 }) Exploration?.View(id); else Exploration?.Select(id);
+    }
+    private Task Choose(string? id)
+    {
+        if (string.IsNullOrEmpty(id)) return Task.CompletedTask;
+        if (!Draft.PlanUnsaved) return Load(id);
+        Open("load", ""); _choice = id;
+        return Task.CompletedTask;
+    }
+    private void Open(string action, string name) { _action = action; _name = name; _message = null; }
+    // The list always shows the preset that is really active, also after a rejected or cancelled choice.
+    private static int? Index(IReadOnlyList<PlannerPreset> presets, PlannerPreset? active) =>
+        active is null ? null : presets.Select((preset, index) => (preset.Id, index)).First(row => row.Id == active.Id).index;
+    private static ItemSelectOption[] Options(IReadOnlyList<PlannerPreset> presets) => presets.Select((preset, index) =>
+        new ItemSelectOption(index, null, preset.Name, string.Join(", ", ArcanaDraft.PlannedMaximumSkills(preset).Select(row => row.Id + ":" + row.Level)))).ToArray();
+    private static string? SkillIcon(int id) => Soulcrest.Core.Daevanion.DaevanionCatalog.Default is var catalog
+        && catalog.GetSkill(id) is { } skill ? catalog.GetAsset(skill.ImageAssetId)?.Path : null;
+    private void Close() { _action = null; _choice = null; _name = ""; }
+    private async Task Load(string? id)
+    {
+        if (string.IsNullOrEmpty(id)) return;
+        Close(); _message = null;
+        await Draft.LoadPreset(id);
+        if (Draft.ActivePreset?.Id == id && !Draft.PresetChanged) _message = "Preset geladen.";
+    }
+    private void Update() => _message = Draft.UpdatePreset() ? "Preset gespeichert." : null;
+    private void Confirm()
+    {
+        var (done, message) = _action switch
+        {
+            "new" => (Draft.AddPreset(_name), "Preset gespeichert."),
+            "rename" => (Draft.RenamePreset(_name), "Preset umbenannt."),
+            _ => (Draft.DeletePreset(), "Preset gelöscht."),
+        };
+        _message = done ? message : null;
+        Close();
+    }
+    private string? Status(PlannerPreset? preset) => Draft.StorageError ? null
+        : preset is not null && Draft.PresetChanged ? UiText.T("Nicht gespeicherte Änderungen")
+        : _message is { } message ? UiText.T(message) : null;
+}

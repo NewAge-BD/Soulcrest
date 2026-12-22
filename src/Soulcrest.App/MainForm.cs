@@ -66,6 +66,9 @@ public sealed class MainForm : Form
 
     public IServiceProvider Services => _services;
 
+    // Assigned before the base constructor can report a size.
+    private readonly MainWindowVisibility _mainWindow = new();
+
     public MainForm()
     {
         Text = $"Soulcrest – Aion 2 Pet-Begleiter (Tester {AppPaths.Version})";
@@ -83,6 +86,7 @@ public sealed class MainForm : Form
         services.AddWindowsFormsBlazorWebView();
         services.AddSingleton<SettingsService>();
         services.AddSingleton<AppThemeRuntime>();
+        services.AddSingleton(_mainWindow);
         services.AddSingleton<OverlayHotkeyService>();
         services.AddSingleton(_diagnosticOverlayRuntime);
         services.AddSingleton<OverlayPlacementService>();
@@ -175,8 +179,12 @@ public sealed class MainForm : Form
             sp.GetRequiredService<MapTrackingService>(), sp.GetRequiredService<Network.NetworkLootService>(),
             DiagnosticContributors.Create(sp.GetRequiredService<DiagnosticServiceRegistry>())));
         services.AddSingleton<UpdateService>();
-        services.AddSingleton(_ => new ArcanaDraft(Path.Combine(AppPaths.DataDirectory, "skill-planner.json"),
-            Path.Combine(AppPaths.DataDirectory, "arcana-drafts.json")));
+        services.AddSingleton(sp => new ArcanaDraft(Path.Combine(AppPaths.DataDirectory, "skill-planner.json"),
+            Path.Combine(AppPaths.DataDirectory, "arcana-drafts.json")) {
+            WornCards = sp.GetRequiredService<ExplorationService>().WornArcana,
+            WornSets = sp.GetRequiredService<ExplorationService>().WornArcanaSets,
+            Loadouts = sp.GetRequiredService<ExplorationService>().SavedArcanaLoadouts
+        });
         services.AddSingleton<UiState>();
         services.AddSingleton<Soulcrest.App.OverlayEditorKit.IOverlayService>(_ => new Soulcrest.App.OverlayEditorKit.OverlayService());
         services.AddSingleton<OverlayEditorMarketService>();
@@ -209,7 +217,8 @@ public sealed class MainForm : Form
         var progress = _services.GetRequiredService<ProgressService>();
         _merchantOverlay = new MerchantOverlayForm(_services.GetRequiredService<MerchantService>(), _settings, _gameCapture);
         _arcanaOverlay = new ArcanaOverlayForm(_gameCapture, _services.GetRequiredService<Network.NetworkLootService>(),
-            _services.GetRequiredService<ArcanaDraft>(), _settings);
+            _services.GetRequiredService<ArcanaDraft>(), _settings,
+            own => _services.GetRequiredService<ExplorationService>().TryGetBoundCharacter(own)?.ProfileId);
         _daevanionOverlay = new DaevanionOverlayForm(_services.GetRequiredService<DaevanionService>(), _settings,
             _services.GetRequiredService<DaevanionPlanService>(), _services.GetRequiredService<DaevanionBoardEditService>());
         RestoreWindowBounds();
@@ -220,7 +229,7 @@ public sealed class MainForm : Form
             HostPage = "wwwroot/index.html",
             Services = _services,
         };
-        webView.RootComponents.Add<Main>("#app");
+        webView.RootComponents.Add<MainRoot>("#app");
         // Diagnosis only (as in Grindcrest): SOULCREST_WEBVIEW_DEBUG_PORT opens DevTools on 127.0.0.1, so the
         // live page can be inspected. Off unless the variable is set.
         var debugPort = int.TryParse(Environment.GetEnvironmentVariable("SOULCREST_WEBVIEW_DEBUG_PORT"), out var port) && port is > 1024 and < 65536 ? port : (int?)null;
@@ -771,6 +780,13 @@ public sealed class MainForm : Form
             s.MainWindowBounds = bounds;
             s.MainWindowMaximized = maximized;
         });
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        // The self-test never shows its window but still has to render every page.
+        if (!SmokeTest.Enabled) _mainWindow.Update(WindowState != FormWindowState.Minimized);
     }
 
     protected override void OnResizeEnd(EventArgs e)

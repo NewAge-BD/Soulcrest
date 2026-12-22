@@ -2389,7 +2389,7 @@
     },
     {
       "id": 11020077,
-      "nameDe": "Geheime Begrüßung",
+      "nameDe": "Nur für gute Menschen sichtbar",
       "nameEn": "Secret Handshake",
       "equipCategory": "Attack",
       "origin": "Quest",
@@ -2632,7 +2632,7 @@
     },
     {
       "id": 11020086,
-      "nameDe": "Bauplan der Ruine",
+      "nameDe": "Bauplan des Untergangs",
       "nameEn": "Blueprint of Ruin",
       "equipCategory": "Defense",
       "origin": "Quest",
@@ -3199,7 +3199,7 @@
     },
     {
       "id": 12010021,
-      "nameDe": "Wächter des Futters",
+      "nameDe": "Hüter der historischen Aufzeichnungen",
       "nameEn": "Archivist",
       "equipCategory": "Attack",
       "origin": "Adventure",
@@ -4037,7 +4037,7 @@
     },
     {
       "id": 12010051,
-      "nameDe": "Geräumiger als es aussieht",
+      "nameDe": "Geräumiger, als es aussieht",
       "nameEn": "Bigger Than It Looks",
       "equipCategory": "Etc",
       "origin": "Adventure",
@@ -4544,7 +4544,7 @@
     },
     {
       "id": 12010069,
-      "nameDe": "Die Türen sind verschlossen",
+      "nameDe": "Torwächter, öffne das Tor!",
       "nameEn": "The Doors Are Closed",
       "equipCategory": "Etc",
       "origin": "Adventure",
@@ -5159,7 +5159,7 @@
     },
     {
       "id": 12020010,
-      "nameDe": "Mit Eiern gegen Felsen",
+      "nameDe": "Mit Felsen gegen Eier",
       "nameEn": "Throwing Eggs at a Rock",
       "equipCategory": "Defense",
       "origin": "Adventure",
@@ -6323,7 +6323,7 @@
     },
     {
       "id": 13010020,
-      "nameDe": "Specia bis ins Mark",
+      "nameDe": "Spezial bis ins Mark",
       "nameEn": "Special to the Bone",
       "equipCategory": "Defense",
       "origin": "Growth",
@@ -6954,7 +6954,7 @@
     },
     {
       "id": 13020007,
-      "nameDe": "Specia-Schlächter",
+      "nameDe": "Spezial-Schlächter",
       "nameEn": "Special Executioner",
       "equipCategory": "Defense",
       "origin": "Challenge",
@@ -7985,7 +7985,7 @@
     },
     {
       "id": 13020046,
-      "nameDe": "Vollstrecker von Geschmiedeter Verenom",
+      "nameDe": "Vollstrecker des Agglomerierten Verenom",
       "nameEn": "Executioner of Agglomerated Verenom",
       "equipCategory": "Attack",
       "origin": "Challenge",
@@ -8120,7 +8120,7 @@
     },
     {
       "id": 13020051,
-      "nameDe": "Vollstrecker von Fressgieriger Egetis",
+      "nameDe": "Vollstrecker des Fressgierigen Egetis",
       "nameEn": "Executioner of Gluttonous Egetis.",
       "equipCategory": "Etc",
       "origin": "Challenge",
@@ -9268,6 +9268,33 @@
       ]
     },
     {
+      "id": 13030037,
+      "nameDe": "Luftwandler",
+      "nameEn": "Walking on Air",
+      "equipCategory": "Etc",
+      "origin": "Adventure",
+      "grade": "Rare",
+      "iconPath": "icons/combat/titles/other-emblem.png",
+      "equippedEffects": [
+        {
+          "statId": "BattleMPRegen",
+          "labelDe": "Natürliche MP-Regeneration (Kampf)",
+          "labelEn": "Combat Natural MP Regen",
+          "value": 27.0,
+          "unit": "Points"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "MPRegen",
+          "labelDe": "MP-Regeneration (Natürlich)",
+          "labelEn": "Natural MP Regen",
+          "value": 5.0,
+          "unit": "Points"
+        }
+      ]
+    },
+    {
       "id": 13040001,
       "nameDe": "Reisender der Kraohöhle",
       "nameEn": "Krao Cave Sightseer",
@@ -9925,10 +9952,10 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "PvEDamageDefense",
-          "labelDe": "Verteidigung (PvE)",
-          "labelEn": "PvE Defense",
-          "value": 160.0,
+          "statId": "MPRegen",
+          "labelDe": "MP-Regeneration (Natürlich)",
+          "labelEn": "Natural MP Regen",
+          "value": 11.0,
           "unit": "Points"
         }
       ],
@@ -9937,7 +9964,7 @@
           "statId": "HPMax",
           "labelDe": "LP",
           "labelEn": "HP",
-          "value": 20.0,
+          "value": 60.0,
           "unit": "Points"
         }
       ]
@@ -9952,19 +9979,19 @@
       "iconPath": "icons/combat/titles/other-emblem.png",
       "equippedEffects": [
         {
-          "statId": "MPRegen",
-          "labelDe": "MP-Regeneration (Natürlich)",
-          "labelEn": "Natural MP Regen",
-          "value": 15.0,
+          "statId": "Defense",
+          "labelDe": "Zusatzverteidigung",
+          "labelEn": "Defense Bonus",
+          "value": 100.0,
           "unit": "Points"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "MPMax",
-          "labelDe": "MP",
-          "labelEn": "MP",
-          "value": 10.0,
+          "statId": "CriticalResist",
+          "labelDe": "Krit.-Widerstand",
+          "labelEn": "Critical Hit Resist",
+          "value": 5.0,
           "unit": "Points"
         }
       ]
@@ -9979,19 +10006,19 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "DecreaseBackAttack",
-          "labelDe": "Schadensresistenz (Rückseitig)",
-          "labelEn": "Back Attack Damage Tolerance",
-          "value": 3.2,
+          "statId": "AmplifyBackAttack",
+          "labelDe": "Schadensverstärkung (Rückseitig)",
+          "labelEn": "Back Attack Damage Boost",
+          "value": 1.5,
           "unit": "Percent"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "Defense",
-          "labelDe": "Zusatzverteidigung",
-          "labelEn": "Defense Bonus",
-          "value": 10.0,
+          "statId": "PvEAddDamage",
+          "labelDe": "Angriffskraft (PvE)",
+          "labelEn": "PvE Attack",
+          "value": 2.0,
           "unit": "Points"
         }
       ]
@@ -10074,10 +10101,10 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "PvEDamageDefense",
-          "labelDe": "Verteidigung (PvE)",
-          "labelEn": "PvE Defense",
-          "value": 190.0,
+          "statId": "BattleMPRegen",
+          "labelDe": "Natürliche MP-Regeneration (Kampf)",
+          "labelEn": "Combat Natural MP Regen",
+          "value": 20.0,
           "unit": "Points"
         }
       ],
@@ -10086,7 +10113,7 @@
           "statId": "HPMax",
           "labelDe": "LP",
           "labelEn": "HP",
-          "value": 20.0,
+          "value": 60.0,
           "unit": "Points"
         }
       ]
@@ -10101,18 +10128,18 @@
       "iconPath": "icons/combat/titles/other-emblem.png",
       "equippedEffects": [
         {
-          "statId": "BattleMPRegen",
-          "labelDe": "Natürliche MP-Regeneration (Kampf)",
-          "labelEn": "Combat Natural MP Regen",
-          "value": 27.0,
+          "statId": "PvEDamageDefense",
+          "labelDe": "Verteidigung (PvE)",
+          "labelEn": "PvE Defense",
+          "value": 150.0,
           "unit": "Points"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "MPMax",
-          "labelDe": "MP",
-          "labelEn": "MP",
+          "statId": "Defense",
+          "labelDe": "Zusatzverteidigung",
+          "labelEn": "Defense Bonus",
           "value": 10.0,
           "unit": "Points"
         }
@@ -10128,18 +10155,18 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "Block",
-          "labelDe": "Block",
-          "labelEn": "Block",
-          "value": 64.0,
-          "unit": "Points"
+          "statId": "AmplifyFrontAttack",
+          "labelDe": "Schadensverstärkung (Frontal)",
+          "labelEn": "Front Attack Damage Boost",
+          "value": 1.5,
+          "unit": "Percent"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "Evasion",
-          "labelDe": "Zusatzausweichen",
-          "labelEn": "Evasion Bonus",
+          "statId": "Critical",
+          "labelDe": "Kritischer Treffer",
+          "labelEn": "Critical Hit",
           "value": 5.0,
           "unit": "Points"
         }
@@ -10284,10 +10311,10 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "BackAttackCriticalResist",
-          "labelDe": "Krit.-Widerstand (Rückseitig)",
-          "labelEn": "Back Attack Critical Hit Resist",
-          "value": 50.0,
+          "statId": "FrontAttackCriticalResist",
+          "labelDe": "Widerstand (Kritischer Treffer Frontal)",
+          "labelEn": "Front Attack Critical Hit Resist",
+          "value": 25.0,
           "unit": "Points"
         }
       ],
@@ -10296,7 +10323,7 @@
           "statId": "HPMax",
           "labelDe": "LP",
           "labelEn": "HP",
-          "value": 20.0,
+          "value": 60.0,
           "unit": "Points"
         }
       ]
@@ -10311,19 +10338,19 @@
       "iconPath": "icons/combat/titles/offensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 3.9,
+          "statId": "DecreaseBackAttack",
+          "labelDe": "Schadensresistenz (Rückseitig)",
+          "labelEn": "Back Attack Damage Tolerance",
+          "value": 1.5,
           "unit": "Percent"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "MPMax",
-          "labelDe": "MP",
-          "labelEn": "MP",
-          "value": 10.0,
+          "statId": "FrontAttackDefense",
+          "labelDe": "Verteidigung (Frontal)",
+          "labelEn": "Front Defense",
+          "value": 20.0,
           "unit": "Points"
         }
       ]
@@ -10338,18 +10365,18 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "DecreaseBackAttack",
-          "labelDe": "Schadensresistenz (Rückseitig)",
-          "labelEn": "Back Attack Damage Tolerance",
-          "value": 3.4,
+          "statId": "BossNpcAmplifyDamage",
+          "labelDe": "Schadensverstärkung (Boss)",
+          "labelEn": "Boss Damage Boost",
+          "value": 2.0,
           "unit": "Percent"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "Block",
-          "labelDe": "Block",
-          "labelEn": "Block",
+          "statId": "Accuracy",
+          "labelDe": "Zusatzpräzision",
+          "labelEn": "Accuracy Bonus",
           "value": 5.0,
           "unit": "Points"
         }
@@ -10433,10 +10460,10 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "Block",
-          "labelDe": "Block",
-          "labelEn": "Block",
-          "value": 72.0,
+          "statId": "BackAttackCriticalResist",
+          "labelDe": "Krit.-Widerstand (Rückseitig)",
+          "labelEn": "Back Attack Critical Hit Resist",
+          "value": 25.0,
           "unit": "Points"
         }
       ],
@@ -10445,7 +10472,7 @@
           "statId": "HPMax",
           "labelDe": "LP",
           "labelEn": "HP",
-          "value": 20.0,
+          "value": 60.0,
           "unit": "Points"
         }
       ]
@@ -10460,19 +10487,19 @@
       "iconPath": "icons/combat/titles/other-emblem.png",
       "equippedEffects": [
         {
-          "statId": "HPMax",
-          "labelDe": "LP",
-          "labelEn": "HP",
-          "value": 470.0,
-          "unit": "Points"
+          "statId": "DecreaseFrontAttack",
+          "labelDe": "Schadensresistenz (Frontal)",
+          "labelEn": "Front Attack Damage Tolerance",
+          "value": 1.5,
+          "unit": "Percent"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "MPMax",
-          "labelDe": "MP",
-          "labelEn": "MP",
-          "value": 10.0,
+          "statId": "BackAttackDefense",
+          "labelDe": "Verteidigung (Rückseitig)",
+          "labelEn": "Back Defense",
+          "value": 20.0,
           "unit": "Points"
         }
       ]
@@ -10487,19 +10514,19 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "CriticalResist",
-          "labelDe": "Krit.-Widerstand",
-          "labelEn": "Critical Hit Resist",
-          "value": 44.0,
-          "unit": "Points"
+          "statId": "PvEAmplifyDamage",
+          "labelDe": "Schadensverstärkung (PvE)",
+          "labelEn": "PvE Damage Boost",
+          "value": 2.0,
+          "unit": "Percent"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "Block",
-          "labelDe": "Block",
-          "labelEn": "Block",
-          "value": 5.0,
+          "statId": "FixingDamage",
+          "labelDe": "Zusatzangriffskraft",
+          "labelEn": "Attack Bonus",
+          "value": 1.0,
           "unit": "Points"
         }
       ]
@@ -10582,18 +10609,18 @@
       "iconPath": "icons/combat/titles/other-emblem.png",
       "equippedEffects": [
         {
-          "statId": "RestSPRegen",
-          "labelDe": "Natürliche SP-Regeneration (Nicht-Kampf)",
-          "labelEn": "Out-of-Combat Natural Stamina Regen",
-          "value": 21.0,
+          "statId": "PvEAddDamage",
+          "labelDe": "Angriffskraft (PvE)",
+          "labelEn": "PvE Attack",
+          "value": 13.0,
           "unit": "Points"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "PvEAddDamage",
-          "labelDe": "Angriffskraft (PvE)",
-          "labelEn": "PvE Attack",
+          "statId": "CriticalAddDamage",
+          "labelDe": "Krit.-Angriffskraft",
+          "labelEn": "Critical Attack",
           "value": 2.0,
           "unit": "Points"
         }
@@ -10612,23 +10639,23 @@
           "statId": "BlockPierce",
           "labelDe": "Penetration (Block)",
           "labelEn": "Block Penetration",
-          "value": 76.0,
+          "value": 40.0,
           "unit": "Points"
         },
         {
           "statId": "DefensePierce",
           "labelDe": "Penetration",
           "labelEn": "Penetration",
-          "value": 190.0,
+          "value": 200.0,
           "unit": "Points"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "Accuracy",
-          "labelDe": "Zusatzpräzision",
-          "labelEn": "Accuracy Bonus",
-          "value": 10.0,
+          "statId": "HPMax",
+          "labelDe": "LP",
+          "labelEn": "HP",
+          "value": 90.0,
           "unit": "Points"
         }
       ]
@@ -10643,20 +10670,20 @@
       "iconPath": "icons/combat/titles/offensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 3.3,
-          "unit": "Percent"
+          "statId": "RestSPRegen",
+          "labelDe": "Natürliche SP-Regeneration (Nicht-Kampf)",
+          "labelEn": "Out-of-Combat Natural Stamina Regen",
+          "value": 15.0,
+          "unit": "Points"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 0.5,
-          "unit": "Percent"
+          "statId": "CriticalResist",
+          "labelDe": "Krit.-Widerstand",
+          "labelEn": "Critical Hit Resist",
+          "value": 5.0,
+          "unit": "Points"
         }
       ]
     },
@@ -12443,6 +12470,122 @@
       ]
     },
     {
+      "id": 13051013,
+      "nameDe": "Meilenstein der Reise",
+      "nameEn": "Journey's Milestone",
+      "equipCategory": "Etc",
+      "origin": "Item",
+      "grade": "Unique",
+      "iconPath": "icons/combat/titles/other-emblem.png",
+      "equippedEffects": [
+        {
+          "statId": "CombatSpeed",
+          "labelDe": "Kampftempo",
+          "labelEn": "Combat Speed",
+          "value": 3.0,
+          "unit": "Percent"
+        },
+        {
+          "statId": "MaxMPRatio",
+          "labelDe": "MP +",
+          "labelEn": "MP increase",
+          "value": 3.0,
+          "unit": "Percent"
+        },
+        {
+          "statId": "HPMax",
+          "labelDe": "LP",
+          "labelEn": "HP",
+          "value": 900.0,
+          "unit": "Points"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "Accuracy",
+          "labelDe": "Zusatzpräzision",
+          "labelEn": "Accuracy Bonus",
+          "value": 10.0,
+          "unit": "Points"
+        }
+      ]
+    },
+    {
+      "id": 13051014,
+      "nameDe": "Alle Blicke auf sich ziehen",
+      "nameEn": "All Eyes on Me",
+      "equipCategory": "Attack",
+      "origin": "Item",
+      "grade": "Legend",
+      "iconPath": "icons/combat/titles/offensive-emblem.png",
+      "equippedEffects": [
+        {
+          "statId": "Critical",
+          "labelDe": "Kritischer Treffer",
+          "labelEn": "Critical Hit",
+          "value": 58.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "CriticalAddDamage",
+          "labelDe": "Krit.-Angriffskraft",
+          "labelEn": "Critical Attack",
+          "value": 44.0,
+          "unit": "Points"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "PvEAmplifyDamage",
+          "labelDe": "Schadensverstärkung (PvE)",
+          "labelEn": "PvE Damage Boost",
+          "value": 1.0,
+          "unit": "Percent"
+        }
+      ]
+    },
+    {
+      "id": 13051015,
+      "nameDe": "Weg des Helden",
+      "nameEn": "Hero's Path",
+      "equipCategory": "Defense",
+      "origin": "Item",
+      "grade": "Unique",
+      "iconPath": "icons/combat/titles/defensive-emblem.png",
+      "equippedEffects": [
+        {
+          "statId": "IronWall",
+          "labelDe": "Eisenwall",
+          "labelEn": "Endurance",
+          "value": 3.0,
+          "unit": "Percent"
+        },
+        {
+          "statId": "DecreaseDamage",
+          "labelDe": "Schadensresistenz",
+          "labelEn": "Damage Tolerance",
+          "value": 4.0,
+          "unit": "Percent"
+        },
+        {
+          "statId": "HPMax",
+          "labelDe": "LP",
+          "labelEn": "HP",
+          "value": 1000.0,
+          "unit": "Points"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "PvEDecreaseDamage",
+          "labelDe": "Schadensresistenz (PvE)",
+          "labelEn": "PvE Damage Tolerance",
+          "value": 1.0,
+          "unit": "Percent"
+        }
+      ]
+    },
+    {
       "id": 14020001,
       "nameDe": "Transzendenz [Saison 1] Bronze",
       "nameEn": "Transcendence [Season 1] Bronze",
@@ -13308,22 +13451,7 @@
       "origin": "Dungeon",
       "grade": "Common",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 1.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 1.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13334,22 +13462,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 1.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 1.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13360,22 +13473,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 3.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 3.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13386,22 +13484,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 4.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 4.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13412,22 +13495,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 5.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 5.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13438,48 +13506,18 @@
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 6.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 6.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030007,
-      "nameDe": "Transzendenz [Saison 2] Master",
-      "nameEn": "Transcendence [Season 2] Master",
+      "nameDe": "Transzendenz [Saison 2] Grand Master",
+      "nameEn": "Transcendence [Season 2] Grand Master",
       "equipCategory": "Defense",
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 7.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 7.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13490,22 +13528,7 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 8.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 8.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13516,48 +13539,18 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 9.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 9.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030010,
-      "nameDe": "Transzendenz [Saison 2] Ranglistenbelohnung",
-      "nameEn": "Transcendence [Season 2] Rank Reward",
+      "nameDe": "Transzendenz [Saison 2] Challenger 1",
+      "nameEn": "Transcendence [Season 2] Challenger 1",
       "equipCategory": "Defense",
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 10.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 10.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13568,22 +13561,7 @@
       "origin": "Dungeon",
       "grade": "Common",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 1.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 1.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13594,22 +13572,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 1.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 1.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13620,22 +13583,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 3.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 3.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13646,22 +13594,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 4.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 4.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13672,22 +13605,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 5.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 5.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13698,48 +13616,18 @@
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 6.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 6.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030017,
-      "nameDe": "Albtraum [Saison 2] Master",
-      "nameEn": "Nightmare [Season 2] Master",
+      "nameDe": "Albtraum [Saison 2] Grand Master",
+      "nameEn": "Nightmare [Season 2] Grand Master",
       "equipCategory": "Etc",
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 7.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 7.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13750,22 +13638,7 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 8.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 8.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13776,48 +13649,18 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 9.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 9.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030020,
-      "nameDe": "Albtraum [Saison 2] Ranglistenbelohnung",
-      "nameEn": "Nightmare [Season 2] Rank Reward",
+      "nameDe": "Albtraum [Saison 2] Challenger 1",
+      "nameEn": "Nightmare [Season 2] Challenger 1",
       "equipCategory": "Etc",
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 10.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 10.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13828,22 +13671,7 @@
       "origin": "Challenge",
       "grade": "Common",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 1.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 1.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13854,22 +13682,7 @@
       "origin": "Challenge",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 1.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 1.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13880,22 +13693,7 @@
       "origin": "Challenge",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 3.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 3.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13906,22 +13704,7 @@
       "origin": "Challenge",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 4.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 4.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13932,22 +13715,7 @@
       "origin": "Challenge",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 5.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 5.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13958,22 +13726,7 @@
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 6.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 6.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -13984,22 +13737,7 @@
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 7.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 7.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14010,22 +13748,7 @@
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 8.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 8.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14036,22 +13759,7 @@
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 9.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 9.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14062,22 +13770,7 @@
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 10.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 10.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14088,22 +13781,7 @@
       "origin": "Challenge",
       "grade": "Common",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 1.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 1.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14114,22 +13792,7 @@
       "origin": "Challenge",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 1.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 1.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14140,22 +13803,7 @@
       "origin": "Challenge",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 3.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 3.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14166,22 +13814,7 @@
       "origin": "Challenge",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 4.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 4.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14192,22 +13825,7 @@
       "origin": "Challenge",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 5.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 5.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14218,22 +13836,7 @@
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 6.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 6.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14244,22 +13847,7 @@
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 7.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 7.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14270,22 +13858,7 @@
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 8.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 8.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14296,22 +13869,7 @@
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 9.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 9.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14322,490 +13880,205 @@
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 10.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 10.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030041,
-      "nameDe": "Abyss [Saison 2] Rang-9-Soldat",
-      "nameEn": "Abyss [Season 2] Ninth-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-9-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Ninth-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Common",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 1.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 1.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030042,
-      "nameDe": "Abyss [Saison 2] Rang-8-Soldat",
-      "nameEn": "Abyss [Season 2] Eighth-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-8-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Eighth-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Common",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 1.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 1.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030043,
-      "nameDe": "Abyss [Saison 2] Rang-7-Soldat",
-      "nameEn": "Abyss [Season 2] Seventh-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-7-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Seventh-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Common",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 2.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 2.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030044,
-      "nameDe": "Abyss [Saison 2] Rang-6-Soldat",
-      "nameEn": "Abyss [Season 2] Sixth-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-6-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Sixth-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 2.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 2.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030045,
-      "nameDe": "Abyss [Saison 2] Rang-5-Soldat",
-      "nameEn": "Abyss [Season 2] Fifth-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-5-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Fifth-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 3.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 3.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030046,
-      "nameDe": "Abyss [Saison 2] Rang-4-Soldat",
-      "nameEn": "Abyss [Season 2] Fourth-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-4-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Fourth-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 3.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 3.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030047,
-      "nameDe": "Abyss [Saison 2] Rang-3-Soldat",
-      "nameEn": "Abyss [Season 2] Third-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-3-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Third-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 4.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 4.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030048,
-      "nameDe": "Abyss [Saison 2] Rang-2-Soldat",
-      "nameEn": "Abyss [Season 2] Second-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-2-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Second-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 4.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 4.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030049,
-      "nameDe": "Abyss [Saison 2] Rang-1-Soldat",
-      "nameEn": "Abyss [Season 2] First-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-1-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] First-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 5.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 5.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030050,
-      "nameDe": "Abyss [Saison 2] 1-Stern-Offizier",
-      "nameEn": "Abyss [Season 2] 1-Star Officer",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] 1-Stern-Offizier",
+      "nameEn": "Abyss [Season 2 First Half] 1-Star Officer",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 5.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 5.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030051,
-      "nameDe": "Abyss [Saison 2] 2-Sterne-Offizier",
-      "nameEn": "Abyss [Season 2] 2-Star Officer",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] 2-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 First Half] 2-Star Officer",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 6.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 6.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030052,
-      "nameDe": "Abyss [Saison 2] 3-Sterne-Offizier",
-      "nameEn": "Abyss [Season 2] 3-Star Officer",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] 3-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 First Half] 3-Star Officer",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 6.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 6.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030053,
-      "nameDe": "Abyss [Saison 2] 4-Sterne-Offizier",
-      "nameEn": "Abyss [Season 2] 4-Star Officer",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] 4-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 First Half] 4-Star Officer",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 7.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 7.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030054,
-      "nameDe": "Abyss [Saison 2] 5-Sterne-Offizier",
-      "nameEn": "Abyss [Season 2] 5-Star Officer",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] 5-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 First Half] 5-Star Officer",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 7.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 7.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030055,
-      "nameDe": "Abyss [Saison 2] General",
-      "nameEn": "Abyss [Season 2] General",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] General",
+      "nameEn": "Abyss [Season 2 First Half] General",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 8.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 8.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030056,
-      "nameDe": "Abyss [Saison 2] Großgeneral",
-      "nameEn": "Abyss [Season 2] Marshal",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Großgeneral",
+      "nameEn": "Abyss [Season 2 First Half] Marshal",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 8.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 8.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030057,
-      "nameDe": "Abyss [Saison 2] Kommandant",
-      "nameEn": "Abyss [Season 2] Commander",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Kommandant",
+      "nameEn": "Abyss [Season 2 First Half] Commander",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 9.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 9.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030058,
-      "nameDe": "Abyss [Saison 2] Oberbefehlshaber",
-      "nameEn": "Abyss [Season 2] Supreme Commander",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Oberbefehlshaber",
+      "nameEn": "Abyss [Season 2 First Half] Supreme Commander",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 10.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 10.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14816,22 +14089,7 @@
       "origin": "Dungeon",
       "grade": "Common",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 1.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 1.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14842,22 +14100,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 1.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 1.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14868,22 +14111,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 3.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 3.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14894,22 +14122,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 4.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 4.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14920,22 +14133,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 5.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 5.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14946,48 +14144,18 @@
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 6.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 6.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030065,
-      "nameDe": "Aszensusritus [Saison 2] Master",
-      "nameEn": "Ascension Trial [Season 2] Master",
+      "nameDe": "Aszensusritus [Saison 2] Grand Master",
+      "nameEn": "Ascension Trial [Season 2] Grand Master",
       "equipCategory": "Defense",
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 7.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 7.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -14998,22 +14166,7 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 8.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 8.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -15024,48 +14177,18 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 9.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 9.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 14030068,
-      "nameDe": "Aszensusritus [Saison 2] Ranglistenbelohnung",
-      "nameEn": "Ascension Trial [Season 2] Rank Reward",
+      "nameDe": "Aszensusritus [Saison 2] Challenger 1",
+      "nameEn": "Ascension Trial [Season 2] Challenger 1",
       "equipCategory": "Defense",
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 10.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 10.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -15076,22 +14199,7 @@
       "origin": "Dungeon",
       "grade": "Common",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 1.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 1.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -15102,22 +14210,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 1.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 1.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -15128,22 +14221,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 3.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 3.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -15154,22 +14232,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 4.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 4.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -15180,22 +14243,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 5.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 5.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -15206,22 +14254,7 @@
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 6.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 6.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -15232,22 +14265,7 @@
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 7.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 7.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -15258,22 +14276,7 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 8.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 8.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -15284,22 +14287,7 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 9.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 9.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -15310,22 +14298,205 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 10.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 10.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030079,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-9-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Ninth-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Common",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030080,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-8-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Eighth-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Common",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030081,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-7-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Seventh-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Common",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030082,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-6-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Sixth-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Rare",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030083,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-5-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Fifth-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Rare",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030084,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-4-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Fourth-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Rare",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030085,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-3-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Third-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Legend",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030086,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-2-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Second-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Legend",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030087,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-1-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] First-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Legend",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030088,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] 1-Stern-Offizier",
+      "nameEn": "Abyss [Season 2 Second Half] 1-Star Officer",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Unique",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030089,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] 2-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 Second Half] 2-Star Officer",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Unique",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030090,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] 3-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 Second Half] 3-Star Officer",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Unique",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030091,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] 4-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 Second Half] 4-Star Officer",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Unique",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030092,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] 5-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 Second Half] 5-Star Officer",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Unique",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030093,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] General",
+      "nameEn": "Abyss [Season 2 Second Half] General",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Epic",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030094,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Großgeneral",
+      "nameEn": "Abyss [Season 2 Second Half] Marshal",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Epic",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030095,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Kommandant",
+      "nameEn": "Abyss [Season 2 Second Half] Commander",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Epic",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 14030096,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Oberbefehlshaber",
+      "nameEn": "Abyss [Season 2 Second Half] Supreme Commander",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Epic",
+      "iconPath": null,
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -16837,7 +16008,7 @@
     },
     {
       "id": 19033003,
-      "nameDe": "Teste Daeva",
+      "nameDe": "Daeva-Tester",
       "nameEn": "Test Daeva",
       "equipCategory": "None",
       "origin": "Adventure",
@@ -19231,7 +18402,7 @@
     },
     {
       "id": 21020077,
-      "nameDe": "Von Pontius zu Pilatus",
+      "nameDe": "Schulden mit Schulden tilgen",
       "nameEn": "Borrowing From Peter To Pay Paul",
       "equipCategory": "Attack",
       "origin": "Quest",
@@ -19312,7 +18483,7 @@
     },
     {
       "id": 21020080,
-      "nameDe": "Ohne Festsetzung",
+      "nameDe": "Entfesselt",
       "nameEn": "No Restraint",
       "equipCategory": "Defense",
       "origin": "Quest",
@@ -20778,7 +19949,7 @@
     {
       "id": 22010048,
       "nameDe": "Flugverbotszone",
-      "nameEn": "No-Fly Zone",
+      "nameEn": "This is a No-Fly Zone",
       "equipCategory": "Etc",
       "origin": "Adventure",
       "grade": "Legend",
@@ -21332,7 +20503,7 @@
     },
     {
       "id": 22010067,
-      "nameDe": "Hüter eines falschen Schicksals",
+      "nameDe": "Brecher des falschen Schicksals",
       "nameEn": "Guardian of a False Fate",
       "equipCategory": "Attack",
       "origin": "Adventure",
@@ -22245,7 +21416,7 @@
     },
     {
       "id": 22020018,
-      "nameDe": "Direkt hineingetappt",
+      "nameDe": "Eine offensichtliche Falle",
       "nameEn": "Walked Right Into It",
       "equipCategory": "Etc",
       "origin": "Adventure",
@@ -23165,7 +22336,7 @@
     },
     {
       "id": 23010020,
-      "nameDe": "Specia bis ins Mark",
+      "nameDe": "Spezial bis ins Mark",
       "nameEn": "Special to the Bone",
       "equipCategory": "Defense",
       "origin": "Growth",
@@ -23796,7 +22967,7 @@
     },
     {
       "id": 23020007,
-      "nameDe": "Specia-Schlächter",
+      "nameDe": "Spezial-Schlächter",
       "nameEn": "Special Executioner",
       "equipCategory": "Defense",
       "origin": "Challenge",
@@ -24201,7 +23372,7 @@
     },
     {
       "id": 23020022,
-      "nameDe": "Vollstrecker von Drakan-Bataillonswaffe Guruta",
+      "nameDe": "Vollstrecker von Bataillonswaffe Guruta (Drakan)",
       "nameEn": "Executioner of Drakan Battalion Weapon Guruta",
       "equipCategory": "Etc",
       "origin": "Challenge",
@@ -26110,6 +25281,33 @@
       ]
     },
     {
+      "id": 23030037,
+      "nameDe": "Luftwandler",
+      "nameEn": "Walking on Air",
+      "equipCategory": "Etc",
+      "origin": "Adventure",
+      "grade": "Rare",
+      "iconPath": "icons/combat/titles/other-emblem.png",
+      "equippedEffects": [
+        {
+          "statId": "BattleMPRegen",
+          "labelDe": "Natürliche MP-Regeneration (Kampf)",
+          "labelEn": "Combat Natural MP Regen",
+          "value": 27.0,
+          "unit": "Points"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "MPRegen",
+          "labelDe": "MP-Regeneration (Natürlich)",
+          "labelEn": "Natural MP Regen",
+          "value": 5.0,
+          "unit": "Points"
+        }
+      ]
+    },
+    {
       "id": 23040001,
       "nameDe": "Reisender der Kraohöhle",
       "nameEn": "Krao Cave Sightseer",
@@ -26767,10 +25965,10 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "PvEDamageDefense",
-          "labelDe": "Verteidigung (PvE)",
-          "labelEn": "PvE Defense",
-          "value": 160.0,
+          "statId": "MPRegen",
+          "labelDe": "MP-Regeneration (Natürlich)",
+          "labelEn": "Natural MP Regen",
+          "value": 11.0,
           "unit": "Points"
         }
       ],
@@ -26779,7 +25977,7 @@
           "statId": "HPMax",
           "labelDe": "LP",
           "labelEn": "HP",
-          "value": 20.0,
+          "value": 60.0,
           "unit": "Points"
         }
       ]
@@ -26794,19 +25992,19 @@
       "iconPath": "icons/combat/titles/other-emblem.png",
       "equippedEffects": [
         {
-          "statId": "MPRegen",
-          "labelDe": "MP-Regeneration (Natürlich)",
-          "labelEn": "Natural MP Regen",
-          "value": 15.0,
+          "statId": "Defense",
+          "labelDe": "Zusatzverteidigung",
+          "labelEn": "Defense Bonus",
+          "value": 100.0,
           "unit": "Points"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "MPMax",
-          "labelDe": "MP",
-          "labelEn": "MP",
-          "value": 10.0,
+          "statId": "CriticalResist",
+          "labelDe": "Krit.-Widerstand",
+          "labelEn": "Critical Hit Resist",
+          "value": 5.0,
           "unit": "Points"
         }
       ]
@@ -26821,19 +26019,19 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "DecreaseBackAttack",
-          "labelDe": "Schadensresistenz (Rückseitig)",
-          "labelEn": "Back Attack Damage Tolerance",
-          "value": 3.2,
+          "statId": "AmplifyBackAttack",
+          "labelDe": "Schadensverstärkung (Rückseitig)",
+          "labelEn": "Back Attack Damage Boost",
+          "value": 1.5,
           "unit": "Percent"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "Defense",
-          "labelDe": "Zusatzverteidigung",
-          "labelEn": "Defense Bonus",
-          "value": 10.0,
+          "statId": "PvEAddDamage",
+          "labelDe": "Angriffskraft (PvE)",
+          "labelEn": "PvE Attack",
+          "value": 2.0,
           "unit": "Points"
         }
       ]
@@ -26916,10 +26114,10 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "PvEDamageDefense",
-          "labelDe": "Verteidigung (PvE)",
-          "labelEn": "PvE Defense",
-          "value": 190.0,
+          "statId": "BattleMPRegen",
+          "labelDe": "Natürliche MP-Regeneration (Kampf)",
+          "labelEn": "Combat Natural MP Regen",
+          "value": 20.0,
           "unit": "Points"
         }
       ],
@@ -26928,7 +26126,7 @@
           "statId": "HPMax",
           "labelDe": "LP",
           "labelEn": "HP",
-          "value": 20.0,
+          "value": 60.0,
           "unit": "Points"
         }
       ]
@@ -26943,18 +26141,18 @@
       "iconPath": "icons/combat/titles/other-emblem.png",
       "equippedEffects": [
         {
-          "statId": "BattleMPRegen",
-          "labelDe": "Natürliche MP-Regeneration (Kampf)",
-          "labelEn": "Combat Natural MP Regen",
-          "value": 27.0,
+          "statId": "PvEDamageDefense",
+          "labelDe": "Verteidigung (PvE)",
+          "labelEn": "PvE Defense",
+          "value": 150.0,
           "unit": "Points"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "MPMax",
-          "labelDe": "MP",
-          "labelEn": "MP",
+          "statId": "Defense",
+          "labelDe": "Zusatzverteidigung",
+          "labelEn": "Defense Bonus",
           "value": 10.0,
           "unit": "Points"
         }
@@ -26970,18 +26168,18 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "Block",
-          "labelDe": "Block",
-          "labelEn": "Block",
-          "value": 64.0,
-          "unit": "Points"
+          "statId": "AmplifyFrontAttack",
+          "labelDe": "Schadensverstärkung (Frontal)",
+          "labelEn": "Front Attack Damage Boost",
+          "value": 1.5,
+          "unit": "Percent"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "Evasion",
-          "labelDe": "Zusatzausweichen",
-          "labelEn": "Evasion Bonus",
+          "statId": "Critical",
+          "labelDe": "Kritischer Treffer",
+          "labelEn": "Critical Hit",
           "value": 5.0,
           "unit": "Points"
         }
@@ -27126,10 +26324,10 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "BackAttackCriticalResist",
-          "labelDe": "Krit.-Widerstand (Rückseitig)",
-          "labelEn": "Back Attack Critical Hit Resist",
-          "value": 50.0,
+          "statId": "FrontAttackCriticalResist",
+          "labelDe": "Widerstand (Kritischer Treffer Frontal)",
+          "labelEn": "Front Attack Critical Hit Resist",
+          "value": 25.0,
           "unit": "Points"
         }
       ],
@@ -27138,7 +26336,7 @@
           "statId": "HPMax",
           "labelDe": "LP",
           "labelEn": "HP",
-          "value": 20.0,
+          "value": 60.0,
           "unit": "Points"
         }
       ]
@@ -27153,19 +26351,19 @@
       "iconPath": "icons/combat/titles/offensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 3.9,
+          "statId": "DecreaseBackAttack",
+          "labelDe": "Schadensresistenz (Rückseitig)",
+          "labelEn": "Back Attack Damage Tolerance",
+          "value": 1.5,
           "unit": "Percent"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "MPMax",
-          "labelDe": "MP",
-          "labelEn": "MP",
-          "value": 10.0,
+          "statId": "FrontAttackDefense",
+          "labelDe": "Verteidigung (Frontal)",
+          "labelEn": "Front Defense",
+          "value": 20.0,
           "unit": "Points"
         }
       ]
@@ -27180,18 +26378,18 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "DecreaseBackAttack",
-          "labelDe": "Schadensresistenz (Rückseitig)",
-          "labelEn": "Back Attack Damage Tolerance",
-          "value": 3.4,
+          "statId": "BossNpcAmplifyDamage",
+          "labelDe": "Schadensverstärkung (Boss)",
+          "labelEn": "Boss Damage Boost",
+          "value": 2.0,
           "unit": "Percent"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "Block",
-          "labelDe": "Block",
-          "labelEn": "Block",
+          "statId": "Accuracy",
+          "labelDe": "Zusatzpräzision",
+          "labelEn": "Accuracy Bonus",
           "value": 5.0,
           "unit": "Points"
         }
@@ -27275,10 +26473,10 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "Block",
-          "labelDe": "Block",
-          "labelEn": "Block",
-          "value": 72.0,
+          "statId": "BackAttackCriticalResist",
+          "labelDe": "Krit.-Widerstand (Rückseitig)",
+          "labelEn": "Back Attack Critical Hit Resist",
+          "value": 25.0,
           "unit": "Points"
         }
       ],
@@ -27287,7 +26485,7 @@
           "statId": "HPMax",
           "labelDe": "LP",
           "labelEn": "HP",
-          "value": 20.0,
+          "value": 60.0,
           "unit": "Points"
         }
       ]
@@ -27302,19 +26500,19 @@
       "iconPath": "icons/combat/titles/other-emblem.png",
       "equippedEffects": [
         {
-          "statId": "HPMax",
-          "labelDe": "LP",
-          "labelEn": "HP",
-          "value": 470.0,
-          "unit": "Points"
+          "statId": "DecreaseFrontAttack",
+          "labelDe": "Schadensresistenz (Frontal)",
+          "labelEn": "Front Attack Damage Tolerance",
+          "value": 1.5,
+          "unit": "Percent"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "MPMax",
-          "labelDe": "MP",
-          "labelEn": "MP",
-          "value": 10.0,
+          "statId": "BackAttackDefense",
+          "labelDe": "Verteidigung (Rückseitig)",
+          "labelEn": "Back Defense",
+          "value": 20.0,
           "unit": "Points"
         }
       ]
@@ -27329,19 +26527,19 @@
       "iconPath": "icons/combat/titles/defensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "CriticalResist",
-          "labelDe": "Krit.-Widerstand",
-          "labelEn": "Critical Hit Resist",
-          "value": 44.0,
-          "unit": "Points"
+          "statId": "PvEAmplifyDamage",
+          "labelDe": "Schadensverstärkung (PvE)",
+          "labelEn": "PvE Damage Boost",
+          "value": 2.0,
+          "unit": "Percent"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "Block",
-          "labelDe": "Block",
-          "labelEn": "Block",
-          "value": 5.0,
+          "statId": "FixingDamage",
+          "labelDe": "Zusatzangriffskraft",
+          "labelEn": "Attack Bonus",
+          "value": 1.0,
           "unit": "Points"
         }
       ]
@@ -27424,18 +26622,18 @@
       "iconPath": "icons/combat/titles/other-emblem.png",
       "equippedEffects": [
         {
-          "statId": "RestSPRegen",
-          "labelDe": "Natürliche SP-Regeneration (Nicht-Kampf)",
-          "labelEn": "Out-of-Combat Natural Stamina Regen",
-          "value": 21.0,
+          "statId": "PvEAddDamage",
+          "labelDe": "Angriffskraft (PvE)",
+          "labelEn": "PvE Attack",
+          "value": 13.0,
           "unit": "Points"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "PvEAddDamage",
-          "labelDe": "Angriffskraft (PvE)",
-          "labelEn": "PvE Attack",
+          "statId": "CriticalAddDamage",
+          "labelDe": "Krit.-Angriffskraft",
+          "labelEn": "Critical Attack",
           "value": 2.0,
           "unit": "Points"
         }
@@ -27454,23 +26652,23 @@
           "statId": "BlockPierce",
           "labelDe": "Penetration (Block)",
           "labelEn": "Block Penetration",
-          "value": 76.0,
+          "value": 40.0,
           "unit": "Points"
         },
         {
           "statId": "DefensePierce",
           "labelDe": "Penetration",
           "labelEn": "Penetration",
-          "value": 190.0,
+          "value": 200.0,
           "unit": "Points"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "Accuracy",
-          "labelDe": "Zusatzpräzision",
-          "labelEn": "Accuracy Bonus",
-          "value": 10.0,
+          "statId": "HPMax",
+          "labelDe": "LP",
+          "labelEn": "HP",
+          "value": 90.0,
           "unit": "Points"
         }
       ]
@@ -27485,20 +26683,20 @@
       "iconPath": "icons/combat/titles/offensive-emblem.png",
       "equippedEffects": [
         {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 3.3,
-          "unit": "Percent"
+          "statId": "RestSPRegen",
+          "labelDe": "Natürliche SP-Regeneration (Nicht-Kampf)",
+          "labelEn": "Out-of-Combat Natural Stamina Regen",
+          "value": 15.0,
+          "unit": "Points"
         }
       ],
       "ownedEffects": [
         {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 0.5,
-          "unit": "Percent"
+          "statId": "CriticalResist",
+          "labelDe": "Krit.-Widerstand",
+          "labelEn": "Critical Hit Resist",
+          "value": 5.0,
+          "unit": "Points"
         }
       ]
     },
@@ -29285,6 +28483,122 @@
       ]
     },
     {
+      "id": 23051013,
+      "nameDe": "Meilenstein der Reise",
+      "nameEn": "Journey's Milestone",
+      "equipCategory": "Etc",
+      "origin": "Item",
+      "grade": "Unique",
+      "iconPath": "icons/combat/titles/other-emblem.png",
+      "equippedEffects": [
+        {
+          "statId": "CombatSpeed",
+          "labelDe": "Kampftempo",
+          "labelEn": "Combat Speed",
+          "value": 3.0,
+          "unit": "Percent"
+        },
+        {
+          "statId": "MaxMPRatio",
+          "labelDe": "MP +",
+          "labelEn": "MP increase",
+          "value": 3.0,
+          "unit": "Percent"
+        },
+        {
+          "statId": "HPMax",
+          "labelDe": "LP",
+          "labelEn": "HP",
+          "value": 900.0,
+          "unit": "Points"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "Accuracy",
+          "labelDe": "Zusatzpräzision",
+          "labelEn": "Accuracy Bonus",
+          "value": 10.0,
+          "unit": "Points"
+        }
+      ]
+    },
+    {
+      "id": 23051014,
+      "nameDe": "Alle Blicke auf sich ziehen",
+      "nameEn": "All Eyes on Me",
+      "equipCategory": "Attack",
+      "origin": "Item",
+      "grade": "Legend",
+      "iconPath": "icons/combat/titles/offensive-emblem.png",
+      "equippedEffects": [
+        {
+          "statId": "Critical",
+          "labelDe": "Kritischer Treffer",
+          "labelEn": "Critical Hit",
+          "value": 58.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "CriticalAddDamage",
+          "labelDe": "Krit.-Angriffskraft",
+          "labelEn": "Critical Attack",
+          "value": 44.0,
+          "unit": "Points"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "PvEAmplifyDamage",
+          "labelDe": "Schadensverstärkung (PvE)",
+          "labelEn": "PvE Damage Boost",
+          "value": 1.0,
+          "unit": "Percent"
+        }
+      ]
+    },
+    {
+      "id": 23051015,
+      "nameDe": "Weg des Helden",
+      "nameEn": "Hero's Path",
+      "equipCategory": "Defense",
+      "origin": "Item",
+      "grade": "Unique",
+      "iconPath": "icons/combat/titles/defensive-emblem.png",
+      "equippedEffects": [
+        {
+          "statId": "IronWall",
+          "labelDe": "Eisenwall",
+          "labelEn": "Endurance",
+          "value": 3.0,
+          "unit": "Percent"
+        },
+        {
+          "statId": "DecreaseDamage",
+          "labelDe": "Schadensresistenz",
+          "labelEn": "Damage Tolerance",
+          "value": 4.0,
+          "unit": "Percent"
+        },
+        {
+          "statId": "HPMax",
+          "labelDe": "LP",
+          "labelEn": "HP",
+          "value": 1000.0,
+          "unit": "Points"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "PvEDecreaseDamage",
+          "labelDe": "Schadensresistenz (PvE)",
+          "labelEn": "PvE Damage Tolerance",
+          "value": 1.0,
+          "unit": "Percent"
+        }
+      ]
+    },
+    {
       "id": 24020001,
       "nameDe": "Transzendenz [Saison 1] Bronze",
       "nameEn": "Transcendence [Season 1] Bronze",
@@ -30150,22 +29464,7 @@
       "origin": "Dungeon",
       "grade": "Common",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 1.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 1.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30176,22 +29475,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 1.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 1.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30202,22 +29486,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 3.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 3.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30228,22 +29497,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 4.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 4.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30254,22 +29508,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 5.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 5.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30280,48 +29519,18 @@
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 6.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 6.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030007,
-      "nameDe": "Transzendenz [Saison 2] Master",
-      "nameEn": "Transcendence [Season 2] Master",
+      "nameDe": "Transzendenz [Saison 2] Grand Master",
+      "nameEn": "Transcendence [Season 2] Grand Master",
       "equipCategory": "Defense",
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 7.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 7.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30332,22 +29541,7 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 8.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 8.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30358,48 +29552,18 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 9.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 9.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030010,
-      "nameDe": "Transzendenz [Saison 2] Ranglistenbelohnung",
-      "nameEn": "Transcendence [Season 2] Rank Reward",
+      "nameDe": "Transzendenz [Saison 2] Challenger 1",
+      "nameEn": "Transcendence [Season 2] Challenger 1",
       "equipCategory": "Defense",
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 10.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 10.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30410,22 +29574,7 @@
       "origin": "Dungeon",
       "grade": "Common",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 1.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 1.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30436,22 +29585,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 1.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 1.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30462,22 +29596,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 3.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 3.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30488,22 +29607,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 4.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 4.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30514,22 +29618,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 5.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 5.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30540,48 +29629,18 @@
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 6.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 6.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030017,
-      "nameDe": "Albtraum [Saison 2] Master",
-      "nameEn": "Nightmare [Season 2] Master",
+      "nameDe": "Albtraum [Saison 2] Grand Master",
+      "nameEn": "Nightmare [Season 2] Grand Master",
       "equipCategory": "Etc",
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 7.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 7.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30592,22 +29651,7 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 8.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 8.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30618,48 +29662,18 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 9.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 9.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030020,
-      "nameDe": "Albtraum [Saison 2] Ranglistenbelohnung",
-      "nameEn": "Nightmare [Season 2] Rank Reward",
+      "nameDe": "Albtraum [Saison 2] Challenger 1",
+      "nameEn": "Nightmare [Season 2] Challenger 1",
       "equipCategory": "Etc",
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 10.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 10.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30670,22 +29684,7 @@
       "origin": "Challenge",
       "grade": "Common",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 1.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 1.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30696,22 +29695,7 @@
       "origin": "Challenge",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 1.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 1.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30722,22 +29706,7 @@
       "origin": "Challenge",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 3.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 3.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30748,22 +29717,7 @@
       "origin": "Challenge",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 4.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 4.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30774,22 +29728,7 @@
       "origin": "Challenge",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 5.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 5.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30800,22 +29739,7 @@
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 6.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 6.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30826,22 +29750,7 @@
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 7.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 7.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30852,22 +29761,7 @@
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 8.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 8.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30878,22 +29772,7 @@
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 9.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 9.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30904,22 +29783,7 @@
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 10.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 10.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30930,22 +29794,7 @@
       "origin": "Challenge",
       "grade": "Common",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 1.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 1.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30956,22 +29805,7 @@
       "origin": "Challenge",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 1.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 1.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -30982,22 +29816,7 @@
       "origin": "Challenge",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 3.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 3.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31008,22 +29827,7 @@
       "origin": "Challenge",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 4.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 4.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31034,22 +29838,7 @@
       "origin": "Challenge",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 5.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 5.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31060,22 +29849,7 @@
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 6.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 6.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31086,22 +29860,7 @@
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 7.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 7.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31112,22 +29871,7 @@
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 8.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 8.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31138,22 +29882,7 @@
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 9.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 9.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31164,490 +29893,205 @@
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 10.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 10.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030041,
-      "nameDe": "Abyss [Saison 2] Rang-9-Soldat",
-      "nameEn": "Abyss [Season 2] Ninth-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-9-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Ninth-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Common",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 1.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 1.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030042,
-      "nameDe": "Abyss [Saison 2] Rang-8-Soldat",
-      "nameEn": "Abyss [Season 2] Eighth-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-8-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Eighth-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Common",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 1.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 1.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030043,
-      "nameDe": "Abyss [Saison 2] Rang-7-Soldat",
-      "nameEn": "Abyss [Season 2] Seventh-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-7-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Seventh-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Common",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 2.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 2.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030044,
-      "nameDe": "Abyss [Saison 2] Rang-6-Soldat",
-      "nameEn": "Abyss [Season 2] Sixth-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-6-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Sixth-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 2.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 2.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030045,
-      "nameDe": "Abyss [Saison 2] Rang-5-Soldat",
-      "nameEn": "Abyss [Season 2] Fifth-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-5-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Fifth-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 3.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 3.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030046,
-      "nameDe": "Abyss [Saison 2] Rang-4-Soldat",
-      "nameEn": "Abyss [Season 2] Fourth-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-4-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Fourth-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 3.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 3.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030047,
-      "nameDe": "Abyss [Saison 2] Rang-3-Soldat",
-      "nameEn": "Abyss [Season 2] Third-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-3-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Third-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 4.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 4.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030048,
-      "nameDe": "Abyss [Saison 2] Rang-2-Soldat",
-      "nameEn": "Abyss [Season 2] Second-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-2-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] Second-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 4.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 4.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030049,
-      "nameDe": "Abyss [Saison 2] Rang-1-Soldat",
-      "nameEn": "Abyss [Season 2] First-Class Soldier",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Rang-1-Soldat",
+      "nameEn": "Abyss [Season 2 First Half] First-Class Soldier",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 5.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 5.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030050,
-      "nameDe": "Abyss [Saison 2] 1-Stern-Offizier",
-      "nameEn": "Abyss [Season 2] 1-Star Officer",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] 1-Stern-Offizier",
+      "nameEn": "Abyss [Season 2 First Half] 1-Star Officer",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 5.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 5.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030051,
-      "nameDe": "Abyss [Saison 2] 2-Sterne-Offizier",
-      "nameEn": "Abyss [Season 2] 2-Star Officer",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] 2-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 First Half] 2-Star Officer",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 6.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 6.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030052,
-      "nameDe": "Abyss [Saison 2] 3-Sterne-Offizier",
-      "nameEn": "Abyss [Season 2] 3-Star Officer",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] 3-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 First Half] 3-Star Officer",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 6.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 6.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030053,
-      "nameDe": "Abyss [Saison 2] 4-Sterne-Offizier",
-      "nameEn": "Abyss [Season 2] 4-Star Officer",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] 4-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 First Half] 4-Star Officer",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 7.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 7.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030054,
-      "nameDe": "Abyss [Saison 2] 5-Sterne-Offizier",
-      "nameEn": "Abyss [Season 2] 5-Star Officer",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] 5-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 First Half] 5-Star Officer",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 7.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 7.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030055,
-      "nameDe": "Abyss [Saison 2] General",
-      "nameEn": "Abyss [Season 2] General",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] General",
+      "nameEn": "Abyss [Season 2 First Half] General",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 8.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 8.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030056,
-      "nameDe": "Abyss [Saison 2] Großgeneral",
-      "nameEn": "Abyss [Season 2] Marshal",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Großgeneral",
+      "nameEn": "Abyss [Season 2 First Half] Marshal",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 8.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 8.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030057,
-      "nameDe": "Abyss [Saison 2] Kommandant",
-      "nameEn": "Abyss [Season 2] Commander",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Kommandant",
+      "nameEn": "Abyss [Season 2 First Half] Commander",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 9.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 9.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030058,
-      "nameDe": "Abyss [Saison 2] Oberbefehlshaber",
-      "nameEn": "Abyss [Season 2] Supreme Commander",
+      "nameDe": "Abyss [Saison 2 – Erste Hälfte] Oberbefehlshaber",
+      "nameEn": "Abyss [Season 2 First Half] Supreme Commander",
       "equipCategory": "Attack",
       "origin": "Challenge",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/offensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvPAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvP)",
-          "labelEn": "PvP Damage Boost",
-          "value": 10.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvPDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvP)",
-          "labelEn": "PvP Damage Tolerance",
-          "value": 10.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31658,22 +30102,7 @@
       "origin": "Dungeon",
       "grade": "Common",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 1.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 1.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31684,22 +30113,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 1.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 1.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31710,22 +30124,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 3.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 3.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31736,22 +30135,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 4.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 4.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31762,22 +30146,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 5.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 5.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31788,48 +30157,18 @@
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 6.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 6.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030065,
-      "nameDe": "Aszensusritus [Saison 2] Master",
-      "nameEn": "Ascension Trial [Season 2] Master",
+      "nameDe": "Aszensusritus [Saison 2] Grand Master",
+      "nameEn": "Ascension Trial [Season 2] Grand Master",
       "equipCategory": "Defense",
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 7.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 7.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31840,22 +30179,7 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 8.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 8.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31866,48 +30190,18 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 9.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 9.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
       "id": 24030068,
-      "nameDe": "Aszensusritus [Saison 2] Ranglistenbelohnung",
-      "nameEn": "Ascension Trial [Season 2] Rank Reward",
+      "nameDe": "Aszensusritus [Saison 2] Challenger 1",
+      "nameEn": "Ascension Trial [Season 2] Challenger 1",
       "equipCategory": "Defense",
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/defensive-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "PvEAmplifyDamage",
-          "labelDe": "Schadensverstärkung (PvE)",
-          "labelEn": "PvE Damage Boost",
-          "value": 10.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "PvEDecreaseDamage",
-          "labelDe": "Schadensresistenz (PvE)",
-          "labelEn": "PvE Damage Tolerance",
-          "value": 10.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31918,22 +30212,7 @@
       "origin": "Dungeon",
       "grade": "Common",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 1.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 1.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31944,22 +30223,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 1.5,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 1.5,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31970,22 +30234,7 @@
       "origin": "Dungeon",
       "grade": "Rare",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 3.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 3.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -31996,22 +30245,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 4.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 4.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -32022,22 +30256,7 @@
       "origin": "Dungeon",
       "grade": "Legend",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 5.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 5.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -32048,22 +30267,7 @@
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 6.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 6.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -32074,22 +30278,7 @@
       "origin": "Dungeon",
       "grade": "Unique",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 7.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 7.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -32100,22 +30289,7 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 8.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 8.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -32126,22 +30300,7 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 9.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 9.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -32152,22 +30311,205 @@
       "origin": "Dungeon",
       "grade": "Epic",
       "iconPath": "icons/combat/titles/other-emblem.png",
-      "equippedEffects": [
-        {
-          "statId": "BossNpcAmplifyDamage",
-          "labelDe": "Schadensverstärkung (Boss)",
-          "labelEn": "Boss Damage Boost",
-          "value": 10.0,
-          "unit": "Percent"
-        },
-        {
-          "statId": "BossNpcDecreaseDamage",
-          "labelDe": "Schadensresistenz (Boss)",
-          "labelEn": "Boss Damage Tolerance",
-          "value": 10.0,
-          "unit": "Percent"
-        }
-      ],
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030079,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-9-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Ninth-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Common",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030080,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-8-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Eighth-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Common",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030081,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-7-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Seventh-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Common",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030082,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-6-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Sixth-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Rare",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030083,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-5-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Fifth-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Rare",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030084,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-4-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Fourth-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Rare",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030085,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-3-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Third-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Legend",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030086,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-2-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] Second-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Legend",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030087,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Rang-1-Soldat",
+      "nameEn": "Abyss [Season 2 Second Half] First-Class Soldier",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Legend",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030088,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] 1-Stern-Offizier",
+      "nameEn": "Abyss [Season 2 Second Half] 1-Star Officer",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Unique",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030089,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] 2-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 Second Half] 2-Star Officer",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Unique",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030090,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] 3-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 Second Half] 3-Star Officer",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Unique",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030091,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] 4-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 Second Half] 4-Star Officer",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Unique",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030092,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] 5-Sterne-Offizier",
+      "nameEn": "Abyss [Season 2 Second Half] 5-Star Officer",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Unique",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030093,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] General",
+      "nameEn": "Abyss [Season 2 Second Half] General",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Epic",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030094,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Großgeneral",
+      "nameEn": "Abyss [Season 2 Second Half] Marshal",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Epic",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030095,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Kommandant",
+      "nameEn": "Abyss [Season 2 Second Half] Commander",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Epic",
+      "iconPath": null,
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 24030096,
+      "nameDe": "Abyss [Saison 2 – Zweite Hälfte] Oberbefehlshaber",
+      "nameEn": "Abyss [Season 2 Second Half] Supreme Commander",
+      "equipCategory": "None",
+      "origin": "Challenge",
+      "grade": "Epic",
+      "iconPath": null,
+      "equippedEffects": [],
       "ownedEffects": []
     },
     {
@@ -33679,7 +32021,7 @@
     },
     {
       "id": 29033004,
-      "nameDe": "Teste Daeva",
+      "nameDe": "Daeva-Tester",
       "nameEn": "Test Daeva",
       "equipCategory": "None",
       "origin": "Adventure",

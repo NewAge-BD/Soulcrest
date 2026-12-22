@@ -40,7 +40,7 @@ public sealed class CombatTitleInventoryViewTests
             Assert.Contains(first, Row(html, 11010001)); Assert.Contains(second, Row(html, 11010002));
             Assert.Contains(UiText.T("Nicht zugeordneter Titel"), Row(html, 999999));
             Assert.DoesNotContain("data-owned-title=\"0\"", html);
-            Assert.DoesNotContain("/ 318", html); Assert.DoesNotContain("1517", html);
+            Assert.DoesNotContain("/ 318", html); Assert.DoesNotContain("1561", html);
             Assert.DoesNotContain("TITLE-PRIVATE-PROFILE", html);
             Assert.Contains("data-source-observed-at=\"2026-11-06T12:00:00.0000000+00:00\"", html);
             var ids = Regex.Matches(html, "data-owned-title=\"(\\d+)\"").Select(match => int.Parse(match.Groups[1].Value)).ToArray();

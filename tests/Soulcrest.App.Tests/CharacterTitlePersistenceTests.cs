@@ -1,3 +1,4 @@
+using Soulcrest.Core.Combat;
 using System.Collections.Immutable;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -84,17 +85,34 @@ public sealed class CharacterTitlePersistenceTests
     }
 
     [Fact]
-    public void CharacterProfilesKeepSeparateListsAndBoundOwnWinsOverManualSelection()
+    public void CharacterProfilesKeepSeparateListsAndAnotherSavedProfileCanBeViewedWhileLoggedIn()
     {
         using var fixture = new Fixture(); fixture.Login(101, 7, [8001]);
         var first = fixture.Exploration.ActiveId;
         fixture.Login(102, 8, [9001, 9002]);
         var second = fixture.Exploration.ActiveId;
         Assert.NotEqual(first, second);
+        Assert.Null(fixture.State.SelectedProfile);
         fixture.Exploration.Select(first);
+        // User request 2026-12-22: only the viewed page changes, the live source stays with its own character.
+        Assert.Equal(first, fixture.State.SavedTitles!.ProfileId);
+        Assert.Equal(first, fixture.State.SelectedProfile);
+        Assert.Equal(second, fixture.State.LiveProfile);
+        Assert.False(fixture.State.ViewSnapshot.IsFresh);
+        Assert.Equal(second, fixture.State.Snapshot.ProfileId);
+        fixture.Exploration.Select(second);
+        Assert.Null(fixture.State.SelectedProfile);
+        Assert.Equal(second, fixture.State.ViewSnapshot.ProfileId);
+        fixture.Exploration.Select(first);
+        fixture.Login(102, 9, [9001, 9002]);
+        Assert.Equal(second, fixture.Exploration.ActiveId);
         Assert.Equal(second, fixture.State.SavedTitles!.ProfileId);
+        fixture.Exploration.Select(first);
+        Assert.True(fixture.Exploration.TryGetSavedTitles(second)!.OwnedTitleIds.SetEquals([9001, 9002]));
+        fixture.Exploration.Select(second);
         Assert.True(fixture.State.SavedTitles!.OwnedTitleIds.SetEquals([9001, 9002]));
         Assert.True(fixture.Exploration.TryGetSavedTitles(first)!.OwnedTitleIds.SetEquals([8001]));
+        fixture.Exploration.Select(first);
         fixture.Source.Running = false; fixture.Source.Raise();
         Assert.Equal(first, fixture.State.SavedTitles!.ProfileId);
         var changes = 0; fixture.State.Changed += () => changes++;
@@ -208,7 +226,90 @@ public sealed class CharacterTitlePersistenceTests
         Assert.Equal(0, second.InstanceKey);
     }
 
-    private sealed class Fixture : IDisposable
+    [Fact]
+    public void WornArcanaIsSavedPerProfileAndStaysOutOfTheGearList()
+    {
+        using var f = new Fixture();
+        f.Login(101, 7, []);
+        var id = f.State.Snapshot.ProfileId!;
+        CharacterEquipmentItem Card(int itemId, byte slot, int skill, byte extra) => new(itemId, new(5, 0, 0, 0, 0, 80, false, slot,
+            [], 0, [], [], [], [], [new(skill, 1)], [new(skill, extra)], [], [], 0)) { InstanceKey = slot };
+        void Equip(params CharacterEquipmentItem[] items)
+        {
+            f.Source.CombatSnapshot = f.Source.CombatSnapshot with
+            {
+                Equipment = new(new([.. items]), NetworkCombatSourceStatus.Partial, true, At, 2, "own-equipped-inventory-update")
+            };
+            f.Source.Raise();
+        }
+        var mace = new CharacterEquipmentItem(110730105, new(10, 0, 0, 0, 0, 75, false, 1, [], 0, [], [], [], [], [], [], [], [], 0));
+        Equip(mace, Card(810130001, 41, 17150000, 3));
+        Assert.Equal(110730105, Assert.Single(f.State.ReadGear(f.State.Snapshot)).ItemId);
+        Assert.Equal(new ArcanaLine(17150000, 4), Assert.Single(f.Exploration.WornArcana(id, "Cleric")![ArcanaCard.Chalice]));
+        Assert.Null(f.Exploration.WornArcana(id, "Ranger"));
+        Assert.Null(f.Exploration.WornArcana("unknown", "Cleric"));
+        // Only the card changes; the unchanged gear must not suppress the update.
+        Equip(mace, Card(810130001, 41, 17010000, 1), Card(810630006, 46, 17060000, 3));
+        var worn = new ExplorationService(f.Path, []).WornArcana(id, "Cleric")!;
+        Assert.Equal(new ArcanaLine(17010000, 2), Assert.Single(worn[ArcanaCard.Chalice]));
+        Assert.Equal(new ArcanaLine(17060000, 4), Assert.Single(worn[ArcanaCard.Scale]));
+        // The same skills on a card of another set still update the saved profile.
+        Equip(mace, Card(810130002, 41, 17010000, 1), Card(810630006, 46, 17060000, 3));
+        var sets = new ExplorationService(f.Path, []).WornArcanaSets(id, "Cleric")!;
+        Assert.Equal(("magic", "protection", 2), (sets[ArcanaCard.Chalice], sets[ArcanaCard.Scale], sets.Count));
+        Assert.Null(f.Exploration.WornArcanaSets(id, "Ranger"));
+        f.Login(102, 8, []);
+        Assert.Null(f.Exploration.WornArcana(f.State.Snapshot.ProfileId!, "Cleric"));
+    }
+
+    [Fact]
+    public void AllArcanaSetsAreSavedPerProfileWithTheProvenActiveOne()
+    {
+        using var f = new Fixture();
+        f.Login(101, 7, []);
+        var id = f.State.Snapshot.ProfileId!;
+        CharacterEquipmentItem Card(long key, int itemId, byte slot) => new(itemId, new(5, 0, 0, 0, 0, 80, false, slot,
+            [], 0, [], [], [], [], [new(17150000, 1)], [], [], [], 0)) { InstanceKey = key };
+        void Send(CharacterEquipmentState gear, int gearAt, byte? active, int setsAt)
+        {
+            var sets = System.Collections.Immutable.ImmutableDictionary<byte, System.Collections.Immutable.ImmutableDictionary<byte, long>>.Empty;
+            foreach (var (number, key) in new (byte, long)[] { (1, 11), (2, 12) })
+                sets = sets.Add(number, System.Collections.Immutable.ImmutableDictionary<byte, long>.Empty.Add(41, key));
+            f.Source.CombatSnapshot = f.Source.CombatSnapshot with
+            {
+                Equipment = new(gear, NetworkCombatSourceStatus.Partial, true, At.AddSeconds(gearAt), 2, "own-equipped-inventory-update"),
+                ArcanaPresets = active is { } set ? new(new(set, sets), NetworkCombatSourceStatus.Complete, true, At.AddSeconds(setsAt), 3, "own-arcana-preset-list")
+                    : NetworkCombatDomain<CharacterArcanaPresets>.Unknown
+            };
+            f.Source.Raise();
+        }
+        ArcanaLoadouts Saved() => new ExplorationService(f.Path, []).SavedArcanaLoadouts(id, "Cleric")!;
+        var first = new CharacterEquipmentState([Card(11, 810130001, 41)]) { StoredArcana = [Card(12, 810130005, 0)] };
+        var second = new CharacterEquipmentState([Card(12, 810130005, 41)]) { StoredArcana = [Card(11, 810130001, 0)] };
+        var none = new CharacterEquipmentState([]) { StoredArcana = [Card(11, 810130001, 0), Card(12, 810130005, 0)] };
+
+        Send(first, 1, 1, 0);
+        Assert.Equal(("vigor", "punishment", 0), (Saved().Sets[1].Sets[ArcanaCard.Chalice], Saved().Sets[2].Sets[ArcanaCard.Chalice], Saved().Sets[3].Occupied));
+        // The switch arrives before its cards and must not leave a half state.
+        Send(first, 1, 2, 2);
+        Assert.Equal(1, Saved().Active);
+        Send(second, 3, 2, 2);
+        Assert.Equal(2, Saved().Active);
+        Send(none, 4, 3, 4);
+        Assert.Equal(3, Saved().Active);
+        // Without a current list the saved sets stay; changed cards no longer prove the active one.
+        Send(none, 5, null, 0);
+        Assert.Equal(3, Saved().Active);
+        Send(first, 6, null, 0);
+        Assert.Null(Saved().Active);
+        Assert.Equal(3, Saved().Sets.Count);
+        Assert.DoesNotContain("InstanceKey", File.ReadAllText(f.Path));
+        Assert.Null(f.Exploration.SavedArcanaLoadouts(id, "Ranger"));
+        f.Login(102, 8, []);
+        Assert.Null(f.Exploration.SavedArcanaLoadouts(f.State.Snapshot.ProfileId!, "Cleric"));
+    }
+
+    internal sealed class Fixture : IDisposable
     {
         private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "soulcrest-title-history-" + Guid.NewGuid().ToString("N"));
         internal string Path => System.IO.Path.Combine(_directory, "exploration.json");
@@ -239,7 +340,7 @@ public sealed class CharacterTitlePersistenceTests
         public void Dispose() { State.Dispose(); Skills.Dispose(); Source.Dispose(); Directory.Delete(_directory, true); }
     }
 
-    private sealed class Source : INetworkCharacterCombatSource, INetworkSkillSource, IDisposable
+    internal sealed class Source : INetworkCharacterCombatSource, INetworkSkillSource, IDisposable
     {
         private NetworkCharacterCombatSnapshot _snapshot = NetworkCharacterCombatSnapshot.Empty;
         internal Action? ReadCombat { get; set; }

@@ -230,9 +230,23 @@ public sealed unsafe class MonitorCapture : IDisposable, IGameWindowBoundsSource
         return result.Width > 0 && result.Height > 0 ? result : null;
     }
 
-    private static nint FindGameWindow()
+    private static readonly GameWindowFinder GameWindow = new(SearchGameWindow, IsCurrentGameWindow);
+
+    /// <summary>Process searches for the game window since the start (diagnosis).</summary>
+    internal static long GameWindowSearches => GameWindow.Searches;
+
+    private static nint FindGameWindow() => GameWindow.Find();
+
+    private static bool IsCurrentGameWindow(GameWindowFinder.Match match)
     {
-        var best = (Window: (nint)0, Area: 0L);
+        uint processId;
+        return IsWindowVisible(match.Window) && GetWindowThreadProcessId(match.Window, &processId) != 0
+            && processId == match.ProcessId;
+    }
+
+    private static GameWindowFinder.Match SearchGameWindow()
+    {
+        var best = (Window: (nint)0, Area: 0L, ProcessId: 0);
         foreach (var process in Process.GetProcessesByName("AION2"))
         {
             using (process)
@@ -245,10 +259,10 @@ public sealed unsafe class MonitorCapture : IDisposable, IGameWindowBoundsSource
                     continue;
                 var area = (long)(rect.Right - rect.Left) * (rect.Bottom - rect.Top);
                 if (area > best.Area)
-                    best = (handle, area);
+                    best = (handle, area, process.Id);
             }
         }
-        return best.Window;
+        return new(best.Window, best.ProcessId);
     }
 
     /// <summary>Starts capturing the monitor that contains <paramref name="screenArea"/>; null when WGC is unavailable.</summary>
@@ -759,6 +773,9 @@ public sealed unsafe class MonitorCapture : IDisposable, IGameWindowBoundsSource
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsIconic(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint window, uint* processId);
 
     [DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();

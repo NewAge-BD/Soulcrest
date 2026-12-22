@@ -47,6 +47,69 @@ public sealed class AchievementStateServiceTests
     }
 
     [Fact]
+    public async Task CounterUpdatesAreWrittenTogetherWhileNewFactsAreSavedAtOnce()
+    {
+        var time = new ManualTime();
+        var writes = 0;
+        using var fixture = new Fixture(save: (path, value) => { JsonFile.Save(path, value); Interlocked.Increment(ref writes); }, time: time);
+        async Task Emit(int count, NetworkAchievementObservationKind kind)
+        {
+            // Changed follows the save decision of the batch, so no flush is needed to observe it.
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void Published() { if (fixture.Service.Snapshot.ObservedValues.GetValueOrDefault(Riding) == count) done.TrySetResult(); }
+            fixture.Service.Changed += Published;
+            fixture.Source.Emit(Raw(count), kind);
+            await done.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            fixture.Service.Changed -= Published;
+        }
+        int Stored() => new AchievementStateStore(fixture.Root).Load(fixture.Binding).Snapshot!.Raw.Achievements[Riding].Count;
+
+        await Emit(1, NetworkAchievementObservationKind.Baseline);
+        Assert.Equal(1, writes);
+        await Emit(2, NetworkAchievementObservationKind.Update);
+        await Emit(3, NetworkAchievementObservationKind.Update);
+        Assert.Equal(1, writes);
+        Assert.Equal(1, Stored());
+        Assert.Equal(AchievementStateService.CounterSaveInterval, time.Due);
+
+        var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Service.Changed += () => { if (Volatile.Read(ref writes) == 2) saved.TrySetResult(); };
+        time.Fire();
+        await saved.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Equal(3, Stored());
+
+        await Emit(4, NetworkAchievementObservationKind.Update);
+        Assert.Equal(2, writes);
+        await Emit(5, NetworkAchievementObservationKind.Update); // completes a stage
+        Assert.Equal(3, writes);
+        Assert.Contains(new AchievementStateStore(fixture.Root).Load(fixture.Binding).Milestones, item => item.Kind == AchievementMilestoneKind.Completed);
+
+        await Emit(6, NetworkAchievementObservationKind.Update);
+        Assert.Equal(3, writes);
+        await fixture.Service.FlushAsync();
+        Assert.Equal(6, Stored());
+        await Emit(7, NetworkAchievementObservationKind.Update);
+        fixture.Service.Dispose(); // closing the app keeps the last counters
+        Assert.Equal(7, Stored());
+    }
+
+    private sealed class ManualTime : TimeProvider
+    {
+        private TimerCallback? _callback;
+        internal TimeSpan Due { get; private set; } = Timeout.InfiniteTimeSpan;
+        public override long GetTimestamp() => 1;
+        internal void Fire() => _callback!(null);
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        { _callback = callback; return new Timer(this); }
+        private sealed class Timer(ManualTime owner) : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) { owner.Due = dueTime; return true; }
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    [Fact]
     public async Task OrderedTrackerBatchesPreserveCompletionAndClaimBeforeViewCoalescing()
     {
         using var fixture = new Fixture();
@@ -623,6 +686,42 @@ public sealed class AchievementStateServiceTests
         Assert.True(restarted.View.Progress.Find(familyId)!.Find(stages[1].Id)!.Claimed);
     }
 
+    [Theory]
+    [InlineData("own-achievement-list")]
+    [InlineData("own-achievement-update")] // Refined by first changes before the entry was confirmed.
+    public async Task ACompleteOwnListLeavesOutFactsSavedFromAnotherCharacterWithoutChangingTheJournal(string source)
+    {
+        using var fixture = new Fixture();
+        int[] families = [444100500, 444100600, 444100700, 444100800];
+        var catalog = Soulcrest.App.Components.CombatAchievementProgressContractCatalog.Default;
+        families = [.. families.Where(id => catalog.FindFamily(id) is not null)];
+        Assert.True(families.Length >= AchievementHistoryOwnership.ForeignClaims);
+        CharacterAchievementState State(int count, byte step) => new(
+            families.ToImmutableDictionary(id => id, _ => new CharacterAchievement(count, 0, step)),
+            ImmutableDictionary<int, ImmutableArray<bool>>.Empty);
+        fixture.Source.Emit(State(100000, 2), NetworkAchievementObservationKind.Baseline);
+        await fixture.Service.FlushAsync();
+        Assert.Contains(fixture.Service.View.Milestones, item => item.Kind == AchievementMilestoneKind.RewardClaimed);
+        var saved = fixture.Store.Load(fixture.Binding).Milestones.Length;
+        fixture.Source.Emit(State(0, 0), NetworkAchievementObservationKind.Baseline, listSource: source);
+        await fixture.Service.FlushAsync();
+        Assert.Empty(fixture.Service.View.Milestones);
+        Assert.Equal(saved, fixture.Service.View.ForeignMilestones);
+        Assert.All(families, id => Assert.NotEqual(Soulcrest.Core.Combat.CombatKnowledgeStatus.Conflict,
+            fixture.Service.View.Progress.Find(id)!.Status));
+        Assert.Equal(saved, fixture.Store.Load(fixture.Binding).Milestones.Length);
+        // A later map change continues with partial counters, which are saved on top of the complete list.
+        fixture.Source.Emit(new(ImmutableDictionary<int, CharacterAchievement>.Empty.Add(families[0], new(1, 0, 0)),
+            ImmutableDictionary<int, ImmutableArray<bool>>.Empty), NetworkAchievementObservationKind.RecoveryBaseline,
+            status: NetworkCombatSourceStatus.Partial);
+        await fixture.Service.FlushAsync();
+        Assert.Equal("accumulated-observations", fixture.Store.Load(fixture.Binding).Snapshot!.Coverage);
+        fixture.Service.Dispose();
+        using var restarted = new AchievementStateService(new FakeSource(), fixture.Store, _ => fixture.Binding, () => fixture.Binding);
+        await restarted.FlushAsync();
+        Assert.Empty(restarted.View.Milestones);
+    }
+
     [Fact]
     public async Task AConfirmedClaimIsPreservedIndependentlyOfAConflictingCounter()
     {
@@ -1008,7 +1107,7 @@ public sealed class AchievementStateServiceTests
         public event Action<NetworkAchievementObservation>? AchievementObserved;
         public AchievementIngressDiagnostics AchievementDiagnostics { get; } = new();
         public void Emit(CharacterAchievementState raw, NetworkAchievementObservationKind kind, long? generation = null, bool historyGap = false,
-            NetworkCombatSourceStatus status = NetworkCombatSourceStatus.Complete)
+            NetworkCombatSourceStatus status = NetworkCombatSourceStatus.Complete, string? listSource = null)
         {
             var sequence = Interlocked.Increment(ref _sequence);
             Owner = Owner with { Generation = generation ?? Owner.Generation };
@@ -1017,7 +1116,7 @@ public sealed class AchievementStateServiceTests
             {
                 NetworkAchievementObservationKind.Reward => "own-achievement-reward",
                 NetworkAchievementObservationKind.Update => "own-achievement-update",
-                _ => "own-achievement-list",
+                _ => listSource ?? "own-achievement-list",
             };
             AchievementSnapshot = new(sequence, Owner.Generation, at, Owner,
                 new(raw, status, true, at, sequence, source), kind)
@@ -1075,10 +1174,10 @@ public sealed class AchievementStateServiceTests
         public FakeSource Source { get; } = new();
         public AchievementStateStore Store { get; }
         public AchievementStateService Service { get; }
-        public Fixture(Action<string, object>? save = null, Action<string, string>? append = null)
+        public Fixture(Action<string, object>? save = null, Action<string, string>? append = null, TimeProvider? time = null)
         {
             Store = new(Root, append ?? AppendDurably, save ?? ((path, value) => JsonFile.Save(path, value)));
-            Service = new(Source, Store, _ => Binding, () => Binding);
+            Service = new(Source, Store, _ => Binding, () => Binding, time: time);
         }
         public void Dispose() { Service.Dispose(); Cleanup(Root); }
     }

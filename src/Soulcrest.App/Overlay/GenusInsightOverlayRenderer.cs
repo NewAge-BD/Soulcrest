@@ -80,8 +80,8 @@ internal static class GenusInsightOverlayRenderer
 
             const float trackLeft = 47, trackWidth = 272, labelPitch = 7, slotsHeight = 408;
             var culture = Culture(language);
-            using var rangeFormat = StringFormat.GenericTypographic;
-            rangeFormat.Alignment = StringAlignment.Center;
+            // A copy: GDI+ shares the generic format, so changing it would shift text of other overlays.
+            using var rangeFormat = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center };
             var rows = Enumerable.Range(1, 9).Select(slotNumber =>
             {
                 var matches = snapshot.ViewedBoard?.Slots.Where(slot => slot.Slot == slotNumber).ToArray() ?? [];

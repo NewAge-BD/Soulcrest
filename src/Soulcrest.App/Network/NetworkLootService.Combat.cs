@@ -37,19 +37,114 @@ public sealed partial class NetworkLootService
         pending.ObservedAt is { } at && at > entered ? Conflict(fallback) : pending with { Sequence = ++_progressSequence };
 
     // A login without 3620 can deliver 5611 while the previous Own is still bound.
-    // Keep only decoded equipment until Prepare and full Own on the same transport.
-    private sealed record GearEntry(string Stream, DateTimeOffset At, NetworkCombatDomain<CharacterEquipmentState> Gear,
-        DateTimeOffset? Prepared = null);
-    private GearEntry? _gearEntry;
-
-    private void InvalidateGearEntry(string stream)
+    // A character switch without an entry prefix sends the new character's full lists while the
+    // previous Own still looks current. None of them names an owner, so they stay provisional
+    // until Prepare and the full Own on the same transport.
+    private static readonly TimeSpan LoginListGap = TimeSpan.FromSeconds(10);
+    private sealed record LoginLists(string Stream, DateTimeOffset At, DateTimeOffset Last,
+        NetworkCharacterCombatSnapshot Combat, DateTimeOffset? Prepared = null)
     {
-        if (stream == "*" || _gearEntry?.Stream == stream) _gearEntry = null;
+        internal NetworkCombatDomain<CharacterPantheonState> Pantheon { get; init; } = NetworkCombatDomain<CharacterPantheonState>.Unknown;
+    }
+    private LoginLists? _loginLists;
+    // 3656 names no owner. A login sends the first one 30-100 ms before its entry prefix or lists (own recordings,
+    // 2026-12-22), so a score this young is taken back as soon as a login follows.
+    private static readonly TimeSpan LoginScoreLead = TimeSpan.FromSeconds(1);
+    private (string Stream, DateTimeOffset At, long? Before)? _scoreChange;
+
+    private bool IsLoginScore(string? stream, DateTimeOffset at) =>
+        _scoreChange is { } change && change.Stream == stream && at >= change.At && at - change.At <= LoginScoreLead;
+
+    private static bool IsLoginList(ushort opcode) => opcode is 0x5672 or 0x5679 or 0x5683 or 0x5611;
+
+    // A map change sends only Prepare and Own, neither the inventory nor the Arcana set list, and item instances keep
+    // their keys (own recording 2026-12-22). A login always sends both lists with new keys. The last equipment is
+    // therefore resumed only for the same character on the same uninterrupted stream when no such list has arrived.
+    private sealed record GearCarry(string Stream, long CharacterId, int ServerId, long Capture, DateTimeOffset At,
+        NetworkCombatDomain<CharacterEquipmentState> Equipment, NetworkCombatDomain<CharacterArcanaPresets> Presets);
+    private GearCarry? _gearCarry;
+
+    private void CarryGear(bool softEntry, DateTimeOffset? at)
+    {
+        if (!softEntry) _gearCarry = null;
+        else if (_combatSnapshot.Character?.Identity is { } identity)
+            _gearCarry = at is { } left && _identityStream is { } stream && !HoldsGear(_loginLists?.Combat)
+                ? new(stream, identity.CharacterId, identity.ServerId, _generation, left, _combatSnapshot.Equipment, _combatSnapshot.ArcanaPresets) : null;
+    }
+
+    private static bool HoldsGear(NetworkCharacterCombatSnapshot? lists) => lists is not null
+        && (lists.Equipment.Status != NetworkCombatSourceStatus.Unknown || lists.ArcanaPresets.Status != NetworkCombatSourceStatus.Unknown);
+
+    /// <summary>Changes that arrive while the next map loads still belong to the carried state.</summary>
+    private void RefineGearCarry(string stream, ushort opcode, byte[] message, DateTimeOffset at)
+    {
+        if (_gearCarry is not { } carry || carry.Stream != stream) return;
+        if (opcode is 0x5611 or CharacterArcanaPresetMessage.ListOpcode) _gearCarry = null;
+        else if (opcode is 0x561B or CharacterArcanaPresetMessage.UpdateOpcode or CharacterArcanaPresetMessage.SwitchOpcode)
+        {
+            var next = ApplyCombatMessage(NetworkCharacterCombatSnapshot.Empty with { Equipment = carry.Equipment, ArcanaPresets = carry.Presets },
+                null, opcode, message, at, _progressSequence);
+            _gearCarry = carry with { Equipment = next.Equipment, Presets = next.ArcanaPresets };
+        }
+    }
+
+    private NetworkCharacterCombatSnapshot ResumeGear(NetworkCharacterCombatSnapshot snapshot, NetworkCharacterCombatSnapshot? pending,
+        OwnCharacterContext own, long sequence)
+    {
+        var carry = _gearCarry;
+        _gearCarry = null;
+        if (carry is null || HoldsGear(pending) || carry.Stream != _identityStream || carry.Capture != _generation
+            || carry.CharacterId != own.Identity.CharacterId || carry.ServerId != own.Identity.ServerId
+            || own.ObservedAt is not { } entered || entered < carry.At || entered - carry.At > EntryCandidateLifetime) return snapshot;
+        return snapshot with
+        {
+            Equipment = carry.Equipment.IsFresh ? carry.Equipment with { Sequence = sequence } : snapshot.Equipment,
+            ArcanaPresets = carry.Presets.IsFresh ? carry.Presets with { Sequence = sequence } : snapshot.ArcanaPresets
+        };
+    }
+
+    private void InvalidateLoginLists(string stream)
+    {
+        if (stream == "*" || _gearCarry?.Stream == stream) _gearCarry = null;
+        if (stream == "*" || _loginLists?.Stream == stream) _loginLists = null;
+    }
+
+    /// <summary>
+    /// Observed order within 0.2 s: wings, titles, decorations, achievements, inventory. Boards and decorations may also
+    /// be reported on their own while playing, so only the ones arriving together with other login lists are held.
+    /// </summary>
+    private bool AccompaniesLoginLists(string stream, DateTimeOffset at) => _entryCandidate is null
+        && _loginLists is { Prepared: null } held && held.Stream == stream && at >= held.Last && at - held.Last <= LoginListGap;
+
+    private void HoldLoginList(string stream, ushort opcode, byte[] message, DateTimeOffset at)
+    {
+        var held = _loginLists is { Prepared: null } current && current.Stream == stream
+            && at >= current.Last && at - current.Last <= LoginListGap
+                ? current : new LoginLists(stream, at, at, NetworkCharacterCombatSnapshot.Empty);
+        _loginLists = held with { Last = at, Combat = ApplyCombatMessage(held.Combat, null, opcode, message, at, ++_progressSequence) };
+    }
+
+    /// <summary>Absolute changes after a held list refine that list, never the previous character.</summary>
+    private bool RefineLoginList(string stream, ushort opcode, byte[] message, DateTimeOffset at)
+    {
+        if (opcode is not (0x5684 or 0x561B) || _loginLists is not { } held || held.Stream != stream
+            || (opcode == 0x5684 ? held.Combat.Achievements.ObservedAt : held.Combat.Equipment.ObservedAt) is null) return false;
+        if (at < held.Last || at - held.Last > (held.Prepared is null ? LoginListGap : EntryCandidateLifetime))
+        {
+            _loginLists = null;
+            return false;
+        }
+        _loginLists = held with { Combat = ApplyCombatMessage(held.Combat, null, opcode, message, at, ++_progressSequence) };
+        return true;
     }
 
     private void ResetCombatContext(bool softEntry = false, DateTimeOffset? at = null, TitleOwnershipEntry? entry = null)
     {
-        _gearEntry = null;
+        CarryGear(softEntry, at);
+        _loginLists = null;
+        (OwnCharacterContext, long?)? revoked = _combatSnapshot.Character is { } leaving && at is { } entering
+            && IsLoginScore(_identityStream, entering) ? (leaving, _scoreChange!.Value.Before) : null;
+        _scoreChange = null;
         ResetPantheonContext();
         var previousAchievementOwner = _combatSnapshot.Character ?? _achievementSnapshot?.Character;
         _combatOwnQualified = false;
@@ -66,7 +161,7 @@ public sealed partial class NetworkLootService
         else _titleOwnershipTransitionStartedAt ??= at;
         _combatSnapshot = _combatSnapshot with
         {
-            Character = null, CurrentCombatScore = null, CharacterLevel = null, CombatLevel = null, ConquerorLevel = null,
+            Character = null, CurrentCombatScore = null, RevokedCombatScore = revoked, CharacterLevel = null, CombatLevel = null, ConquerorLevel = null,
             Generation = _progressGeneration, Stats = Stale(_combatSnapshot.Stats),
             CraftingProficiencies = Stale(_combatSnapshot.CraftingProficiencies),
             DaevanionBoards = Stale(_combatSnapshot.DaevanionBoards), Titles = Stale(_combatSnapshot.Titles),
@@ -75,6 +170,7 @@ public sealed partial class NetworkLootService
             TitleOwnership = Stale(_combatSnapshot.TitleOwnership),
             WingOwnership = Stale(_combatSnapshot.WingOwnership), EquippedWing = Stale(_combatSnapshot.EquippedWing),
             Achievements = Stale(_combatSnapshot.Achievements), Equipment = Stale(_combatSnapshot.Equipment),
+            ArcanaPresets = Stale(_combatSnapshot.ArcanaPresets),
             Pets = Stale(_combatSnapshot.Pets), DaevanionPoints = Stale(_combatSnapshot.DaevanionPoints),
             Abnormals = Stale(_combatSnapshot.Abnormals),
             HpMaximum = Stale(_combatSnapshot.HpMaximum), MpMaximum = Stale(_combatSnapshot.MpMaximum)
@@ -83,7 +179,8 @@ public sealed partial class NetworkLootService
             NetworkAchievementObservationKind.Invalidated, at ?? DateTimeOffset.UtcNow);
     }
 
-    private void BindCombatBaseline(EntryCandidate? candidate, OwnWorldObservation? world)
+    private void BindCombatBaseline(EntryCandidate? candidate, OwnWorldObservation? world,
+        LoginLists? lists = null)
     {
         if (_ownCharacter is not { } own || world is null)
         {
@@ -101,12 +198,13 @@ public sealed partial class NetworkLootService
         else ForgetTitleOwnershipWitness();
         _combatLastCharacter = (own.Identity.CharacterId, own.Identity.ServerId);
         _combatOwnQualified = true;
+        _scoreChange = null;
         var sequence = ++_progressSequence;
         snapshot = snapshot with
         {
             Character = own, ClassId = own.Identity.ClassId, CharacterLevel = world.CharacterLevel,
             CombatLevel = world.CombatLevel, ConquerorLevel = world.ConquerorLevel,
-            CurrentCombatScore = world.CombatScore, Generation = own.Generation, Sequence = sequence,
+            CurrentCombatScore = world.CombatScore, RevokedCombatScore = null, Generation = own.Generation, Sequence = sequence,
             ObservedAt = own.ObservedAt,
             CraftingProficiencies = world.CraftingProficiencies is { } crafting
                 ? Observed(crafting, own.ObservedAt!.Value, sequence, "own-entry-crafting-proficiencies")
@@ -131,7 +229,7 @@ public sealed partial class NetworkLootService
         };
         // A prepared transaction is confirmed by matching native character+entity+transport in the
         // shared Own binder. No prefix observation supplies authority by itself.
-        if (candidate is { Combat: { } pending })
+        if ((candidate?.Combat ?? lists?.Combat) is { } pending)
         {
             snapshot = snapshot with
             {
@@ -142,18 +240,21 @@ public sealed partial class NetworkLootService
                 WingOwnership = BindPending(pending.WingOwnership, snapshot.WingOwnership, own.ObservedAt.Value),
                 Achievements = BindPending(pending.Achievements, snapshot.Achievements, own.ObservedAt.Value),
                 Equipment = BindPending(pending.Equipment, snapshot.Equipment, own.ObservedAt.Value),
+                ArcanaPresets = BindPending(pending.ArcanaPresets, snapshot.ArcanaPresets, own.ObservedAt.Value),
                 Pets = BindPending(pending.Pets, snapshot.Pets, own.ObservedAt.Value)
             };
         }
+        snapshot = ResumeGear(snapshot, candidate?.Combat ?? lists?.Combat, own, sequence);
         if (snapshot.Equipment is { IsFresh: true, Value: {} gear } &&
             !GearHistory.Compatible(snapshot.ClassId, gear.Items))
-            snapshot = snapshot with { Equipment = NetworkCombatDomain<CharacterEquipmentState>.Unknown };
+            snapshot = snapshot with { Equipment = NetworkCombatDomain<CharacterEquipmentState>.Unknown,
+                ArcanaPresets = NetworkCombatDomain<CharacterArcanaPresets>.Unknown };
         RememberTitleOwnership(previousOwnership, snapshot.TitleOwnership, _identityStream!);
         _titleOwnershipTransitionStartedAt = null;
         _titleOwnershipTransitionCandidate = null;
         _titleOwnershipTransitionStream = null;
         _combatSnapshot = snapshot with { Sequence = _progressSequence };
-        BindPantheonBaseline(candidate, own);
+        BindPantheonBaseline(candidate, own, lists?.Pantheon);
         ObserveAchievementBaseline(own.ObservedAt.Value);
     }
 
@@ -202,41 +303,41 @@ public sealed partial class NetworkLootService
     }
 
     private static bool IsCombatOpcode(ushort opcode) => opcode is
-        0x3649 or 0x364A or 0x3656 or 0x8D00 or 0xE226 or 0xE22E or 0x5672 or 0x5676 or 0x5679 or 0x5683 or 0x5684 or 0x5686 or 0x5611 or 0x561B or 0x9000 or 0x9018 or 0x901A;
+        0x3649 or 0x364A or 0x3656 or 0x8D00 or 0xE226 or 0xE22E or 0x5672 or 0x5676 or 0x5679 or 0x5683 or 0x5684 or 0x5686 or 0x5611 or 0x561B or 0x9000 or 0x9018 or 0x901A
+        or CharacterArcanaPresetMessage.ListOpcode or CharacterArcanaPresetMessage.UpdateOpcode or CharacterArcanaPresetMessage.SwitchOpcode;
 
     /// <summary>Called under the shared dispatch gate; this method has no callbacks or capture of its own.</summary>
     private bool ProcessOwnCombatMessage(string stream, ushort opcode, byte[] message, DateTimeOffset at)
     {
         if (!IsCombatOpcode(opcode)) return false;
         var own = _combatOwnQualified && _identityStream == stream ? _ownCharacter : null;
+        if (own is null) RefineGearCarry(stream, opcode, message, at);
         // A spent-point update never grants its own authority or supplies a provisional login
         // baseline. Only the complete current Own establishes the matching bonus map and epoch.
-        if (opcode is 0xE22E or 0x8D00 or 0x5686 or 0x5676 or 0x9018 or 0x901A && own is null) return false;
+        if (opcode is 0xE22E or 0x8D00 or 0x5686 or 0x5676 or 0x9018 or 0x901A
+            or CharacterArcanaPresetMessage.UpdateOpcode or CharacterArcanaPresetMessage.SwitchOpcode && own is null) return false;
         // Observed login order: Entry -> titles/achievements/boards/inventory -> Prepare -> pets -> Own.
         // These prefixes remain provisional, bounded and transport-bound until a matching full Own.
         var pending = own is null && _entryCandidate is { } candidate && candidate.Stream == stream
             && at >= candidate.StartedAt && (candidate.Prepared && candidate.PreparedAt is { } prepared && at >= prepared
-                || !candidate.Prepared && opcode is 0x5672 or 0x5679 or 0x5683 or 0xE226 or 0x5611 or 0x5684 or 0x561B)
+                || !candidate.Prepared && opcode is 0x5672 or 0x5679 or 0x5683 or 0xE226 or 0x5611 or 0x5684 or 0x561B
+                    or CharacterArcanaPresetMessage.ListOpcode)
             ? candidate : null;
-        // A full inventory has no owner field. Like the wallet baseline, bind it only
+        // A full login list has no owner field. Like the wallet baseline, bind it only
         // through a matching entry transaction, never to the previous live character.
-        if (pending is null && opcode == 0x5611)
+        if (pending is null && (IsLoginList(opcode) || opcode is 0xE226 or CharacterArcanaPresetMessage.ListOpcode && AccompaniesLoginLists(stream, at)))
         {
             if (_entryCandidate != null || _identityStream != null && _identityStream != stream) return false;
-            var list = ApplyCombatMessage(NetworkCharacterCombatSnapshot.Empty, null, opcode, message, at, ++_progressSequence);
-            _gearEntry = new(stream, at, list.Equipment);
-            return false;
+            HoldLoginList(stream, opcode, message, at);
+            if (!IsLoginScore(stream, at)) return false;
+            var before = _scoreChange!.Value.Before;
+            _combatSnapshot = _combatSnapshot with { CurrentCombatScore = before, Sequence = ++_progressSequence,
+                RevokedCombatScore = _combatSnapshot.Character is { } bound ? (bound, before) : null };
+            _scoreChange = null;
+            return true;
         }
-        if (opcode == 0x561B && _gearEntry is { } entry && entry.Stream == stream)
-        {
-            if (at >= entry.At && at - entry.At <= (entry.Prepared == null ? TimeSpan.FromSeconds(10) : EntryCandidateLifetime))
-            {
-                var provisional = NetworkCharacterCombatSnapshot.Empty with { Equipment = entry.Gear };
-                _gearEntry = entry with { Gear = ApplyCombatMessage(provisional, null, opcode, message, at, ++_progressSequence).Equipment };
-                return false;
-            }
-            _gearEntry = null;
-        }
+        if (opcode == 0x3656 && AccompaniesLoginLists(stream, at)) return false;
+        if (pending is null && RefineLoginList(stream, opcode, message, at)) return false;
         if (own is null && pending is null) return false;
         if (own is not null && own.ObservedAt is { } entered && at < entered) return false;
         var snapshot = pending?.Combat ?? _combatSnapshot;
@@ -264,6 +365,8 @@ public sealed partial class NetworkLootService
         var sequence = ++_progressSequence;
         var next = ApplyCombatMessage(snapshot, own, opcode, message, at, sequence);
         if (ReferenceEquals(next, snapshot)) return false;
+        if (opcode == 0x3656)
+            _scoreChange = (stream, at, IsLoginScore(stream, at) ? _scoreChange!.Value.Before : snapshot.CurrentCombatScore);
         if (pending is not null) pending.Combat = next;
         else
         {
@@ -314,7 +417,7 @@ public sealed partial class NetworkLootService
                     ? state : state with { HpMaximum = hpMaximum, MpMaximum = mpMaximum };
             case 0x3656:
                 if (state.ObservedAt is { } scoreAt && at < scoreAt) return state;
-                return state with { CurrentCombatScore = CharacterCombatMessage.TryParseCombatScore(message) };
+                return state with { CurrentCombatScore = CharacterCombatMessage.TryParseCombatScore(message), RevokedCombatScore = null };
             case 0xE226:
                 if (IsOlder(state.DaevanionBoards, at)) return state;
                 var boards = CharacterCombatMessage.TryParseBoards(message);
@@ -403,7 +506,9 @@ public sealed partial class NetworkLootService
                     return state with { Equipment = Conflict(state.Equipment) };
                 return state with { Equipment = inventory is null ? Conflict(state.Equipment) :
                     Observed(new CharacterEquipmentState(inventory.AllItems.Where(item => item.Container == 11 && item.Equipment is not null)
-                        .Select(item => new CharacterEquipmentItem(item.ItemId, item.Equipment!) { InstanceKey = item.InstanceKey }).ToImmutableArray()),
+                        .Select(item => new CharacterEquipmentItem(item.ItemId, item.Equipment!) { InstanceKey = item.InstanceKey }).ToImmutableArray())
+                        { StoredArcana = inventory.AllItems.Where(IsStoredArcana)
+                            .Select(item => new CharacterEquipmentItem(item.ItemId, item.Equipment!) { InstanceKey = item.InstanceKey }).ToImmutableArray() },
                         at, sequence, "own-observed-equipped-inventory", NetworkCombatSourceStatus.Partial) };
             case 0x561B:
                 if (IsOlder(state.Equipment, at)) return state;
@@ -411,14 +516,36 @@ public sealed partial class NetworkLootService
                 if (changes is null) return state with { Equipment = Conflict(state.Equipment) };
                 if (!state.Equipment.IsFresh || state.Equipment.Value is not { } currentGear) return state;
                 var items = currentGear.Items.ToList();
+                var stored = currentGear.StoredArcana.ToList();
                 foreach (var change in changes.AllChanges)
                 {
                     items.RemoveAll(item => item.InstanceKey == change.Item.InstanceKey);
+                    stored.RemoveAll(item => item.InstanceKey == change.Item.InstanceKey);
                     if (change.ModificationType != 2 && change.Item is { Container: 11, Equipment: { } detail } item)
                         items.Add(new(item.ItemId, detail) { InstanceKey = item.InstanceKey });
+                    else if (change.ModificationType != 2 && IsStoredArcana(change.Item))
+                        stored.Add(new(change.Item.ItemId, change.Item.Equipment!) { InstanceKey = change.Item.InstanceKey });
                 }
-                return state with { Equipment = Observed(new CharacterEquipmentState(items.ToImmutableArray()),
+                return state with { Equipment = Observed(new CharacterEquipmentState(items.ToImmutableArray()) { StoredArcana = stored.ToImmutableArray() },
                     at, sequence, "own-equipped-inventory-update", state.Equipment.Status) };
+            case CharacterArcanaPresetMessage.ListOpcode:
+                if (IsOlder(state.ArcanaPresets, at)) return state;
+                var presets = CharacterArcanaPresetMessage.TryParseList(message);
+                return state with { ArcanaPresets = presets is null ? Conflict(state.ArcanaPresets)
+                    : Observed(presets, at, sequence, "own-arcana-preset-list") };
+            case CharacterArcanaPresetMessage.UpdateOpcode:
+            case CharacterArcanaPresetMessage.SwitchOpcode:
+                // Neither message names an owner or lists every set, so both only refine the current login list. An unread
+                // form may concern the gear presets; the comparison with the worn cards catches a missed change.
+                if (IsOlder(state.ArcanaPresets, at) || state.ArcanaPresets is not { IsFresh: true, Value: { } known }) return state;
+                var refinedPresets = opcode == CharacterArcanaPresetMessage.SwitchOpcode
+                    ? CharacterArcanaPresetMessage.TryParseSwitch(message) is { } active ? known with { Active = active } : null
+                    : CharacterArcanaPresetMessage.TryParseUpdate(message) is { } edited
+                        // An empty row set names no slot. Only a set that could just have lost its last card becomes empty.
+                        && (edited.Cards.Count > 0 || known.Cards(edited.Set).Count <= 1)
+                        ? known with { Sets = known.Sets.SetItem(edited.Set, edited.Cards) } : null;
+                return refinedPresets is null ? state
+                    : state with { ArcanaPresets = Observed(refinedPresets, at, sequence, "own-arcana-preset-update") };
             case 0x9000:
                 if (IsOlder(state.Pets, at)) return state;
                 var pets = PetProgressMessage.TryParseSnapshot(message);
@@ -466,6 +593,9 @@ public sealed partial class NetworkLootService
         }
     }
 
+    private static bool IsStoredArcana(CurrencyInventoryItem item) =>
+        item is { Container: 14, Equipment: not null, ItemId: >= 810100000 and < 810700000 };
+
     private static NetworkCharacterCombatSnapshot RejectCombatDomain(NetworkCharacterCombatSnapshot state, ushort opcode) => opcode switch
     {
         0x3649 or 0x364A => state with { Stats = Conflict(state.Stats) },
@@ -475,6 +605,7 @@ public sealed partial class NetworkLootService
         0x5679 => state with { Titles = Conflict(state.Titles), TitleOwnership = Conflict(state.TitleOwnership) },
         0x5683 or 0x5684 => state with { Achievements = Conflict(state.Achievements) },
         0x5611 or 0x561B => state with { Equipment = Conflict(state.Equipment) },
+        CharacterArcanaPresetMessage.ListOpcode => state with { ArcanaPresets = Conflict(state.ArcanaPresets) },
         0x9000 => state with { Pets = Conflict(state.Pets) },
         _ => state
     };
@@ -483,6 +614,7 @@ public sealed partial class NetworkLootService
     {
         Stats = Conflict(state.Stats), DaevanionBoards = Conflict(state.DaevanionBoards), Titles = Conflict(state.Titles),
         TitleOwnership = Conflict(state.TitleOwnership), WingOwnership = Conflict(state.WingOwnership), EquippedWing = Conflict(state.EquippedWing),
-        Achievements = Conflict(state.Achievements), Equipment = Conflict(state.Equipment), Pets = Conflict(state.Pets)
+        Achievements = Conflict(state.Achievements), Equipment = Conflict(state.Equipment), Pets = Conflict(state.Pets),
+        ArcanaPresets = Conflict(state.ArcanaPresets)
     };
 }

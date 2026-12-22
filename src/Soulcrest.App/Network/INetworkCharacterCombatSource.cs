@@ -34,6 +34,8 @@ public sealed record NetworkCharacterCombatSnapshot
     public int? CombatLevel { get; init; }
     public int? ConquerorLevel { get; init; }
     public long? CurrentCombatScore { get; init; }
+    /// <summary>Set when the last score already belonged to the next login: the previous owner's own score, null when none was observed.</summary>
+    public (OwnCharacterContext Own, long? Score)? RevokedCombatScore { get; init; }
     public long Generation { get; init; }
     public long Sequence { get; init; }
     public DateTimeOffset? ObservedAt { get; init; }
@@ -48,6 +50,7 @@ public sealed record NetworkCharacterCombatSnapshot
     public NetworkCombatDomain<CharacterWingEquipment> EquippedWing { get; init; } = NetworkCombatDomain<CharacterWingEquipment>.Unknown;
     public NetworkCombatDomain<CharacterAchievementState> Achievements { get; init; } = NetworkCombatDomain<CharacterAchievementState>.Unknown;
     public NetworkCombatDomain<CharacterEquipmentState> Equipment { get; init; } = NetworkCombatDomain<CharacterEquipmentState>.Unknown;
+    public NetworkCombatDomain<CharacterArcanaPresets> ArcanaPresets { get; init; } = NetworkCombatDomain<CharacterArcanaPresets>.Unknown;
     public NetworkCombatDomain<PetProgressSnapshot> Pets { get; init; } = NetworkCombatDomain<PetProgressSnapshot>.Unknown;
     public NetworkCombatDomain<CharacterDaevanionPointState> DaevanionPoints { get; init; } = NetworkCombatDomain<CharacterDaevanionPointState>.Unknown;
     public NetworkCombatDomain<CharacterAbnormalState> Abnormals { get; init; } = NetworkCombatDomain<CharacterAbnormalState>.Unknown;

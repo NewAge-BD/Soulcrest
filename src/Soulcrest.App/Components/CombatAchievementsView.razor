@@ -122,6 +122,7 @@
                     var showCounter = unit != CombatAchievementProgressUnit.Unknown
                         && (activity is null && observedValue is null || facts is { Current: not null, Target: not null });
                     var rewards = unnamedLiveStage ? Array.Empty<CombatAchievementDisplayReward>() : stage is null ? achievement.Rewards : stage.Rewards;
+                    var rewardsIncomplete = !unnamedLiveStage && stage is { HasCompleteRewards: false };
                     var stageScope = selection.IsLive ? state.IsSaved ? "Saved" : "Live" : "Catalogue";
                     var candidateDefinition = AchievementState is not null && Definitions.Find(achievement.Id)?.Role == AchievementRole.Candidate;
                     var favorite = BoundFavorites?.Contains(achievement.Id) == true;
@@ -173,8 +174,12 @@
                             else { <div class="ca-progress ca-progress-unknown" role="progressbar" aria-label="@UiText.T("Fortschritt")" aria-valuetext="@UiText.T(observedValue is null ? "Fortschritt unbekannt" : "Zielwert unbekannt")"></div> }
                         }
                         <footer class="ca-rewards" aria-label="@UiText.T("Belohnungen")">
-                            @if (rewards.Count == 0) { <span class="ca-reward-missing">@UiText.T("Keine zugeordnete Belohnung")</span> }
-                            else
+                            @if (rewardsIncomplete)
+                            {
+                                <span class="ca-reward-missing" data-achievement-reward-total>@UiText.T("Belohnung dieser Stufe nicht einzeln belegt.")@if (achievement.TotalRewards.Count > 0) { <br />@UiText.F("Alle Stufen zusammen: {0}", string.Join(", ", achievement.TotalRewards.Select(reward => $"{Label(reward.NameDe, reward.NameEn, UiText.Language)} × {Number(reward.Quantity, UiText.Language)}"))) }</span>
+                            }
+                            else if (rewards.Count == 0) { <span class="ca-reward-missing">@UiText.T("Keine zugeordnete Belohnung")</span> }
+                            @if (rewards.Count > 0)
                             {
                                 <div class="ca-reward-items">
                                     @for (var rewardIndex = 0; rewardIndex < rewards.Count; rewardIndex++)

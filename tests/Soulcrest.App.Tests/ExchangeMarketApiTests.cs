@@ -49,6 +49,42 @@ public sealed class ExchangeMarketApiTests
     }
 
     [Fact]
+    public async Task AnItemWithoutAnyMarketDataIsAConfirmedAbsenceAndNeverDefersOtherPrices()
+    {
+        var clock = new Clock();
+        using var handler = new Handler((request, _) => Task.FromResult(request.RequestUri!.AbsolutePath == "/api/items/1/prices"
+            ? NotFound("{\"detail\":\"no market data for this item\"}") : Json(AverageSeries(request.RequestUri, clock.GetUtcNow()))));
+        using var client = new ExchangeMarketApiClient(handler, clock);
+        var cache = new ExchangeMarketCache(clock);
+        Assert.Empty(await cache.GetAveragePricesAsync(client, 12304, [1], CancellationToken.None));
+        Assert.True(cache.IsAveragePriceLookupFresh(12304, 1, clock.GetUtcNow()));
+        clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.Single(await cache.GetAveragePricesAsync(client, 12304, [2], CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("{\"detail\":\"not found\"}")]
+    [InlineData("{\"detail\":7}")]
+    [InlineData("[]")]
+    [InlineData("not JSON")]
+    [InlineData("")]
+    public async Task AGenericNotFoundRemainsAProviderFailure(string body)
+    {
+        using var handler = new Handler((_, _) => Task.FromResult(NotFound(body)));
+        using var client = new ExchangeMarketApiClient(handler, new Clock());
+        var error = await Assert.ThrowsAsync<ExchangeMarketApiException>(() => client.GetAveragePricesAsync(12304, [1], CancellationToken.None));
+        Assert.Equal(HttpStatusCode.NotFound, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task AMissingItemAnswerNeverReplacesTheServerOrQuoteList()
+    {
+        using var handler = new Handler((_, _) => Task.FromResult(NotFound("{\"detail\":\"no market data for this item\"}")));
+        using var client = new ExchangeMarketApiClient(handler, new Clock());
+        await Assert.ThrowsAsync<ExchangeMarketApiException>(() => client.GetServersAsync(CancellationToken.None));
+    }
+
+    [Fact]
     public async Task AverageInputsAreDeduplicatedSortedAndRequestedIndividually()
     {
         var clock = new Clock();
@@ -837,6 +873,8 @@ public sealed class ExchangeMarketApiTests
         { item_key = id, price = (decimal?)null, listings = 0, listed = false, captured_at = (string?)null,
             last_price = lastPrice, last_seen_at = lastSeenAt.ToString("O") };
     private static HttpResponseMessage Json(object value) => JsonText(JsonSerializer.Serialize(value));
+    private static HttpResponseMessage NotFound(string json) => new(HttpStatusCode.NotFound)
+        { Content = new StringContent(json, Encoding.UTF8, "application/json") };
     private static HttpResponseMessage JsonText(string json) => new(HttpStatusCode.OK)
         { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 

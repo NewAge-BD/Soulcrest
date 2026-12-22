@@ -28,6 +28,8 @@ public sealed record AchievementViewState
     public ImmutableDictionary<int, int> ObservedValues { get; init; } = ImmutableDictionary<int, int>.Empty;
     public ImmutableDictionary<int, AchievementActivity> Activities { get; init; } = ImmutableDictionary<int, AchievementActivity>.Empty;
     public ImmutableArray<AchievementMilestone> Milestones { get; init; } = [];
+    /// <summary>Saved facts left out because the own complete list proves that they belong to another character.</summary>
+    public int ForeignMilestones { get; init; }
     public ImmutableArray<string> Issues { get; init; } = [];
     public bool HistoryGap { get; init; }
     public bool Saving { get; init; }

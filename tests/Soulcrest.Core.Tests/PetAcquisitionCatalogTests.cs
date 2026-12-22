@@ -54,7 +54,9 @@ public sealed class PetAcquisitionCatalogTests
             Assert.Equal(source.MapIds.Order(), source.GlobalAvailability.Select(map => map.MapId).Order());
             Assert.All(source.GlobalAvailability, map =>
             {
-                Assert.Equal("2026-11-05", map.CheckedAt);
+                // Season 2 variants were rechecked separately.
+                Assert.Equal(source.DungeonEn == "Cradle of Nihility" || map.MapId is 610010 or 610011 or 610012
+                    ? "2026-12-22" : "2026-11-05", map.CheckedAt);
                 Assert.NotEmpty(map.SourceRefs);
             });
             Assert.Contains(source.SourceRefs, reference => reference.EndsWith("#" + source.Id, StringComparison.Ordinal));
@@ -86,8 +88,8 @@ public sealed class PetAcquisitionCatalogTests
         int[] expected = [1005, 1006, 1007, 1009, 1011, 1013, 1014, 1017, 1026, 1028, 1030, 1031, 1039, 1040, 1043, 1056, 1058, 1059, 1060, 1061, 1066, 1068, 1077, 1078, 1080, 1082, 1086, 1087, 1088, 1090, 1091, 1093, 1096, 1100, 1107, 1114, 1118, 1124, 1125, 1127, 1134, 1136, 1147, 1155, 1159, 1164, 1165, 1166, 1167, 1168, 1169, 1172, 1173, 1174, 1176, 1186, 1187, 1192, 1193, 1199, 1200, 1202, 1213, 1215, 1217];
         Assert.Equal(expected, PetAcquisitionCatalog.All.Keys.Order());
         Assert.Equal(53, PetAcquisitionCatalog.All.Values.Count(pet => pet.NewSince is null));
-        Assert.Equal(45, PetAcquisitionCatalog.All.Values.Count(pet => pet.Availability == PetGlobalAvailability.Available));
-        Assert.Equal(20, PetAcquisitionCatalog.All.Values.Count(pet => pet.Availability == PetGlobalAvailability.Upcoming));
+        Assert.Equal(52, PetAcquisitionCatalog.All.Values.Count(pet => pet.Availability == PetGlobalAvailability.Available));
+        Assert.Equal(13, PetAcquisitionCatalog.All.Values.Count(pet => pet.Availability == PetGlobalAvailability.Upcoming));
         var draupnir = PetAcquisitionCatalog.Find(1093)!;
         Assert.Null(draupnir.NewSince);
         Assert.DoesNotContain(PatchUrl, draupnir.SourceRefs);
@@ -218,7 +220,7 @@ public sealed class PetAcquisitionCatalogTests
     [Fact]
     public void FutureOnlySourcesCannotBePromotedToCurrentSourcesByTheirExistingSpawns()
     {
-        foreach (var number in new[] { 1009, 1043, 1080 })
+        foreach (var number in new[] { 1009, 1043, 1060 })
         {
             var source = Assert.Single(PetAcquisitionCatalog.Find(number)!.Sources);
             Assert.NotEmpty(source.Npcs);

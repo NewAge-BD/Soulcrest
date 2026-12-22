@@ -85,7 +85,10 @@ public sealed class MonsterLootIconCatalogTests
     public void BundledCatalogContainsOriginalIconsForRequiredObservedDrops()
     {
         var catalog = MonsterLootIconCatalog.Default;
-        Assert.Equal(MonsterLootItemCatalog.Default.Count, catalog.ItemCount); Assert.Equal(207, catalog.PetCount);
+        // Only outfit skins and a few chests added with Season 2 have no published original image.
+        Assert.Equal(10117, catalog.ItemCount); Assert.Equal(207, catalog.PetCount);
+        Assert.All(Soulcrest.Core.Combat.SkillGear.Items.SelectMany(item => item.Ids)
+            .Where(MonsterLootItemCatalog.Default.IsGear), id => Assert.NotNull(catalog.ItemAsset(id)));
         Assert.NotNull(catalog.ItemAsset(930100031)); Assert.NotNull(catalog.ItemAsset(930100001));
         Assert.NotNull(catalog.ItemAsset(210350009));
         Assert.NotNull(catalog.DropAsset("UniversalSoulCrystal:930500001"));

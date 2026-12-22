@@ -202,7 +202,7 @@ internal static class Program
 
     private static MerchantCounterRow[] ExampleRows(bool mixedTab, FarmContext farm) => mixedTab
         ? [Example(farm, 7, 1012, "74/75"), Example(farm, 8, 1062, "?", fresh: false), Example(farm, 9, 1097, "max", max: true)]
-        : [Example(farm, 0, 1009, "0/5"), Example(farm, 1, 1013, "24/25"), Example(farm, 2, 1045, "74/75"),
+        : [Example(farm, 0, 1009, "0/5"), Example(farm, 1, 1013, "max", max: true), Example(farm, 2, 1045, "74/75"),
             Example(farm, 3, 1052, "max", max: true), Example(farm, 4, 1057, "?", fresh: false),
             Example(farm, 5, 1094, "3/25", fresh: false), Example(farm, 6, 1146, "max", fresh: false, max: true),
             Example(farm, 7, 1156, "0/75"), Example(farm, 8, 1191, "4/5"), Example(farm, 9, 1194, "12/25")];

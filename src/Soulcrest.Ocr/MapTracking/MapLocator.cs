@@ -1,6 +1,5 @@
 using OpenCvSharp;
 using OpenCvSharp.Features2D;
-using OpenCvSharp.Flann;
 
 namespace Soulcrest.Ocr.MapTracking;
 
@@ -41,7 +40,8 @@ public sealed record MapLocateInfo(int Keypoints, int Matches, int Inliers, bool
 /// (brute force on that subset), faster and with fewer false matches;</item>
 /// <item>Lowe ratio test, then RANSAC fit of a similarity transform.</item>
 /// </list>
-/// Not thread-safe: one caller (the tracking loop) at a time.
+/// Not thread-safe: one caller (the tracking loop) at a time. The search index belongs to the
+/// <see cref="MapReference"/> and is shared by its locators; only the search position is kept here.
 /// </summary>
 public sealed class MapLocator : IDisposable
 {
@@ -49,7 +49,6 @@ public sealed class MapLocator : IDisposable
 
     private readonly MapReference _reference;
     private readonly SIFT _sift;
-    private readonly FlannBasedMatcher _global;
     private readonly BFMatcher _local = new(NormTypes.L2);
     private Rect2d? _roi;
 
@@ -57,9 +56,7 @@ public sealed class MapLocator : IDisposable
     {
         _reference = reference;
         _sift = SIFT.Create(frameFeatures);
-        _global = new FlannBasedMatcher(new KDTreeIndexParams(4), new SearchParams(64));
-        _global.Add([reference.Descriptors]);
-        _global.Train();
+        reference.PrepareIndex();
     }
 
     // Wrong maps reach at most 3 consistent pairs on the live capture, the right one 24–71: 12 is safe.
@@ -138,7 +135,7 @@ public sealed class MapLocator : IDisposable
         DMatch[][] pairs;
         if (subset is null)
         {
-            pairs = _global.KnnMatch(descriptors, 2);
+            pairs = _reference.MatchGlobal(descriptors);
         }
         else
         {
@@ -226,7 +223,6 @@ public sealed class MapLocator : IDisposable
     public void Dispose()
     {
         _sift.Dispose();
-        _global.Dispose();
         _local.Dispose();
     }
 }

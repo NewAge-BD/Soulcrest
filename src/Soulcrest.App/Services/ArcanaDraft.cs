@@ -9,9 +9,25 @@ public sealed partial class ArcanaDraft
     public sealed record Summary(bool Valid, int Cards, int Skills, int Goals, double ElapsedMs);
     public Summary? Health => Volatile.Read(ref _health);
     private Summary? _health;
+
+    // Last recognition step of the card overlay while the Equip tab was open, without names or images.
+    public sealed record PanelSummary(string Stage, int Reads, int Misses, int Width, int Height, int Rows = 0, int Levels = 0);
+    public PanelSummary? PanelHealth => Volatile.Read(ref _panelHealth);
+    private PanelSummary? _panelHealth;
+    internal void ReportPanel(string stage, int width, int height, int rows = 0, int levels = 0)
+    {
+        bool read = stage == "read";
+        var last = PanelHealth;
+        Volatile.Write(ref _panelHealth, new(stage, (last?.Reads ?? 0) + (read ? 1 : 0),
+            (last?.Misses ?? 0) + (read ? 0 : 1), width, height, rows, levels));
+    }
+    /// <summary>Guards against a foreign file only; far above what every allowed preset of many characters needs.</summary>
+    internal const long MaximumFileBytes = 64L << 20;
     private sealed record SavedDraft(string Selection, Dictionary<string, Dictionary<int, int>> Drafts,
         Dictionary<string, Dictionary<string, string>>? Sets = null, bool OverlayEnabled = true, bool PanelOverlayEnabled = true,
-        Dictionary<string, SkillBuild>? Builds = null, Dictionary<string, string[]>? AccessoryTargets = null);
+        Dictionary<string, SkillBuild>? Builds = null, Dictionary<string, string[]>? AccessoryTargets = null,
+        Dictionary<string, List<PlannerPreset>>? Presets = null, Dictionary<string, string>? ActivePresets = null,
+        bool ShowTargetBuild = false);
     private Dictionary<string, string[]> _accessoryTargets = [];
     public string[]? AccessoryTargets(string key) => _accessoryTargets.GetValueOrDefault(key);
     public void SetAccessoryTargets(string key, string[] values)
@@ -45,7 +61,7 @@ public sealed partial class ArcanaDraft
         try
         {
             if (!File.Exists(path)) return;
-            if (new FileInfo(path).Length > 1048576) throw new InvalidDataException();
+            if (new FileInfo(path).Length > MaximumFileBytes) throw new InvalidDataException();
             var saved = System.Text.Json.JsonSerializer.Deserialize<SavedDraft>(File.ReadAllText(path));
             if (saved?.Drafts == null) throw new InvalidDataException();
             _builds = saved.Builds ?? [];
@@ -56,17 +72,21 @@ public sealed partial class ArcanaDraft
                 _builds.Clear();
                 throw new InvalidDataException();
             }
+            foreach (var (key, build) in _builds)
+                foreach (var (piece, binding) in build.Gear.ToArray())
+                    build.Gear[piece] = SkillGear.Upgrade(KeyClass(key), piece, binding);
             OverlayEnabled = saved.OverlayEnabled;
             PanelOverlayEnabled = saved.PanelOverlayEnabled;
-            foreach (var item in DaevanionCatalog.Default.Classes)
-            {
-                if (saved.Sets?.GetValueOrDefault(item.Id) is { } choices)
-                    _sets[item.Id] = choices;
-                if (saved.Selection == item.Id) Selection = item.Id;
-                if (saved.Drafts.TryGetValue(item.Id, out var goals) && goals != null &&
-                    new ArcanaCalculator(item.Id).Calculate(goals) != null)
-                    _drafts[item.Id] = goals;
-            }
+            ShowTargetBuild = saved.ShowTargetBuild;
+            var classes = DaevanionCatalog.Default.Classes.Select(c => c.Id).ToHashSet();
+            if (classes.Contains(saved.Selection ?? "")) Selection = saved.Selection!;
+            foreach (var (key, choices) in saved.Sets ?? [])
+                if (classes.Contains(KeyClass(key)) && choices != null) _sets[key] = choices;
+            foreach (var (key, goals) in saved.Drafts)
+                if (classes.Contains(KeyClass(key)) && goals != null &&
+                    new ArcanaCalculator(KeyClass(key)).Calculate(goals) != null)
+                    _drafts[key] = goals;
+            LoadPresets(saved.Presets, saved.ActivePresets, classes);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
             InvalidDataException or System.Text.Json.JsonException)
@@ -82,7 +102,7 @@ public sealed partial class ArcanaDraft
         if (_path is null) return;
         try
         {
-            JsonFile.Save(_path, new SavedDraft(Selection, _drafts, _sets, OverlayEnabled, PanelOverlayEnabled, _builds, _accessoryTargets));
+            JsonFile.Save(_path, new SavedDraft(Selection, _drafts, _sets, OverlayEnabled, PanelOverlayEnabled, _builds, _accessoryTargets, _presets, _activePresets, ShowTargetBuild));
             StorageError = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -95,12 +115,14 @@ public sealed partial class ArcanaDraft
     public string ClassId { get; private set; } = "";
     public string Selection { get; private set; } = "";
     public ArcanaPlan Plan { get; private set; } = null!;
-    public IReadOnlyDictionary<int, int> Goals => _drafts[ClassId];
+    public IReadOnlyDictionary<int, int> Goals => Own(_drafts)!;
 
     private (string Profile, long Generation, string Job)? _owner;
 
     public void FollowCharacter(string? profile, long generation, string? job)
     {
+        // A profile without a known class must not edit the previous character's plan.
+        if (!string.IsNullOrEmpty(profile) && string.IsNullOrEmpty(job)) _owner = null;
         if (!string.IsNullOrEmpty(profile) && !string.IsNullOrEmpty(job) &&
             DaevanionCatalog.Default.Classes.Any(c => c.Id == job) && _owner != (profile, generation, job))
         {
@@ -119,18 +141,23 @@ public sealed partial class ArcanaDraft
         var classes = DaevanionCatalog.Default.Classes;
         var requested = selection.Length == 0 ? detected : selection;
         var id = classes.FirstOrDefault(c => c.Id == requested)?.Id ?? classes.First().Id;
-        if (ClassId != id)
+        var key = KeyFor(id);
+        // The first recognized character continues the shared class plan; nothing has to be calculated again.
+        if (ClassId == id && _key == id && !_builds.ContainsKey(key) && !_drafts.ContainsKey(key)) _key = key;
+        if (ClassId != id || _key != key)
         {
             ClassId = id;
+            _key = key;
             _calculator = new(id);
             ChangePlannerClass(id);
         }
+        FollowWornCards();
         if (changed) Save();
     }
 
     public ArcanaSet SelectedSet(ArcanaCard card)
     {
-        var id = _sets.GetValueOrDefault(ClassId)?.GetValueOrDefault(card.ToString());
+        var id = Sets?.GetValueOrDefault(card.ToString());
         var options = ArcanaSet.For(card);
         return options.FirstOrDefault(option => option.Id == id) ?? options[0];
     }
@@ -138,7 +165,7 @@ public sealed partial class ArcanaDraft
     public void SelectSet(ArcanaCard card, string? id)
     {
         if (ClassId.Length == 0 || id is null || !ArcanaSet.For(card).Any(option => option.Id == id)) return;
-        if (!_sets.TryGetValue(ClassId, out var choices)) _sets[ClassId] = choices = [];
+        if (!_sets.TryGetValue(_key, out var choices)) _sets[_key] = choices = new(Sets ?? []);
         choices[card.ToString()] = id;
         Save();
     }
@@ -150,6 +177,16 @@ public sealed partial class ArcanaDraft
     public void TogglePanelOverlay()
     {
         PanelOverlayEnabled = !PanelOverlayEnabled;
+        Save();
+    }
+
+    /// <summary>The cards show the ideal plan instead of the worn cards. Changes the view only, never a plan.</summary>
+    public bool ShowTargetBuild { get; private set; }
+
+    public void ShowCards(bool targetBuild)
+    {
+        if (ShowTargetBuild == targetBuild) return;
+        ShowTargetBuild = targetBuild;
         Save();
     }
 
@@ -181,7 +218,7 @@ public sealed partial class ArcanaDraft
         Volatile.Write(ref _health, new Summary(plan != null, plan?.Cards.Count ?? 0,
             plan?.Allowed.Count ?? 0, goals.Count, Stopwatch.GetElapsedTime(start).TotalMilliseconds));
         if (plan is null) return false;
-        _drafts[ClassId] = goals;
+        _drafts[_key] = goals;
         Plan = plan;
         if (persist) Save();
         return true;

@@ -252,11 +252,11 @@ public sealed class OverlayEditorMarketTests
     }
 
     [Fact]
-    public async Task MissingPriceOrUnknownTradeabilityLeavesMainValueUnknownAndKeepsThePricedSubtotal()
+    public async Task MissingPricesLeaveMainValueUnknownAndKeepThePricedSubtotal()
     {
         await using var fixture = new Fixture(Session(Item(1, 2), Item(2, 3), Item(3, 4)));
         fixture.Facts = id => new(false, id != 3, id == 2);
-        fixture.Cache.PutAveragePrices([fixture.Quote(1, 10), fixture.Quote(3, 100)]);
+        fixture.Cache.PutAveragePrices([fixture.Quote(1, 10)]);
         var snapshot = fixture.Service.Snapshot;
         Assert.Null(snapshot.NetKina);
         Assert.Equal(17, snapshot.PartialNetKina);
@@ -267,7 +267,28 @@ public sealed class OverlayEditorMarketTests
         Assert.True(snapshot.HasEquipmentReference);
         using var lease = fixture.Service.Acquire();
         await fixture.Service.RefreshAsync();
-        Assert.DoesNotContain(fixture.Client.Requests.SelectMany(request => request.Items), id => id == 3);
+        Assert.Contains(fixture.Client.Requests.SelectMany(request => request.Items), id => id == 3);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnUnknownTradeCategoryIsPricedOnlyByAPublicOfferForTheExactItem(bool offered)
+    {
+        await using var fixture = new Fixture(Session(Item(1, 2), Item(3)));
+        fixture.Facts = id => new(false, id != 3, id == 3);
+        fixture.Client.CurrentReply = request => Task.FromResult(request.Items.Where(id => id == 1 || offered)
+            .Select(id => new ExchangeMarketQuote(7, id, id == 3 ? 100 : 10, 2, fixture.Clock.GetUtcNow(), fixture.Clock.GetUtcNow())).ToImmutableArray());
+        fixture.Client.Reply = _ => Task.FromResult(ImmutableArray<ExchangeMarketAveragePrice>.Empty);
+        using var lease = fixture.Service.Acquire();
+        await fixture.Service.RefreshAsync();
+        var snapshot = fixture.Service.Snapshot;
+        Assert.Contains(fixture.Client.CurrentRequests.SelectMany(request => request.Items), id => id == 3);
+        Assert.Equal(offered ? 105L : null, snapshot.NetKina);
+        Assert.Equal(offered ? 105 : 17, snapshot.PartialNetKina);
+        Assert.Equal(offered ? 0 : 1, snapshot.UnknownRows);
+        Assert.Equal(1, snapshot.UnclassifiedRows);
+        Assert.False(snapshot.StatusIsError);
     }
 
     [Fact]
@@ -482,6 +503,7 @@ public sealed class OverlayEditorMarketTests
         Assert.Equal(1, result.Facts["liveMarketAverageRows"]);
         Assert.Equal(true, result.Facts["liveMarketAvailable"]);
         Assert.Equal(1, result.Facts["liveMarketPricedRows"]);
+        Assert.Equal(0, result.Facts["liveMarketUnclassifiedRows"]);
         Assert.Equal(2L, result.Facts["liveMarketSamples"]);
         var json = JsonSerializer.Serialize(result);
         Assert.DoesNotContain(fixture.Session.Id, json);

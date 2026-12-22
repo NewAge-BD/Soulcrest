@@ -6,26 +6,39 @@ namespace Soulcrest.Core.Tests;
 public sealed class PantheonCatalogTests
 {
     [Fact]
-    public void DisplayCollectionHasExactly120GlobalAnd98PerKnownFactionWithoutInternalRows()
+    public void DisplayCollectionHasExactly125GlobalAnd103PerKnownFactionWithoutInternalRows()
     {
         var catalog = PantheonCatalog.Default;
         Assert.Equal(26425393, catalog.MetadataBuild);
-        Assert.Equal(120, catalog.Items.Count);
-        Assert.Equal(120, catalog.Items.Select(item => item.Id).Distinct().Count());
-        Assert.Equal(96, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Artwork));
+        Assert.Equal(125, catalog.Items.Count);
+        Assert.Equal(125, catalog.Items.Select(item => item.Id).Distinct().Count());
+        Assert.Equal(100, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Artwork));
         Assert.Equal(20, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Statue));
-        Assert.Equal(4, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Colossus));
+        Assert.Equal(5, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Colossus));
         foreach (var faction in new[] { "elyos", "asmodian" })
         {
             var own = catalog.Items.Where(item => item.IncludesFaction(faction)).ToArray();
-            Assert.Equal(98, own.Length);
-            Assert.Equal(79, own.Count(item => item.Category == PantheonDecorCategory.Artwork));
+            Assert.Equal(103, own.Length);
+            Assert.Equal(83, own.Count(item => item.Category == PantheonDecorCategory.Artwork));
             Assert.Equal(16, own.Count(item => item.Category == PantheonDecorCategory.Statue));
-            Assert.Equal(3, own.Count(item => item.Category == PantheonDecorCategory.Colossus));
+            Assert.Equal(4, own.Count(item => item.Category == PantheonDecorCategory.Colossus));
         }
         Assert.DoesNotContain(catalog.Items, item => item.IncludesFaction(null));
         Assert.DoesNotContain(catalog.Items, item => item.IncludesFaction("unknown"));
         Assert.Null(catalog.Find(1)); Assert.Null(catalog.Find(2)); Assert.Null(catalog.Find(-1));
+    }
+
+    [Theory]
+    [InlineData(53, 514310053, 4, "Artwork: Dying Dramata's Nest", "Illusion", "Life", "Wisdom")]
+    [InlineData(122, 514310122, 4, "Artwork: Cradle of Nihility", "Destiny", "Life", "Wisdom")]
+    [InlineData(204, 503700137, 5, "Artwork: Wrathful Cradle of Nihility", "Destiny", "Life", "Wisdom")]
+    [InlineData(205, 503700138, 5, "Artwork: Wrathful Dying Dramata's Nest", "Illusion", "Life", "Wisdom")]
+    public void Season2DungeonArtworksAreInTheCollection(int id, int itemId, int grade, string name, params string[] gods)
+    {
+        var item = PantheonCatalog.Default.Find(id)!;
+        Assert.Equal((itemId, grade, name), (item.ItemId, item.Grade, item.NameEn));
+        Assert.Equal(gods.Select(god => new PantheonGodEffect(god, grade)), item.Effects);
+        Assert.True(item.IncludesFaction("elyos")); Assert.True(item.IncludesFaction("asmodian"));
     }
 
     [Fact]
@@ -72,11 +85,10 @@ public sealed class PantheonCatalogTests
     }
 
     [Fact]
-    public void MissingArtworkImagesStayExplicitlyEmptyAndCatalogCollectionsAreFrozen()
+    public void EveryDecorationHasItsOwnImageAndCatalogCollectionsAreFrozen()
     {
         var catalog = PantheonCatalog.Default;
-        Assert.Equal(new[] { 198, 199, 200, 201 }, catalog.Items.Where(item => item.IconPath.Length == 0).Select(item => item.Id));
-        Assert.All(catalog.Items.Where(item => item.IconPath.Length != 0), item =>
+        Assert.All(catalog.Items, item =>
         {
             Assert.StartsWith("pantheon/p-", item.IconPath); Assert.EndsWith(".png", item.IconPath);
             Assert.DoesNotContain("..", item.IconPath); Assert.DoesNotContain(':', item.IconPath);

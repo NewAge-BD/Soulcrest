@@ -39,7 +39,7 @@ public sealed class PantheonCatalog
     private PantheonCatalog(Document document)
     {
         if (document.Schema != 1 || document.MetadataBuild != 26425393 || !document.PresentationOnly
-            || document.Items.Length != 120 || document.Items.Select(item => item.Id).Distinct().Count() != 120)
+            || document.Items.Length != 125 || document.Items.Select(item => item.Id).Distinct().Count() != 125)
             throw new InvalidDataException("Invalid Pantheon display collection.");
         var gods = new HashSet<string>(["Justice", "Freedom", "Illusion", "Life", "Time", "Destruction", "Death", "Wisdom", "Destiny", "Space"], StringComparer.Ordinal);
         foreach (var item in document.Items)
@@ -56,7 +56,7 @@ public sealed class PantheonCatalog
         var expectedSlots = Enumerable.Range(1, 17).Select(id => new PantheonDecorSlot(id,
             id <= 12 ? PantheonDecorCategory.Artwork : id <= 16 ? PantheonDecorCategory.Statue : PantheonDecorCategory.Colossus)).ToArray();
         if (!document.Slots.OrderBy(slot => slot.Id).SequenceEqual(expectedSlots)
-            || new[] { "elyos", "asmodian" }.Any(faction => document.Items.Count(item => item.IncludesFaction(faction)) != 98))
+            || new[] { "elyos", "asmodian" }.Any(faction => document.Items.Count(item => item.IncludesFaction(faction)) != 103))
             throw new InvalidDataException("Invalid Pantheon slot or faction scope.");
         MetadataBuild = document.MetadataBuild;
         Items = Array.AsReadOnly(document.Items.Select(item => item with { Effects = Array.AsReadOnly(item.Effects.ToArray()) }).ToArray());

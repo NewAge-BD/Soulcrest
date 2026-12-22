@@ -64,6 +64,9 @@ public sealed class MonsterLootItemCatalog
     /// <summary>Exact native Equip classification; common materials and unknown IDs are never gear.</summary>
     public bool IsGear(int itemId) => _items.TryGetValue(itemId, out var row) && row.Gear;
 
+    internal IEnumerable<KeyValuePair<int, LootItemRarity>> Rarities =>
+        _items.Select(pair => KeyValuePair.Create(pair.Key, pair.Value.Rarity));
+
     public LootItemRarity Rarity(int itemId) => _items.TryGetValue(itemId, out var row) ? row.Rarity : LootItemRarity.Unknown;
     public LootItemTradeFacts TradeFacts(int itemId) => _items.TryGetValue(itemId, out var row)
         ? new(row.ExchangeType, row.HasTradeCategory) : LootItemTradeFacts.Unknown;

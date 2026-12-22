@@ -182,7 +182,7 @@ public sealed class PetsViewIdentityTests
     [InlineData("de", 1009, "Dungeon · zukünftig", "Zukünftige Varianten · noch nicht freigeschaltet")]
     [InlineData("en", 1009, "Dungeon · upcoming", "Future variants · not released yet")]
     [InlineData("de", 1043, "Dungeon · zukünftig", "Zukünftige Varianten · noch nicht freigeschaltet")]
-    [InlineData("en", 1080, "Dungeon · upcoming", "Future variants · not released yet")]
+    [InlineData("en", 1043, "Dungeon · upcoming", "Future variants · not released yet")]
     public async Task FutureSourcesRemainVisibleWithoutBeingAdvertisedAsCurrentGlobalFarmLocations(
         string language, int number, string badge, string explanation)
     {

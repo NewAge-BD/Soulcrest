@@ -134,7 +134,8 @@ public sealed class ExchangeMarketApiClient : IExchangeMarketDetailsClient, IExc
                 return $"items/{id.ToString(CultureInfo.InvariantCulture)}/prices?server={serverId.ToString(CultureInfo.InvariantCulture)}"
                     + "&from=" + Uri.EscapeDataString(transportStart.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture))
                     + "&bucket=raw";
-            }, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken, allowMissingItem: true).ConfigureAwait(false);
+            if (document is null) continue;
             var fetchedAt = _clock.GetUtcNow();
             try
             {
@@ -186,10 +187,12 @@ public sealed class ExchangeMarketApiClient : IExchangeMarketDetailsClient, IExc
         return result.ToImmutable();
     }
 
-    private Task<JsonDocument> GetAsync(string relativePath, CancellationToken cancellationToken) =>
-        GetAsync(_ => relativePath, cancellationToken);
+    private async Task<JsonDocument> GetAsync(string relativePath, CancellationToken cancellationToken) =>
+        await GetAsync(_ => relativePath, cancellationToken, allowMissingItem: false).ConfigureAwait(false) ?? throw Invalid();
 
-    private async Task<JsonDocument> GetAsync(Func<DateTimeOffset, string> relativePath, CancellationToken cancellationToken)
+    /// <summary>Null only for the provider's explicit item absence; any other failure still throws.</summary>
+    private async Task<JsonDocument?> GetAsync(Func<DateTimeOffset, string> relativePath, CancellationToken cancellationToken,
+        bool allowMissingItem)
     {
         await _requests.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -218,6 +221,9 @@ public sealed class ExchangeMarketApiClient : IExchangeMarketDetailsClient, IExc
                     (finalUri.Scheme != "https" || finalUri.Host != "aion2.exchange" || !finalUri.IsDefaultPort)) throw Invalid();
                 if (!response.IsSuccessStatusCode)
                 {
+                    if (allowMissingItem && response.StatusCode == HttpStatusCode.NotFound
+                        && await IsMissingItemAsync(response, linked.Token).ConfigureAwait(false))
+                    { _failures = 0; return null; }
                     TimeSpan? retry = null;
                     if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout || (int)response.StatusCode >= 500)
                     {
@@ -262,6 +268,26 @@ public sealed class ExchangeMarketApiClient : IExchangeMarketDetailsClient, IExc
             catch (JsonException error) { throw Invalid(error); }
         }
         finally { _requests.Release(); }
+    }
+
+    // An item the market never saw is a valid answer. A generic 404 (moved endpoint) stays a failure.
+    private static async Task<bool> IsMissingItemAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        const int maximumBytes = 1024;
+        if (response.Content.Headers.ContentType?.MediaType != "application/json"
+            || response.Content.Headers.ContentLength > maximumBytes) return false;
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var body = new byte[maximumBytes + 1];
+        var length = await stream.ReadAtLeastAsync(body, body.Length, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
+        if (length > maximumBytes) return false;
+        try
+        {
+            using var document = JsonDocument.Parse(body.AsMemory(0, length));
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("detail", out var detail) && detail.ValueKind == JsonValueKind.String
+                && detail.GetString() == "no market data for this item";
+        }
+        catch (JsonException) { return false; }
     }
 
     private static void NoDuplicates(JsonElement value)

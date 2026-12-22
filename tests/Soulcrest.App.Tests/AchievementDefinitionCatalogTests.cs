@@ -109,10 +109,10 @@ public sealed class AchievementDefinitionCatalogTests
         var display = CombatAchievementDisplayCatalog.Default;
         Assert.Same(catalog, AchievementDefinitionCatalog.Default);
         Assert.Equal(display.MetadataBuild, catalog.MetadataBuild);
-        Assert.Equal(6428, catalog.Definitions.Count);
+        Assert.Equal(6468, catalog.Definitions.Count);
         Assert.Equal(display.Achievements.Select(a => a.Id).Order(), catalog.Definitions.Select(a => a.Id).Order());
         var allStages = catalog.Definitions.SelectMany(a => a.StageIds).ToArray();
-        Assert.Equal(17316, allStages.Length); Assert.Equal(allStages.Length, allStages.Distinct().Count());
+        Assert.Equal(17474, allStages.Length); Assert.Equal(allStages.Length, allStages.Distinct().Count());
         foreach (var definition in catalog.Definitions)
         {
             var native = Assert.IsType<CombatAchievementDisplayDefinition>(display.Find(definition.Id));
@@ -121,18 +121,20 @@ public sealed class AchievementDefinitionCatalogTests
             if (definition.Role == AchievementRole.PlayerFacing)
             {
                 Assert.Equal(AchievementArea.Normal, definition.Area); Assert.NotNull(native.CategoryId);
-                Assert.True(native.HasNativeName); Assert.Empty(native.UnknownStageIds);
-                Assert.Equal(native.Stages.Select(s => s.Id), definition.StageIds);
+                Assert.True(native.HasNativeName);
+                // Only the later time limits of the eight Season 2 speedruns are not known yet.
+                Assert.Equal(native.UnknownStageIds.Count > 0, definition.Id % 100000000 is 37100400 or 37100500 or 38100400 or 38100500);
+                Assert.Equal(native.Stages.Select(s => s.Id).Concat(native.UnknownStageIds), definition.StageIds);
             }
         }
     }
 
     [Fact]
-    public void OnlyThe676NativeNormalDefinitionsArePlayerFacing()
+    public void OnlyThe716NormalDefinitionsArePlayerFacing()
     {
         var rows = AchievementDefinitionCatalog.Default.Definitions;
-        Assert.Equal(676, rows.Count(a => a.Role == AchievementRole.PlayerFacing));
-        Assert.Equal(676, rows.Count(a => a.Area == AchievementArea.Normal));
+        Assert.Equal(716, rows.Count(a => a.Role == AchievementRole.PlayerFacing));
+        Assert.Equal(716, rows.Count(a => a.Area == AchievementArea.Normal));
         Assert.Equal(2153, rows.Count(a => a.Role == AchievementRole.Candidate));
         Assert.Equal(3599, rows.Count(a => a.Role == AchievementRole.Reference));
         Assert.All(rows.Where(a => a.Role == AchievementRole.Candidate), a => Assert.NotEqual(AchievementArea.Normal, a.Area));

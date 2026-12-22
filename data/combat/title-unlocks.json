@@ -3683,8 +3683,8 @@
           "sourceId": 322100500,
           "stageId": 322100503,
           "itemId": 532550276,
-          "nameDe": "Beschütze die Shugo-Händler Ⅲ",
-          "nameEn": "Defend Shugo Merchants III",
+          "nameDe": "Shugo-Plopp-Party Ⅲ",
+          "nameEn": "Nyerk Shooter III",
           "conditionDe": "Nimm an [Beschütze die Shugo-Händler] teil (3-mal)",
           "conditionEn": "Participate in [Defend Shugo Merchants] 3 times"
         }
@@ -3954,6 +3954,24 @@
         532550611
       ],
       "routes": []
+    },
+    {
+      "id": 13030037,
+      "directGrantItemIds": [
+        532550704
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 322101400,
+          "stageId": 322101403,
+          "itemId": 532550704,
+          "nameDe": "Achtung, Absturzgefahr! Ⅲ",
+          "nameEn": "On Thin Ice III",
+          "conditionDe": "[Achtung, Absturzgefahr!] 3-mal teilnehmen",
+          "conditionEn": "Participate in [On Thin Ice] 3 times"
+        }
+      ]
     },
     {
       "id": 13040001,
@@ -4356,35 +4374,90 @@
       "directGrantItemIds": [
         532550443
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 334101500,
+          "stageId": 334101502,
+          "itemId": 532550443,
+          "nameDe": "Eroberung des Feuertempels: Tiefen Ⅱ",
+          "nameEn": "Fire Temple Conquest Depths Clear II",
+          "conditionDe": "Eroberung des Feuertempels [Schwer] (10-mal) abgeschlossen",
+          "conditionEn": "Clear Fire Temple Conquest on Hard 10 times"
+        }
+      ]
     },
     {
       "id": 13040036,
       "directGrantItemIds": [
         532550444
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 335101300,
+          "stageId": 335101302,
+          "itemId": 532550444,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅱ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear II",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (10-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 10 times"
+        }
+      ]
     },
     {
       "id": 13040037,
       "directGrantItemIds": [
         532550482
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 337100100,
+          "stageId": 337100101,
+          "itemId": 532550482,
+          "nameDe": "Erkundung des Nests des Toten Dramatha Ⅰ",
+          "nameEn": "Dying Dramata's Nest Exploration Clear I",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab (1-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration 1 time"
+        }
+      ]
     },
     {
       "id": 13040038,
       "directGrantItemIds": [
         532550483
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 337100200,
+          "stageId": 337100201,
+          "itemId": 532550483,
+          "nameDe": "Eroberung des Nests des Toten Dramatha Ⅰ",
+          "nameEn": "Dying Dramata's Nest Conquest Clear I",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (1-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 1 time"
+        }
+      ]
     },
     {
       "id": 13040039,
       "directGrantItemIds": [
         532550484
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 337100300,
+          "stageId": 337100301,
+          "itemId": 532550484,
+          "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅰ",
+          "nameEn": "Dying Dramata's Nest Conquest Depths Clear I",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (1-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 1 time"
+        }
+      ]
     },
     {
       "id": 13040040,
@@ -4405,21 +4478,54 @@
       "directGrantItemIds": [
         532550489
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 338100100,
+          "stageId": 338100101,
+          "itemId": 532550489,
+          "nameDe": "Erkundung der Wiege des Nichts Ⅰ",
+          "nameEn": "Cradle of Nihility Exploration Clear I",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts ab (1-mal)",
+          "conditionEn": "Clear Cradle of Nihility Exploration 1 time"
+        }
+      ]
     },
     {
       "id": 13040043,
       "directGrantItemIds": [
         532550490
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 338100200,
+          "stageId": 338100201,
+          "itemId": 532550490,
+          "nameDe": "Eroberung der Wiege des Nichts Ⅰ",
+          "nameEn": "Cradle of Nihility Conquest Clear I",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (1-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal 1 time"
+        }
+      ]
     },
     {
       "id": 13040044,
       "directGrantItemIds": [
         532550491
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 338100300,
+          "stageId": 338100301,
+          "itemId": 532550491,
+          "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅰ",
+          "nameEn": "Cradle of Nihility Conquest Depths Clear I",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (1-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Hard 1 time"
+        }
+      ]
     },
     {
       "id": 13040045,
@@ -5326,8 +5432,8 @@
           "sourceId": 340102400,
           "stageId": 340102404,
           "itemId": 503700017,
-          "nameDe": "Gemälde des Eroberers IV",
-          "nameEn": "Conquering Boots Artwork IV",
+          "nameDe": "Gemälde des Eroberers Ⅳ",
+          "nameEn": "Conqueror's Artwork IV",
           "conditionDe": "Sammle 4 einzigartiges Expedition-Gemälde",
           "conditionEn": "Collect 4 Types of Unique Expedition Artwork"
         }
@@ -5344,8 +5450,8 @@
           "sourceId": 340102400,
           "stageId": 340102406,
           "itemId": 503700018,
-          "nameDe": "Gemälde des Eroberers VI",
-          "nameEn": "Conquering Boots Artwork VI",
+          "nameDe": "Gemälde des Eroberers Ⅵ",
+          "nameEn": "Conqueror's Artwork VI",
           "conditionDe": "Sammle 6 einzigartige Expedition-Gemälde",
           "conditionEn": "Collect 6 Types of Unique Expedition Artwork"
         }
@@ -5362,8 +5468,8 @@
           "sourceId": 340102500,
           "stageId": 340102504,
           "itemId": 503700019,
-          "nameDe": "Albtraumstatue IV",
-          "nameEn": "Nightmare Statue IV",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅳ",
+          "nameEn": "Nightmare Layer I Nightmare Statue IV",
           "conditionDe": "Sammle 4 einzigartige Albtraumstatuen",
           "conditionEn": "Collect 4 Unique Nightmare Statues"
         }
@@ -5380,8 +5486,8 @@
           "sourceId": 340102500,
           "stageId": 340102506,
           "itemId": 503700020,
-          "nameDe": "Albtraumstatue VI",
-          "nameEn": "Nightmare Statue VI",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅵ",
+          "nameEn": "Nightmare Layer I Nightmare Statue VI",
           "conditionDe": "Sammle 6 einzigartige Albtraumstatuen",
           "conditionEn": "Collect 6 Unique Nightmare Statues"
         }
@@ -5494,6 +5600,34 @@
           "conditionEn": "Clear Abyssal Forge: Ludra 2 times on Normal or higher difficulty"
         }
       ]
+    },
+    {
+      "id": 13051013,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 13051014,
+      "directGrantItemIds": [
+        503700155
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 340102800,
+          "stageId": 340102806,
+          "itemId": 503700155,
+          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅵ",
+          "nameEn": "Nightmare Layer II Nightmare Statue VI",
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 6 Arten",
+          "conditionEn": "Collect 6 Unique Nightmare Statues"
+        }
+      ]
+    },
+    {
+      "id": 13051015,
+      "directGrantItemIds": [],
+      "routes": []
     },
     {
       "id": 14020001,
@@ -10712,6 +10846,96 @@
           "conditionEn": null
         }
       ]
+    },
+    {
+      "id": 14030079,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030080,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030081,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030082,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030083,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030084,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030085,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030086,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030087,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030088,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030089,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030090,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030091,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030092,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030093,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030094,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030095,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 14030096,
+      "directGrantItemIds": [],
+      "routes": []
     },
     {
       "id": 14040001,
@@ -17534,8 +17758,8 @@
           "sourceId": 422100500,
           "stageId": 422100503,
           "itemId": 532550351,
-          "nameDe": "Beschütze die Shugo-Händler Ⅲ",
-          "nameEn": "Defend Shugo Merchants III",
+          "nameDe": "Shugo-Plopp-Party Ⅲ",
+          "nameEn": "Nyerk Shooter III",
           "conditionDe": "Nimm an [Beschütze die Shugo-Händler] teil (3-mal)",
           "conditionEn": "Participate in [Defend Shugo Merchants] 3 times"
         }
@@ -17805,6 +18029,24 @@
         532550659
       ],
       "routes": []
+    },
+    {
+      "id": 23030037,
+      "directGrantItemIds": [
+        532550745
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 422101400,
+          "stageId": 422101403,
+          "itemId": 532550745,
+          "nameDe": "Achtung, Absturzgefahr! Ⅲ",
+          "nameEn": "On Thin Ice III",
+          "conditionDe": "[Achtung, Absturzgefahr!] 3-mal teilnehmen",
+          "conditionEn": "Participate in [On Thin Ice] 3 times"
+        }
+      ]
     },
     {
       "id": 23040001,
@@ -18207,35 +18449,90 @@
       "directGrantItemIds": [
         532550449
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 434101500,
+          "stageId": 434101502,
+          "itemId": 532550449,
+          "nameDe": "Eroberung des Feuertempels: Tiefen Ⅱ",
+          "nameEn": "Fire Temple Conquest Depths Clear II",
+          "conditionDe": "Eroberung des Feuertempels [Schwer] (10-mal) abgeschlossen",
+          "conditionEn": "Clear Fire Temple Conquest on Hard 10 times"
+        }
+      ]
     },
     {
       "id": 23040036,
       "directGrantItemIds": [
         532550450
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 435101300,
+          "stageId": 435101302,
+          "itemId": 532550450,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅱ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear II",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (10-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 10 times"
+        }
+      ]
     },
     {
       "id": 23040037,
       "directGrantItemIds": [
         532550486
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 437100100,
+          "stageId": 437100101,
+          "itemId": 532550486,
+          "nameDe": "Erkundung des Nests des Toten Dramatha Ⅰ",
+          "nameEn": "Dying Dramata's Nest Exploration Clear I",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab (1-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration 1 time"
+        }
+      ]
     },
     {
       "id": 23040038,
       "directGrantItemIds": [
         532550487
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 437100200,
+          "stageId": 437100201,
+          "itemId": 532550487,
+          "nameDe": "Eroberung des Nests des Toten Dramatha Ⅰ",
+          "nameEn": "Dying Dramata's Nest Conquest Clear I",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (1-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 1 time"
+        }
+      ]
     },
     {
       "id": 23040039,
       "directGrantItemIds": [
         532550488
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 437100300,
+          "stageId": 437100301,
+          "itemId": 532550488,
+          "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅰ",
+          "nameEn": "Dying Dramata's Nest Conquest Depths Clear I",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (1-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 1 time"
+        }
+      ]
     },
     {
       "id": 23040040,
@@ -18256,21 +18553,54 @@
       "directGrantItemIds": [
         532550492
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 438100100,
+          "stageId": 438100101,
+          "itemId": 532550492,
+          "nameDe": "Erkundung der Wiege des Nichts Ⅰ",
+          "nameEn": "Cradle of Nihility Exploration Clear I",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts ab (1-mal)",
+          "conditionEn": "Clear Cradle of Nihility Exploration 1 time"
+        }
+      ]
     },
     {
       "id": 23040043,
       "directGrantItemIds": [
         532550493
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 438100200,
+          "stageId": 438100201,
+          "itemId": 532550493,
+          "nameDe": "Eroberung der Wiege des Nichts Ⅰ",
+          "nameEn": "Cradle of Nihility Conquest Clear I",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (1-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal 1 time"
+        }
+      ]
     },
     {
       "id": 23040044,
       "directGrantItemIds": [
         532550494
       ],
-      "routes": []
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 438100300,
+          "stageId": 438100301,
+          "itemId": 532550494,
+          "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅰ",
+          "nameEn": "Cradle of Nihility Conquest Depths Clear I",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (1-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Hard 1 time"
+        }
+      ]
     },
     {
       "id": 23040045,
@@ -19177,8 +19507,8 @@
           "sourceId": 440102400,
           "stageId": 440102404,
           "itemId": 503700025,
-          "nameDe": "Gemälde des Eroberers IV",
-          "nameEn": "Conquering Boots Artwork IV",
+          "nameDe": "Gemälde des Eroberers Ⅳ",
+          "nameEn": "Conqueror's Artwork IV",
           "conditionDe": "Sammle 4 einzigartiges Expedition-Gemälde",
           "conditionEn": "Collect 4 Types of Unique Expedition Artwork"
         }
@@ -19195,8 +19525,8 @@
           "sourceId": 440102400,
           "stageId": 440102406,
           "itemId": 503700026,
-          "nameDe": "Gemälde des Eroberers VI",
-          "nameEn": "Conquering Boots Artwork VI",
+          "nameDe": "Gemälde des Eroberers Ⅵ",
+          "nameEn": "Conqueror's Artwork VI",
           "conditionDe": "Sammle 6 einzigartige Expedition-Gemälde",
           "conditionEn": "Collect 6 Types of Unique Expedition Artwork"
         }
@@ -19213,8 +19543,8 @@
           "sourceId": 440102500,
           "stageId": 440102504,
           "itemId": 503700027,
-          "nameDe": "Albtraumstatue IV",
-          "nameEn": "Nightmare Statue IV",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅳ",
+          "nameEn": "Nightmare Layer I Nightmare Statue IV",
           "conditionDe": "Sammle 4 einzigartige Albtraumstatuen",
           "conditionEn": "Collect 4 Unique Nightmare Statues"
         }
@@ -19231,8 +19561,8 @@
           "sourceId": 440102500,
           "stageId": 440102506,
           "itemId": 503700028,
-          "nameDe": "Albtraumstatue VI",
-          "nameEn": "Nightmare Statue VI",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅵ",
+          "nameEn": "Nightmare Layer I Nightmare Statue VI",
           "conditionDe": "Sammle 6 einzigartige Albtraumstatuen",
           "conditionEn": "Collect 6 Unique Nightmare Statues"
         }
@@ -19345,6 +19675,34 @@
           "conditionEn": "Clear Abyssal Forge: Ludra 2 times on Normal or higher difficulty"
         }
       ]
+    },
+    {
+      "id": 23051013,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 23051014,
+      "directGrantItemIds": [
+        503700158
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 440102800,
+          "stageId": 440102806,
+          "itemId": 503700158,
+          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅵ",
+          "nameEn": "Nightmare Layer II Nightmare Statue VI",
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 6 Arten",
+          "conditionEn": "Collect 6 Unique Nightmare Statues"
+        }
+      ]
+    },
+    {
+      "id": 23051015,
+      "directGrantItemIds": [],
+      "routes": []
     },
     {
       "id": 24020001,
@@ -24563,6 +24921,96 @@
           "conditionEn": null
         }
       ]
+    },
+    {
+      "id": 24030079,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030080,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030081,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030082,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030083,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030084,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030085,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030086,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030087,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030088,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030089,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030090,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030091,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030092,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030093,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030094,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030095,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 24030096,
+      "directGrantItemIds": [],
+      "routes": []
     },
     {
       "id": 24040001,

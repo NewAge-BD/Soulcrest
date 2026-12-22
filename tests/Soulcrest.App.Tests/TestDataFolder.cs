@@ -18,8 +18,12 @@ internal static class TestDataFolder
     {
         // Fail native callback regressions in the test host instead of opening modal JIT dialogs on the user desktop.
         System.Windows.Forms.Application.SetUnhandledExceptionMode(System.Windows.Forms.UnhandledExceptionMode.ThrowException, threadScope: false);
-        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SOULCREST_DATA")))
+        if (Environment.GetEnvironmentVariable("SOULCREST_DATA") is { Length: > 0 } given)
+        {
+            // A folder that did not exist yet failed only the first test: its cleanup deletes a file in it.
+            Directory.CreateDirectory(given);
             return;
+        }
         var folder = Path.Combine(Path.GetTempPath(), "soulcrest-tests-" + Environment.ProcessId);
         Directory.CreateDirectory(folder);
         Environment.SetEnvironmentVariable("SOULCREST_DATA", folder);

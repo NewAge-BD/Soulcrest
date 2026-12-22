@@ -2,6 +2,32 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.20.0 – 2026-12-22
+
+- **Neu:** Presets pro Charakter. Skill Planner, Soulbinds, Arcana und Zubehörziele gehören jetzt zum
+  Charakter statt zur Klasse und lassen sich unter eigenem Namen speichern, bis zu 20 je Charakter.
+  Die Liste zeigt zu jedem Preset die geplanten Skills auf Level 20.
+- **Neu:** Die Charakterseiten zeigen auf Wunsch auch andere gespeicherte Charaktere. Die Overlays
+  bleiben beim eingeloggten Charakter.
+- **Neu:** Der Arcana-Tab zeigt deine drei Arcana-Sets und welches gerade aktiv ist. Mit einem Klick
+  wechselst du zwischen Set und Ziel-Build. Fehlende Skills stehen unter der jeweiligen Karte.
+- **Neu:** Der Stat Overview wird pro Charakter gespeichert und ist auch ohne laufendes Spiel sichtbar.
+- **Neu:** Season-2-Inhalte: 234 Ausrüstungsteile, darunter Horned Dragon Lord, dazu Namen und Icons
+  für über 1.100 Loot-Items, 24 Flügel, 44 Titel, 40 Erfolge und 5 Pantheon-Dekorationen.
+- **Verbessert:** Das Arcana-Overlay erkennt Karten zuverlässiger und liest auch den Tooltip im
+  Verbesserungsmenü. Grün heißt Ziellevel genau erreicht, Gelb darüber, Orange noch nicht erreicht.
+- **Verbessert:** Der Arcana-Rechner lässt möglichst viele deiner ausgerüsteten Skills auf ihrer Karte.
+- **Verbessert:** Soulcrest braucht weniger Arbeitsspeicher, und die Overlays ruckeln seltener.
+- **Verbessert:** Cradle of Nihility und Submerged Life Temple (Stufe 1 bis 3) gelten bei den Pets als
+  verfügbar. Maximierte Pets mit Dungeonquelle erscheinen beim Black Cloud Merchant grün.
+- **Behoben:** Titel, Flügel, Pantheon, Erfolge und CP landeten beim Charakterwechsel teilweise beim
+  vorherigen Charakter. Bereits falsch gespeicherte Stände korrigiert der nächste Login.
+- **Behoben:** Angriff, Verteidigung, Präzision, Ausweichen und kritische Werte fehlten im Stat
+  Overview bei allen Klassen außer Kleriker.
+- **Behoben:** Market-Kina ließ Preise aus, vor allem bei neuen Season-2-Items.
+- **Behoben:** Ausrüstung und Arcana-Sets gelten nach einem Kartenwechsel nicht mehr als veraltet.
+- **Behoben:** Texte in anderen Overlays konnten verrutschen, sobald Genus Insight angezeigt wurde.
+
 ## 0.19.1 – 2026-12-22
 
 - **Verbessert:** Animationen in den Live-Overlays laufen deutlich flüssiger, mit bis zu 60 statt

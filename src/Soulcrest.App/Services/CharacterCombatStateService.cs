@@ -39,6 +39,7 @@ public sealed record CharacterCombatSnapshot
     public NetworkCombatDomain<CharacterWingEquipment> EquippedWing { get; init; } = NetworkCombatDomain<CharacterWingEquipment>.Unknown;
     public NetworkCombatDomain<CharacterAchievementState> Achievements { get; init; } = NetworkCombatDomain<CharacterAchievementState>.Unknown;
     public NetworkCombatDomain<CharacterEquipmentState> Equipment { get; init; } = NetworkCombatDomain<CharacterEquipmentState>.Unknown;
+    public NetworkCombatDomain<CharacterArcanaPresets> ArcanaPresets { get; init; } = NetworkCombatDomain<CharacterArcanaPresets>.Unknown;
     public NetworkCombatDomain<PetProgressSnapshot> Pets { get; init; } = NetworkCombatDomain<PetProgressSnapshot>.Unknown;
     public NetworkCombatDomain<CharacterAbnormalState> Abnormals { get; init; } = NetworkCombatDomain<CharacterAbnormalState>.Unknown;
     public IReadOnlyList<CharacterCombatPointPoolSnapshot> PointPools { get; init; } = [];
@@ -56,6 +57,7 @@ public sealed class CharacterCombatStateService : IDisposable
     private readonly OwnSkillStateService _skills;
     private readonly ExplorationService? _exploration;
     private readonly CombatEffectCatalog _catalog;
+    private readonly Action<Action> _runProjection;
     private readonly Func<OwnCharacterContext, LootTrackerCharacterSnapshot?> _resolve;
     private readonly object _gate = new();
     private CharacterCombatSnapshot _snapshot = CharacterCombatSnapshot.Empty;
@@ -123,8 +125,51 @@ public sealed class CharacterCombatStateService : IDisposable
     }
 
     public bool GearStorageError => _exploration?.GearStorageError == true;
-    // Before the first login, only show the explicitly labelled local history.
-    public string? SelectedProfile => _source.Running && _source.CombatSnapshot.Character != null ? null : _exploration?.ActiveId;
+    /// <summary>User request 2026-12-22: another saved profile can be opened while a character is logged in.</summary>
+    public string? LiveProfile => _source.Running && _source.CombatSnapshot.Character is { } own ? _resolve(own)?.ProfileId : null;
+    private string? OtherProfile => _exploration?.ViewedId is { } viewed && LiveProfile is { Length: > 0 } live && live != viewed ? viewed : null;
+    /// <summary>What the character pages show. Overlays and calculations keep using <see cref="Snapshot"/>.</summary>
+    public CharacterCombatSnapshot ViewSnapshot => OtherProfile is null ? Snapshot : CharacterCombatSnapshot.Empty;
+    /// <summary>
+    /// Values for the stat overview: complete live values first, otherwise the last saved ones of the viewed character
+    /// (user request 2026-12-22). Saved values stay marked as not fresh and never reach overlays or calculations.
+    /// </summary>
+    public (CharacterCombatSnapshot Snapshot, bool Saved) StatOverview
+    {
+        get
+        {
+            var view = ViewSnapshot;
+            if (view.IsFresh && view.NativeStats is { IsFresh: true, Status: NetworkCombatSourceStatus.Complete }) return (view, false);
+            var id = view.IsFresh ? view.ProfileId : SelectedProfile ?? LiveProfile;
+            if (id is null || _exploration?.TryGetSavedStats(id) is not { } saved
+                || view.IsFresh && view.ClassId is not null && view.ClassId != saved.ClassId) return (view, false);
+            static NetworkCombatDomain<NetworkCharacterResourceMaximum> Resource(CharacterStatMaximum? maximum) => maximum is null
+                ? NetworkCombatDomain<NetworkCharacterResourceMaximum>.Unknown
+                : new(new(maximum.Value), NetworkCombatSourceStatus.Complete, true, maximum.ObservedAt, 1, maximum.Source);
+            var evidence = new NetworkCharacterCombatSnapshot
+            {
+                ClassId = saved.ClassId, Generation = 1,
+                Stats = new(saved.Values, NetworkCombatSourceStatus.Complete, true, saved.ObservedAt, 1, saved.Source),
+                HpMaximum = Resource(saved.HpMaximum), MpMaximum = Resource(saved.MpMaximum),
+            };
+            // A partial live stat list never hides the values the own entry already confirmed.
+            if (view.IsFresh) evidence = evidence with
+            {
+                HpMaximum = view.HpMaximum is { IsFresh: true, Status: NetworkCombatSourceStatus.Complete, Value: not null } ? view.HpMaximum : evidence.HpMaximum,
+                MpMaximum = view.MpMaximum is { IsFresh: true, Status: NetworkCombatSourceStatus.Complete, Value: not null } ? view.MpMaximum : evidence.MpMaximum,
+            };
+            return (new()
+            {
+                ProfileId = id, ClassId = saved.ClassId, CharacterLevel = view.CharacterLevel ?? saved.CharacterLevel,
+                CurrentCombatScore = view.CurrentCombatScore ?? saved.CombatScore,
+                ObservedAt = saved.ObservedAt, DisplayStats = ProjectDisplayStats(evidence),
+                NativeStats = evidence.Stats with { IsFresh = false, Status = NetworkCombatSourceStatus.Stale },
+            }, true);
+        }
+    }
+    // Without a login or with another chosen profile, only show the explicitly labelled local history.
+    public string? SelectedProfile => OtherProfile ??
+        (_source.Running && _source.CombatSnapshot.Character != null ? null : _exploration?.ViewedId);
     public string? SelectedGearClass => SelectedProfile is {} id ? _exploration?.SavedGear(id)?.ClassId : null;
 
     public CharacterEquipmentItem[] ReadGear(CharacterCombatSnapshot state)
@@ -147,10 +192,11 @@ public sealed class CharacterCombatStateService : IDisposable
 
     internal CharacterCombatStateService(INetworkCharacterCombatSource source, OwnSkillStateService skills,
         Func<OwnCharacterContext, LootTrackerCharacterSnapshot?> resolve, CombatEffectCatalog? catalog = null,
-        ExplorationService? exploration = null)
+        ExplorationService? exploration = null, Action<Action>? runProjection = null)
     {
         _source = source; _skills = skills; _resolve = resolve; _catalog = catalog ?? CombatEffectCatalog.Default;
         _exploration = exploration;
+        _runProjection = runProjection ?? (work => _ = Task.Run(work));
         source.Changed += Refresh; source.OwnCharacterChanged += Refresh; skills.Changed += Refresh;
         if (exploration is not null) exploration.Changed += ProfileChanged;
         Refresh();
@@ -163,17 +209,18 @@ public sealed class CharacterCombatStateService : IDisposable
         {
             lock (_gate) if (_disposed) return null;
             if (_exploration is null) return null;
+            if (OtherProfile is { } other) return _exploration.TryGetSavedTitles(other);
             var running = _source.Running;
             var evidence = _source.CombatSnapshot;
             var own = evidence.Character;
             var profile = running && own is not null ? _resolve(own) : null;
             var profileId = profile?.ProfileId is { Length: > 0 } id && _source.Running
                 && ReferenceEquals(evidence, _source.CombatSnapshot) ? id : null;
-            var result = _exploration.TryGetSavedTitles(profileId);
+            var result = _exploration.TryGetSavedTitles(profileId ?? _exploration.ViewedId);
             // Neither producer is called under our lock. A character/profile transition
             // during the historical read must not return the previous character's history.
             if (profileId is not null && (own is null || _resolve(own)?.ProfileId != profileId)
-                || profileId is null && result is not null && _exploration.ActiveId != result.ProfileId) return null;
+                || profileId is null && result is not null && _exploration.ViewedId != result.ProfileId) return null;
             lock (_gate) if (_disposed) return null;
             return ReferenceEquals(evidence, _source.CombatSnapshot) && _source.Running == running ? result : null;
         }
@@ -186,17 +233,18 @@ public sealed class CharacterCombatStateService : IDisposable
         {
             lock (_gate) if (_disposed) return null;
             if (_exploration is null) return null;
+            if (OtherProfile is { } other) return _exploration.TryGetSavedWings(other);
             var running = _source.Running;
             var evidence = _source.CombatSnapshot;
             var own = evidence.Character;
             var profile = running && own is not null ? _resolve(own) : null;
             var profileId = profile?.ProfileId is { Length: > 0 } id && _source.Running
                 && ReferenceEquals(evidence, _source.CombatSnapshot) ? id : null;
-            var result = _exploration.TryGetSavedWings(profileId);
+            var result = _exploration.TryGetSavedWings(profileId ?? _exploration.ViewedId);
             // Neither producer is called under our lock. A character/profile transition
             // during the historical read must not return the previous character's history.
             if (profileId is not null && (own is null || _resolve(own)?.ProfileId != profileId)
-                || profileId is null && result is not null && _exploration.ActiveId != result.ProfileId) return null;
+                || profileId is null && result is not null && _exploration.ViewedId != result.ProfileId) return null;
             lock (_gate) if (_disposed) return null;
             return ReferenceEquals(evidence, _source.CombatSnapshot) && _source.Running == running ? result : null;
         }
@@ -222,6 +270,18 @@ public sealed class CharacterCombatStateService : IDisposable
             lock (_gate) if (_disposed) return null;
             return ReferenceEquals(evidence, _source.CombatSnapshot) && _source.Running == running ? result : null;
         }
+    }
+
+    /// <summary>Another saved profile opened on the character pages; the live character and its overlay stay untouched.</summary>
+    internal bool TryViewOtherGenusInsight(out ProfileGenusInsightSnapshot? saved)
+    {
+        saved = null;
+        lock (_gate) if (_disposed) return false;
+        if (_exploration is null) return false;
+        var viewed = _exploration.ViewedId;
+        if (viewed == (LiveProfile is { Length: > 0 } live ? live : _exploration.ActiveId)) return false;
+        saved = _exploration.TryGetSavedGenusInsight(viewed);
+        return true;
     }
 
     internal bool PersistObservedGenusPreset(CharacterCombatSnapshot expected, byte preset, Func<bool>? sourceStillCurrent = null)
@@ -269,6 +329,8 @@ public sealed class CharacterCombatStateService : IDisposable
         var profile = _source.Running && own is not null ? _resolve(own) : null;
         var skills = _skills.Snapshot;
         var bound = profile?.ProfileId is { Length: > 0 } && own is not null && ReferenceEquals(evidence, _source.CombatSnapshot);
+        if (evidence.RevokedCombatScore is { } revoked)
+            _exploration?.RestoreSavedCombatScore(revoked.Own.Identity, revoked.Score);
         CharacterCombatSnapshot next;
         if (!bound) next = CharacterCombatSnapshot.Empty;
         else
@@ -289,7 +351,7 @@ public sealed class CharacterCombatStateService : IDisposable
                 ActivatedBoards = WithFreshness(evidence.DaevanionBoards), NativePoints = WithFreshness(evidence.DaevanionPoints),
                 Titles = WithFreshness(evidence.Titles), TitleOwnership = WithFreshness(evidence.TitleOwnership),
                 WingOwnership = WithFreshness(evidence.WingOwnership), EquippedWing = WithFreshness(evidence.EquippedWing),
-                Achievements = WithFreshness(evidence.Achievements), Equipment = WithFreshness(evidence.Equipment), Pets = WithFreshness(evidence.Pets),
+                Achievements = WithFreshness(evidence.Achievements), Equipment = WithFreshness(evidence.Equipment), ArcanaPresets = WithFreshness(evidence.ArcanaPresets), Pets = WithFreshness(evidence.Pets),
                 Abnormals = WithFreshness(evidence.Abnormals),
                 PointPools = ProjectPoints(evidence),
                 MissingRequirements = Array.AsReadOnly(new[] { "Quellen werden ausgewertet." })
@@ -310,6 +372,7 @@ public sealed class CharacterCombatStateService : IDisposable
             && _resolve(own)?.ProfileId == profileId)
         {
             _exploration.ApplyNetworkGear(own, next);
+            _exploration.ApplyNetworkStats(own, next);
             _exploration.ApplyNetworkTitleOwnership(own, profileId, next.TitleOwnership);
             // The title callback can reentrantly publish a later source/profile revision.
             if (_source.Running && ReferenceEquals(evidence, _source.CombatSnapshot)
@@ -320,7 +383,7 @@ public sealed class CharacterCombatStateService : IDisposable
                 _exploration.ApplyNetworkGenusInsight(own, profileId, next.Pets);
         }
         SafeEvent.Raise(Changed, "Charakterwerte");
-        if (startWorker) _ = Task.Run(ProjectPending);
+        if (startWorker) _runProjection(ProjectPending);
     }
 
     private void ProjectPending()
@@ -450,6 +513,6 @@ public sealed class CharacterCombatStateService : IDisposable
     {
         lock (_gate) { if (_disposed) return; _disposed = true; _pending = null; _snapshot = CharacterCombatSnapshot.Empty; ++_revision; }
         _source.Changed -= Refresh; _source.OwnCharacterChanged -= Refresh; _skills.Changed -= Refresh;
-        if (_exploration is not null) _exploration.Changed -= ProfileChanged;
+        if (_exploration is not null) { _exploration.Changed -= ProfileChanged; _exploration.FlushStats(); }
     }
 }

@@ -24,6 +24,8 @@ public sealed record OverlayEditorMarketSnapshot
     public DateTimeOffset? OldestHistoricalSeenAt { get; init; }
     public DateTimeOffset? NewestHistoricalSeenAt { get; init; }
     public int PricedRows { get; init; }
+    /// <summary>Rows whose bundled trade category is unknown; a public offer for the exact ID may still price them.</summary>
+    public int UnclassifiedRows { get; init; }
     public int EligibleRows { get; init; }
     public int UnknownRows => EligibleRows - PricedRows;
     public long PricedQuantity { get; init; }
@@ -108,7 +110,7 @@ internal static class OverlayEditorMarketProjection
             foreach (var item in items)
             {
                 eligibleQuantity = checked(eligibleQuantity + item.Quantity);
-                if (!validModel || item.Id is not { } id || !item.Facts.TradeKnown) continue;
+                if (!validModel || item.Id is not { } id) continue;
                 var quote = quoteFor(id);
                 decimal unitPrice; DateTimeOffset observedAt;
                 // User refinement 2026-11-10: current offers take priority. History
@@ -145,6 +147,7 @@ internal static class OverlayEditorMarketProjection
                 AverageWindowStart = windowStart, AverageWindowEnd = windowEnd, AverageSamples = samples,
                 Uses24HourAverage = averageRows > 0, CurrentRows = currentRows, AverageRows = averageRows,
                 EligibleRows = items.Count, PricedRows = pricedRows,
+                UnclassifiedRows = items.Count(item => item.Id is not null && !item.Facts.TradeKnown),
                 EligibleQuantity = eligibleQuantity, PricedQuantity = pricedQuantity,
                 HasEquipmentReference = items.Any(item => item.Facts.Equipment),
                 EquipmentReferenceNetKina = pricedEquipment ? equipmentNet : null,

@@ -47,6 +47,33 @@ public sealed class SkillPlannerDraftTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task ResettingTargetsKeepsFixedAndAutomaticSoulbinds()
+    {
+        using var folder = new ArcanaDraftTests.TempFolder();
+        var path = Path.Combine(folder.FullName, "plan.json");
+        var draft = new ArcanaDraft(path);
+        draft.Select("Cleric", null);
+        await draft.Bind("ring1", new("", ["17060000", "", ""]));
+        await draft.Edit(Aura, new(20, 9, 4, 5));
+        var before = draft.Solution!.Gear["ring1"];
+        Assert.Contains(Aura, before);
+        await draft.ClearArcana();
+        Assert.Null(draft.Problem);
+        Assert.Null(draft.Build.For(Aura).Arcana);
+        Assert.Equal(before, draft.Solution!.Gear["ring1"]);
+        Assert.Equal(["17060000", "", ""], draft.Build.Gear["ring1"].Lines);
+        var restored = new ArcanaDraft(path);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        restored.Changed += () => { if (!restored.Checking) ready.TrySetResult(); };
+        restored.Select("Cleric", null);
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Equal(before, restored.Solution!.Gear["ring1"]);
+        // Removing the target by hand frees its automatic slot again.
+        await restored.Edit(Aura, new());
+        Assert.DoesNotContain(Aura, restored.Solution!.Gear["ring1"]);
+    }
+
+    [Fact]
     public async Task ConflictsPreserveTheLastPlanAndOfferACheckedAlternative()
     {
         var draft = new ArcanaDraft();

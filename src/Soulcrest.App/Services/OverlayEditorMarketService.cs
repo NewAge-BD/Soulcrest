@@ -232,7 +232,7 @@ public sealed class OverlayEditorMarketService : IDisposable, IAsyncDisposable
         var session = Qualified(_readState(), _time.GetUtcNow());
         if (session is null || session.Id != context.SessionId || session.Character?.ProfileId != context.ProfileId) return;
         var items = OverlayEditorMarketProjection.Items(session, _facts)
-            .Where(item => item.Id is not null && item.Facts.TradeKnown).Select(item => item.Id!.Value).ToArray();
+            .Where(item => item.Id is not null).Select(item => item.Id!.Value).ToArray();
         if (items.Length == 0) return;
         var serverId = context.Model.ServerId!.Value;
         var now = _time.GetUtcNow();

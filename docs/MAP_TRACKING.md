@@ -53,6 +53,8 @@ Die Kartenbilder stammen aus dem eigenen Datenpaket (`docs/MAP_DATA.md`), nicht 
    RANSAC-Fit einer Ähnlichkeitstransformation (Verschiebung, Zoom, Drehung), Schwelle 4 px,
    mindestens 12 übereinstimmende Paare (Kartenwechsel 30), Maßstab 0,05–20.
    - **Global:** gegen alle Merkmale (FLANN, kd-Baum). Gilt für das erste Bild und nach Verlust.
+     Der Index gehört zur Referenz; Minimap- und Weltkartensuche derselben Karte teilen ihn (Speicher).
+     Karten, die drei Minuten niemand durchsucht, werden entladen; die eigene bleibt geladen.
    - **Lokal:** nur Merkmale um die letzte Position (Ausschnitt plus halbe Größe je Seite), Brute
      Force. Schneller und mit weniger Fehltreffern. Findet sie nichts, folgt die globale Suche.
 3. **Spieler** = fester **Ankerpunkt** im markierten Bereich (Standard: Mitte). Die Spielkarte hält

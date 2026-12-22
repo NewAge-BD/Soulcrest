@@ -137,6 +137,35 @@ public sealed class MerchantServiceTests
         Assert.Equal("", new MerchantCounterRow(0, FirstId, "?", false, false).FarmSpawns);
     }
 
+    [Theory]
+    [InlineData(1013)]
+    [InlineData(1014)]
+    [InlineData(1056)]
+    [InlineData(1080)]
+    [InlineData(1136)]
+    [InlineData(1159)]
+    [InlineData(1174)]
+    [InlineData(1217)]
+    public void CradleOfNihilityPetsAreNoLongerMarkedAsUpcoming(int petNumber)
+    {
+        var acquisition = PetAcquisitionCatalog.Find(petNumber)!;
+        var cradle = Assert.Single(acquisition.Sources, source => source.DungeonEn == "Cradle of Nihility");
+        Assert.All(cradle.GlobalAvailability, map => Assert.Equal(PetGlobalAvailability.Available, map.Status));
+        Assert.Equal(PetGlobalAvailability.Available, acquisition.Availability);
+        Assert.Equal("Dungeon", MerchantService.FarmSourceText(petNumber, FarmCatalog(petNumber), []).Split(" · ")[0]);
+    }
+
+    [Fact]
+    public void SubmergedLifeTempleOpensOnlyItsPublishedStages()
+    {
+        var source = Assert.Single(PetAcquisitionCatalog.Find(1061)!.Sources);
+        Assert.Equal("Submerged Life Temple", source.DungeonEn);
+        Assert.Equal([610010, 610011, 610012], source.GlobalAvailability
+            .Where(map => map.Status == PetGlobalAvailability.Available).Select(map => map.MapId).Order());
+        Assert.Equal(PetGlobalAvailability.Upcoming, Assert.Single(source.GlobalAvailability, map => map.MapId == 610013).Status);
+        Assert.Equal("Dungeon", MerchantService.FarmSourceText(1061, FarmCatalog(1061), []).Split(" · ")[0]);
+    }
+
     [Fact]
     public void DungeonSourcesPreserveKnownMapCountsAndQualifyUnopenedOrUnconfirmedVariants()
     {

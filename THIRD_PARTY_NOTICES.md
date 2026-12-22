@@ -112,3 +112,33 @@ werden dem Anbieter zugeordnet und in der Oberfläche verlinkt. Es wird keine
 freie Weiterverwendungslizenz für dessen Daten oder Inhalte behauptet.
 Die konfigurierbare Netto-Schätzung ist ein Soulcrest-Modell; Angebote sind keine
 bestätigten Verkäufe und keine tatsächlich erhaltenen Kina.
+
+## Itemdaten der Season 2 (2026-12-22)
+
+Namen, Itemlevel, Slotzahlen, Soulbind-Pools und Icon-Zuordnungen neuer Items stammen aus
+[Aion DPS Meter](https://github.com/SkeeveAN/Aion-DPS-Meter) und wurden mit der öffentlichen
+Itemdatenbank [AION2 Hub](https://aion2hub.com/database/items) abgeglichen, von der auch die neuen
+Icons kommen. Spielgrafiken und Spieltexte © NCSOFT; eine freie Lizenz wird dafür nicht behauptet.
+Soulcrest fragt beide Quellen zur Laufzeit nicht ab.
+
+Season-2-Flügel, -Titel und -Erfolge: Namen aus Aion DPS Meter, Werte, Bedingungen und Schwellen
+abgeglichen mit [AION2 Hub](https://aion2hub.com/) und [MetaBot](https://metabot.gg/en/aion-2); drei
+Flügelbilder stammen von MetaBot. Zuordnung und Effekte der fünf neuen Pantheon-Dekorationen: Aion DPS
+Meter. Auch diese Quellen fragt Soulcrest zur Laufzeit nicht ab.
+
+Aion DPS Meter steht unter der MIT License, Copyright (c) 2026 SkeeveTV:
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+> associated documentation files (the "Software"), to deal in the Software without restriction,
+> including without limitation the rights to use, copy, modify, merge, publish, distribute,
+> sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or
+> substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+> NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+> NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+> DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+> OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

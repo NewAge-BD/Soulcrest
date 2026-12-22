@@ -252,6 +252,30 @@
       ]
     },
     {
+      "id": 53,
+      "itemId": 514310053,
+      "nameDe": "Gemälde: Nest des Toten Dramatha",
+      "nameEn": "Artwork: Dying Dramata's Nest",
+      "category": "Artwork",
+      "grade": 4,
+      "iconPath": "pantheon/p-561c7a0cca2090fb54ba.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Illusion",
+          "amount": 4
+        },
+        {
+          "statId": "Life",
+          "amount": 4
+        },
+        {
+          "statId": "Wisdom",
+          "amount": 4
+        }
+      ]
+    },
+    {
       "id": 54,
       "itemId": 514310054,
       "nameDe": "Gemälde: Draupnir",
@@ -1568,6 +1592,30 @@
       ]
     },
     {
+      "id": 122,
+      "itemId": 514310122,
+      "nameDe": "Gemälde: Wiege des Nichts",
+      "nameEn": "Artwork: Cradle of Nihility",
+      "category": "Artwork",
+      "grade": 4,
+      "iconPath": "pantheon/p-25f1ee8b015cb37c6f48.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Destiny",
+          "amount": 4
+        },
+        {
+          "statId": "Life",
+          "amount": 4
+        },
+        {
+          "statId": "Wisdom",
+          "amount": 4
+        }
+      ]
+    },
+    {
       "id": 143,
       "itemId": 514310125,
       "nameDe": "Gemälde: Vollstrecker Tamasa",
@@ -1986,7 +2034,7 @@
       "nameEn": "Artwork: Wrathful Krao",
       "category": "Artwork",
       "grade": 5,
-      "iconPath": "",
+      "iconPath": "pantheon/p-4dca97735491408e9ecf.png",
       "faction": null,
       "effects": [
         {
@@ -2010,7 +2058,7 @@
       "nameEn": "Artwork: Wrathful Draupnir",
       "category": "Artwork",
       "grade": 5,
-      "iconPath": "",
+      "iconPath": "pantheon/p-c0ba876104a705e37e60.png",
       "faction": null,
       "effects": [
         {
@@ -2034,7 +2082,7 @@
       "nameEn": "Artwork: Wrathful Urugugu",
       "category": "Artwork",
       "grade": 5,
-      "iconPath": "",
+      "iconPath": "pantheon/p-ba8347c030eaf25b8c95.png",
       "faction": null,
       "effects": [
         {
@@ -2058,7 +2106,55 @@
       "nameEn": "Artwork: Wrathful Vakron Sky Island",
       "category": "Artwork",
       "grade": 5,
-      "iconPath": "",
+      "iconPath": "pantheon/p-4c08903bd39e0dd6c1db.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Illusion",
+          "amount": 5
+        },
+        {
+          "statId": "Life",
+          "amount": 5
+        },
+        {
+          "statId": "Wisdom",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "id": 204,
+      "itemId": 503700137,
+      "nameDe": "Gemälde: Wiege des Nichts (Zorn)",
+      "nameEn": "Artwork: Wrathful Cradle of Nihility",
+      "category": "Artwork",
+      "grade": 5,
+      "iconPath": "pantheon/p-eb7f1d1ae8a78e515bed.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Destiny",
+          "amount": 5
+        },
+        {
+          "statId": "Life",
+          "amount": 5
+        },
+        {
+          "statId": "Wisdom",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "id": 205,
+      "itemId": 503700138,
+      "nameDe": "Gemälde: Nest des Toten Dramatha (Zorn)",
+      "nameEn": "Artwork: Wrathful Dying Dramata's Nest",
+      "category": "Artwork",
+      "grade": 5,
+      "iconPath": "pantheon/p-263ad54c398a4119db9e.png",
       "faction": null,
       "effects": [
         {
@@ -2464,6 +2560,30 @@
         {
           "statId": "Space",
           "amount": 10
+        }
+      ]
+    },
+    {
+      "id": 5001,
+      "itemId": 534330002,
+      "nameDe": "Koloss: Kaisinels Illusion",
+      "nameEn": "Colossus: Kaisinel's Illusion",
+      "category": "Colossus",
+      "grade": 4,
+      "iconPath": "pantheon/p-b1ce139934176d44b1da.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Destruction",
+          "amount": 45
+        },
+        {
+          "statId": "Time",
+          "amount": 45
+        },
+        {
+          "statId": "Wisdom",
+          "amount": 45
         }
       ]
     },

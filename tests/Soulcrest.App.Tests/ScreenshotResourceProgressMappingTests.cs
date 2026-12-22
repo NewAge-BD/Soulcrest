@@ -30,10 +30,10 @@ public sealed class ScreenshotResourceProgressMappingTests
         new(440101700, "7530ae6f1c7ce58920d08280b390fe8503a63d42e6e5d1b9e988b16722bff168", [new(440101701, 3)]),
         new(440101800, "fbe70bb45da26f7f2abfb12cad81802844e87aad94066ed73eee8b06d77426c2", [new(440101801, 5), new(440101802, 20), new(440101803, 50), new(440101804, 100), new(440101805, 150), new(440101806, 200), new(440101807, 250)]),
         new(440102300, "849f2e9850b7f2185e3f7708d82a41a5cafbb72a9449b3fd84f31ff7dcd0fb74", [new(440102301, 1), new(440102302, 3), new(440102303, 5), new(440102304, 7), new(440102305, 9), new(440102306, 10)]),
-        new(440102400, "e542819e3e213a91a6eed842e5028c813ba75cf97328a4c63390ff5c28f9daee", [new(440102401, 1), new(440102402, 2), new(440102403, 3), new(440102404, 4), new(440102405, 5), new(440102406, 6)]),
+        new(440102400, "1ed5c38685914517bc0c50e722134c77840176982b068e2934e0dd6448183fda", [new(440102401, 1), new(440102402, 2), new(440102403, 3), new(440102404, 4), new(440102405, 5), new(440102406, 6), new(440102407, 8), new(440102408, 10)]),
         new(440102500, "604ff89a0b62f7c2b975e0b3f26557c199ce2accda7ee5cc39eee6a0f0aa8a74", [new(440102501, 1), new(440102502, 2), new(440102503, 3), new(440102504, 4), new(440102505, 5), new(440102506, 6)]),
         new(440102600, "14378cbb591b32bfcbaf332996113b909ef9597a3f2d013419c44bb721afbb69", [new(440102601, 1), new(440102602, 3), new(440102603, 5), new(440102604, 7), new(440102605, 9), new(440102606, 11), new(440102607, 13)]),
-        new(440102700, "be4ac5fd4370ccc92de179d037e4d9bd77b2e79a95ca3bba9b22d2874990a0ae", [new(440102701, 1), new(440102702, 2), new(440102703, 3), new(440102704, 4), new(440102705, 5), new(440102706, 6)]),
+        new(440102700, "acd85bc388d7712cbb05fa24104685f4ed60a1d12d30c1023988442c6a9fb3b3", [new(440102701, 1), new(440102702, 2), new(440102703, 3), new(440102704, 4), new(440102705, 5), new(440102706, 6), new(440102707, 8), new(440102708, 10)]),
         new(441100700, "dcc00f176419dd0973adce460c8ef27f33cbe6c71baa6c1f1760850813df8daa", [new(441100701, 100000), new(441100702, 500000), new(441100703, 1000000), new(441100704, 5000000), new(441100705, 10000000), new(441100706, 50000000)]),
         new(443100100, "6dce8bdb5daaa3cb48a103feabaabf00fd6e8fe2df260cc62e708fb5c5207ea4", [new(443100101, 1)]),
         new(443100200, "5bb04636706d03bdfd97d85cd351feaa89adf173f5513900c2d1dfd9bf08cf68", [new(443100201, 1)]),
@@ -87,15 +87,15 @@ public sealed class ScreenshotResourceProgressMappingTests
     ];
 
     [Fact]
-    public void TwentySixFiniteFamiliesMatchOneHundredSixNativeStagesAndOnlyThreeRequirementPresentations()
+    public void TwentySixFiniteFamiliesMatchOneHundredTenNativeStagesAndOnlyThreeRequirementPresentations()
     {
         var catalog = AchievementProgressThresholdCatalog.Default;
-        Assert.Equal(496, catalog.Families.Count);
-        Assert.Equal(2048, catalog.Families.Sum(family => family.Stages.Count));
-        Assert.Equal(330, catalog.Families.Count(family => !family.ModelCurrentState));
-        Assert.Equal(166, catalog.Families.Count(family => family.ModelCurrentState));
+        Assert.Equal(517, catalog.Families.Count);
+        Assert.Equal(2159, catalog.Families.Sum(family => family.Stages.Count));
+        Assert.Equal(350, catalog.Families.Count(family => !family.ModelCurrentState));
+        Assert.Equal(167, catalog.Families.Count(family => family.ModelCurrentState));
         Assert.Equal(26, Expected.Length);
-        Assert.Equal(106, Expected.Sum(family => family.Stages.Length));
+        Assert.Equal(110, Expected.Sum(family => family.Stages.Length));
         Assert.Equal(Expected.Select(family => family.Id), Samples.Select(sample => sample.Id));
         Assert.Equal(26, Expected.Select(family => family.Id).Distinct().Count());
 

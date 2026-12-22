@@ -51,6 +51,8 @@ public sealed partial class ExplorationService
             var character = _state.Characters.SingleOrDefault(candidate => candidate.Id == profileId);
             if (character is null) return false;
             _state.Characters.Remove(character);
+            if (_viewed == profileId) _viewed = null;
+            RemoveStats(profileId);
             if (_networkCharacter == profileId)
             {
                 if (_networkContext is { } context) _invalidatedGeneration = Math.Max(_invalidatedGeneration, context.Generation);

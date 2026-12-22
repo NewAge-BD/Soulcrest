@@ -23,6 +23,9 @@ public sealed class NetworkCharacterCombatSourceTests
         }
         internal void Send(byte[] message, int second, string stream = "synthetic-own") =>
             Network.ProcessProgressMessage(stream, message, At.AddSeconds(second));
+        /// <summary>The server sends full lists only before the entry that confirms their character.</summary>
+        internal void Enter(byte[] list, int second, string stream = "synthetic-own", long character = 101, uint entity = 300)
+        { Send(list, second, stream); Send(Prepare(), second, stream); Send(Own(character, entity), second, stream); }
         internal void Login()
         {
             Send(Candidate(), 0); Send(Prepare(), 1); Send(Stats(), 2); Send(Titles(), 2); Send(Boards(), 2); Send(Own(), 3);
@@ -46,6 +49,81 @@ public sealed class NetworkCharacterCombatSourceTests
         Assert.Single(state.DaevanionBoards.Value!.Boards); Assert.False(state.DaevanionBoards.Value.Boards.ContainsKey(75));
         Assert.Equal(5, state.DaevanionPoints.Value!.Used[1]); Assert.Equal(4, state.DaevanionPoints.Value.Bonus[1]);
         Assert.Null(state.Equipment.Value); Assert.DoesNotContain("SyntheticAlpha", state.ToString());
+    }
+
+    [Fact]
+    public void ArcanaSetsNeedTheLoginListAndFollowSwitchesAndEditsOfTheSameCharacter()
+    {
+        static byte[] Set(byte number, long key) => [number, 1, .. BitConverter.GetBytes(key), 41];
+        static byte[] List(byte active) => [0x8C, 0xE2, 1, 1, 1, 0, active, 2, .. Set(1, 11), .. Set(2, 12), 0];
+        static byte[] Switch(byte set) => [0x90, 0xE2, 0, 0, 1, set, 0, 0];
+        using var f = new Fixture();
+        f.Login();
+        f.Send(Switch(2), 4);
+        Assert.Null(f.Network.CombatSnapshot.ArcanaPresets.Value);
+
+        f.Send(Candidate(), 5); f.Send(List(1), 6);
+        Assert.Null(f.Network.CombatSnapshot.ArcanaPresets.Value);
+        f.Send(Prepare(), 7); f.Send(Own(), 8);
+        var sets = f.Network.CombatSnapshot.ArcanaPresets;
+        Assert.True(sets.IsFresh); Assert.Equal(1, sets.Value!.Active); Assert.Equal(12, sets.Value.Cards(2)[41]);
+
+        f.Send(Switch(2), 9);
+        f.Send([0x8E, 0xE2, 2, 1, 2, .. Set(1, 13)[1..]], 10);
+        f.Send(Switch(3), 9, "other");
+        sets = f.Network.CombatSnapshot.ArcanaPresets;
+        Assert.Equal((2, 11L, 13L), (sets.Value!.Active, sets.Value.Cards(1)[41], sets.Value.Cards(2)[41]));
+
+        // The next character never keeps the sets of the previous one.
+        f.Send(Candidate(102, 301), 11); f.Send(Prepare(), 12); f.Send(Own(102, 301), 13);
+        Assert.Null(f.Network.CombatSnapshot.ArcanaPresets.Value);
+    }
+
+    [Theory]
+    [InlineData("map-change", 1)]
+    [InlineData("entry-prefix", 1)]
+    [InlineData("switch-while-loading", 2)]
+    [InlineData("other-character", null)]
+    [InlineData("gap", null)]
+    [InlineData("late", null)]
+    [InlineData("new-inventory", null)]
+    [InlineData("held-login-inventory", null)]
+    [InlineData("unread-list", null)]
+    [InlineData("unread-change-while-loading", 1)]
+    public void AMapChangeSendsNoListsAndKeepsTheGearAndArcanaSetsOfTheSameLogin(string variant, int? active)
+    {
+        static byte[] Set(byte number, long key) => [number, 1, .. BitConverter.GetBytes(key), 41];
+        static byte[] Switch(byte set) => [0x90, 0xE2, 0, 0, 1, set, 0, 0];
+        static byte[] Inventory() => Packet(0x5611, w => { w.Write((ushort)528); w.Write(new byte[7]); });
+        using var f = new Fixture();
+        f.Send(Candidate(), 0); f.Send([0x8C, 0xE2, 1, 1, 1, 0, 1, 2, .. Set(1, 11), .. Set(2, 12), 0], 1);
+        f.Send(Inventory(), 1); f.Send(Prepare(), 2); f.Send(Own(), 3);
+        Assert.True(f.Network.CombatSnapshot.ArcanaPresets.IsFresh); Assert.True(f.Network.CombatSnapshot.Equipment.IsFresh);
+
+        // Observed: a map change is only Prepare and Own, 3 to 4 seconds apart.
+        if (variant == "held-login-inventory") f.Send(Inventory(), 9);
+        if (variant == "entry-prefix") f.Send(Candidate(), 9);
+        f.Send(Prepare(), 10);
+        Assert.False(f.Network.CombatSnapshot.ArcanaPresets.IsFresh); Assert.False(f.Network.CombatSnapshot.Equipment.IsFresh);
+        if (variant == "switch-while-loading") f.Send(Switch(2), 11);
+        if (variant == "unread-change-while-loading") f.Send([0x1B, 0x56, 1], 11);
+        if (variant == "gap") f.Network.ProcessProgressGap("synthetic-own");
+        if (variant == "new-inventory") f.Send(Inventory(), 11);
+        if (variant == "unread-list") f.Send([0x8C, 0xE2, 1], 11);
+        f.Send(variant == "other-character" ? Own(102, 301) : Own(), variant == "late" ? 900 : 13);
+
+        var state = f.Network.CombatSnapshot;
+        Assert.NotNull(state.Character);
+        Assert.Equal(active is not null, state.ArcanaPresets.IsFresh);
+        if (active is { } set) Assert.Equal(set, state.ArcanaPresets.Value!.Active);
+        // Without readable gear changes the worn cards stay unknown, so the set is not shown as active either.
+        Assert.Equal(variant == "held-login-inventory" || active is not null && variant != "unread-change-while-loading", state.Equipment.IsFresh);
+        if (active is null) return;
+        f.Send(Switch(3), 901);
+        Assert.Equal(3, f.Network.CombatSnapshot.ArcanaPresets.Value!.Active);
+        // A second map change follows the same rule.
+        f.Send(Prepare(), 902); f.Send(Own(), 905);
+        Assert.Equal(3, f.Network.CombatSnapshot.ArcanaPresets.Value!.Active); Assert.True(f.Network.CombatSnapshot.ArcanaPresets.IsFresh);
     }
 
     [Fact]
@@ -300,7 +378,7 @@ public sealed class NetworkCharacterCombatSourceTests
         Assert.Equal(270, first.TitleOwnership.Value!.Count);
         f.Send(Own(), 6);
         Assert.Equal(NetworkCombatSourceStatus.Unknown, f.Network.CombatSnapshot.TitleOwnership.Status);
-        f.Send(TitleList([700002]), 7);
+        f.Enter(TitleList([700002]), 7);
         Assert.True(f.Network.CombatSnapshot.TitleOwnership.IsFresh);
         Assert.Equal([700002], f.Network.CombatSnapshot.TitleOwnership.Value!);
     }
@@ -338,6 +416,19 @@ public sealed class NetworkCharacterCombatSourceTests
         f.Send(Own(102), 7);
         Assert.Equal(NetworkCombatSourceStatus.Unknown, f.Network.CombatSnapshot.TitleOwnership.Status);
         Assert.Null(f.Network.CombatSnapshot.TitleOwnership.Value);
+    }
+
+    [Theory]
+    [InlineData(1)] [InlineData(9)] [InlineData(30)]
+    public void AQuickCharacterSwitchNeverGivesTheNextLoginListsToThePreviousCharacter(int secondsAfterOwn)
+    {
+        using var f = new Fixture(); f.Login();
+        var at = 3 + secondsAfterOwn;
+        f.Send(TitleList([700002, 700003]), at);
+        Assert.DoesNotContain(700002, f.Network.CombatSnapshot.TitleOwnership.Value!);
+        f.Send(Prepare(), at + 1); f.Send(Own(102, 301), at + 2);
+        Assert.Equal(102, f.Network.CombatSnapshot.Character!.Identity.CharacterId);
+        Assert.True(f.Network.CombatSnapshot.TitleOwnership.Value!.SetEquals([700002, 700003]));
     }
 
     [Fact]
@@ -380,7 +471,7 @@ public sealed class NetworkCharacterCombatSourceTests
         Assert.False(f.Network.CombatSnapshot.TitleOwnership.IsFresh);
         f.Send(Own(), 126);
         Assert.False(f.Network.CombatSnapshot.TitleOwnership.IsFresh);
-        f.Send(TitleList([700002]), 127);
+        f.Enter(TitleList([700002]), 127);
         Assert.True(f.Network.CombatSnapshot.TitleOwnership.IsFresh);
         Assert.Equal([700002], f.Network.CombatSnapshot.TitleOwnership.Value!);
     }
@@ -410,11 +501,11 @@ public sealed class NetworkCharacterCombatSourceTests
     public void NewFullTitleListsReplaceOwnershipIncludingAnExplicitEmptyListAndDoNotCountEquippedSlotsAsOwned()
     {
         using var f = new Fixture(); f.Send(Own(), 0);
-        f.Send(TitleList([700001, 700002], [(1, 700001), (2, 700001), (3, 700003)]), 1);
+        f.Enter(TitleList([700001, 700002], [(1, 700001), (2, 700001), (3, 700003)]), 1);
         var first = f.Network.CombatSnapshot;
         Assert.Equal(2, first.TitleOwnership.Value!.Count);
         Assert.DoesNotContain(700003, first.TitleOwnership.Value);
-        f.Send(TitleList([], [(1, 0), (2, 0), (3, 0)]), 2);
+        f.Enter(TitleList([], [(1, 0), (2, 0), (3, 0)]), 2);
         Assert.True(f.Network.CombatSnapshot.TitleOwnership.IsFresh);
         Assert.Equal(NetworkCombatSourceStatus.Complete, f.Network.CombatSnapshot.TitleOwnership.Status);
         Assert.Empty(f.Network.CombatSnapshot.TitleOwnership.Value!);
@@ -448,7 +539,7 @@ public sealed class NetworkCharacterCombatSourceTests
         Assert.False(f.Network.CombatSnapshot.TitleOwnership.IsFresh);
         f.Send(Own(), 5);
         Assert.False(f.Network.CombatSnapshot.TitleOwnership.IsFresh);
-        f.Send(TitleList([700002]), 6);
+        f.Enter(TitleList([700002]), 6);
         Assert.True(f.Network.CombatSnapshot.TitleOwnership.IsFresh);
         Assert.Equal([700002], f.Network.CombatSnapshot.TitleOwnership.Value!);
         Assert.True(original.IsFresh); // Previously published facts remain immutable.
@@ -485,7 +576,7 @@ public sealed class NetworkCharacterCombatSourceTests
     [Fact]
     public void MalformedOwnAndDuplicateProvisionalTitleListsCannotBeHealedByCharacterEntries()
     {
-        using var f = new Fixture(); f.Login(); f.Send([0x79, 0x56], 4);
+        using var f = new Fixture(); f.Login(); f.Enter([0x79, 0x56], 4);
         Assert.Equal(NetworkCombatSourceStatus.Conflict, f.Network.CombatSnapshot.TitleOwnership.Status);
         Assert.False(f.Network.CombatSnapshot.TitleOwnership.IsFresh);
         Assert.True(f.Network.CombatSnapshot.Stats.IsFresh);
@@ -493,7 +584,7 @@ public sealed class NetworkCharacterCombatSourceTests
         f.Send(Candidate(), 6); f.Send(TitleList([700001]), 7); f.Send(TitleList([700002]), 8);
         f.Send(Prepare(), 9); f.Send(Own(), 10);
         Assert.False(f.Network.CombatSnapshot.TitleOwnership.IsFresh);
-        f.Send(TitleList([700003]), 11);
+        f.Enter(TitleList([700003]), 11);
         Assert.True(f.Network.CombatSnapshot.TitleOwnership.IsFresh);
         Assert.Equal([700003], f.Network.CombatSnapshot.TitleOwnership.Value!);
     }
@@ -534,8 +625,8 @@ public sealed class NetworkCharacterCombatSourceTests
             if (reentered || f.Network.CombatSnapshot.Character is null) return;
             reentered = true;
             if (change == "gap") f.Network.ProcessProgressGap("synthetic-own", capturedAtUtc: At.AddSeconds(6));
-            else if (change == "malformed-title") f.Send([0x79, 0x56], 6);
-            else f.Send(TitleList([700002]), 6);
+            else if (change == "malformed-title") f.Enter([0x79, 0x56], 6);
+            else f.Enter(TitleList([700002]), 6);
         };
         f.Send(Own(), 5);
         Assert.True(reentered);
@@ -563,7 +654,7 @@ public sealed class NetworkCharacterCombatSourceTests
     public void ScopedIndividualRewardAcknowledgementsChangeOnlyTheExistingOwnRewardStep(int family)
     {
         using var f = new Fixture(); f.Login();
-        f.Send(AchievementRows(true, [(family, 5, 1234567890123L, (byte)0), (123, 9, 0L, (byte)2)]), 4);
+        f.Enter(AchievementRows(true, [(family, 5, 1234567890123L, (byte)0), (123, 9, 0L, (byte)2)]), 4);
         var before = f.Network.CombatSnapshot;
         f.Send(AchievementReward(family, 1), 5);
         var after = f.Network.CombatSnapshot;
@@ -585,7 +676,7 @@ public sealed class NetworkCharacterCombatSourceTests
         var withoutBaseline = f.Network.CombatSnapshot;
         f.Send(AchievementReward(420101100, 1), 4);
         Assert.Same(withoutBaseline, f.Network.CombatSnapshot); Assert.Null(f.Network.CombatSnapshot.Achievements.Value);
-        f.Send(AchievementRows(true, [(123, 7, 0L, (byte)0)]), 5);
+        f.Enter(AchievementRows(true, [(123, 7, 0L, (byte)0)]), 5);
         var withoutFamily = f.Network.CombatSnapshot;
         f.Send(AchievementReward(420101100, 1), 6);
         Assert.Same(withoutFamily, f.Network.CombatSnapshot);
@@ -598,7 +689,7 @@ public sealed class NetworkCharacterCombatSourceTests
     public void SecondTierWarehouseAckPreservesCountersTimesOtherRowsAndGroups()
     {
         using var f = new Fixture(); f.Login();
-        f.Send(AchievementRows(true, [(441100900, 20, 1234567890123L, (byte)1), (401100300, 233, 9876543210123L, (byte)1)]), 4);
+        f.Enter(AchievementRows(true, [(441100900, 20, 1234567890123L, (byte)1), (401100300, 233, 9876543210123L, (byte)1)]), 4);
         var before = f.Network.CombatSnapshot;
         f.Send(AchievementReward(441100900, 2), 5);
         var after = f.Network.CombatSnapshot;
@@ -615,7 +706,7 @@ public sealed class NetworkCharacterCombatSourceTests
     public void OutOfRangeAndKnownOutsideScopeAcksDoNotAlterOrRefreshExistingRows()
     {
         using var f = new Fixture(); f.Login();
-        f.Send(AchievementRows(true, [(441100900, 20, 111L, (byte)1), (210000000, 9, 222L, (byte)0)]), 4);
+        f.Enter(AchievementRows(true, [(441100900, 20, 111L, (byte)1), (210000000, 9, 222L, (byte)0)]), 4);
         var before = f.Network.CombatSnapshot;
         var maximum = CombatAchievementRewardScopes.Default.Families[441100900];
         f.Send(AchievementReward(441100900, checked((byte)(maximum + 1))), 5);
@@ -648,11 +739,11 @@ public sealed class NetworkCharacterCombatSourceTests
     public void RewardAcknowledgementsCannotHealOrCrossOwnSourceBoundaries(string boundary)
     {
         using var f = new Fixture(); f.Login();
-        f.Send(AchievementRows(true, [(420101100, 5, 111L, (byte)0)]), 4);
+        f.Enter(AchievementRows(true, [(420101100, 5, 111L, (byte)0)]), 4);
         switch (boundary)
         {
             case "stale": f.Send(Own(), 5); break;
-            case "conflict": f.Send([0x83, 0x56], 5); break;
+            case "conflict": f.Enter([0x83, 0x56], 5); break;
             case "gap": f.Network.ProcessProgressGap("synthetic-own", capturedAtUtc: At.AddSeconds(5)); break;
             case "character": f.Send(Own(102, 301), 5); break;
         }
@@ -666,7 +757,7 @@ public sealed class NetworkCharacterCombatSourceTests
     public void DuplicateRegressiveAndOlderRewardAcksDoNotReplaceTheOriginalFactTime()
     {
         using var f = new Fixture(); f.Login();
-        f.Send(AchievementRows(true, [(420101100, 5, 0L, (byte)2)]), 4);
+        f.Enter(AchievementRows(true, [(420101100, 5, 0L, (byte)2)]), 4);
         var before = f.Network.CombatSnapshot;
         f.Send(AchievementReward(420101100, 1), 5); f.Send(AchievementReward(420101100, 2), 6);
         f.Send(AchievementReward(420101100, 3), 3);
@@ -686,7 +777,7 @@ public sealed class NetworkCharacterCombatSourceTests
     public void UnsupportedRewardShapesNeitherAlterNorReconfirmAValidBaseline(string variant)
     {
         using var f = new Fixture(); f.Login();
-        f.Send(AchievementRows(true, [(420101100, 5, 0L, (byte)0)]), 4);
+        f.Enter(AchievementRows(true, [(420101100, 5, 0L, (byte)0)]), 4);
         var before = f.Network.CombatSnapshot;
         var message = AchievementReward(420101100, 1);
         message = variant switch
@@ -734,6 +825,7 @@ public sealed class NetworkCharacterCombatSourceTests
     private static byte[] UsedPoints(ushort normal) => Packet(0xE22E, w =>
     { V(w, 5); w.Write((byte)1); w.Write(normal); w.Write((byte)2); w.Write((ushort)0); w.Write((byte)3); w.Write((ushort)2);
         w.Write((byte)4); w.Write((ushort)0); w.Write((byte)5); w.Write((ushort)0); });
+    private static byte[] Score(long value) => Packet(0x3656, w => { w.Write(value); w.Write(0L); });
     private static byte[] Candidate(long character = 101, uint entity = 300) => Packet(0x3620, w =>
     { w.Write((ushort)0); V(w, entity); w.Write(0); w.Write(character); });
     [Theory]
@@ -751,6 +843,67 @@ public sealed class NetworkCharacterCombatSourceTests
         f.Send(Own(102, 301), at + 1);
         Assert.Equal(102, f.Network.CombatSnapshot.Character!.Identity.CharacterId);
         Assert.Equal(accepted, f.Network.CombatSnapshot.Equipment.IsFresh);
+    }
+
+    [Theory]
+    [InlineData(true, 21, "synthetic-own", true)]
+    [InlineData(false, 21, "synthetic-own", false)]
+    [InlineData(true, 40, "synthetic-own", false)]
+    [InlineData(true, 21, "other", false)]
+    public void FullListsOfTheNextCharacterNeverReachThePreviousOne(bool prepare, int at, string stream, bool accepted)
+    {
+        using var f = new Fixture();
+        f.Login();
+        f.Send(Packet(0x5683, w => { V(w, 0); V(w, 0); }), 4);
+        var before = f.Network.CombatSnapshot;
+        // Observed order of a character change without an entry prefix.
+        f.Send(Packet(0x5672, w => V(w, 0)), 20, stream);
+        f.Send(Packet(0x5679, w => { V(w, 0); w.Write((byte)0); V(w, 0); V(w, 0); }), 20, stream);
+        f.Send(Packet(0x8AAF, w => { V(w, 1); w.Write(101); w.Write((byte)0); }), 20, stream);
+        f.Send(Packet(0x5683, w => { V(w, 0); V(w, 0); }), 20, stream);
+        var during = f.Network.CombatSnapshot;
+        Assert.Same(before.Achievements, during.Achievements);
+        Assert.Same(before.WingOwnership, during.WingOwnership);
+        Assert.Same(before.TitleOwnership, during.TitleOwnership);
+        Assert.Null(f.Network.PantheonSnapshot.Decorations.Value);
+        if (prepare) f.Send(Prepare(), at);
+        f.Send(Own(102, 301), at + 1);
+        var next = f.Network.CombatSnapshot;
+        Assert.Equal(102, next.Character!.Identity.CharacterId);
+        Assert.Equal(accepted, next.Achievements.IsFresh);
+        Assert.Equal(accepted, next.WingOwnership.IsFresh);
+        Assert.Equal(accepted, f.Network.PantheonSnapshot.Decorations.IsFresh);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheScoreOfTheNextLoginNeverReachesThePreviousCharacter(bool entryPrefix)
+    {
+        // Observed order: 3656, optional 3620, titles, 3656, inventory/achievements, 3656, Prepare, about 4.5 s later Own.
+        using var f = new Fixture(); f.Login();
+        f.Send(Score(5000), 10);
+        Assert.Equal(5000, f.Network.CombatSnapshot.CurrentCombatScore);
+        var previous = f.Network.CombatSnapshot.Character!;
+        f.Send(Score(700), 60);
+        if (entryPrefix)
+        {
+            f.Send(Candidate(102, 301), 60);
+            Assert.Null(f.Network.CombatSnapshot.Character);
+            Assert.Equal((previous, 5000L), f.Network.CombatSnapshot.RevokedCombatScore);
+        }
+        f.Send(Titles(), 60); f.Send(Score(800), 60); f.Send(Score(900), 61);
+        if (!entryPrefix)
+        {
+            Assert.Equal(5000, f.Network.CombatSnapshot.CurrentCombatScore);
+            Assert.Equal((previous, 5000L), f.Network.CombatSnapshot.RevokedCombatScore);
+        }
+        f.Send(Prepare(), 61); f.Send(Own(102, 301), 65);
+        Assert.Equal(102, f.Network.CombatSnapshot.Character!.Identity.CharacterId);
+        Assert.Null(f.Network.CombatSnapshot.RevokedCombatScore);
+        Assert.NotEqual(5000, f.Network.CombatSnapshot.CurrentCombatScore);
+        f.Send(Score(950), 90);
+        Assert.Equal(950, f.Network.CombatSnapshot.CurrentCombatScore);
     }
 
     private static byte[] Prepare() => Packet(0x3621, w => w.Write(new byte[46]));

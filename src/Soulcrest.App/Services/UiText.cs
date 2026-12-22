@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Globalization;
 
 namespace Soulcrest.App.Services;
@@ -9,13 +8,10 @@ public static class UiText
 {
     private static string _language = "en";
     private static readonly IReadOnlyDictionary<string, string> English = Load();
-    private static readonly (Regex Pattern, string Translation)[] Templates = English
-        .Where(pair => Regex.IsMatch(pair.Key, @"\{\d+\}"))
+    private static readonly UiTextTemplate[] Templates = English
+        .Where(pair => UiTextTemplate.HasPlaceholder(pair.Key))
         .OrderByDescending(pair => pair.Key.Length)
-        .Select(pair => (new Regex("^" + Regex.Replace(Regex.Escape(pair.Key), @"\\\{(\d+)\}",
-            match => "(?<p" + match.Groups[1].Value + ">.*?)") + "$",
-            RegexOptions.Singleline | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
-            TimeSpan.FromMilliseconds(100)), pair.Value)).ToArray();
+        .Select(pair => new UiTextTemplate(pair.Key, pair.Value)).ToArray();
     public static string Language
     {
         get => Volatile.Read(ref _language);
@@ -26,11 +22,10 @@ public static class UiText
         if (text is null) return "";
         if (Language != "en") return text;
         if (English.TryGetValue(text, out var translated)) return translated;
-        foreach (var (pattern, translation) in Templates)
+        foreach (var template in Templates)
         {
-            var match = pattern.Match(text);
-            if (match.Success)
-                return Regex.Replace(translation, @"\{(\d+)\}", m => match.Groups["p" + m.Groups[1].Value].Value);
+            if (template.Translate(text) is { } filled)
+                return filled;
         }
         return text;
     }

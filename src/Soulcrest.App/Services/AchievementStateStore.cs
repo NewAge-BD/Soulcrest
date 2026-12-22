@@ -25,6 +25,12 @@ public sealed class AchievementStateStore
     private readonly Action<string, string> _append;
     private readonly Action<string, object> _save;
     private readonly HashSet<string> _deleted = new(StringComparer.Ordinal);
+    // The last write of one assignment, valid only while both files are exactly as this store left them.
+    private (AchievementProfileBinding Binding, FileStamp Latest, FileStamp Journal, StoreRead Read)? _written;
+    private long _writes, _fullReads;
+
+    /// <summary>Saved checkpoints and complete file reads since the start (diagnosis).</summary>
+    internal (long Writes, long FullReads) Activity => (Interlocked.Read(ref _writes), Interlocked.Read(ref _fullReads));
 
     public AchievementStateStore(string rootPath) : this(rootPath, AppendDurably, SaveAtomically) { }
 
@@ -54,7 +60,8 @@ public sealed class AchievementStateStore
         lock (_gate)
         {
             if (IsDeleted(snapshot.Binding.ProfileId)) throw new InvalidOperationException("Achievement profile was deleted.");
-            var read = Read(snapshot.Binding);
+            var read = ReadUnchanged(snapshot.Binding) ?? Read(snapshot.Binding);
+            _written = null;
             if (read.UnsupportedSchema) throw new InvalidDataException("Unsupported achievement history schema; existing data was preserved.");
             if (read.Result.Snapshot is { } previous && (previous.ObservedAt > snapshot.ObservedAt
                 || previous.ObservedAt == snapshot.ObservedAt && previous.Generation == snapshot.Generation
@@ -101,6 +108,12 @@ public sealed class AchievementStateStore
             if (JsonSerializer.SerializeToUtf8Bytes(envelope, Options).Length > MaximumRecordBytes)
                 throw new InvalidDataException("Achievement snapshot is too large.");
             _save(Path.Combine(directory, "latest-v1.json"), envelope);
+            Interlocked.Increment(ref _writes);
+            // Files with recorded damage are always read again, so a repair or further damage is noticed.
+            if (read.Result.Issues.IsEmpty)
+                _written = (snapshot.Binding, FileStamp.Of(Path.Combine(directory, "latest-v1.json")),
+                    FileStamp.Of(Path.Combine(directory, "milestones-v1.jsonl")), new(new(latest, pending.Count == 0
+                        ? read.Result.Milestones : Ordered(known.Values), []), latest.JournalWatermark, false, false));
             return latest;
         }
     }
@@ -123,8 +136,29 @@ public sealed class AchievementStateStore
         }
     }
 
+    private StoreRead? ReadUnchanged(AchievementProfileBinding binding)
+    {
+        if (_written is not { } written || written.Binding != binding || IsDeleted(binding.ProfileId)) return null;
+        var directory = BindingDirectory(binding);
+        return FileStamp.Of(Path.Combine(directory, "latest-v1.json")) == written.Latest
+            && FileStamp.Of(Path.Combine(directory, "milestones-v1.jsonl")) == written.Journal ? written.Read : null;
+    }
+
+    private readonly record struct FileStamp(bool Exists, long Length, DateTime WrittenAt)
+    {
+        internal static FileStamp Of(string path)
+        {
+            var file = new FileInfo(path);
+            return file.Exists ? new(true, file.Length, file.LastWriteTimeUtc) : default;
+        }
+    }
+
+    private static ImmutableArray<AchievementMilestone> Ordered(IEnumerable<AchievementMilestone> milestones) =>
+        milestones.OrderBy(m => m.FirstObservedAt).ThenBy(m => m.Id, StringComparer.Ordinal).ToImmutableArray();
+
     private StoreRead Read(AchievementProfileBinding binding)
     {
+        Interlocked.Increment(ref _fullReads);
         var issues = new HashSet<string>(StringComparer.Ordinal);
         if (IsDeleted(binding.ProfileId))
             return new(new(null, [], ["profile-deleted"]), 0, false, false);
@@ -218,7 +252,7 @@ public sealed class AchievementStateStore
         catch (Exception error) when (IsStorageError(error)) { issues.Add("journal-unreadable"); }
         if (snapshot is { } saved && saved.JournalWatermark > maximumSequence) issues.Add("journal-watermark-unavailable");
         if (snapshot is not null && issues.Count > 0) snapshot = snapshot with { HistoryGap = true };
-        return new(new(snapshot, milestones.Values.OrderBy(m => m.FirstObservedAt).ThenBy(m => m.Id, StringComparer.Ordinal).ToImmutableArray(),
+        return new(new(snapshot, Ordered(milestones.Values),
             issues.Order(StringComparer.Ordinal).ToImmutableArray()), maximumSequence, unterminated, unsupported);
     }
 

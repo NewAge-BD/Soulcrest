@@ -46,17 +46,17 @@ public sealed class PantheonStateService : IDisposable
     {
         if (Volatile.Read(ref _disposed)) return false;
         var value = publication.Snapshot;
-        var activeId = _profiles.ActiveId;
+        var activeId = _profiles.ViewedId;
         if (value.ProfileId != activeId) return false;
         if (value.SourceKind == PantheonSourceKind.Live)
             return publication.Network is { } network && publication.Own is { } own
                 && LiveSource(network, own) && SameOwn(network, own, activeId)
-                && _profiles.ActiveId == activeId;
+                && _profiles.ViewedId == activeId;
         if (value.SourceKind == PantheonSourceKind.Saved)
             return publication.History is { } history
                 && ReferenceEquals(_profiles.TryGetSavedPantheon(activeId)?.State, history)
-                && _profiles.ActiveId == activeId;
-        return value.SourceKind == PantheonSourceKind.Unknown && _profiles.ActiveId == activeId;
+                && _profiles.ViewedId == activeId;
+        return value.SourceKind == PantheonSourceKind.Unknown && _profiles.ViewedId == activeId;
     }
 
     private void Refresh()
@@ -89,7 +89,7 @@ public sealed class PantheonStateService : IDisposable
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
-            var activeId = _profiles.ActiveId;
+            var activeId = _profiles.ViewedId;
             var network = _source.PantheonSnapshot;
             var own = _own.CombatSnapshot.Character;
             var bound = own is null ? null : _profiles.TryGetBoundCharacter(own);
@@ -97,18 +97,18 @@ public sealed class PantheonStateService : IDisposable
             var live = own is not null && LiveSource(network, own) && !string.IsNullOrWhiteSpace(bound?.ProfileId);
             if (live && SameOwn(network, own!, bound!.ProfileId!))
                 _profiles.ApplyNetworkPantheon(own!, bound!.ProfileId!, domain);
-            if (activeId != _profiles.ActiveId) continue;
+            if (activeId != _profiles.ViewedId) continue;
             if (live && bound!.ProfileId == activeId && SameOwn(network, own!, activeId))
             {
                 var current = Project(activeId, domain.Value!.Decorations, domain.ObservedAt!.Value, PantheonSourceKind.Live);
-                if (activeId == _profiles.ActiveId && SameOwn(network, own!, activeId)) return new(current, network, own);
+                if (activeId == _profiles.ViewedId && SameOwn(network, own!, activeId)) return new(current, network, own);
                 continue;
             }
             var saved = _profiles.TryGetSavedPantheon(activeId);
-            if (activeId != _profiles.ActiveId) continue;
+            if (activeId != _profiles.ViewedId) continue;
             var result = saved is null ? PantheonSnapshot.Empty with { ProfileId = activeId }
                 : Project(activeId, saved.State.Decorations, saved.State.ObservedAt, PantheonSourceKind.Saved);
-            if (activeId == _profiles.ActiveId && _profiles.TryGetSavedPantheon(activeId)?.State == saved?.State)
+            if (activeId == _profiles.ViewedId && _profiles.TryGetSavedPantheon(activeId)?.State == saved?.State)
                 return new(result, History: saved?.State);
         }
         return new(PantheonSnapshot.Empty);

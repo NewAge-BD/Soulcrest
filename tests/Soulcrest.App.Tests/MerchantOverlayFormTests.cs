@@ -405,7 +405,7 @@ public sealed class MerchantOverlayFormTests
     public void DungeonHighlightUsesTypedEvidenceRatherThanTheDisplayedLabel(PetGlobalAvailability availability)
     {
         var bounds = new Rectangle(20, 20, 212, 52);
-        foreach (var (counter, fresh, max) in new[] { ("0/5", true, false), ("max", true, true), ("?", false, false) })
+        foreach (var (counter, fresh, max) in new[] { ("0/5", true, false), ("74/75", true, false), ("?", false, false) })
         {
             var plain = new MerchantOverlayForm.Badge(bounds, counter, fresh, max, "Altgard",
                 FarmSpawns: "Altgard (123)");
@@ -431,6 +431,34 @@ public sealed class MerchantOverlayFormTests
                 }
             Assert.True(preservedCounterPixels > 0, "Dungeon material must preserve the counter's status colour.");
         }
+    }
+
+    [Theory]
+    [InlineData(PetGlobalAvailability.Available, true)]
+    [InlineData(PetGlobalAvailability.Upcoming, true)]
+    [InlineData(PetGlobalAvailability.Unconfirmed, true)]
+    [InlineData(PetGlobalAvailability.Available, false)]
+    public void MaximizedDungeonPetsUseExactlyTheOrdinaryGreenPresentation(PetGlobalAvailability availability, bool fresh)
+    {
+        var bounds = new Rectangle(20, 20, 212, 52);
+        var ordinary = new MerchantOverlayForm.Badge(bounds, "max", fresh, true, "Altgard", FarmSpawns: "Dungeon");
+        using var expected = Render(new Size(260, 110), Point.Empty, [ordinary]);
+        foreach (var regions in new[] { "Special", "Altgard" })
+        {
+            using var dungeon = Render(expected.Size, Point.Empty,
+                [ordinary with { FarmRegions = regions, DungeonAvailability = availability }]);
+            Assert.Equal(Pixels(expected), Pixels(dungeon));
+        }
+
+        // The taller two-line foot keeps the same green edge and material, without violet source text.
+        using var mixed = Render(expected.Size, Point.Empty, [ordinary with
+        {
+            Bounds = bounds with { Height = 68 }, FarmSpawns = "Dungeon · Altgard (123)", DungeonAvailability = availability
+        }]);
+        for (var y = 0; y < mixed.Height; y++)
+            for (var x = 0; x < mixed.Width; x++)
+                if (mixed.GetPixel(x, y) is { A: 255 } pixel)
+                    Assert.True(pixel.B <= pixel.G + 2, $"Violet pixel {pixel} at ({x},{y}).");
     }
 
     [Theory]
@@ -468,7 +496,14 @@ public sealed class MerchantOverlayFormTests
             var counterBottom = -1;
             for (var y = badge.Bounds.Top; y < badge.Bounds.Bottom; y++)
                 for (var x = badge.Bounds.Left; x < badge.Bounds.Right; x++)
-                    if (withoutFarm.GetPixel(x, y) != counterLabel.GetPixel(x, y)) counterBottom = y;
+                {
+                    // MAX also owns the material, so its glyphs are found by their brightness between the edges.
+                    var isCounter = badge.IsMax
+                        ? Math.Abs(x - (badge.Bounds.Left + badge.Bounds.Width / 2)) < badge.Bounds.Width / 4
+                            && y < badge.PriceBounds.Bottom + 30 * scale && withoutFarm.GetPixel(x, y) is { A: 255 } glyph && glyph.G > 120
+                        : withoutFarm.GetPixel(x, y) != counterLabel.GetPixel(x, y);
+                    if (isCounter) counterBottom = y;
+                }
             Assert.True(counterBottom >= badge.PriceBounds.Bottom);
             var dungeonBottom = -1;
             for (var y = badge.Bounds.Top; y < badge.Bounds.Bottom; y++)

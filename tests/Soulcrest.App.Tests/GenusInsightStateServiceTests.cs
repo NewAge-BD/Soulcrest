@@ -21,7 +21,7 @@ public sealed class GenusInsightStateServiceTests
     public void FeatureDiagnosisCannotEvaluateOrRevokeTheExistingPresetAuthority()
     {
         using var f = new Fixture(); f.Login(101, 7, 1);
-        using var lease = f.State.ObserveMenu(); f.SelectGamePreset(3); f.WaitForProjection();
+        using var lease = f.State.ObserveMenu(); f.SelectGamePreset(3); f.AssertProjected();
         var preset = typeof(GenusInsightStateService).GetField("_preset", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(f.State)!;
         var fields = preset.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         var before = fields.Select(field => field.GetValue(preset)).ToArray();
@@ -106,6 +106,25 @@ public sealed class GenusInsightStateServiceTests
         Assert.Equal(second, f.State.Snapshot.ProfileId); Assert.Equal((byte)2, f.State.Snapshot.Preset);
         f.Exploration.Select(first);
         Assert.Equal((byte)3, f.State.Snapshot.Preset); Assert.Equal(14m, FirstAttack(f.State.Snapshot));
+    }
+
+    [Fact]
+    public void ThePageShowsTheViewedProfileWhileTheOverlaySourceStaysWithTheLiveCharacter()
+    {
+        using var f = new Fixture(); var first = f.Login(101, 7, 1);
+        using (f.State.ObserveMenu()) f.SelectGamePreset(3);
+        var second = f.Login(102, 8, 2);
+        Assert.Equal(second, f.State.ViewSnapshot.ProfileId); Assert.True(f.State.ViewSnapshot.IsCurrent);
+        f.Exploration.View(first);
+        var page = f.State.ViewSnapshot;
+        Assert.Equal(first, page.ProfileId); Assert.Equal((byte)3, page.Preset); Assert.Equal(16m, FirstAttack(page));
+        Assert.True(page.IsHistorical); Assert.False(page.IsCurrent); Assert.Null(page.ViewedBoard);
+        Assert.Equal(second, f.State.Snapshot.ProfileId); Assert.Equal((byte)2, f.State.Snapshot.Preset);
+        Assert.Equal(second, f.State.NativeOverlaySnapshot.ProfileId);
+        f.StopNetwork(); // The chosen page stays open after the capture ends.
+        Assert.Equal(first, f.State.ViewSnapshot.ProfileId);
+        f.Exploration.View(second);
+        Assert.Equal(second, f.State.ViewSnapshot.ProfileId);
     }
 
     [Fact]
@@ -212,7 +231,7 @@ public sealed class GenusInsightStateServiceTests
     [InlineData("en")]
     public void GlobalDesiredStatsReachEveryObservedSlotAndTheNativeSidebarWhileLocalExceptionsKeepTheirPrecedence(string language)
     {
-        using var f = new Fixture(); f.Login(101, 7, 1); f.WaitForProjection();
+        using var f = new Fixture(); f.Login(101, 7, 1); f.AssertProjected();
         using var lease = f.State.ObserveMenu(); f.SelectGamePreset(3);
         f.Frame(new("special", .99, 3)); f.Frame(new("special", .99, 3));
         var before = f.State.Snapshot;
@@ -232,6 +251,8 @@ public sealed class GenusInsightStateServiceTests
         AssertOnlyFavoritePresentationChanged(before, global);
         using var marked = GenusInsightOverlayRenderer.Render(global, language: language);
         Assert.True(FirstSlotStarPixels(marked) > 0);
+        // GDI+ shares this format process-wide; a changed alignment shifts the text of other overlays.
+        using (var shared = StringFormat.GenericTypographic) Assert.Equal(StringAlignment.Near, shared.Alignment);
 
         var specialFirst = new GenusInsightFavoriteKey("special", 1, "FixingDamage");
         f.Favorites.Toggle(specialFirst);
@@ -279,7 +300,7 @@ public sealed class GenusInsightStateServiceTests
         Assert.Equal(0, f.CaptureCalls);
         var preferenceBytes = File.ReadAllBytes(f.FavoritesPath);
 
-        var first = f.Login(101, 7, 1); f.WaitForProjection();
+        var first = f.Login(101, 7, 1); f.AssertProjected();
         var firstSnapshot = f.State.Snapshot;
         AssertWishlistExceptions(firstSnapshot);
         using (f.State.ObserveMenu()) f.SelectGamePreset(3);
@@ -294,7 +315,7 @@ public sealed class GenusInsightStateServiceTests
         AssertWishlistExceptions(restored);
         Assert.False(GenusInsightOverlayContent.Available(restored));
 
-        var second = f.Login(102, 8, 2); f.WaitForProjection();
+        var second = f.Login(102, 8, 2); f.AssertProjected();
         Assert.NotEqual(first, second);
         var secondSnapshot = f.State.Snapshot;
         Assert.Equal(second, secondSnapshot.ProfileId);
@@ -324,9 +345,9 @@ public sealed class GenusInsightStateServiceTests
             if (barrier == "roll") f.Publish(new(FullPets(null), NetworkCombatSourceStatus.Complete, true,
                 DateTimeOffset.UtcNow, 3, "own-pet-genus-roll-update"));
         }
-        // Drain the actual character projection callback, so it cannot accidentally save
-        // the choice while this test is exercising only the FrameObserved ordering.
-        f.WaitForProjection();
+        // The projection callback has already run, so it cannot save the choice while
+        // this test is exercising only the FrameObserved ordering.
+        f.AssertProjected();
         Assert.Equal((byte)2, f.Exploration.TryGetSavedGenusInsight()!.ActivePreset);
         var reads = 0; var menuChanges = 0;
         f.BeforeFrameObserved = () => { Interlocked.Increment(ref reads); _ = f.State.Snapshot; };
@@ -336,6 +357,32 @@ public sealed class GenusInsightStateServiceTests
         Assert.Equal(0, Volatile.Read(ref menuChanges)); Assert.Equal(1, Volatile.Read(ref reads));
         Assert.Equal((byte)3, f.Exploration.TryGetSavedGenusInsight()!.ActivePreset);
         Assert.Equal("game-menu-preset", f.Exploration.TryGetSavedGenusInsight()!.ActivePresetSource);
+    }
+
+    [Fact]
+    public void AChoiceConfirmedWhileAProjectionCallbackIsRefreshingIsSavedWhenThatRefreshDrains()
+    {
+        using var f = new Fixture(); f.Login(101, 7, 1);
+        using var lease = f.State.ObserveMenu(); _ = f.State.Snapshot;
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        Thread? worker = null; var reads = 0;
+        // The second menu read of a refresh follows its evaluation: this pass has already seen the older menu.
+        f.BoundsRead = () =>
+        {
+            if (Thread.CurrentThread != worker || ++reads != 2) return;
+            entered.Set(); release.Wait();
+        };
+        f.RunProjection = work => { worker = new(() => work()) { IsBackground = true }; worker.Start(); };
+        try
+        {
+            f.Publish(new(FullPets(1), NetworkCombatSourceStatus.Complete, true, At.AddSeconds(20), 2, SourceName));
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(30)));
+            f.SelectGamePreset(3);
+            Assert.Equal((byte)1, f.Exploration.TryGetSavedGenusInsight()!.ActivePreset);
+        }
+        finally { release.Set(); worker?.Join(); }
+        var saved = f.Exploration.TryGetSavedGenusInsight()!;
+        Assert.Equal((byte)3, saved.ActivePreset); Assert.Equal("game-menu-preset", saved.ActivePresetSource);
     }
 
     [Theory]
@@ -424,8 +471,10 @@ public sealed class GenusInsightStateServiceTests
         internal const string Legacy = "{\"SchemaVersion\":2,\"Active\":\"11111111111111111111111111111111\",\"Characters\":[{\"Id\":\"11111111111111111111111111111111\",\"Name\":\"Character 1\"}]}";
         private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "soulcrest-genus-state-" + Guid.NewGuid().ToString("N"));
         private readonly Rectangle _bounds = new(0, 0, 1280, 720);
-        private long _clock = Stopwatch.GetTimestamp(), _frame;
-        private TaskCompletionSource<bool> _projection = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Only Frame advances this clock, by the production capture interval. On a loaded machine
+        // real time would expire the 900 ms menu authority between two synthetic frames.
+        private static readonly long FrameInterval = Stopwatch.Frequency / 5;
+        private long _clock = Stopwatch.Frequency, _frame;
         internal string Path => System.IO.Path.Combine(_directory, "exploration.json");
         internal string FavoritesPath => System.IO.Path.Combine(_directory, "favorites.json");
         internal Source Network { get; private set; } = null!;
@@ -437,25 +486,30 @@ public sealed class GenusInsightStateServiceTests
         internal GenusInsightStateService State { get; private set; } = null!;
         internal int CaptureCalls { get; private set; }
         internal Action? BeforeFrameObserved { get; set; }
+        internal Action? BoundsRead { get; set; }
+        /// <summary>
+        /// Inline by default: a background projection callback may own the preset refresh, which then saves a
+        /// choice only after the test thread has moved on.
+        /// </summary>
+        internal Action<Action> RunProjection { get; set; } = work => work();
         internal Fixture(string json = Legacy, bool writeProfileFile = true)
         {
             Directory.CreateDirectory(_directory); if (writeProfileFile) File.WriteAllText(Path, json); StartServices();
         }
         private void StartServices()
         {
-            Network = new(); Exploration = new(Path, []); Skills = new(Network, Exploration); Character = new(Network, Skills, Exploration);
+            Network = new(); Exploration = new(Path, []); Skills = new(Network, Exploration);
+            Character = new(Network, Skills, Exploration.TryGetBoundCharacter, exploration: Exploration, runProjection: work => RunProjection(work));
             Favorites = new(FavoritesPath);
-            Menu = new(() => { CaptureCalls++; throw new InvalidOperationException("No capture in tests."); }, () => _bounds, () => _clock);
+            Menu = new(() => { CaptureCalls++; throw new InvalidOperationException("No capture in tests."); }, () => { BoundsRead?.Invoke(); return _bounds; }, () => _clock);
             Menu.FrameObserved += () => BeforeFrameObserved?.Invoke();
-            State = new(Character, Favorites, Menu);
-            Character.Changed += ProjectionObserved;
+            State = new(Character, Favorites, Menu, null, () => _clock);
         }
-        private void ProjectionObserved()
+        internal void AssertProjected()
         {
             var current = Character.Snapshot;
-            if (current.Graph is not null && current.Sequence == Network.CombatSnapshot.Sequence) _projection.TrySetResult(true);
+            Assert.NotNull(current.Graph); Assert.Equal(Network.CombatSnapshot.Sequence, current.Sequence);
         }
-        internal void WaitForProjection() => Assert.True(_projection.Task.Wait(TimeSpan.FromSeconds(5)));
         internal string Login(long character, long generation, byte? preset, bool includeBoards = true)
         {
             var observed = At.AddSeconds(character - 101);
@@ -463,13 +517,12 @@ public sealed class GenusInsightStateServiceTests
             Exploration.BindNetworkContext(new(identity, generation, 1, observed)); Network.Running = true;
             Network.CombatSnapshot = new() { Character = new(identity, generation) { ObservedAt = observed }, Generation = generation, Sequence = 1,
                 ClassId = "Cleric", Pets = includeBoards ? new(FullPets(preset), NetworkCombatSourceStatus.Complete, true, observed, 1, SourceName) : NetworkCombatDomain<PetProgressSnapshot>.Unknown };
-            _projection = new(TaskCreationOptions.RunContinuationsAsynchronously);
             Network.Raise(); return Character.Snapshot.ProfileId!;
         }
         internal void Publish(NetworkCombatDomain<PetProgressSnapshot> domain)
         {
             Network.CombatSnapshot = Network.CombatSnapshot with { Sequence = Network.CombatSnapshot.Sequence + 1, Pets = domain };
-            _projection = new(TaskCreationOptions.RunContinuationsAsynchronously); Network.Raise();
+            Network.Raise();
         }
         internal void SelectGamePreset(byte preset)
         {
@@ -480,12 +533,12 @@ public sealed class GenusInsightStateServiceTests
         }
         internal void Frame(GenusMenuDetection? detection)
         {
-            _clock = Math.Max(_clock + 1, Stopwatch.GetTimestamp());
+            _clock += FrameInterval;
             Assert.True(Menu.Observe(detection, _bounds, _clock, 1, ++_frame, Menu.Revision));
         }
         internal void StopNetwork() { Network.Running = false; Network.Raise(); }
         internal void Restart() { StopServices(); StartServices(); }
-        private void StopServices() { Character.Changed -= ProjectionObserved; State.Dispose(); Character.Dispose(); Skills.Dispose(); Menu.Dispose(); }
+        private void StopServices() { State.Dispose(); Character.Dispose(); Skills.Dispose(); Menu.Dispose(); }
         public void Dispose() { StopServices(); Directory.Delete(_directory, true); }
     }
 

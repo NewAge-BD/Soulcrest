@@ -380,11 +380,13 @@ public sealed class MerchantOverlayForm : Form
             // User request 2026-10-13: prioritize pets not yet unlocked and the farm
             // category Special (no source on the three maps), independently of shop tab.
             var needsUnlock = badge.Counter == "0/5";
-            // User request 2026-11-11: a typed dungeon source owns the material, independently
+            // User request 2026-11-11: a typed dungeon source owns an unfinished pet's material, independently
             // of map classification or displayed text. Counter status colours remain unchanged.
-            var dungeon = badge.DungeonAvailability is not null;
-            var special = !dungeon && badge.FarmRegions == "Special";
+            // User request 2026-12-22: a maximized pet needs no farm source any more, so MAX
+            // replaces the violet dungeon accent with the ordinary full green presentation.
             var isMax = badge.IsMax;
+            var dungeon = badge.DungeonAvailability is not null && !isMax;
+            var special = badge.DungeonAvailability is null && badge.FarmRegions == "Special";
             var state = graphics.Save();
             graphics.SetClip(rect, CombineMode.Intersect);
             var contentTop = (float)rect.Top;
@@ -477,7 +479,8 @@ public sealed class MerchantOverlayForm : Form
                     var worldArea = new RectangleF(rect.Left + 8 * scale, contentTop + 38 * scale,
                         rect.Width - 16 * scale, 14 * scale);
                     using var worldFont = FitFont(graphics, sources.World, worldArea, 12 * scale);
-                    DrawShadowedText(graphics, sources.World, worldFont, Color.FromArgb(186, 174, 204),
+                    DrawShadowedText(graphics, sources.World, worldFont,
+                        dungeon ? Color.FromArgb(186, 174, 204) : regionColor,
                         worldArea, format, scale);
                 }
                 if (special)

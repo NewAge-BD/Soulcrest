@@ -195,6 +195,74 @@
       ]
     },
     {
+      "id": 30100701,
+      "nameDe": "Flügel des Illusionsechos",
+      "nameEn": "Illusory Echo Wings",
+      "race": "Light",
+      "grade": "Unique",
+      "iconPath": "icons/combat/wings/icon_winga_007a.png",
+      "equippedEffects": [
+        {
+          "statId": "AmplifyAllDamage",
+          "labelDe": "Schadensverstärkung",
+          "labelEn": "Damage Boost",
+          "value": 2.5,
+          "unit": "Percent"
+        },
+        {
+          "statId": "DecreaseDamage",
+          "labelDe": "Schadensresistenz",
+          "labelEn": "Damage Tolerance",
+          "value": 2.5,
+          "unit": "Percent"
+        },
+        {
+          "statId": "Block",
+          "labelDe": "Block",
+          "labelEn": "Block",
+          "value": 60.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "IronWall",
+          "labelDe": "Eisenwall",
+          "labelEn": "Endurance",
+          "value": 3.0,
+          "unit": "Percent"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "FPMax",
+          "labelDe": "FP",
+          "labelEn": "Flight Power",
+          "value": 200.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "HardHit",
+          "labelDe": "Wucht",
+          "labelEn": "Double Chance",
+          "value": 0.5,
+          "unit": "Percent"
+        },
+        {
+          "statId": "Evasion",
+          "labelDe": "Zusatzausweichen",
+          "labelEn": "Evasion Bonus",
+          "value": 20.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "FixingDamage",
+          "labelDe": "Zusatzangriffskraft",
+          "labelEn": "Attack Bonus",
+          "value": 10.0,
+          "unit": "Points"
+        }
+      ]
+    },
+    {
       "id": 30101000,
       "nameDe": "Waldgeistflügel",
       "nameEn": "Forest Spirit Wings",
@@ -580,6 +648,74 @@
       ]
     },
     {
+      "id": 30200701,
+      "nameDe": "Dramatha-Nest-Flügel",
+      "nameEn": "Dramata Nest Wings",
+      "race": "Light",
+      "grade": "Unique",
+      "iconPath": "icons/combat/wings/icon_wingb_007a.png",
+      "equippedEffects": [
+        {
+          "statId": "PvEAddDamage",
+          "labelDe": "Angriffskraft (PvE)",
+          "labelEn": "PvE Attack",
+          "value": 95.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "PvEDamageDefense",
+          "labelDe": "Verteidigung (PvE)",
+          "labelEn": "PvE Defense",
+          "value": 500.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "PvEAccuracy",
+          "labelDe": "Präzision (PvE)",
+          "labelEn": "PvE Accuracy",
+          "value": 45.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "PvEAmplifyDamage",
+          "labelDe": "Schadensverstärkung (PvE)",
+          "labelEn": "PvE Damage Boost",
+          "value": 3.5,
+          "unit": "Percent"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "FPMax",
+          "labelDe": "FP",
+          "labelEn": "Flight Power",
+          "value": 200.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "FixingDamage",
+          "labelDe": "Zusatzangriffskraft",
+          "labelEn": "Attack Bonus",
+          "value": 10.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Block",
+          "labelDe": "Block",
+          "labelEn": "Block",
+          "value": 20.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "PvEAmplifyDamage",
+          "labelDe": "Schadensverstärkung (PvE)",
+          "labelEn": "PvE Damage Boost",
+          "value": 1.0,
+          "unit": "Percent"
+        }
+      ]
+    },
+    {
       "id": 30200703,
       "nameDe": "Hochwertige Daeva-Flügel",
       "nameEn": "Superior Daeva Wings",
@@ -776,6 +912,74 @@
           "labelEn": "PvE Attack",
           "value": 20.0,
           "unit": "Points"
+        }
+      ]
+    },
+    {
+      "id": 30202000,
+      "nameDe": "Flügel des erloschenen Egos",
+      "nameEn": "Dead Ego Wings",
+      "race": "Light",
+      "grade": "Unique",
+      "iconPath": "icons/combat/wings/icon_wingb_020.png",
+      "equippedEffects": [
+        {
+          "statId": "DefensePierce",
+          "labelDe": "Penetration",
+          "labelEn": "Penetration",
+          "value": 500.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "HardHit",
+          "labelDe": "Wucht",
+          "labelEn": "Double Chance",
+          "value": 3.0,
+          "unit": "Percent"
+        },
+        {
+          "statId": "Restoration",
+          "labelDe": "Regeneration",
+          "labelEn": "Regeneration",
+          "value": 3.0,
+          "unit": "Percent"
+        },
+        {
+          "statId": "IronWall",
+          "labelDe": "Eisenwall",
+          "labelEn": "Endurance",
+          "value": 3.0,
+          "unit": "Percent"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "FPMax",
+          "labelDe": "FP",
+          "labelEn": "Flight Power",
+          "value": 200.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Defense",
+          "labelDe": "Zusatzverteidigung",
+          "labelEn": "Defense Bonus",
+          "value": 100.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Accuracy",
+          "labelDe": "Zusatzpräzision",
+          "labelEn": "Accuracy Bonus",
+          "value": 20.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "PvEDecreaseDamage",
+          "labelDe": "Schadensresistenz (PvE)",
+          "labelEn": "PvE Damage Tolerance",
+          "value": 1.0,
+          "unit": "Percent"
         }
       ]
     },
@@ -1020,6 +1224,16 @@
           "unit": "Percent"
         }
       ]
+    },
+    {
+      "id": 30300800,
+      "nameDe": "Schaurige Nachtkatzenflügel",
+      "nameEn": "Creepy Night Cat Wings",
+      "race": "Light",
+      "grade": "Special",
+      "iconPath": "icons/combat/wings/icon_wingc_008.png",
+      "equippedEffects": [],
+      "ownedEffects": []
     },
     {
       "id": 30400200,
@@ -1330,6 +1544,94 @@
       "ownedEffects": []
     },
     {
+      "id": 30401200,
+      "nameDe": "Glaseisflügel",
+      "nameEn": "Verglas Wings",
+      "race": "Light",
+      "grade": "Special",
+      "iconPath": "icons/combat/wings/icon_wingd_012.png",
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 30401400,
+      "nameDe": "Weihnachtsschleifen-Flügel",
+      "nameEn": "Festive Ribbon Wings",
+      "race": "Light",
+      "grade": "Special",
+      "iconPath": "icons/combat/wings/icon_wingd_014.png",
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 30401600,
+      "nameDe": "Flügel mit kunstvollem goldenen Motiv",
+      "nameEn": "Ornate Golden Motif Wings",
+      "race": "Light",
+      "grade": "Unique",
+      "iconPath": "icons/combat/wings/icon_wingd_016.png",
+      "equippedEffects": [
+        {
+          "statId": "Accuracy",
+          "labelDe": "Zusatzpräzision",
+          "labelEn": "Accuracy Bonus",
+          "value": 35.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Critical",
+          "labelDe": "Kritischer Treffer",
+          "labelEn": "Critical Hit",
+          "value": 35.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "BlockPierce",
+          "labelDe": "Penetration (Block)",
+          "labelEn": "Block Penetration",
+          "value": 60.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "HardHit",
+          "labelDe": "Wucht",
+          "labelEn": "Double Chance",
+          "value": 3.0,
+          "unit": "Percent"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "FPMax",
+          "labelDe": "FP",
+          "labelEn": "Flight Power",
+          "value": 200.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "FixingDamage",
+          "labelDe": "Zusatzangriffskraft",
+          "labelEn": "Attack Bonus",
+          "value": 10.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Defense",
+          "labelDe": "Zusatzverteidigung",
+          "labelEn": "Defense Bonus",
+          "value": 100.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Accuracy",
+          "labelDe": "Zusatzpräzision",
+          "labelEn": "Accuracy Bonus",
+          "value": 20.0,
+          "unit": "Points"
+        }
+      ]
+    },
+    {
       "id": 30500100,
       "nameDe": "Siegelflügel",
       "nameEn": "Sealing Wings",
@@ -1501,6 +1803,74 @@
           "labelDe": "Kritischer Treffer",
           "labelEn": "Critical Hit",
           "value": 25.0,
+          "unit": "Points"
+        }
+      ]
+    },
+    {
+      "id": 30500301,
+      "nameDe": "Azurblitz-Flügel",
+      "nameEn": "Azure Flash Wings",
+      "race": "Light",
+      "grade": "Unique",
+      "iconPath": "icons/combat/wings/icon_winge_003a.png",
+      "equippedEffects": [
+        {
+          "statId": "WeaponDamage",
+          "labelDe": "Max. Angriffskraft",
+          "labelEn": "Max Attack",
+          "value": 95.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Critical",
+          "labelDe": "Kritischer Treffer",
+          "labelEn": "Critical Hit",
+          "value": 35.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Accuracy",
+          "labelDe": "Zusatzpräzision",
+          "labelEn": "Accuracy Bonus",
+          "value": 35.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Perfect",
+          "labelDe": "Perfektion",
+          "labelEn": "Perfect Chance",
+          "value": 5.0,
+          "unit": "Percent"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "FPMax",
+          "labelDe": "FP",
+          "labelEn": "Flight Power",
+          "value": 200.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Perfect",
+          "labelDe": "Perfektion",
+          "labelEn": "Perfect Chance",
+          "value": 1.0,
+          "unit": "Percent"
+        },
+        {
+          "statId": "Accuracy",
+          "labelDe": "Zusatzpräzision",
+          "labelEn": "Accuracy Bonus",
+          "value": 20.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "WeaponDamage",
+          "labelDe": "Max. Angriffskraft",
+          "labelEn": "Max Attack",
+          "value": 20.0,
           "unit": "Points"
         }
       ]
@@ -1678,12 +2048,52 @@
       "ownedEffects": []
     },
     {
+      "id": 30700600,
+      "nameDe": "Weißspitzenflügel",
+      "nameEn": "White Lace Wings",
+      "race": "Light",
+      "grade": "Special",
+      "iconPath": "icons/combat/wings/icon_wingz_006.png",
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 30700700,
+      "nameDe": "Süße Traumwolkenflügel",
+      "nameEn": "Sweet Dreamy Cloud Wings",
+      "race": "Light",
+      "grade": "Special",
+      "iconPath": "icons/combat/wings/icon_wingz_007.png",
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
       "id": 30701000,
       "nameDe": "Spinnenflügel",
       "nameEn": "Spider Wings",
       "race": "Light",
       "grade": "Special",
       "iconPath": "icons/combat/wings/icon_wingz_010.png",
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 30701400,
+      "nameDe": "Wollfilz-Rentier-Flügel",
+      "nameEn": "Wool Felt Reindeer Wings",
+      "race": "Light",
+      "grade": "Special",
+      "iconPath": "icons/combat/wings/icon_wingz_014.png",
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 30701600,
+      "nameDe": "Geschenkpaket-Flügel des Geschenkeboten",
+      "nameEn": "Holiday Gift Pouch Wings",
+      "race": "Light",
+      "grade": "Special",
+      "iconPath": "icons/combat/wings/icon_wingz_016.png",
       "equippedEffects": [],
       "ownedEffects": []
     },
@@ -1874,6 +2284,74 @@
           "labelEn": "PvE Damage Boost",
           "value": 1.0,
           "unit": "Percent"
+        }
+      ]
+    },
+    {
+      "id": 40100701,
+      "nameDe": "Flügel des Illusionsechos",
+      "nameEn": "Illusory Echo Wings",
+      "race": "Dark",
+      "grade": "Unique",
+      "iconPath": "icons/combat/wings/icon_winga_007a.png",
+      "equippedEffects": [
+        {
+          "statId": "AmplifyAllDamage",
+          "labelDe": "Schadensverstärkung",
+          "labelEn": "Damage Boost",
+          "value": 2.5,
+          "unit": "Percent"
+        },
+        {
+          "statId": "DecreaseDamage",
+          "labelDe": "Schadensresistenz",
+          "labelEn": "Damage Tolerance",
+          "value": 2.5,
+          "unit": "Percent"
+        },
+        {
+          "statId": "Block",
+          "labelDe": "Block",
+          "labelEn": "Block",
+          "value": 60.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "IronWall",
+          "labelDe": "Eisenwall",
+          "labelEn": "Endurance",
+          "value": 3.0,
+          "unit": "Percent"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "FPMax",
+          "labelDe": "FP",
+          "labelEn": "Flight Power",
+          "value": 200.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "HardHit",
+          "labelDe": "Wucht",
+          "labelEn": "Double Chance",
+          "value": 0.5,
+          "unit": "Percent"
+        },
+        {
+          "statId": "Evasion",
+          "labelDe": "Zusatzausweichen",
+          "labelEn": "Evasion Bonus",
+          "value": 20.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "FixingDamage",
+          "labelDe": "Zusatzangriffskraft",
+          "labelEn": "Attack Bonus",
+          "value": 10.0,
+          "unit": "Points"
         }
       ]
     },
@@ -2317,6 +2795,74 @@
       ]
     },
     {
+      "id": 40200701,
+      "nameDe": "Dramatha-Nest-Flügel",
+      "nameEn": "Dramata Nest Wings",
+      "race": "Dark",
+      "grade": "Unique",
+      "iconPath": "icons/combat/wings/icon_wingb_007a.png",
+      "equippedEffects": [
+        {
+          "statId": "PvEAddDamage",
+          "labelDe": "Angriffskraft (PvE)",
+          "labelEn": "PvE Attack",
+          "value": 95.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "PvEDamageDefense",
+          "labelDe": "Verteidigung (PvE)",
+          "labelEn": "PvE Defense",
+          "value": 500.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "PvEAccuracy",
+          "labelDe": "Präzision (PvE)",
+          "labelEn": "PvE Accuracy",
+          "value": 45.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "PvEAmplifyDamage",
+          "labelDe": "Schadensverstärkung (PvE)",
+          "labelEn": "PvE Damage Boost",
+          "value": 3.5,
+          "unit": "Percent"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "FPMax",
+          "labelDe": "FP",
+          "labelEn": "Flight Power",
+          "value": 200.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "FixingDamage",
+          "labelDe": "Zusatzangriffskraft",
+          "labelEn": "Attack Bonus",
+          "value": 10.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Block",
+          "labelDe": "Block",
+          "labelEn": "Block",
+          "value": 20.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "PvEAmplifyDamage",
+          "labelDe": "Schadensverstärkung (PvE)",
+          "labelEn": "PvE Damage Boost",
+          "value": 1.0,
+          "unit": "Percent"
+        }
+      ]
+    },
+    {
       "id": 40201400,
       "nameDe": "Kromedes Flügel",
       "nameEn": "Kromede Wings",
@@ -2459,6 +3005,74 @@
           "labelEn": "PvE Attack",
           "value": 20.0,
           "unit": "Points"
+        }
+      ]
+    },
+    {
+      "id": 40202000,
+      "nameDe": "Flügel des erloschenen Egos",
+      "nameEn": "Dead Ego Wings",
+      "race": "Dark",
+      "grade": "Unique",
+      "iconPath": "icons/combat/wings/icon_wingb_020.png",
+      "equippedEffects": [
+        {
+          "statId": "DefensePierce",
+          "labelDe": "Penetration",
+          "labelEn": "Penetration",
+          "value": 500.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "HardHit",
+          "labelDe": "Wucht",
+          "labelEn": "Double Chance",
+          "value": 3.0,
+          "unit": "Percent"
+        },
+        {
+          "statId": "Restoration",
+          "labelDe": "Regeneration",
+          "labelEn": "Regeneration",
+          "value": 3.0,
+          "unit": "Percent"
+        },
+        {
+          "statId": "IronWall",
+          "labelDe": "Eisenwall",
+          "labelEn": "Endurance",
+          "value": 3.0,
+          "unit": "Percent"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "FPMax",
+          "labelDe": "FP",
+          "labelEn": "Flight Power",
+          "value": 200.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Defense",
+          "labelDe": "Zusatzverteidigung",
+          "labelEn": "Defense Bonus",
+          "value": 100.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Accuracy",
+          "labelDe": "Zusatzpräzision",
+          "labelEn": "Accuracy Bonus",
+          "value": 20.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "PvEDecreaseDamage",
+          "labelDe": "Schadensresistenz (PvE)",
+          "labelEn": "PvE Damage Tolerance",
+          "value": 1.0,
+          "unit": "Percent"
         }
       ]
     },
@@ -2703,6 +3317,16 @@
           "unit": "Percent"
         }
       ]
+    },
+    {
+      "id": 40300800,
+      "nameDe": "Schaurige Nachtkatzenflügel",
+      "nameEn": "Creepy Night Cat Wings",
+      "race": "Dark",
+      "grade": "Special",
+      "iconPath": "icons/combat/wings/icon_wingc_008.png",
+      "equippedEffects": [],
+      "ownedEffects": []
     },
     {
       "id": 40400200,
@@ -3013,6 +3637,94 @@
       "ownedEffects": []
     },
     {
+      "id": 40401200,
+      "nameDe": "Glaseisflügel",
+      "nameEn": "Verglas Wings",
+      "race": "Dark",
+      "grade": "Special",
+      "iconPath": "icons/combat/wings/icon_wingd_012.png",
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 40401400,
+      "nameDe": "Weihnachtsschleifen-Flügel",
+      "nameEn": "Festive Ribbon Wings",
+      "race": "Dark",
+      "grade": "Special",
+      "iconPath": "icons/combat/wings/icon_wingd_014.png",
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 40401600,
+      "nameDe": "Flügel mit kunstvollem goldenen Motiv",
+      "nameEn": "Ornate Golden Motif Wings",
+      "race": "Dark",
+      "grade": "Unique",
+      "iconPath": "icons/combat/wings/icon_wingd_016.png",
+      "equippedEffects": [
+        {
+          "statId": "Accuracy",
+          "labelDe": "Zusatzpräzision",
+          "labelEn": "Accuracy Bonus",
+          "value": 35.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Critical",
+          "labelDe": "Kritischer Treffer",
+          "labelEn": "Critical Hit",
+          "value": 35.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "BlockPierce",
+          "labelDe": "Penetration (Block)",
+          "labelEn": "Block Penetration",
+          "value": 60.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "HardHit",
+          "labelDe": "Wucht",
+          "labelEn": "Double Chance",
+          "value": 3.0,
+          "unit": "Percent"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "FPMax",
+          "labelDe": "FP",
+          "labelEn": "Flight Power",
+          "value": 200.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "FixingDamage",
+          "labelDe": "Zusatzangriffskraft",
+          "labelEn": "Attack Bonus",
+          "value": 10.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Defense",
+          "labelDe": "Zusatzverteidigung",
+          "labelEn": "Defense Bonus",
+          "value": 100.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Accuracy",
+          "labelDe": "Zusatzpräzision",
+          "labelEn": "Accuracy Bonus",
+          "value": 20.0,
+          "unit": "Points"
+        }
+      ]
+    },
+    {
       "id": 40500100,
       "nameDe": "Siegelflügel",
       "nameEn": "Sealing Wings",
@@ -3184,6 +3896,74 @@
           "labelDe": "Kritischer Treffer",
           "labelEn": "Critical Hit",
           "value": 25.0,
+          "unit": "Points"
+        }
+      ]
+    },
+    {
+      "id": 40500301,
+      "nameDe": "Azurblitz-Flügel",
+      "nameEn": "Azure Flash Wings",
+      "race": "Dark",
+      "grade": "Unique",
+      "iconPath": "icons/combat/wings/icon_winge_003a.png",
+      "equippedEffects": [
+        {
+          "statId": "WeaponDamage",
+          "labelDe": "Max. Angriffskraft",
+          "labelEn": "Max Attack",
+          "value": 95.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Critical",
+          "labelDe": "Kritischer Treffer",
+          "labelEn": "Critical Hit",
+          "value": 35.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Accuracy",
+          "labelDe": "Zusatzpräzision",
+          "labelEn": "Accuracy Bonus",
+          "value": 35.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Perfect",
+          "labelDe": "Perfektion",
+          "labelEn": "Perfect Chance",
+          "value": 5.0,
+          "unit": "Percent"
+        }
+      ],
+      "ownedEffects": [
+        {
+          "statId": "FPMax",
+          "labelDe": "FP",
+          "labelEn": "Flight Power",
+          "value": 200.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "Perfect",
+          "labelDe": "Perfektion",
+          "labelEn": "Perfect Chance",
+          "value": 1.0,
+          "unit": "Percent"
+        },
+        {
+          "statId": "Accuracy",
+          "labelDe": "Zusatzpräzision",
+          "labelEn": "Accuracy Bonus",
+          "value": 20.0,
+          "unit": "Points"
+        },
+        {
+          "statId": "WeaponDamage",
+          "labelDe": "Max. Angriffskraft",
+          "labelEn": "Max Attack",
+          "value": 20.0,
           "unit": "Points"
         }
       ]
@@ -3361,12 +4141,52 @@
       "ownedEffects": []
     },
     {
+      "id": 40700600,
+      "nameDe": "Weißspitzenflügel",
+      "nameEn": "White Lace Wings",
+      "race": "Dark",
+      "grade": "Special",
+      "iconPath": "icons/combat/wings/icon_wingz_006.png",
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 40700700,
+      "nameDe": "Süße Traumwolkenflügel",
+      "nameEn": "Sweet Dreamy Cloud Wings",
+      "race": "Dark",
+      "grade": "Special",
+      "iconPath": "icons/combat/wings/icon_wingz_007.png",
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
       "id": 40701000,
       "nameDe": "Spinnenflügel",
       "nameEn": "Spider Wings",
       "race": "Dark",
       "grade": "Special",
       "iconPath": "icons/combat/wings/icon_wingz_010.png",
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 40701400,
+      "nameDe": "Wollfilz-Rentier-Flügel",
+      "nameEn": "Wool Felt Reindeer Wings",
+      "race": "Dark",
+      "grade": "Special",
+      "iconPath": "icons/combat/wings/icon_wingz_014.png",
+      "equippedEffects": [],
+      "ownedEffects": []
+    },
+    {
+      "id": 40701600,
+      "nameDe": "Geschenkpaket-Flügel des Geschenkeboten",
+      "nameEn": "Holiday Gift Pouch Wings",
+      "race": "Dark",
+      "grade": "Special",
+      "iconPath": "icons/combat/wings/icon_wingz_016.png",
       "equippedEffects": [],
       "ownedEffects": []
     }

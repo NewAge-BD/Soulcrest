@@ -1235,7 +1235,8 @@ erhalten. „Special“ beschreibt weiterhin nur das Fehlen von Quellen auf Abys
 Altgard und Verteron; bei einem Dungeonbeleg ersetzt die genauere Kennzeichnung
 diesen Text im Shop. Für Dungeons werden keine Spawnzahlen erfunden.
 
-Das violette Material hat Vorrang vor dem goldenen Special- bzw. grünen MAX-Fuß.
+Das violette Material hat Vorrang vor dem goldenen Special-Fuß. Maximierte Pets erhalten
+seit Nutzerauftrag vom 2026-12-22 auch mit Dungeonquelle die volle grüne MAX-Darstellung.
 Der MAX-Counter bleibt grün, der 0/5-Counter behält seinen warmen Akzent. Petgattung
 über dem Namen und Soul-Counter unter dem Preis behalten ihre Position. Bei
 Dungeon plus Weltkarten stehen Dungeonlabel und Kartenanzahlen in zwei kurzen

@@ -63,8 +63,8 @@ Zusätzliche `synthetic-priority`-Originalansichten zeigen `0/5` mit `Altgard (1
 `Special` (auch zusammen mit unbekanntem Counter und MAX); deren Pet-Kategorien bleiben echt.
 Diese Gestaltungs- und Breitentests behaupten keine solchen Quellen oder Stress-Kategorien für
 die abgebildeten Pets. `synthetic-dungeon` zeigt zusätzlich auf allen fünf UI-Skalen und allen vier
-Bildvarianten violette Dungeon-Füße: `0/5` mit verfügbarer Quelle, MAX mit zukünftiger Quelle
-und einen unbekannten Counter mit unbestätigter Dungeon-Verfügbarkeit. Lange gemischte Zeilen
+Bildvarianten Dungeon-Füße: violett `0/5` mit verfügbarer Quelle, grün MAX mit zukünftiger Quelle
+und violett einen unbekannten Counter mit unbestätigter Dungeon-Verfügbarkeit. Lange gemischte Zeilen
 mit Dungeon und Kartenanzahlen prüfen den verfügbaren Raum. Der typisierte Dungeon-Status und
 die Quellen sind hier ausdrücklich synthetische Gestaltungsfixtures; sie behaupten keine solche
 Zuordnung für das abgebildete Pet. Normale Vorschauen beziehen den Dungeon-Status dagegen aus

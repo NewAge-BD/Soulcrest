@@ -28,6 +28,59 @@ public sealed class SkillPlannerTests
         }
     }
 
+    // Season 2 crafted gear: bought and bound variants of all ten weapon-type pieces, armour and jewellery.
+    [Theory]
+    [InlineData(110120001, "Noble Dragon Lord Greatsword", 118, 5)]
+    [InlineData(110120002, "Horned Dragon Lord Greatsword", 118, 5)]
+    [InlineData(110120022, "Horned Dragon Lord Greatsword", 118, 5)]
+    [InlineData(110120007, "Splendent Horned Dragon Lord Greatsword", 126, 5)]
+    [InlineData(110120024, "Splendent Horned Dragon Lord Greatsword", 126, 5)]
+    [InlineData(110920002, "Horned Dragon Lord Fist", 118, 5)]
+    [InlineData(115020002, "Horned Dragon Lord Guard", 118, 6)]
+    [InlineData(210120002, "Horned Dragon Lord Breastplate", 118, 6)]
+    [InlineData(310320002, "Horned Dragon Lord Ring", 118, 6)]
+    [InlineData(110120011, "Ancient Spirit Greatsword", 110, 4)]
+    [InlineData(110120003, "Ludra's Blade of Extinction", 102, 3)]
+    [InlineData(110930002, "Wisdom Fist", 36, 4)]
+    public void SeasonTwoGearHasItsGlobalNameLevelAndSlots(int id, string name, int level, int slots)
+    {
+        var item = SkillGear.Identify(id)!;
+        Assert.Equal((name, level, slots), (item.Name, item.Level, item.Slots));
+    }
+
+    [Fact]
+    public void SeasonTwoWeaponsExistForEveryClass()
+    {
+        foreach (var job in DaevanionCatalog.Default.Classes)
+            foreach (var (prefix, level) in new[] { ("Noble", 118), ("Horned", 118), ("Splendent Noble", 126), ("Splendent Horned", 126) })
+            {
+                var item = Assert.Single(SkillGear.For(job.Id, "weapon"), x => x.Name.StartsWith(prefix + " Dragon Lord ", StringComparison.Ordinal));
+                Assert.Equal(("Heroic", level, 5), (item.Grade, item.Level, item.Slots));
+                Assert.True(item.Ids.Length >= 2);
+            }
+        // The planner stores a model by name, so a name must stay unique per piece and class.
+        Assert.DoesNotContain(SkillGear.Items.GroupBy(x => (x.Type, x.Job, x.Name)), group => group.Count() > 1);
+    }
+
+    [Fact]
+    public void SavedPlansFollowRenamedModelsAndKeepTheirTargets()
+    {
+        var job = SkillGear.Identify(110120001)!.Job;
+        var saved = new GearBinding("Yinglong Dragon Lord Greatsword", ["Attack", "-", "Might", "", "Block", "HP"], "MP");
+        var current = SkillGear.Upgrade(job, "weapon", saved);
+        Assert.Equal("Noble Dragon Lord Greatsword", current.Item);
+        Assert.Equal(["Attack", "Might", "", "Block", "HP"], current.Lines);
+        Assert.Equal("MP", current.Philosopher);
+        Assert.Same(current, SkillGear.Upgrade(job, "weapon", current));
+        var unknown = new GearBinding("Unknown Greatsword", ["-"]);
+        Assert.Same(unknown, SkillGear.Upgrade(job, "weapon", unknown));
+        var build = SkillBuild.Empty;
+        build.Gear["weapon"] = saved;
+        Assert.Null(SkillPlanner.Solve(job, build));
+        build.Gear["weapon"] = current;
+        Assert.NotNull(SkillPlanner.Solve(job, build));
+    }
+
     [Fact]
     public void ChestChancesMatchInGameWithThreeStatsAndOneSkillReserved()
     {

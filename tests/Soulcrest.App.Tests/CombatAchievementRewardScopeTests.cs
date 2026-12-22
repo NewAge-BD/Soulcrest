@@ -93,7 +93,7 @@ public sealed class CombatAchievementRewardScopeTests
         Assert.Same(scopes, CombatAchievementRewardScopes.Default);
         Assert.Equal(contracts.MetadataBuild, scopes.MetadataBuild);
         var families = contracts.Contracts.SelectMany(type => type.Families).ToDictionary(family => family.Id);
-        Assert.Equal(676, families.Count);
+        Assert.Equal(716, families.Count);
         Assert.Equal(families.Keys.Order(), scopes.Families.Keys.Order());
         foreach (var type in contracts.Contracts)
         {
@@ -103,8 +103,8 @@ public sealed class CombatAchievementRewardScopeTests
                 Assert.Equal(family.Stages.Count, scopes.Families[family.Id]);
                 Assert.Equal(Enumerable.Range(1, family.Stages.Count), family.Stages.Select(stage => stage.Ordinal));
                 var native = Assert.IsType<CombatAchievementDisplayDefinition>(CombatAchievementDisplayCatalog.Default.Find(family.Id));
-                Assert.Empty(native.UnknownStageIds);
-                Assert.Equal(native.Stages.Select(stage => stage.Id).Order(), family.Stages.Select(stage => stage.Id).Order());
+                // An unnamed later stage keeps its exact identity, so the claim chain stays complete.
+                Assert.Equal(native.Stages.Select(stage => stage.Id).Concat(native.UnknownStageIds).Order(), family.Stages.Select(stage => stage.Id).Order());
             }
         }
         Assert.True(scopes.Allows(441100900, 2)); Assert.True(scopes.Allows(401100100, 3));

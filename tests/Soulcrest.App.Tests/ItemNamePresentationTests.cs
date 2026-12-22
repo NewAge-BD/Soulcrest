@@ -33,7 +33,7 @@ public sealed class ItemNamePresentationTests
     [Fact]
     public void ExactItemLookupAndReadOnlyMapUseTheSameStylesWithoutChangingLighting()
     {
-        Assert.Equal(9452, ItemNamePresentation.ItemCount);
+        Assert.Equal(10481, ItemNamePresentation.ItemCount);
         Assert.Equal(7, ItemNamePresentation.GradeCount);
         Assert.Equal(ItemNamePresentation.ForGrade("Unique"), ItemNamePresentation.ForItem(110120003));
         Assert.Equal("#FFD02B", ItemNamePresentation.CssColorsByItemId[110120003]);

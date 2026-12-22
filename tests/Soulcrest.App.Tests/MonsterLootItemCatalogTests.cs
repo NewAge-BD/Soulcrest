@@ -33,7 +33,7 @@ public sealed class MonsterLootItemCatalogTests
         using var document = JsonDocument.Parse(stream);
         Assert.Equal(["schemaVersion", "items"], document.RootElement.EnumerateObject().Select(property => property.Name).ToArray());
         var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
-        Assert.Equal(9334, items.Length);
+        Assert.Equal(10443, items.Length);
         Assert.Equal(items.Length, MonsterLootItemCatalog.Default.Count);
         string[] allowed = ["id", "nameDe", "nameEn", "automaticallyConsumedSoul", "currency", "rarity", "exchangeType", "hasTradeCategory", "gear"];
         foreach (var item in items)
@@ -45,9 +45,24 @@ public sealed class MonsterLootItemCatalogTests
         var ids = items.Select(item => item.GetProperty("id").GetInt32()).ToArray();
         Assert.Equal(207, ids.Count(MonsterLootItemCatalog.Default.IsAutomaticallyConsumedSoul));
         Assert.Equal(56, ids.Count(MonsterLootItemCatalog.Default.IsCurrency));
-        Assert.Equal(3555, ids.Count(MonsterLootItemCatalog.Default.IsGear));
-        Assert.Equal(440, ids.Count(id => MonsterLootItemCatalog.Default.IsGear(id)
+        Assert.Equal(4001, ids.Count(MonsterLootItemCatalog.Default.IsGear));
+        Assert.Equal(454, ids.Count(id => MonsterLootItemCatalog.Default.IsGear(id)
             && MonsterLootItemCatalog.Default.Rarity(id) == LootItemRarity.Common));
+    }
+
+    [Theory]
+    [InlineData(110120002, "Großschwert des Horndrachenkönigs", "Horned Dragon Lord Greatsword", LootItemExchangeType.SoulBind)]
+    [InlineData(110120024, "Strahlendes Großschwert des Horndrachenkönigs", "Splendent Horned Dragon Lord Greatsword", LootItemExchangeType.SoulBindOnAcquire)]
+    public void SeasonTwoGearHasLabelsIconAndColour(int id, string german, string english, LootItemExchangeType exchange)
+    {
+        var catalog = MonsterLootItemCatalog.Default;
+        Assert.Equal((german, english), (catalog.Name(id, "de"), catalog.Name(id, "en")));
+        Assert.True(catalog.IsGear(id));
+        Assert.Equal(LootItemRarity.Epic, catalog.Rarity(id));
+        // Whether the exchange lists the item is not proven, so it stays unknown.
+        Assert.Equal(new(exchange, null), catalog.TradeFacts(id));
+        Assert.NotNull(MonsterLootIconCatalog.Default.ItemAsset(id));
+        Assert.Equal("Epic", ItemNamePresentation.ForItem(id).Grade);
     }
 
     [Theory]

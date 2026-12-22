@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Soulcrest.Core.Combat;
 
 public sealed record SkillGearItem(string Type, string Job, string Name, string Grade, int Slots,
-    int Level, string Icon, int[] Ids, int Pool)
+    int Level, string Icon, int[] Ids, int Pool, string[]? Former = null)
 {
     public string Image => $"skill-gear/{Icon}.png";
     public string[] Attributes => SkillGear.Options(Type, Pool);
@@ -55,6 +55,25 @@ public static class SkillGear
         string type = piece.TrimEnd('1', '2');
         return Items.Where(item => item.Type == type && (item.Job.Length == 0 || item.Job == job));
     }
+
+    /// <summary>Carries a saved choice over to the current name and slot count of the same model.</summary>
+    public static GearBinding Upgrade(string job, string piece, GearBinding saved)
+    {
+        if (string.IsNullOrEmpty(saved.Item)) return saved;
+        var choices = For(job, piece).ToArray();
+        var item = choices.FirstOrDefault(x => x.Name == saved.Item)
+            ?? choices.FirstOrDefault(x => x.Former?.Contains(saved.Item) == true);
+        if (item == null || item.Name == saved.Item && item.Slots == saved.Lines.Length) return saved;
+        var lines = saved.Lines.ToList();
+        while (lines.Count > item.Slots)
+        {
+            // Give up a slot without a target before touching a chosen one.
+            int unused = lines.LastIndexOf("-");
+            lines.RemoveAt(unused >= 0 ? unused : lines.Count - 1);
+        }
+        while (lines.Count < item.Slots) lines.Add("-");
+        return saved with { Item = item.Name, Lines = lines.ToArray() };
+    }
 }
 
 // Lines use an empty string for automatic, "-" for disabled, a stat name or a decimal skill ID.
@@ -66,7 +85,9 @@ public sealed record GearBinding(string Item, string[] Lines, string? Philosophe
 }
 
 public sealed record SkillInput(int? Target = null, int? Ranks = null, int? Board = null, int? Arcana = null, int? Gear = null);
-public sealed record SkillBuild(Dictionary<int, SkillInput> Skills, Dictionary<string, GearBinding> Gear)
+/// <param name="Held">Automatic soulbinds by piece and line that stay in place until they block a plan or are changed.</param>
+public sealed record SkillBuild(Dictionary<int, SkillInput> Skills, Dictionary<string, GearBinding> Gear,
+    Dictionary<string, int[]>? Held = null)
 {
     public static SkillBuild Empty => new([], []);
     public SkillInput For(int id) => Skills.GetValueOrDefault(id) ?? new();
@@ -76,6 +97,26 @@ public sealed record SkillBuild(Dictionary<int, SkillInput> Skills, Dictionary<s
         if (input == new SkillInput()) skills.Remove(id);
         else skills[id] = input;
         return this with { Skills = skills };
+    }
+    /// <summary>User request 2026-12-22: resetting targets keeps the soulbinds the plan chose for automatic slots.</summary>
+    public SkillBuild Hold(IReadOnlyDictionary<string, int[]> soulbinds) => this with
+    {
+        Held = Gear.Where(g => soulbinds.ContainsKey(g.Key)).ToDictionary(g => g.Key, g => g.Value.All
+            .Select((line, i) => line == "" ? soulbinds[g.Key].ElementAtOrDefault(i) : 0).ToArray())
+    };
+    /// <summary>Drops held soulbinds of one removed target, or of the lines of one piece that are no longer automatic.</summary>
+    public SkillBuild Release(int skill) => Held is null ? this : this with
+    {
+        Held = Held.ToDictionary(h => h.Key, h => h.Value?.Select(id => id == skill ? 0 : id).ToArray() ?? [])
+    };
+    public SkillBuild Bind(string piece, GearBinding binding)
+    {
+        var next = this with { Gear = new(Gear) { [piece] = binding } };
+        if (Held?.GetValueOrDefault(piece) is not { } held) return next;
+        // The Philosopher line is last, so a changed slot count would shift it.
+        var lines = binding.All.ToArray();
+        return next with { Held = new(Held) { [piece] = lines.Length != held.Length ? []
+            : held.Select((id, i) => lines[i] == "" ? id : 0).ToArray() } };
     }
 }
 

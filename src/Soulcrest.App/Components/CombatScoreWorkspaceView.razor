@@ -7,8 +7,9 @@
 <section class="cw-workspace" data-combat-score-workspace data-workspace-section="@SelectedSection">
     <header class="cw-heading">
         <div><span class="cw-eyebrow">SOULCREST · CHARACTER</span><h2>Combat Score Calculator</h2><p>@UiText.T("Dein Charakter. Alle Werte und Quellen an einem Ort.")</p></div>
-        <div class="cw-character-state"><span class="cw-live @(State.IsFresh ? "known" : "")"><i aria-hidden="true"></i>@UiText.T(State.IsFresh ? "Eigener Charakter erkannt" : "Warte auf Charakterdaten")</span><small>@ClassName(State.ClassId) · @UiText.F("Level {0}", State.CharacterLevel?.ToString() ?? "—")</small></div>
+        <div class="cw-character-state"><span class="cw-live @(State.IsFresh ? "known" : "")"><i aria-hidden="true"></i>@UiText.T(State.IsFresh ? "Eigener Charakter erkannt" : Character.LiveProfile is { Length: > 0 } && Character.SelectedProfile is not null ? "Gespeichertes Profil" : "Warte auf Charakterdaten")</span><small>@ClassName(State.ClassId ?? Character.SelectedGearClass) · @UiText.F("Level {0}", (State.CharacterLevel ?? SavedStats?.CharacterLevel)?.ToString() ?? "—")</small></div>
     </header>
+    <CharacterProfileBar Draft="Arcana" />
     <nav class="cw-tabs" aria-label="@UiText.T("Charakterbereiche")">
         @foreach (var tab in CombatWorkspaceCatalog.Sections)
         {
@@ -79,7 +80,7 @@
         }
         else if (SelectedSection == "stat-overview")
         {
-            <CombatStatOverviewView Snapshot="State" />
+            <CombatStatOverviewView Snapshot="SavedStats ?? State" Saved="SavedStats is not null" />
         }
         else if (SelectedSection == "skill-planner")
         {
@@ -130,6 +131,7 @@
     [Parameter] public EventCallback OpenPets { get; set; }
     [Parameter] public EventCallback<string> OpenPetCategory { get; set; }
     private CharacterCombatSnapshot State = CharacterCombatSnapshot.Empty;
+    private CharacterCombatSnapshot? SavedStats;
     private ProfileTitleSnapshot? SavedTitles;
     private ProfileWingSnapshot? SavedWings;
     private GenusInsightStateService? _genus;
@@ -153,7 +155,8 @@
     private string SelectedSection => _section;
     protected override void OnInitialized()
     {
-        State = Character.Snapshot;
+        State = Character.ViewSnapshot;
+        SavedStats = ReadSavedStats();
         SavedTitles = Character.SavedTitles;
         SavedWings = Character.SavedWings;
         Character.Changed += Refresh;
@@ -165,7 +168,7 @@
             _genusFavoriteState = _genusFavorites.Snapshot;
             _genusFavorites.Changed += RefreshGenusFavorites;
         }
-        if (_genus is not null) { _genus.Changed += RefreshGenus; GenusState = _genus.Snapshot; }
+        if (_genus is not null) { _genus.Changed += RefreshGenus; GenusState = _genus.ViewSnapshot; }
         _pantheon = Provider.GetService(typeof(PantheonStateService)) as PantheonStateService;
         if (_pantheon is not null) { _pantheon.Changed += RefreshPantheon; PantheonState = _pantheon.Snapshot; }
         _petProgress = Provider.GetService(typeof(ProgressService)) as ProgressService;
@@ -212,9 +215,19 @@
         UpdateGenusLease();
         await SectionChanged.InvokeAsync(_section);
     }
-    private void Refresh() { if (!_disposed) _ = InvokeAsync(() => { if (!_disposed) { State = Character.Snapshot; FollowCharacter(); SavedTitles = Character.SavedTitles; SavedWings = Character.SavedWings; ResetNavigationOnProfileChange(); StateHasChanged(); } }); }
+    private void Refresh()
+    {
+        // The planner and its overlay keep following the character while the page itself is not visible.
+        if (MainWindow is { IsVisible: false } && Character.ViewSnapshot is { } next && next.ProfileId == State.ProfileId
+            && next.Generation == State.Generation && next.ClassId == State.ClassId && next.IsFresh == State.IsFresh
+            && DeferUntilShown(Refresh)) return;
+        RefreshNow();
+    }
+    private void RefreshNow() { if (!_disposed) _ = InvokeAsync(() => { if (!_disposed) { State = Character.ViewSnapshot; SavedStats = ReadSavedStats(); FollowCharacter(); SavedTitles = Character.SavedTitles; SavedWings = Character.SavedWings; ResetNavigationOnProfileChange(); StateHasChanged(); } }); }
+    private CharacterCombatSnapshot? ReadSavedStats() => Character.StatOverview is { Saved: true } overview ? overview.Snapshot : null;
     private void RefreshPets()
     {
+        if (DeferUntilShown(RefreshPets)) return;
         if (!_disposed) _ = InvokeAsync(() =>
         {
             if (_disposed || _petProgress is null) return;
@@ -224,7 +237,7 @@
     }
     private void UpdateGenusLease()
     {
-        if (_section == "genus-insight" && _genus is not null) { _genusMenuLease ??= _genus.ObserveMenu(); GenusState = _genus.Snapshot; }
+        if (_section == "genus-insight" && _genus is not null) { _genusMenuLease ??= _genus.ObserveMenu(); GenusState = _genus.ViewSnapshot; }
         else { _genusMenuLease?.Dispose(); _genusMenuLease = null; }
     }
     private EventCallback<GenusInsightFavoriteKey> GenusFavoriteToggle => _genusFavorites is null ? default
@@ -240,7 +253,7 @@
         {
             change(_genusFavorites);
             _genusFavoriteState = _genusFavorites.Snapshot;
-            if (_genus is not null) GenusState = _genus.Snapshot;
+            if (_genus is not null) GenusState = _genus.ViewSnapshot;
             _genusFavoriteError = null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
@@ -248,27 +261,30 @@
     }
     private void RefreshGenus()
     {
+        if (DeferUntilShown(RefreshGenus)) return;
         if (!_disposed) _ = InvokeAsync(() =>
         {
             if (_disposed || _genus is null) return;
-            GenusState = _genus.Snapshot;
+            GenusState = _genus.ViewSnapshot;
             _genusFavoriteState = _genusFavorites?.Snapshot;
             StateHasChanged();
         });
     }
     private void RefreshGenusFavorites()
     {
+        if (DeferUntilShown(RefreshGenusFavorites)) return;
         if (!_disposed) _ = InvokeAsync(() =>
         {
             if (_disposed || _genusFavorites is null) return;
             _genusFavoriteState = _genusFavorites.Snapshot;
-            if (_genus is not null) GenusState = _genus.Snapshot;
+            if (_genus is not null) GenusState = _genus.ViewSnapshot;
             _genusFavoriteError = null;
             StateHasChanged();
         });
     }
     private void RefreshPantheon()
     {
+        if (DeferUntilShown(RefreshPantheon)) return;
         if (!_disposed) _ = InvokeAsync(() => { if (!_disposed && _pantheon is not null) { PantheonState = _pantheon.Snapshot; StateHasChanged(); } });
     }
     public void Dispose()

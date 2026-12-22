@@ -3077,6 +3077,26 @@
       "scopeEn": "Elyos"
     },
     {
+      "id": 300900408,
+      "categoryId": "Dungeon",
+      "nameDe": "Nest des Toten Dramatha",
+      "nameEn": "Dying Dramata's Nest",
+      "iconPath": null,
+      "hasNativeName": true,
+      "scopeDe": "Elyos",
+      "scopeEn": "Elyos"
+    },
+    {
+      "id": 300900409,
+      "categoryId": "Dungeon",
+      "nameDe": "Wiege des Nichts",
+      "nameEn": "Cradle of Nihility",
+      "iconPath": null,
+      "hasNativeName": true,
+      "scopeDe": "Elyos",
+      "scopeEn": "Elyos"
+    },
+    {
       "id": 300000501,
       "categoryId": "Item",
       "nameDe": "Sammlung",
@@ -3301,6 +3321,26 @@
       "categoryId": "Dungeon",
       "nameDe": "Weihestätte",
       "nameEn": "Sanctuary",
+      "iconPath": null,
+      "hasNativeName": true,
+      "scopeDe": "Asmodier",
+      "scopeEn": "Asmodians"
+    },
+    {
+      "id": 400900408,
+      "categoryId": "Dungeon",
+      "nameDe": "Nest des Toten Dramatha",
+      "nameEn": "Dying Dramata's Nest",
+      "iconPath": null,
+      "hasNativeName": true,
+      "scopeDe": "Asmodier",
+      "scopeEn": "Asmodians"
+    },
+    {
+      "id": 400900409,
+      "categoryId": "Dungeon",
+      "nameDe": "Wiege des Nichts",
+      "nameEn": "Cradle of Nihility",
       "iconPath": null,
       "hasNativeName": true,
       "scopeDe": "Asmodier",
@@ -164963,8 +165003,8 @@
       "id": 322100500,
       "categoryId": "Adventure",
       "groupId": 300000303,
-      "nameDe": "Beschütze die Shugo-Händler Ⅰ",
-      "nameEn": "Defend Shugo Merchants I",
+      "nameDe": "Shugo-Plopp-Party Ⅰ",
+      "nameEn": "Nyerk Shooter I",
       "conditionDe": "Bedingung noch nicht zugeordnet",
       "conditionEn": "Condition not mapped",
       "iconPath": null,
@@ -164974,10 +165014,10 @@
       "stages": [
         {
           "id": 322100501,
-          "nameDe": "Beschütze die Shugo-Händler Ⅰ",
-          "nameEn": "Defend Shugo Merchants I",
-          "conditionDe": "Nimm an [Beschütze die Shugo-Händler] teil (1-mal)",
-          "conditionEn": "Participate in [Defend Shugo Merchants] 1 time",
+          "nameDe": "Shugo-Plopp-Party Ⅰ",
+          "nameEn": "Nyerk Shooter I",
+          "conditionDe": "Nimm an [Shugo-Plopp-Party] teil (1-mal)",
+          "conditionEn": "Participate in [Nyerk Shooter] 1 time",
           "iconPath": null,
           "nativeTarget": null,
           "rewards": [
@@ -164998,10 +165038,10 @@
         },
         {
           "id": 322100502,
-          "nameDe": "Beschütze die Shugo-Händler Ⅱ",
-          "nameEn": "Defend Shugo Merchants II",
-          "conditionDe": "Nimm an [Beschütze die Shugo-Händler] teil (2-mal)",
-          "conditionEn": "Participate in [Defend Shugo Merchants] 2 times",
+          "nameDe": "Shugo-Plopp-Party Ⅱ",
+          "nameEn": "Nyerk Shooter II",
+          "conditionDe": "Nimm an [Shugo-Plopp-Party] teil (2-mal)",
+          "conditionEn": "Participate in [Nyerk Shooter] 2 times",
           "iconPath": null,
           "nativeTarget": null,
           "rewards": [
@@ -165022,10 +165062,10 @@
         },
         {
           "id": 322100503,
-          "nameDe": "Beschütze die Shugo-Händler Ⅲ",
-          "nameEn": "Defend Shugo Merchants III",
-          "conditionDe": "Nimm an [Beschütze die Shugo-Händler] teil (3-mal)",
-          "conditionEn": "Participate in [Defend Shugo Merchants] 3 times",
+          "nameDe": "Shugo-Plopp-Party Ⅲ",
+          "nameEn": "Nyerk Shooter III",
+          "conditionDe": "Nimm an [Shugo-Plopp-Party] teil (3-mal)",
+          "conditionEn": "Participate in [Nyerk Shooter] 3 times",
           "iconPath": null,
           "nativeTarget": null,
           "rewards": [
@@ -165680,6 +165720,78 @@
         }
       ],
       "unknownStageIds": []
+    },
+    {
+      "id": 322101400,
+      "categoryId": "Adventure",
+      "groupId": 300000303,
+      "nameDe": "Achtung, Absturzgefahr! Ⅰ",
+      "nameEn": "On Thin Ice I",
+      "conditionDe": "[Achtung, Absturzgefahr!] 1-mal teilnehmen",
+      "conditionEn": "Participate in [On Thin Ice] 1 time",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 322101401,
+          "nameDe": "Achtung, Absturzgefahr! Ⅰ",
+          "nameEn": "On Thin Ice I",
+          "conditionDe": "[Achtung, Absturzgefahr!] 1-mal teilnehmen",
+          "conditionEn": "Participate in [On Thin Ice] 1 time",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 322101402,
+          "nameDe": "Achtung, Absturzgefahr! Ⅱ",
+          "nameEn": "On Thin Ice II",
+          "conditionDe": "[Achtung, Absturzgefahr!] 2-mal teilnehmen",
+          "conditionEn": "Participate in [On Thin Ice] 2 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 322101403,
+          "nameDe": "Achtung, Absturzgefahr! Ⅲ",
+          "nameEn": "On Thin Ice III",
+          "conditionDe": "[Achtung, Absturzgefahr!] 3-mal teilnehmen",
+          "conditionEn": "Participate in [On Thin Ice] 3 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Luftwandler",
+              "nameEn": "Title: Walking on Air",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550704
+            }
+          ],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 14000
+        },
+        {
+          "nameDe": "Ginsengmarke",
+          "nameEn": "Centuryroot Token",
+          "iconPath": "loot-icons/i-cc295eef6aa2e1681b9d8dcc.png",
+          "quantity": 145,
+          "itemId": 930100011
+        }
+      ]
     },
     {
       "id": 323100100,
@@ -171920,6 +172032,78 @@
       "unknownStageIds": []
     },
     {
+      "id": 334101500,
+      "categoryId": "Dungeon",
+      "groupId": 300000405,
+      "nameDe": "Eroberung des Feuertempels: Tiefen Ⅰ",
+      "nameEn": "Fire Temple Conquest Depths Clear I",
+      "conditionDe": "Eroberung des Feuertempels [Schwer] (5-mal) abgeschlossen",
+      "conditionEn": "Clear Fire Temple Conquest on Hard 5 times",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 334101501,
+          "nameDe": "Eroberung des Feuertempels: Tiefen Ⅰ",
+          "nameEn": "Fire Temple Conquest Depths Clear I",
+          "conditionDe": "Eroberung des Feuertempels [Schwer] (5-mal) abgeschlossen",
+          "conditionEn": "Clear Fire Temple Conquest on Hard 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 334101502,
+          "nameDe": "Eroberung des Feuertempels: Tiefen Ⅱ",
+          "nameEn": "Fire Temple Conquest Depths Clear II",
+          "conditionDe": "Eroberung des Feuertempels [Schwer] (10-mal) abgeschlossen",
+          "conditionEn": "Clear Fire Temple Conquest on Hard 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Bewohner des Feuertempels",
+              "nameEn": "Title: Fire Temple Dweller",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550443
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 334101503,
+          "nameDe": "Eroberung des Feuertempels: Tiefen Ⅲ",
+          "nameEn": "Fire Temple Conquest Depths Clear III",
+          "conditionDe": "Eroberung des Feuertempels [Schwer] (15-mal) abgeschlossen",
+          "conditionEn": "Clear Fire Temple Conquest on Hard 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Geiststein der Wiederbelebung (Gebunden)",
+          "nameEn": "Resurrection Spiritstone (Bound)",
+          "iconPath": "loot-icons/i-ed0e78d830ea18b41f6cbc67.png",
+          "quantity": 6,
+          "itemId": 532760001
+        },
+        {
+          "nameDe": "Waffen-Skin-Truhe: Feuertempel (Gebunden)",
+          "nameEn": "Fire Temple Weapon Skin Chest (Bound)",
+          "iconPath": null,
+          "quantity": 1
+        }
+      ]
+    },
+    {
       "id": 335000100,
       "categoryId": null,
       "groupId": 100010000,
@@ -172787,6 +172971,116 @@
         }
       ],
       "unknownStageIds": []
+    },
+    {
+      "id": 335101300,
+      "categoryId": "Dungeon",
+      "groupId": 300000406,
+      "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅰ",
+      "nameEn": "Ferocious Horn Conquest Depths Clear I",
+      "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (5-mal) abgeschlossen",
+      "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 5 times",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 335101301,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅰ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear I",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (5-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 335101302,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅱ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear II",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (10-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Bewohner der Grimmhornhöhle",
+              "nameEn": "Title: Ferocious Horn Den Dweller",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550444
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 335101303,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅲ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear III",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (15-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 335101304,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅳ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear IV",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (18-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 18 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 335101305,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅴ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear V",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (21-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 21 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 335101306,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅵ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear VI",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (23-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 23 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 335101307,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅶ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear VII",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (25-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 25 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Geiststein der Wiederbelebung (Gebunden)",
+          "nameEn": "Resurrection Spiritstone (Bound)",
+          "iconPath": "loot-icons/i-ed0e78d830ea18b41f6cbc67.png",
+          "quantity": 14,
+          "itemId": 532760001
+        }
+      ]
     },
     {
       "id": 336000100,
@@ -173788,6 +174082,1144 @@
         }
       ],
       "unknownStageIds": []
+    },
+    {
+      "id": 337100100,
+      "categoryId": "Dungeon",
+      "groupId": 300900408,
+      "nameDe": "Erkundung des Nests des Toten Dramatha Ⅰ",
+      "nameEn": "Dying Dramata's Nest Exploration Clear I",
+      "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab (1-mal)",
+      "conditionEn": "Clear Dying Dramata's Nest Exploration 1 time",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 337100101,
+          "nameDe": "Erkundung des Nests des Toten Dramatha Ⅰ",
+          "nameEn": "Dying Dramata's Nest Exploration Clear I",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab (1-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration 1 time",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Besucher des Nests des Toten Dramatha",
+              "nameEn": "Title: Dying Dramata's Nest Sightseer",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550482
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337100102,
+          "nameDe": "Erkundung des Nests des Toten Dramatha Ⅱ",
+          "nameEn": "Dying Dramata's Nest Exploration Clear II",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab (2-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration 2 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337100103,
+          "nameDe": "Erkundung des Nests des Toten Dramatha Ⅲ",
+          "nameEn": "Dying Dramata's Nest Exploration Clear III",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab (3-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration 3 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337100104,
+          "nameDe": "Erkundung des Nests des Toten Dramatha Ⅳ",
+          "nameEn": "Dying Dramata's Nest Exploration Clear IV",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab (4-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration 4 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337100105,
+          "nameDe": "Erkundung des Nests des Toten Dramatha Ⅴ",
+          "nameEn": "Dying Dramata's Nest Exploration Clear V",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab (5-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Verstärkungsstein",
+          "nameEn": "Enhance Stone",
+          "iconPath": "loot-icons/i-771eae5beb6f7acd9d45d87f.png",
+          "quantity": 1680,
+          "itemId": 930100023
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 25000
+        }
+      ]
+    },
+    {
+      "id": 337100200,
+      "categoryId": "Dungeon",
+      "groupId": 300900408,
+      "nameDe": "Eroberung des Nests des Toten Dramatha Ⅰ",
+      "nameEn": "Dying Dramata's Nest Conquest Clear I",
+      "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (1-mal)",
+      "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 1 time",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 337100201,
+          "nameDe": "Eroberung des Nests des Toten Dramatha Ⅰ",
+          "nameEn": "Dying Dramata's Nest Conquest Clear I",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (1-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 1 time",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Kenner des Nests des Toten Dramatha",
+              "nameEn": "Title: Dying Dramata's Nest Tour Guide",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550483
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337100202,
+          "nameDe": "Eroberung des Nests des Toten Dramatha Ⅱ",
+          "nameEn": "Dying Dramata's Nest Conquest Clear II",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (3-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 3 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337100203,
+          "nameDe": "Eroberung des Nests des Toten Dramatha Ⅲ",
+          "nameEn": "Dying Dramata's Nest Conquest Clear III",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (5-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337100204,
+          "nameDe": "Eroberung des Nests des Toten Dramatha Ⅳ",
+          "nameEn": "Dying Dramata's Nest Conquest Clear IV",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (10-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337100205,
+          "nameDe": "Eroberung des Nests des Toten Dramatha Ⅴ",
+          "nameEn": "Dying Dramata's Nest Conquest Clear V",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (15-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337100206,
+          "nameDe": "Eroberung des Nests des Toten Dramatha Ⅵ",
+          "nameEn": "Dying Dramata's Nest Conquest Clear VI",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (20-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 20 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Verstärkungsstein",
+          "nameEn": "Enhance Stone",
+          "iconPath": "loot-icons/i-771eae5beb6f7acd9d45d87f.png",
+          "quantity": 2710,
+          "itemId": 930100023
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 53000
+        }
+      ]
+    },
+    {
+      "id": 337100300,
+      "categoryId": "Dungeon",
+      "groupId": 300900408,
+      "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅰ",
+      "nameEn": "Dying Dramata's Nest Conquest Depths Clear I",
+      "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (1-mal)",
+      "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 1 time",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 337100301,
+          "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅰ",
+          "nameEn": "Dying Dramata's Nest Conquest Depths Clear I",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (1-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 1 time",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Bewohner des Nests des Toten Dramatha",
+              "nameEn": "Title: Dying Dramata's Nest Dweller",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550484
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337100302,
+          "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅱ",
+          "nameEn": "Dying Dramata's Nest Conquest Depths Clear II",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (3-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 3 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337100303,
+          "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅲ",
+          "nameEn": "Dying Dramata's Nest Conquest Depths Clear III",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (5-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337100304,
+          "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅳ",
+          "nameEn": "Dying Dramata's Nest Conquest Depths Clear IV",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (10-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337100305,
+          "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅴ",
+          "nameEn": "Dying Dramata's Nest Conquest Depths Clear V",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (15-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337100306,
+          "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅵ",
+          "nameEn": "Dying Dramata's Nest Conquest Depths Clear VI",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (20-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 20 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Verstärkungsstein",
+          "nameEn": "Enhance Stone",
+          "iconPath": "loot-icons/i-771eae5beb6f7acd9d45d87f.png",
+          "quantity": 4180,
+          "itemId": 930100023
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 68000
+        }
+      ]
+    },
+    {
+      "id": 337100400,
+      "categoryId": "Dungeon",
+      "groupId": 300900408,
+      "nameDe": "Schnelldurchlauf: Erkundung des Nests des Toten Dramatha Ⅰ",
+      "nameEn": "Dying Dramata's Nest Exploration Speedrun I",
+      "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha innerhalb von 20 Min. ab",
+      "conditionEn": "Clear Dying Dramata's Nest Exploration within 20 minutes",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 337100401,
+          "nameDe": "Schnelldurchlauf: Erkundung des Nests des Toten Dramatha Ⅰ",
+          "nameEn": "Dying Dramata's Nest Exploration Speedrun I",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha innerhalb von 20 Min. ab",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration within 20 minutes",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [
+        337100402
+      ],
+      "totalRewards": [
+        {
+          "nameDe": "Geiststein der Wiederbelebung (Gebunden)",
+          "nameEn": "Resurrection Spiritstone (Bound)",
+          "iconPath": "loot-icons/i-ed0e78d830ea18b41f6cbc67.png",
+          "quantity": 2,
+          "itemId": 532760001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 7000
+        }
+      ]
+    },
+    {
+      "id": 337100500,
+      "categoryId": "Dungeon",
+      "groupId": 300900408,
+      "nameDe": "Schnelldurchlauf: Eroberung des Nests des Toten Dramatha Ⅰ",
+      "nameEn": "Dying Dramata's Nest Conquest Speedrun I",
+      "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] innerhalb von 15 Min. ab",
+      "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal within 15 minutes",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 337100501,
+          "nameDe": "Schnelldurchlauf: Eroberung des Nests des Toten Dramatha Ⅰ",
+          "nameEn": "Dying Dramata's Nest Conquest Speedrun I",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] innerhalb von 15 Min. ab",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal within 15 minutes",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [
+        337100502,
+        337100503
+      ],
+      "totalRewards": [
+        {
+          "nameDe": "Geiststein der Wiederbelebung (Gebunden)",
+          "nameEn": "Resurrection Spiritstone (Bound)",
+          "iconPath": "loot-icons/i-ed0e78d830ea18b41f6cbc67.png",
+          "quantity": 3,
+          "itemId": 532760001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 23000
+        }
+      ]
+    },
+    {
+      "id": 337100700,
+      "categoryId": "Dungeon",
+      "groupId": 300900408,
+      "nameDe": "Perfekte Erkundung des Nests des Toten Dramatha",
+      "nameEn": "Dying Dramata's Nest Exploration Perfect Clear",
+      "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab, ohne zu sterben",
+      "conditionEn": "Clear Dying Dramata's Nest Exploration without dying",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [
+        {
+          "nameDe": "Buch der Seele (Gebunden)",
+          "nameEn": "Soul Codex (Bound)",
+          "iconPath": "loot-icons/i-a9e7a6e31765df8bf10f8af2.png",
+          "quantity": 5,
+          "itemId": 535400001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 3000
+        }
+      ],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 337100701,
+          "nameDe": "Perfekte Erkundung des Nests des Toten Dramatha",
+          "nameEn": "Dying Dramata's Nest Exploration Perfect Clear",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab, ohne zu sterben",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration without dying",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Buch der Seele (Gebunden)",
+              "nameEn": "Soul Codex (Bound)",
+              "iconPath": "loot-icons/i-a9e7a6e31765df8bf10f8af2.png",
+              "quantity": 5,
+              "itemId": 535400001
+            },
+            {
+              "nameDe": "Kinah (Gebunden)",
+              "nameEn": "Kina (Bound)",
+              "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+              "quantity": 3000
+            }
+          ]
+        }
+      ],
+      "unknownStageIds": []
+    },
+    {
+      "id": 337100800,
+      "categoryId": "Dungeon",
+      "groupId": 300900408,
+      "nameDe": "Perfekte Eroberung des Nests des Toten Dramatha",
+      "nameEn": "Dying Dramata's Nest Conquest Perfect Clear",
+      "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab, ohne zu sterben",
+      "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal without dying",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [
+        {
+          "nameDe": "Buch der Seele: Zurücksetzung (Gebunden)",
+          "nameEn": "Soul Codex: Reset (Bound)",
+          "iconPath": "loot-icons/i-8036911c8b04759f2e99e0ca.png",
+          "quantity": 1,
+          "itemId": 535200001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 5000
+        }
+      ],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 337100801,
+          "nameDe": "Perfekte Eroberung des Nests des Toten Dramatha",
+          "nameEn": "Dying Dramata's Nest Conquest Perfect Clear",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab, ohne zu sterben",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal without dying",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Buch der Seele: Zurücksetzung (Gebunden)",
+              "nameEn": "Soul Codex: Reset (Bound)",
+              "iconPath": "loot-icons/i-8036911c8b04759f2e99e0ca.png",
+              "quantity": 1,
+              "itemId": 535200001
+            },
+            {
+              "nameDe": "Kinah (Gebunden)",
+              "nameEn": "Kina (Bound)",
+              "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+              "quantity": 5000
+            }
+          ]
+        }
+      ],
+      "unknownStageIds": []
+    },
+    {
+      "id": 337101300,
+      "categoryId": "Dungeon",
+      "groupId": 300900408,
+      "nameDe": "Unterwegs erledigt Ⅰ",
+      "nameEn": "I'm Pulling This I",
+      "conditionDe": "Besiege Verwalter Nasium und Brutpflegerin Nayatman im Nest des Toten Dramatha (5-mal)",
+      "conditionEn": "Defeat Manager Nasium and Broodkeeper Nayatman in Dying Dramata's Nest 5 times",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 337101301,
+          "nameDe": "Unterwegs erledigt Ⅰ",
+          "nameEn": "I'm Pulling This I",
+          "conditionDe": "Besiege Verwalter Nasium und Brutpflegerin Nayatman im Nest des Toten Dramatha (5-mal)",
+          "conditionEn": "Defeat Manager Nasium and Broodkeeper Nayatman in Dying Dramata's Nest 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337101302,
+          "nameDe": "Unterwegs erledigt Ⅱ",
+          "nameEn": "I'm Pulling This II",
+          "conditionDe": "Besiege Verwalter Nasium und Brutpflegerin Nayatman im Nest des Toten Dramatha (10-mal)",
+          "conditionEn": "Defeat Manager Nasium and Broodkeeper Nayatman in Dying Dramata's Nest 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337101303,
+          "nameDe": "Unterwegs erledigt Ⅲ",
+          "nameEn": "I'm Pulling This III",
+          "conditionDe": "Besiege Verwalter Nasium und Brutpflegerin Nayatman im Nest des Toten Dramatha (15-mal)",
+          "conditionEn": "Defeat Manager Nasium and Broodkeeper Nayatman in Dying Dramata's Nest 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 337101304,
+          "nameDe": "Unterwegs erledigt Ⅳ",
+          "nameEn": "I'm Pulling This IV",
+          "conditionDe": "Besiege Verwalter Nasium und Brutpflegerin Nayatman im Nest des Toten Dramatha (20-mal)",
+          "conditionEn": "Defeat Manager Nasium and Broodkeeper Nayatman in Dying Dramata's Nest 20 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 28000
+        }
+      ]
+    },
+    {
+      "id": 338100100,
+      "categoryId": "Dungeon",
+      "groupId": 300900409,
+      "nameDe": "Erkundung der Wiege des Nichts Ⅰ",
+      "nameEn": "Cradle of Nihility Exploration Clear I",
+      "conditionDe": "Schließe Erkundung der Wiege des Nichts ab (1-mal)",
+      "conditionEn": "Clear Cradle of Nihility Exploration 1 time",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 338100101,
+          "nameDe": "Erkundung der Wiege des Nichts Ⅰ",
+          "nameEn": "Cradle of Nihility Exploration Clear I",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts ab (1-mal)",
+          "conditionEn": "Clear Cradle of Nihility Exploration 1 time",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Besucher der Wiege des Nichts",
+              "nameEn": "Title: Cradle of Nihility Sightseer",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550489
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338100102,
+          "nameDe": "Erkundung der Wiege des Nichts Ⅱ",
+          "nameEn": "Cradle of Nihility Exploration Clear II",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts ab (2-mal)",
+          "conditionEn": "Clear Cradle of Nihility Exploration 2 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338100103,
+          "nameDe": "Erkundung der Wiege des Nichts Ⅲ",
+          "nameEn": "Cradle of Nihility Exploration Clear III",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts ab (3-mal)",
+          "conditionEn": "Clear Cradle of Nihility Exploration 3 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338100104,
+          "nameDe": "Erkundung der Wiege des Nichts Ⅳ",
+          "nameEn": "Cradle of Nihility Exploration Clear IV",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts ab (4-mal)",
+          "conditionEn": "Clear Cradle of Nihility Exploration 4 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338100105,
+          "nameDe": "Erkundung der Wiege des Nichts Ⅴ",
+          "nameEn": "Cradle of Nihility Exploration Clear V",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts ab (5-mal)",
+          "conditionEn": "Clear Cradle of Nihility Exploration 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Verstärkungsstein",
+          "nameEn": "Enhance Stone",
+          "iconPath": "loot-icons/i-771eae5beb6f7acd9d45d87f.png",
+          "quantity": 1680,
+          "itemId": 930100023
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 25000
+        }
+      ]
+    },
+    {
+      "id": 338100200,
+      "categoryId": "Dungeon",
+      "groupId": 300900409,
+      "nameDe": "Eroberung der Wiege des Nichts Ⅰ",
+      "nameEn": "Cradle of Nihility Conquest Clear I",
+      "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (1-mal)",
+      "conditionEn": "Clear Cradle of Nihility Conquest on Normal 1 time",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 338100201,
+          "nameDe": "Eroberung der Wiege des Nichts Ⅰ",
+          "nameEn": "Cradle of Nihility Conquest Clear I",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (1-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal 1 time",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Kenner der Wiege des Nichts",
+              "nameEn": "Title: Cradle of Nihility Tour Guide",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550490
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338100202,
+          "nameDe": "Eroberung der Wiege des Nichts Ⅱ",
+          "nameEn": "Cradle of Nihility Conquest Clear II",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (3-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal 3 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338100203,
+          "nameDe": "Eroberung der Wiege des Nichts Ⅲ",
+          "nameEn": "Cradle of Nihility Conquest Clear III",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (5-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338100204,
+          "nameDe": "Eroberung der Wiege des Nichts Ⅳ",
+          "nameEn": "Cradle of Nihility Conquest Clear IV",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (10-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338100205,
+          "nameDe": "Eroberung der Wiege des Nichts Ⅴ",
+          "nameEn": "Cradle of Nihility Conquest Clear V",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (15-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338100206,
+          "nameDe": "Eroberung der Wiege des Nichts Ⅵ",
+          "nameEn": "Cradle of Nihility Conquest Clear VI",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (20-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal 20 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Verstärkungsstein",
+          "nameEn": "Enhance Stone",
+          "iconPath": "loot-icons/i-771eae5beb6f7acd9d45d87f.png",
+          "quantity": 2710,
+          "itemId": 930100023
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 53000
+        }
+      ]
+    },
+    {
+      "id": 338100300,
+      "categoryId": "Dungeon",
+      "groupId": 300900409,
+      "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅰ",
+      "nameEn": "Cradle of Nihility Conquest Depths Clear I",
+      "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (1-mal)",
+      "conditionEn": "Clear Cradle of Nihility Conquest on Hard 1 time",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 338100301,
+          "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅰ",
+          "nameEn": "Cradle of Nihility Conquest Depths Clear I",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (1-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Hard 1 time",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Bewohner der Wiege des Nichts",
+              "nameEn": "Title: Cradle of Nihility Dweller",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550491
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338100302,
+          "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅱ",
+          "nameEn": "Cradle of Nihility Conquest Depths Clear II",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (3-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Hard 3 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338100303,
+          "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅲ",
+          "nameEn": "Cradle of Nihility Conquest Depths Clear III",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (5-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Hard 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338100304,
+          "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅳ",
+          "nameEn": "Cradle of Nihility Conquest Depths Clear IV",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (10-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Hard 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338100305,
+          "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅴ",
+          "nameEn": "Cradle of Nihility Conquest Depths Clear V",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (15-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Hard 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338100306,
+          "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅵ",
+          "nameEn": "Cradle of Nihility Conquest Depths Clear VI",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (20-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Hard 20 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Verstärkungsstein",
+          "nameEn": "Enhance Stone",
+          "iconPath": "loot-icons/i-771eae5beb6f7acd9d45d87f.png",
+          "quantity": 4180,
+          "itemId": 930100023
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 68000
+        }
+      ]
+    },
+    {
+      "id": 338100400,
+      "categoryId": "Dungeon",
+      "groupId": 300900409,
+      "nameDe": "Schnelldurchlauf: Erkundung der Wiege des Nichts Ⅰ",
+      "nameEn": "Cradle of Nihility Exploration Speedrun I",
+      "conditionDe": "Schließe Erkundung der Wiege des Nichts innerhalb von 20 Min. ab",
+      "conditionEn": "Clear Cradle of Nihility Exploration within 20 minutes",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 338100401,
+          "nameDe": "Schnelldurchlauf: Erkundung der Wiege des Nichts Ⅰ",
+          "nameEn": "Cradle of Nihility Exploration Speedrun I",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts innerhalb von 20 Min. ab",
+          "conditionEn": "Clear Cradle of Nihility Exploration within 20 minutes",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [
+        338100402
+      ],
+      "totalRewards": [
+        {
+          "nameDe": "Geiststein der Wiederbelebung (Gebunden)",
+          "nameEn": "Resurrection Spiritstone (Bound)",
+          "iconPath": "loot-icons/i-ed0e78d830ea18b41f6cbc67.png",
+          "quantity": 2,
+          "itemId": 532760001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 7000
+        }
+      ]
+    },
+    {
+      "id": 338100500,
+      "categoryId": "Dungeon",
+      "groupId": 300900409,
+      "nameDe": "Schnelldurchlauf: Eroberung der Wiege des Nichts Ⅰ",
+      "nameEn": "Cradle of Nihility Conquest Speedrun I",
+      "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] innerhalb von 15 Min. ab",
+      "conditionEn": "Clear Cradle of Nihility Conquest on Normal within 15 minutes",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 338100501,
+          "nameDe": "Schnelldurchlauf: Eroberung der Wiege des Nichts Ⅰ",
+          "nameEn": "Cradle of Nihility Conquest Speedrun I",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] innerhalb von 15 Min. ab",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal within 15 minutes",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [
+        338100502,
+        338100503
+      ],
+      "totalRewards": [
+        {
+          "nameDe": "Geiststein der Wiederbelebung (Gebunden)",
+          "nameEn": "Resurrection Spiritstone (Bound)",
+          "iconPath": "loot-icons/i-ed0e78d830ea18b41f6cbc67.png",
+          "quantity": 3,
+          "itemId": 532760001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 23000
+        }
+      ]
+    },
+    {
+      "id": 338100700,
+      "categoryId": "Dungeon",
+      "groupId": 300900409,
+      "nameDe": "Perfekte Erkundung der Wiege des Nichts",
+      "nameEn": "Cradle of Nihility Exploration Perfect Clear",
+      "conditionDe": "Schließe Erkundung der Wiege des Nichts ab, ohne zu sterben",
+      "conditionEn": "Clear Cradle of Nihility Exploration without dying",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [
+        {
+          "nameDe": "Buch der Seele (Gebunden)",
+          "nameEn": "Soul Codex (Bound)",
+          "iconPath": "loot-icons/i-a9e7a6e31765df8bf10f8af2.png",
+          "quantity": 5,
+          "itemId": 535400001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 3000
+        }
+      ],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 338100701,
+          "nameDe": "Perfekte Erkundung der Wiege des Nichts",
+          "nameEn": "Cradle of Nihility Exploration Perfect Clear",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts ab, ohne zu sterben",
+          "conditionEn": "Clear Cradle of Nihility Exploration without dying",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Buch der Seele (Gebunden)",
+              "nameEn": "Soul Codex (Bound)",
+              "iconPath": "loot-icons/i-a9e7a6e31765df8bf10f8af2.png",
+              "quantity": 5,
+              "itemId": 535400001
+            },
+            {
+              "nameDe": "Kinah (Gebunden)",
+              "nameEn": "Kina (Bound)",
+              "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+              "quantity": 3000
+            }
+          ]
+        }
+      ],
+      "unknownStageIds": []
+    },
+    {
+      "id": 338100800,
+      "categoryId": "Dungeon",
+      "groupId": 300900409,
+      "nameDe": "Perfekte Eroberung der Wiege des Nichts",
+      "nameEn": "Cradle of Nihility Conquest Perfect Clear",
+      "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab, ohne zu sterben",
+      "conditionEn": "Clear Cradle of Nihility Conquest on Normal without dying",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [
+        {
+          "nameDe": "Buch der Seele: Zurücksetzung (Gebunden)",
+          "nameEn": "Soul Codex: Reset (Bound)",
+          "iconPath": "loot-icons/i-8036911c8b04759f2e99e0ca.png",
+          "quantity": 1,
+          "itemId": 535200001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 5000
+        }
+      ],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 338100801,
+          "nameDe": "Perfekte Eroberung der Wiege des Nichts",
+          "nameEn": "Cradle of Nihility Conquest Perfect Clear",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab, ohne zu sterben",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal without dying",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Buch der Seele: Zurücksetzung (Gebunden)",
+              "nameEn": "Soul Codex: Reset (Bound)",
+              "iconPath": "loot-icons/i-8036911c8b04759f2e99e0ca.png",
+              "quantity": 1,
+              "itemId": 535200001
+            },
+            {
+              "nameDe": "Kinah (Gebunden)",
+              "nameEn": "Kina (Bound)",
+              "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+              "quantity": 5000
+            }
+          ]
+        }
+      ],
+      "unknownStageIds": []
+    },
+    {
+      "id": 338101300,
+      "categoryId": "Dungeon",
+      "groupId": 300900409,
+      "nameDe": "Unterwegs erledigt Ⅰ",
+      "nameEn": "I'm Pulling This I",
+      "conditionDe": "Besiege Veltiras der Multidimension und Ehrwürdiger Valkan in der Wiege des Nichts (5-mal)",
+      "conditionEn": "Defeat Multidimensional Veltiras and Solemn Valkan in Cradle of Nihility 5 times",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 338101301,
+          "nameDe": "Unterwegs erledigt Ⅰ",
+          "nameEn": "I'm Pulling This I",
+          "conditionDe": "Besiege Veltiras der Multidimension und Ehrwürdiger Valkan in der Wiege des Nichts (5-mal)",
+          "conditionEn": "Defeat Multidimensional Veltiras and Solemn Valkan in Cradle of Nihility 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338101302,
+          "nameDe": "Unterwegs erledigt Ⅱ",
+          "nameEn": "I'm Pulling This II",
+          "conditionDe": "Besiege Veltiras der Multidimension und Ehrwürdiger Valkan in der Wiege des Nichts (10-mal)",
+          "conditionEn": "Defeat Multidimensional Veltiras and Solemn Valkan in Cradle of Nihility 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338101303,
+          "nameDe": "Unterwegs erledigt Ⅲ",
+          "nameEn": "I'm Pulling This III",
+          "conditionDe": "Besiege Veltiras der Multidimension und Ehrwürdiger Valkan in der Wiege des Nichts (15-mal)",
+          "conditionEn": "Defeat Multidimensional Veltiras and Solemn Valkan in Cradle of Nihility 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 338101304,
+          "nameDe": "Unterwegs erledigt Ⅳ",
+          "nameEn": "I'm Pulling This IV",
+          "conditionDe": "Besiege Veltiras der Multidimension und Ehrwürdiger Valkan in der Wiege des Nichts (20-mal)",
+          "conditionEn": "Defeat Multidimensional Veltiras and Solemn Valkan in Cradle of Nihility 20 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 28000
+        }
+      ]
     },
     {
       "id": 340003700,
@@ -179363,8 +180795,8 @@
       "id": 340102400,
       "categoryId": "Item",
       "groupId": 300000501,
-      "nameDe": "Gemälde des Eroberers I",
-      "nameEn": "Conquering Boots Artwork I",
+      "nameDe": "Gemälde des Eroberers Ⅰ",
+      "nameEn": "Conqueror's Artwork I",
       "conditionDe": "Bedingung noch nicht zugeordnet",
       "conditionEn": "Condition not mapped",
       "iconPath": null,
@@ -179374,8 +180806,8 @@
       "stages": [
         {
           "id": 340102401,
-          "nameDe": "Gemälde des Eroberers I",
-          "nameEn": "Conquering Boots Artwork I",
+          "nameDe": "Gemälde des Eroberers Ⅰ",
+          "nameEn": "Conqueror's Artwork I",
           "conditionDe": "Sammle 1 einzigartiges Expedition-Gemälde",
           "conditionEn": "Collect 1 Type of Unique Expedition Artwork",
           "iconPath": null,
@@ -179398,8 +180830,8 @@
         },
         {
           "id": 340102402,
-          "nameDe": "Gemälde des Eroberers II",
-          "nameEn": "Conquering Boots Artwork II",
+          "nameDe": "Gemälde des Eroberers Ⅱ",
+          "nameEn": "Conqueror's Artwork II",
           "conditionDe": "Sammle 2 einzigartige Expedition-Gemälde",
           "conditionEn": "Collect 2 Types of Unique Expedition Artwork",
           "iconPath": null,
@@ -179422,8 +180854,8 @@
         },
         {
           "id": 340102403,
-          "nameDe": "Gemälde des Eroberers III",
-          "nameEn": "Conquering Boots Artwork III",
+          "nameDe": "Gemälde des Eroberers Ⅲ",
+          "nameEn": "Conqueror's Artwork III",
           "conditionDe": "Sammle 3 einzigartiges Expedition-Gemälde",
           "conditionEn": "Collect 3 Types of Unique Expedition Artwork",
           "iconPath": null,
@@ -179446,8 +180878,8 @@
         },
         {
           "id": 340102404,
-          "nameDe": "Gemälde des Eroberers IV",
-          "nameEn": "Conquering Boots Artwork IV",
+          "nameDe": "Gemälde des Eroberers Ⅳ",
+          "nameEn": "Conqueror's Artwork IV",
           "conditionDe": "Sammle 4 einzigartiges Expedition-Gemälde",
           "conditionEn": "Collect 4 Types of Unique Expedition Artwork",
           "iconPath": null,
@@ -179477,8 +180909,8 @@
         },
         {
           "id": 340102405,
-          "nameDe": "Gemälde des Eroberers V",
-          "nameEn": "Conquering Boots Artwork V",
+          "nameDe": "Gemälde des Eroberers Ⅴ",
+          "nameEn": "Conqueror's Artwork V",
           "conditionDe": "Sammle 5 einzigartige Expedition-Gemälde",
           "conditionEn": "Collect 5 Types of Unique Expedition Artwork",
           "iconPath": null,
@@ -179501,8 +180933,8 @@
         },
         {
           "id": 340102406,
-          "nameDe": "Gemälde des Eroberers VI",
-          "nameEn": "Conquering Boots Artwork VI",
+          "nameDe": "Gemälde des Eroberers Ⅵ",
+          "nameEn": "Conqueror's Artwork VI",
           "conditionDe": "Sammle 6 einzigartige Expedition-Gemälde",
           "conditionEn": "Collect 6 Types of Unique Expedition Artwork",
           "iconPath": null,
@@ -179529,16 +180961,81 @@
               "itemId": 503700018
             }
           ]
+        },
+        {
+          "id": 340102407,
+          "nameDe": "Gemälde des Eroberers Ⅶ",
+          "nameEn": "Conqueror's Artwork VII",
+          "conditionDe": "Sammle 8 einzigartige Expedition-Gemälde",
+          "conditionEn": "Collect 8 Types of Unique Expedition Artwork",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 340102408,
+          "nameDe": "Gemälde des Eroberers Ⅷ",
+          "nameEn": "Conqueror's Artwork VIII",
+          "conditionDe": "Sammle 10 einzigartige Expedition-Gemälde",
+          "conditionEn": "Collect 10 Types of Unique Expedition Artwork",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Meilenstein der Reise",
+              "nameEn": "Title: Journey's Milestone",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1
+            }
+          ],
+          "hasCompleteRewards": false
         }
       ],
-      "unknownStageIds": []
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Feines Od (Gebunden)",
+          "nameEn": "Fine Odyle (Bound)",
+          "iconPath": "loot-icons/i-69eee6aa0d52626759330e6c.png",
+          "quantity": 6,
+          "itemId": 630610002
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 115000
+        },
+        {
+          "nameDe": "Reines Od (Gebunden)",
+          "nameEn": "Pure Odyle (Bound)",
+          "iconPath": "loot-icons/i-51b7dd5698f4216dce8f2f6e.png",
+          "quantity": 6,
+          "itemId": 630610003
+        },
+        {
+          "nameDe": "Strahlendes Od (Gebunden)",
+          "nameEn": "Radiant Odyle (Bound)",
+          "iconPath": "loot-icons/i-7ade3daab212e57efb3c92fd.png",
+          "quantity": 6,
+          "itemId": 630610004
+        },
+        {
+          "nameDe": "Vollendeter Veredelungsstein des Meisters (Gebunden)",
+          "nameEn": "Artisan's Ultimate Refining Stone (Bound)",
+          "iconPath": "loot-icons/i-5e6cb17df58f269f2a167396.png",
+          "quantity": 2,
+          "itemId": 630530004
+        }
+      ]
     },
     {
       "id": 340102500,
       "categoryId": "Item",
       "groupId": 300000501,
-      "nameDe": "Albtraumstatue I",
-      "nameEn": "Nightmare Statue I",
+      "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅰ",
+      "nameEn": "Nightmare Layer I Nightmare Statue I",
       "conditionDe": "Bedingung noch nicht zugeordnet",
       "conditionEn": "Condition not mapped",
       "iconPath": null,
@@ -179548,8 +181045,8 @@
       "stages": [
         {
           "id": 340102501,
-          "nameDe": "Albtraumstatue I",
-          "nameEn": "Nightmare Statue I",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅰ",
+          "nameEn": "Nightmare Layer I Nightmare Statue I",
           "conditionDe": "Sammle 1 einzigartige Albtraumstatue",
           "conditionEn": "Collect 1 Unique Nightmare Statue",
           "iconPath": null,
@@ -179572,8 +181069,8 @@
         },
         {
           "id": 340102502,
-          "nameDe": "Albtraumstatue II",
-          "nameEn": "Nightmare Statue II",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅱ",
+          "nameEn": "Nightmare Layer I Nightmare Statue II",
           "conditionDe": "Sammle 2 einzigartige Albtraumstatuen",
           "conditionEn": "Collect 2 Unique Nightmare Statues",
           "iconPath": null,
@@ -179596,8 +181093,8 @@
         },
         {
           "id": 340102503,
-          "nameDe": "Albtraumstatue III",
-          "nameEn": "Nightmare Statue III",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅲ",
+          "nameEn": "Nightmare Layer I Nightmare Statue III",
           "conditionDe": "Sammle 3 einzigartige Albtraumstatuen",
           "conditionEn": "Collect 3 Unique Nightmare Statues",
           "iconPath": null,
@@ -179620,8 +181117,8 @@
         },
         {
           "id": 340102504,
-          "nameDe": "Albtraumstatue IV",
-          "nameEn": "Nightmare Statue IV",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅳ",
+          "nameEn": "Nightmare Layer I Nightmare Statue IV",
           "conditionDe": "Sammle 4 einzigartige Albtraumstatuen",
           "conditionEn": "Collect 4 Unique Nightmare Statues",
           "iconPath": null,
@@ -179651,8 +181148,8 @@
         },
         {
           "id": 340102505,
-          "nameDe": "Albtraumstatue V",
-          "nameEn": "Nightmare Statue V",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅴ",
+          "nameEn": "Nightmare Layer I Nightmare Statue V",
           "conditionDe": "Sammle 5 einzigartige Albtraumstatuen",
           "conditionEn": "Collect 5 Unique Nightmare Statues",
           "iconPath": null,
@@ -179675,8 +181172,8 @@
         },
         {
           "id": 340102506,
-          "nameDe": "Albtraumstatue VI",
-          "nameEn": "Nightmare Statue VI",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅵ",
+          "nameEn": "Nightmare Layer I Nightmare Statue VI",
           "conditionDe": "Sammle 6 einzigartige Albtraumstatuen",
           "conditionEn": "Collect 6 Unique Nightmare Statues",
           "iconPath": null,
@@ -180068,9 +181565,179 @@
               "itemId": 503700086
             }
           ]
+        },
+        {
+          "id": 340102707,
+          "nameDe": "Schritte eines Helden Ⅶ",
+          "nameEn": "Hero's Footsteps VII",
+          "conditionDe": "Sammle 8 legendäre Expedition-Gemälde",
+          "conditionEn": "Collect 8 Types of Heroic Expedition Artwork",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 340102708,
+          "nameDe": "Schritte eines Helden Ⅷ",
+          "nameEn": "Hero's Footsteps VIII",
+          "conditionDe": "Sammle 10 legendäre Expedition-Gemälde",
+          "conditionEn": "Collect 10 Types of Heroic Expedition Artwork",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Weg des Helden",
+              "nameEn": "Title: Hero's Path",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1
+            }
+          ],
+          "hasCompleteRewards": false
         }
       ],
-      "unknownStageIds": []
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Feines Od (Gebunden)",
+          "nameEn": "Fine Odyle (Bound)",
+          "iconPath": "loot-icons/i-69eee6aa0d52626759330e6c.png",
+          "quantity": 6,
+          "itemId": 630610002
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 115000
+        },
+        {
+          "nameDe": "Reines Od (Gebunden)",
+          "nameEn": "Pure Odyle (Bound)",
+          "iconPath": "loot-icons/i-51b7dd5698f4216dce8f2f6e.png",
+          "quantity": 6,
+          "itemId": 630610003
+        },
+        {
+          "nameDe": "Strahlendes Od (Gebunden)",
+          "nameEn": "Radiant Odyle (Bound)",
+          "iconPath": "loot-icons/i-7ade3daab212e57efb3c92fd.png",
+          "quantity": 8,
+          "itemId": 630610004
+        }
+      ]
+    },
+    {
+      "id": 340102800,
+      "categoryId": "Item",
+      "groupId": 300000501,
+      "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅰ",
+      "nameEn": "Nightmare Layer II Nightmare Statue I",
+      "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 1 Art",
+      "conditionEn": "Collect 1 Unique Nightmare Statue",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 340102801,
+          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅰ",
+          "nameEn": "Nightmare Layer II Nightmare Statue I",
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 1 Art",
+          "conditionEn": "Collect 1 Unique Nightmare Statue",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 340102802,
+          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅱ",
+          "nameEn": "Nightmare Layer II Nightmare Statue II",
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 2 Arten",
+          "conditionEn": "Collect 2 Unique Nightmare Statues",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 340102803,
+          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅲ",
+          "nameEn": "Nightmare Layer II Nightmare Statue III",
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 3 Arten",
+          "conditionEn": "Collect 3 Unique Nightmare Statues",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 340102804,
+          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅳ",
+          "nameEn": "Nightmare Layer II Nightmare Statue IV",
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 4 Arten",
+          "conditionEn": "Collect 4 Unique Nightmare Statues",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 340102805,
+          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅴ",
+          "nameEn": "Nightmare Layer II Nightmare Statue V",
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 5 Arten",
+          "conditionEn": "Collect 5 Unique Nightmare Statues",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 340102806,
+          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅵ",
+          "nameEn": "Nightmare Layer II Nightmare Statue VI",
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 6 Arten",
+          "conditionEn": "Collect 6 Unique Nightmare Statues",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Alle Blicke auf sich ziehen",
+              "nameEn": "Title: All Eyes on Me",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 503700155
+            }
+          ],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Herausforderungsticket: Albtraum-Dungeon (Gebunden)",
+          "nameEn": "Nightmare Dungeon Challenge Ticket (Bound)",
+          "iconPath": "loot-icons/i-0c44644cd6d7d04c76c7e60f.png",
+          "quantity": 3,
+          "itemId": 503700034
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 60000
+        },
+        {
+          "nameDe": "Geiststein der Wiederbelebung (Gebunden)",
+          "nameEn": "Resurrection Spiritstone (Bound)",
+          "iconPath": "loot-icons/i-ed0e78d830ea18b41f6cbc67.png",
+          "quantity": 3,
+          "itemId": 532760001
+        }
+      ]
     },
     {
       "id": 341100200,
@@ -205052,8 +206719,8 @@
       "id": 422100500,
       "categoryId": "Adventure",
       "groupId": 400000303,
-      "nameDe": "Beschütze die Shugo-Händler Ⅰ",
-      "nameEn": "Defend Shugo Merchants I",
+      "nameDe": "Shugo-Plopp-Party Ⅰ",
+      "nameEn": "Nyerk Shooter I",
       "conditionDe": "Bedingung noch nicht zugeordnet",
       "conditionEn": "Condition not mapped",
       "iconPath": null,
@@ -205063,10 +206730,10 @@
       "stages": [
         {
           "id": 422100501,
-          "nameDe": "Beschütze die Shugo-Händler Ⅰ",
-          "nameEn": "Defend Shugo Merchants I",
-          "conditionDe": "Nimm an [Beschütze die Shugo-Händler] teil (1-mal)",
-          "conditionEn": "Participate in [Defend Shugo Merchants] 1 time",
+          "nameDe": "Shugo-Plopp-Party Ⅰ",
+          "nameEn": "Nyerk Shooter I",
+          "conditionDe": "Nimm an [Shugo-Plopp-Party] teil (1-mal)",
+          "conditionEn": "Participate in [Nyerk Shooter] 1 time",
           "iconPath": null,
           "nativeTarget": null,
           "rewards": [
@@ -205087,10 +206754,10 @@
         },
         {
           "id": 422100502,
-          "nameDe": "Beschütze die Shugo-Händler Ⅱ",
-          "nameEn": "Defend Shugo Merchants II",
-          "conditionDe": "Nimm an [Beschütze die Shugo-Händler] teil (2-mal)",
-          "conditionEn": "Participate in [Defend Shugo Merchants] 2 times",
+          "nameDe": "Shugo-Plopp-Party Ⅱ",
+          "nameEn": "Nyerk Shooter II",
+          "conditionDe": "Nimm an [Shugo-Plopp-Party] teil (2-mal)",
+          "conditionEn": "Participate in [Nyerk Shooter] 2 times",
           "iconPath": null,
           "nativeTarget": null,
           "rewards": [
@@ -205111,10 +206778,10 @@
         },
         {
           "id": 422100503,
-          "nameDe": "Beschütze die Shugo-Händler Ⅲ",
-          "nameEn": "Defend Shugo Merchants III",
-          "conditionDe": "Nimm an [Beschütze die Shugo-Händler] teil (3-mal)",
-          "conditionEn": "Participate in [Defend Shugo Merchants] 3 times",
+          "nameDe": "Shugo-Plopp-Party Ⅲ",
+          "nameEn": "Nyerk Shooter III",
+          "conditionDe": "Nimm an [Shugo-Plopp-Party] teil (3-mal)",
+          "conditionEn": "Participate in [Nyerk Shooter] 3 times",
           "iconPath": null,
           "nativeTarget": null,
           "rewards": [
@@ -205769,6 +207436,105 @@
         }
       ],
       "unknownStageIds": []
+    },
+    {
+      "id": 422101400,
+      "categoryId": "Adventure",
+      "groupId": 400000303,
+      "nameDe": "Achtung, Absturzgefahr! Ⅰ",
+      "nameEn": "On Thin Ice I",
+      "conditionDe": "[Achtung, Absturzgefahr!] 1-mal teilnehmen",
+      "conditionEn": "Participate in [On Thin Ice] 1 time",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 2000
+        },
+        {
+          "nameDe": "Ginsengmarke",
+          "nameEn": "Centuryroot Token",
+          "iconPath": "loot-icons/i-cc295eef6aa2e1681b9d8dcc.png",
+          "quantity": 20,
+          "itemId": 930100011
+        }
+      ],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 422101401,
+          "nameDe": "Achtung, Absturzgefahr! Ⅰ",
+          "nameEn": "On Thin Ice I",
+          "conditionDe": "[Achtung, Absturzgefahr!] 1-mal teilnehmen",
+          "conditionEn": "Participate in [On Thin Ice] 1 time",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Kinah (Gebunden)",
+              "nameEn": "Kina (Bound)",
+              "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+              "quantity": 2000
+            },
+            {
+              "nameDe": "Ginsengmarke",
+              "nameEn": "Centuryroot Token",
+              "iconPath": "loot-icons/i-cc295eef6aa2e1681b9d8dcc.png",
+              "quantity": 20,
+              "itemId": 930100011
+            }
+          ]
+        },
+        {
+          "id": 422101402,
+          "nameDe": "Achtung, Absturzgefahr! Ⅱ",
+          "nameEn": "On Thin Ice II",
+          "conditionDe": "[Achtung, Absturzgefahr!] 2-mal teilnehmen",
+          "conditionEn": "Participate in [On Thin Ice] 2 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 422101403,
+          "nameDe": "Achtung, Absturzgefahr! Ⅲ",
+          "nameEn": "On Thin Ice III",
+          "conditionDe": "[Achtung, Absturzgefahr!] 3-mal teilnehmen",
+          "conditionEn": "Participate in [On Thin Ice] 3 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Luftwandler",
+              "nameEn": "Title: Walking on Air",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550745
+            }
+          ],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 14000
+        },
+        {
+          "nameDe": "Ginsengmarke",
+          "nameEn": "Centuryroot Token",
+          "iconPath": "loot-icons/i-cc295eef6aa2e1681b9d8dcc.png",
+          "quantity": 145,
+          "itemId": 930100011
+        }
+      ]
     },
     {
       "id": 423100100,
@@ -212009,6 +213775,78 @@
       "unknownStageIds": []
     },
     {
+      "id": 434101500,
+      "categoryId": "Dungeon",
+      "groupId": 400000405,
+      "nameDe": "Eroberung des Feuertempels: Tiefen Ⅰ",
+      "nameEn": "Fire Temple Conquest Depths Clear I",
+      "conditionDe": "Eroberung des Feuertempels [Schwer] (5-mal) abgeschlossen",
+      "conditionEn": "Clear Fire Temple Conquest on Hard 5 times",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 434101501,
+          "nameDe": "Eroberung des Feuertempels: Tiefen Ⅰ",
+          "nameEn": "Fire Temple Conquest Depths Clear I",
+          "conditionDe": "Eroberung des Feuertempels [Schwer] (5-mal) abgeschlossen",
+          "conditionEn": "Clear Fire Temple Conquest on Hard 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 434101502,
+          "nameDe": "Eroberung des Feuertempels: Tiefen Ⅱ",
+          "nameEn": "Fire Temple Conquest Depths Clear II",
+          "conditionDe": "Eroberung des Feuertempels [Schwer] (10-mal) abgeschlossen",
+          "conditionEn": "Clear Fire Temple Conquest on Hard 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Bewohner des Feuertempels",
+              "nameEn": "Title: Fire Temple Dweller",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550449
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 434101503,
+          "nameDe": "Eroberung des Feuertempels: Tiefen Ⅲ",
+          "nameEn": "Fire Temple Conquest Depths Clear III",
+          "conditionDe": "Eroberung des Feuertempels [Schwer] (15-mal) abgeschlossen",
+          "conditionEn": "Clear Fire Temple Conquest on Hard 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Geiststein der Wiederbelebung (Gebunden)",
+          "nameEn": "Resurrection Spiritstone (Bound)",
+          "iconPath": "loot-icons/i-ed0e78d830ea18b41f6cbc67.png",
+          "quantity": 6,
+          "itemId": 532760001
+        },
+        {
+          "nameDe": "Waffen-Skin-Truhe: Feuertempel (Gebunden)",
+          "nameEn": "Fire Temple Weapon Skin Chest (Bound)",
+          "iconPath": null,
+          "quantity": 1
+        }
+      ]
+    },
+    {
       "id": 435000100,
       "categoryId": null,
       "groupId": 100020000,
@@ -212876,6 +214714,116 @@
         }
       ],
       "unknownStageIds": []
+    },
+    {
+      "id": 435101300,
+      "categoryId": "Dungeon",
+      "groupId": 400000406,
+      "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅰ",
+      "nameEn": "Ferocious Horn Conquest Depths Clear I",
+      "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (5-mal) abgeschlossen",
+      "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 5 times",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 435101301,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅰ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear I",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (5-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 435101302,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅱ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear II",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (10-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Bewohner der Grimmhornhöhle",
+              "nameEn": "Title: Ferocious Horn Den Dweller",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550450
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 435101303,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅲ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear III",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (15-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 435101304,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅳ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear IV",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (18-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 18 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 435101305,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅴ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear V",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (21-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 21 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 435101306,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅵ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear VI",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (23-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 23 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 435101307,
+          "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅶ",
+          "nameEn": "Ferocious Horn Conquest Depths Clear VII",
+          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (25-mal) abgeschlossen",
+          "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 25 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Geiststein der Wiederbelebung (Gebunden)",
+          "nameEn": "Resurrection Spiritstone (Bound)",
+          "iconPath": "loot-icons/i-ed0e78d830ea18b41f6cbc67.png",
+          "quantity": 14,
+          "itemId": 532760001
+        }
+      ]
     },
     {
       "id": 436000100,
@@ -213877,6 +215825,1144 @@
         }
       ],
       "unknownStageIds": []
+    },
+    {
+      "id": 437100100,
+      "categoryId": "Dungeon",
+      "groupId": 400900408,
+      "nameDe": "Erkundung des Nests des Toten Dramatha Ⅰ",
+      "nameEn": "Dying Dramata's Nest Exploration Clear I",
+      "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab (1-mal)",
+      "conditionEn": "Clear Dying Dramata's Nest Exploration 1 time",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 437100101,
+          "nameDe": "Erkundung des Nests des Toten Dramatha Ⅰ",
+          "nameEn": "Dying Dramata's Nest Exploration Clear I",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab (1-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration 1 time",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Besucher des Nests des Toten Dramatha",
+              "nameEn": "Title: Dying Dramata's Nest Sightseer",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550486
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437100102,
+          "nameDe": "Erkundung des Nests des Toten Dramatha Ⅱ",
+          "nameEn": "Dying Dramata's Nest Exploration Clear II",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab (2-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration 2 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437100103,
+          "nameDe": "Erkundung des Nests des Toten Dramatha Ⅲ",
+          "nameEn": "Dying Dramata's Nest Exploration Clear III",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab (3-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration 3 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437100104,
+          "nameDe": "Erkundung des Nests des Toten Dramatha Ⅳ",
+          "nameEn": "Dying Dramata's Nest Exploration Clear IV",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab (4-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration 4 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437100105,
+          "nameDe": "Erkundung des Nests des Toten Dramatha Ⅴ",
+          "nameEn": "Dying Dramata's Nest Exploration Clear V",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab (5-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Verstärkungsstein",
+          "nameEn": "Enhance Stone",
+          "iconPath": "loot-icons/i-771eae5beb6f7acd9d45d87f.png",
+          "quantity": 1680,
+          "itemId": 930100023
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 25000
+        }
+      ]
+    },
+    {
+      "id": 437100200,
+      "categoryId": "Dungeon",
+      "groupId": 400900408,
+      "nameDe": "Eroberung des Nests des Toten Dramatha Ⅰ",
+      "nameEn": "Dying Dramata's Nest Conquest Clear I",
+      "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (1-mal)",
+      "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 1 time",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 437100201,
+          "nameDe": "Eroberung des Nests des Toten Dramatha Ⅰ",
+          "nameEn": "Dying Dramata's Nest Conquest Clear I",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (1-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 1 time",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Kenner des Nests des Toten Dramatha",
+              "nameEn": "Title: Dying Dramata's Nest Tour Guide",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550487
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437100202,
+          "nameDe": "Eroberung des Nests des Toten Dramatha Ⅱ",
+          "nameEn": "Dying Dramata's Nest Conquest Clear II",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (3-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 3 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437100203,
+          "nameDe": "Eroberung des Nests des Toten Dramatha Ⅲ",
+          "nameEn": "Dying Dramata's Nest Conquest Clear III",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (5-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437100204,
+          "nameDe": "Eroberung des Nests des Toten Dramatha Ⅳ",
+          "nameEn": "Dying Dramata's Nest Conquest Clear IV",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (10-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437100205,
+          "nameDe": "Eroberung des Nests des Toten Dramatha Ⅴ",
+          "nameEn": "Dying Dramata's Nest Conquest Clear V",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (15-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437100206,
+          "nameDe": "Eroberung des Nests des Toten Dramatha Ⅵ",
+          "nameEn": "Dying Dramata's Nest Conquest Clear VI",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab (20-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal 20 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Verstärkungsstein",
+          "nameEn": "Enhance Stone",
+          "iconPath": "loot-icons/i-771eae5beb6f7acd9d45d87f.png",
+          "quantity": 2710,
+          "itemId": 930100023
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 53000
+        }
+      ]
+    },
+    {
+      "id": 437100300,
+      "categoryId": "Dungeon",
+      "groupId": 400900408,
+      "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅰ",
+      "nameEn": "Dying Dramata's Nest Conquest Depths Clear I",
+      "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (1-mal)",
+      "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 1 time",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 437100301,
+          "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅰ",
+          "nameEn": "Dying Dramata's Nest Conquest Depths Clear I",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (1-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 1 time",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Bewohner des Nests des Toten Dramatha",
+              "nameEn": "Title: Dying Dramata's Nest Dweller",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550488
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437100302,
+          "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅱ",
+          "nameEn": "Dying Dramata's Nest Conquest Depths Clear II",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (3-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 3 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437100303,
+          "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅲ",
+          "nameEn": "Dying Dramata's Nest Conquest Depths Clear III",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (5-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437100304,
+          "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅳ",
+          "nameEn": "Dying Dramata's Nest Conquest Depths Clear IV",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (10-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437100305,
+          "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅴ",
+          "nameEn": "Dying Dramata's Nest Conquest Depths Clear V",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (15-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437100306,
+          "nameDe": "Eroberung des Nests des Toten Dramatha: Tiefen Ⅵ",
+          "nameEn": "Dying Dramata's Nest Conquest Depths Clear VI",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Schwer] ab (20-mal)",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Hard 20 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Verstärkungsstein",
+          "nameEn": "Enhance Stone",
+          "iconPath": "loot-icons/i-771eae5beb6f7acd9d45d87f.png",
+          "quantity": 4180,
+          "itemId": 930100023
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 68000
+        }
+      ]
+    },
+    {
+      "id": 437100400,
+      "categoryId": "Dungeon",
+      "groupId": 400900408,
+      "nameDe": "Schnelldurchlauf: Erkundung des Nests des Toten Dramatha Ⅰ",
+      "nameEn": "Dying Dramata's Nest Exploration Speedrun I",
+      "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha innerhalb von 20 Min. ab",
+      "conditionEn": "Clear Dying Dramata's Nest Exploration within 20 minutes",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 437100401,
+          "nameDe": "Schnelldurchlauf: Erkundung des Nests des Toten Dramatha Ⅰ",
+          "nameEn": "Dying Dramata's Nest Exploration Speedrun I",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha innerhalb von 20 Min. ab",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration within 20 minutes",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [
+        437100402
+      ],
+      "totalRewards": [
+        {
+          "nameDe": "Geiststein der Wiederbelebung (Gebunden)",
+          "nameEn": "Resurrection Spiritstone (Bound)",
+          "iconPath": "loot-icons/i-ed0e78d830ea18b41f6cbc67.png",
+          "quantity": 2,
+          "itemId": 532760001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 7000
+        }
+      ]
+    },
+    {
+      "id": 437100500,
+      "categoryId": "Dungeon",
+      "groupId": 400900408,
+      "nameDe": "Schnelldurchlauf: Eroberung des Nests des Toten Dramatha Ⅰ",
+      "nameEn": "Dying Dramata's Nest Conquest Speedrun I",
+      "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] innerhalb von 15 Min. ab",
+      "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal within 15 minutes",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 437100501,
+          "nameDe": "Schnelldurchlauf: Eroberung des Nests des Toten Dramatha Ⅰ",
+          "nameEn": "Dying Dramata's Nest Conquest Speedrun I",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] innerhalb von 15 Min. ab",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal within 15 minutes",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [
+        437100502,
+        437100503
+      ],
+      "totalRewards": [
+        {
+          "nameDe": "Geiststein der Wiederbelebung (Gebunden)",
+          "nameEn": "Resurrection Spiritstone (Bound)",
+          "iconPath": "loot-icons/i-ed0e78d830ea18b41f6cbc67.png",
+          "quantity": 3,
+          "itemId": 532760001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 23000
+        }
+      ]
+    },
+    {
+      "id": 437100700,
+      "categoryId": "Dungeon",
+      "groupId": 400900408,
+      "nameDe": "Perfekte Erkundung des Nests des Toten Dramatha",
+      "nameEn": "Dying Dramata's Nest Exploration Perfect Clear",
+      "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab, ohne zu sterben",
+      "conditionEn": "Clear Dying Dramata's Nest Exploration without dying",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [
+        {
+          "nameDe": "Buch der Seele (Gebunden)",
+          "nameEn": "Soul Codex (Bound)",
+          "iconPath": "loot-icons/i-a9e7a6e31765df8bf10f8af2.png",
+          "quantity": 5,
+          "itemId": 535400001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 3000
+        }
+      ],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 437100701,
+          "nameDe": "Perfekte Erkundung des Nests des Toten Dramatha",
+          "nameEn": "Dying Dramata's Nest Exploration Perfect Clear",
+          "conditionDe": "Schließe Erkundung des Nests des Toten Dramatha ab, ohne zu sterben",
+          "conditionEn": "Clear Dying Dramata's Nest Exploration without dying",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Buch der Seele (Gebunden)",
+              "nameEn": "Soul Codex (Bound)",
+              "iconPath": "loot-icons/i-a9e7a6e31765df8bf10f8af2.png",
+              "quantity": 5,
+              "itemId": 535400001
+            },
+            {
+              "nameDe": "Kinah (Gebunden)",
+              "nameEn": "Kina (Bound)",
+              "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+              "quantity": 3000
+            }
+          ]
+        }
+      ],
+      "unknownStageIds": []
+    },
+    {
+      "id": 437100800,
+      "categoryId": "Dungeon",
+      "groupId": 400900408,
+      "nameDe": "Perfekte Eroberung des Nests des Toten Dramatha",
+      "nameEn": "Dying Dramata's Nest Conquest Perfect Clear",
+      "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab, ohne zu sterben",
+      "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal without dying",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [
+        {
+          "nameDe": "Buch der Seele: Zurücksetzung (Gebunden)",
+          "nameEn": "Soul Codex: Reset (Bound)",
+          "iconPath": "loot-icons/i-8036911c8b04759f2e99e0ca.png",
+          "quantity": 1,
+          "itemId": 535200001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 5000
+        }
+      ],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 437100801,
+          "nameDe": "Perfekte Eroberung des Nests des Toten Dramatha",
+          "nameEn": "Dying Dramata's Nest Conquest Perfect Clear",
+          "conditionDe": "Schließe Eroberung des Nests des Toten Dramatha [Normal] ab, ohne zu sterben",
+          "conditionEn": "Clear Dying Dramata's Nest Conquest on Normal without dying",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Buch der Seele: Zurücksetzung (Gebunden)",
+              "nameEn": "Soul Codex: Reset (Bound)",
+              "iconPath": "loot-icons/i-8036911c8b04759f2e99e0ca.png",
+              "quantity": 1,
+              "itemId": 535200001
+            },
+            {
+              "nameDe": "Kinah (Gebunden)",
+              "nameEn": "Kina (Bound)",
+              "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+              "quantity": 5000
+            }
+          ]
+        }
+      ],
+      "unknownStageIds": []
+    },
+    {
+      "id": 437101300,
+      "categoryId": "Dungeon",
+      "groupId": 400900408,
+      "nameDe": "Unterwegs erledigt Ⅰ",
+      "nameEn": "I'm Pulling This I",
+      "conditionDe": "Besiege Verwalter Nasium und Brutpflegerin Nayatman im Nest des Toten Dramatha (5-mal)",
+      "conditionEn": "Defeat Manager Nasium and Broodkeeper Nayatman in Dying Dramata's Nest 5 times",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 437101301,
+          "nameDe": "Unterwegs erledigt Ⅰ",
+          "nameEn": "I'm Pulling This I",
+          "conditionDe": "Besiege Verwalter Nasium und Brutpflegerin Nayatman im Nest des Toten Dramatha (5-mal)",
+          "conditionEn": "Defeat Manager Nasium and Broodkeeper Nayatman in Dying Dramata's Nest 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437101302,
+          "nameDe": "Unterwegs erledigt Ⅱ",
+          "nameEn": "I'm Pulling This II",
+          "conditionDe": "Besiege Verwalter Nasium und Brutpflegerin Nayatman im Nest des Toten Dramatha (10-mal)",
+          "conditionEn": "Defeat Manager Nasium and Broodkeeper Nayatman in Dying Dramata's Nest 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437101303,
+          "nameDe": "Unterwegs erledigt Ⅲ",
+          "nameEn": "I'm Pulling This III",
+          "conditionDe": "Besiege Verwalter Nasium und Brutpflegerin Nayatman im Nest des Toten Dramatha (15-mal)",
+          "conditionEn": "Defeat Manager Nasium and Broodkeeper Nayatman in Dying Dramata's Nest 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 437101304,
+          "nameDe": "Unterwegs erledigt Ⅳ",
+          "nameEn": "I'm Pulling This IV",
+          "conditionDe": "Besiege Verwalter Nasium und Brutpflegerin Nayatman im Nest des Toten Dramatha (20-mal)",
+          "conditionEn": "Defeat Manager Nasium and Broodkeeper Nayatman in Dying Dramata's Nest 20 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 28000
+        }
+      ]
+    },
+    {
+      "id": 438100100,
+      "categoryId": "Dungeon",
+      "groupId": 400900409,
+      "nameDe": "Erkundung der Wiege des Nichts Ⅰ",
+      "nameEn": "Cradle of Nihility Exploration Clear I",
+      "conditionDe": "Schließe Erkundung der Wiege des Nichts ab (1-mal)",
+      "conditionEn": "Clear Cradle of Nihility Exploration 1 time",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 438100101,
+          "nameDe": "Erkundung der Wiege des Nichts Ⅰ",
+          "nameEn": "Cradle of Nihility Exploration Clear I",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts ab (1-mal)",
+          "conditionEn": "Clear Cradle of Nihility Exploration 1 time",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Besucher der Wiege des Nichts",
+              "nameEn": "Title: Cradle of Nihility Sightseer",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550492
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438100102,
+          "nameDe": "Erkundung der Wiege des Nichts Ⅱ",
+          "nameEn": "Cradle of Nihility Exploration Clear II",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts ab (2-mal)",
+          "conditionEn": "Clear Cradle of Nihility Exploration 2 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438100103,
+          "nameDe": "Erkundung der Wiege des Nichts Ⅲ",
+          "nameEn": "Cradle of Nihility Exploration Clear III",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts ab (3-mal)",
+          "conditionEn": "Clear Cradle of Nihility Exploration 3 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438100104,
+          "nameDe": "Erkundung der Wiege des Nichts Ⅳ",
+          "nameEn": "Cradle of Nihility Exploration Clear IV",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts ab (4-mal)",
+          "conditionEn": "Clear Cradle of Nihility Exploration 4 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438100105,
+          "nameDe": "Erkundung der Wiege des Nichts Ⅴ",
+          "nameEn": "Cradle of Nihility Exploration Clear V",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts ab (5-mal)",
+          "conditionEn": "Clear Cradle of Nihility Exploration 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Verstärkungsstein",
+          "nameEn": "Enhance Stone",
+          "iconPath": "loot-icons/i-771eae5beb6f7acd9d45d87f.png",
+          "quantity": 1680,
+          "itemId": 930100023
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 25000
+        }
+      ]
+    },
+    {
+      "id": 438100200,
+      "categoryId": "Dungeon",
+      "groupId": 400900409,
+      "nameDe": "Eroberung der Wiege des Nichts Ⅰ",
+      "nameEn": "Cradle of Nihility Conquest Clear I",
+      "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (1-mal)",
+      "conditionEn": "Clear Cradle of Nihility Conquest on Normal 1 time",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 438100201,
+          "nameDe": "Eroberung der Wiege des Nichts Ⅰ",
+          "nameEn": "Cradle of Nihility Conquest Clear I",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (1-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal 1 time",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Kenner der Wiege des Nichts",
+              "nameEn": "Title: Cradle of Nihility Tour Guide",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550493
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438100202,
+          "nameDe": "Eroberung der Wiege des Nichts Ⅱ",
+          "nameEn": "Cradle of Nihility Conquest Clear II",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (3-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal 3 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438100203,
+          "nameDe": "Eroberung der Wiege des Nichts Ⅲ",
+          "nameEn": "Cradle of Nihility Conquest Clear III",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (5-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438100204,
+          "nameDe": "Eroberung der Wiege des Nichts Ⅳ",
+          "nameEn": "Cradle of Nihility Conquest Clear IV",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (10-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438100205,
+          "nameDe": "Eroberung der Wiege des Nichts Ⅴ",
+          "nameEn": "Cradle of Nihility Conquest Clear V",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (15-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438100206,
+          "nameDe": "Eroberung der Wiege des Nichts Ⅵ",
+          "nameEn": "Cradle of Nihility Conquest Clear VI",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab (20-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal 20 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Verstärkungsstein",
+          "nameEn": "Enhance Stone",
+          "iconPath": "loot-icons/i-771eae5beb6f7acd9d45d87f.png",
+          "quantity": 2710,
+          "itemId": 930100023
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 53000
+        }
+      ]
+    },
+    {
+      "id": 438100300,
+      "categoryId": "Dungeon",
+      "groupId": 400900409,
+      "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅰ",
+      "nameEn": "Cradle of Nihility Conquest Depths Clear I",
+      "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (1-mal)",
+      "conditionEn": "Clear Cradle of Nihility Conquest on Hard 1 time",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 438100301,
+          "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅰ",
+          "nameEn": "Cradle of Nihility Conquest Depths Clear I",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (1-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Hard 1 time",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Bewohner der Wiege des Nichts",
+              "nameEn": "Title: Cradle of Nihility Dweller",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 532550494
+            }
+          ],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438100302,
+          "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅱ",
+          "nameEn": "Cradle of Nihility Conquest Depths Clear II",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (3-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Hard 3 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438100303,
+          "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅲ",
+          "nameEn": "Cradle of Nihility Conquest Depths Clear III",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (5-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Hard 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438100304,
+          "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅳ",
+          "nameEn": "Cradle of Nihility Conquest Depths Clear IV",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (10-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Hard 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438100305,
+          "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅴ",
+          "nameEn": "Cradle of Nihility Conquest Depths Clear V",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (15-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Hard 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438100306,
+          "nameDe": "Eroberung der Wiege des Nichts: Tiefen Ⅵ",
+          "nameEn": "Cradle of Nihility Conquest Depths Clear VI",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Schwer] ab (20-mal)",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Hard 20 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Verstärkungsstein",
+          "nameEn": "Enhance Stone",
+          "iconPath": "loot-icons/i-771eae5beb6f7acd9d45d87f.png",
+          "quantity": 4180,
+          "itemId": 930100023
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 68000
+        }
+      ]
+    },
+    {
+      "id": 438100400,
+      "categoryId": "Dungeon",
+      "groupId": 400900409,
+      "nameDe": "Schnelldurchlauf: Erkundung der Wiege des Nichts Ⅰ",
+      "nameEn": "Cradle of Nihility Exploration Speedrun I",
+      "conditionDe": "Schließe Erkundung der Wiege des Nichts innerhalb von 20 Min. ab",
+      "conditionEn": "Clear Cradle of Nihility Exploration within 20 minutes",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 438100401,
+          "nameDe": "Schnelldurchlauf: Erkundung der Wiege des Nichts Ⅰ",
+          "nameEn": "Cradle of Nihility Exploration Speedrun I",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts innerhalb von 20 Min. ab",
+          "conditionEn": "Clear Cradle of Nihility Exploration within 20 minutes",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [
+        438100402
+      ],
+      "totalRewards": [
+        {
+          "nameDe": "Geiststein der Wiederbelebung (Gebunden)",
+          "nameEn": "Resurrection Spiritstone (Bound)",
+          "iconPath": "loot-icons/i-ed0e78d830ea18b41f6cbc67.png",
+          "quantity": 2,
+          "itemId": 532760001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 7000
+        }
+      ]
+    },
+    {
+      "id": 438100500,
+      "categoryId": "Dungeon",
+      "groupId": 400900409,
+      "nameDe": "Schnelldurchlauf: Eroberung der Wiege des Nichts Ⅰ",
+      "nameEn": "Cradle of Nihility Conquest Speedrun I",
+      "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] innerhalb von 15 Min. ab",
+      "conditionEn": "Clear Cradle of Nihility Conquest on Normal within 15 minutes",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 438100501,
+          "nameDe": "Schnelldurchlauf: Eroberung der Wiege des Nichts Ⅰ",
+          "nameEn": "Cradle of Nihility Conquest Speedrun I",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] innerhalb von 15 Min. ab",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal within 15 minutes",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [
+        438100502,
+        438100503
+      ],
+      "totalRewards": [
+        {
+          "nameDe": "Geiststein der Wiederbelebung (Gebunden)",
+          "nameEn": "Resurrection Spiritstone (Bound)",
+          "iconPath": "loot-icons/i-ed0e78d830ea18b41f6cbc67.png",
+          "quantity": 3,
+          "itemId": 532760001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 23000
+        }
+      ]
+    },
+    {
+      "id": 438100700,
+      "categoryId": "Dungeon",
+      "groupId": 400900409,
+      "nameDe": "Perfekte Erkundung der Wiege des Nichts",
+      "nameEn": "Cradle of Nihility Exploration Perfect Clear",
+      "conditionDe": "Schließe Erkundung der Wiege des Nichts ab, ohne zu sterben",
+      "conditionEn": "Clear Cradle of Nihility Exploration without dying",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [
+        {
+          "nameDe": "Buch der Seele (Gebunden)",
+          "nameEn": "Soul Codex (Bound)",
+          "iconPath": "loot-icons/i-a9e7a6e31765df8bf10f8af2.png",
+          "quantity": 5,
+          "itemId": 535400001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 3000
+        }
+      ],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 438100701,
+          "nameDe": "Perfekte Erkundung der Wiege des Nichts",
+          "nameEn": "Cradle of Nihility Exploration Perfect Clear",
+          "conditionDe": "Schließe Erkundung der Wiege des Nichts ab, ohne zu sterben",
+          "conditionEn": "Clear Cradle of Nihility Exploration without dying",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Buch der Seele (Gebunden)",
+              "nameEn": "Soul Codex (Bound)",
+              "iconPath": "loot-icons/i-a9e7a6e31765df8bf10f8af2.png",
+              "quantity": 5,
+              "itemId": 535400001
+            },
+            {
+              "nameDe": "Kinah (Gebunden)",
+              "nameEn": "Kina (Bound)",
+              "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+              "quantity": 3000
+            }
+          ]
+        }
+      ],
+      "unknownStageIds": []
+    },
+    {
+      "id": 438100800,
+      "categoryId": "Dungeon",
+      "groupId": 400900409,
+      "nameDe": "Perfekte Eroberung der Wiege des Nichts",
+      "nameEn": "Cradle of Nihility Conquest Perfect Clear",
+      "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab, ohne zu sterben",
+      "conditionEn": "Clear Cradle of Nihility Conquest on Normal without dying",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [
+        {
+          "nameDe": "Buch der Seele: Zurücksetzung (Gebunden)",
+          "nameEn": "Soul Codex: Reset (Bound)",
+          "iconPath": "loot-icons/i-8036911c8b04759f2e99e0ca.png",
+          "quantity": 1,
+          "itemId": 535200001
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 5000
+        }
+      ],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 438100801,
+          "nameDe": "Perfekte Eroberung der Wiege des Nichts",
+          "nameEn": "Cradle of Nihility Conquest Perfect Clear",
+          "conditionDe": "Schließe Eroberung der Wiege des Nichts [Normal] ab, ohne zu sterben",
+          "conditionEn": "Clear Cradle of Nihility Conquest on Normal without dying",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Buch der Seele: Zurücksetzung (Gebunden)",
+              "nameEn": "Soul Codex: Reset (Bound)",
+              "iconPath": "loot-icons/i-8036911c8b04759f2e99e0ca.png",
+              "quantity": 1,
+              "itemId": 535200001
+            },
+            {
+              "nameDe": "Kinah (Gebunden)",
+              "nameEn": "Kina (Bound)",
+              "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+              "quantity": 5000
+            }
+          ]
+        }
+      ],
+      "unknownStageIds": []
+    },
+    {
+      "id": 438101300,
+      "categoryId": "Dungeon",
+      "groupId": 400900409,
+      "nameDe": "Unterwegs erledigt Ⅰ",
+      "nameEn": "I'm Pulling This I",
+      "conditionDe": "Besiege Veltiras der Multidimension und Ehrwürdiger Valkan in der Wiege des Nichts (5-mal)",
+      "conditionEn": "Defeat Multidimensional Veltiras and Solemn Valkan in Cradle of Nihility 5 times",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 438101301,
+          "nameDe": "Unterwegs erledigt Ⅰ",
+          "nameEn": "I'm Pulling This I",
+          "conditionDe": "Besiege Veltiras der Multidimension und Ehrwürdiger Valkan in der Wiege des Nichts (5-mal)",
+          "conditionEn": "Defeat Multidimensional Veltiras and Solemn Valkan in Cradle of Nihility 5 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438101302,
+          "nameDe": "Unterwegs erledigt Ⅱ",
+          "nameEn": "I'm Pulling This II",
+          "conditionDe": "Besiege Veltiras der Multidimension und Ehrwürdiger Valkan in der Wiege des Nichts (10-mal)",
+          "conditionEn": "Defeat Multidimensional Veltiras and Solemn Valkan in Cradle of Nihility 10 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438101303,
+          "nameDe": "Unterwegs erledigt Ⅲ",
+          "nameEn": "I'm Pulling This III",
+          "conditionDe": "Besiege Veltiras der Multidimension und Ehrwürdiger Valkan in der Wiege des Nichts (15-mal)",
+          "conditionEn": "Defeat Multidimensional Veltiras and Solemn Valkan in Cradle of Nihility 15 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 438101304,
+          "nameDe": "Unterwegs erledigt Ⅳ",
+          "nameEn": "I'm Pulling This IV",
+          "conditionDe": "Besiege Veltiras der Multidimension und Ehrwürdiger Valkan in der Wiege des Nichts (20-mal)",
+          "conditionEn": "Defeat Multidimensional Veltiras and Solemn Valkan in Cradle of Nihility 20 times",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 28000
+        }
+      ]
     },
     {
       "id": 440003700,
@@ -219452,8 +222538,8 @@
       "id": 440102400,
       "categoryId": "Item",
       "groupId": 400000501,
-      "nameDe": "Gemälde des Eroberers I",
-      "nameEn": "Conquering Boots Artwork I",
+      "nameDe": "Gemälde des Eroberers Ⅰ",
+      "nameEn": "Conqueror's Artwork I",
       "conditionDe": "Bedingung noch nicht zugeordnet",
       "conditionEn": "Condition not mapped",
       "iconPath": null,
@@ -219463,8 +222549,8 @@
       "stages": [
         {
           "id": 440102401,
-          "nameDe": "Gemälde des Eroberers I",
-          "nameEn": "Conquering Boots Artwork I",
+          "nameDe": "Gemälde des Eroberers Ⅰ",
+          "nameEn": "Conqueror's Artwork I",
           "conditionDe": "Sammle 1 einzigartiges Expedition-Gemälde",
           "conditionEn": "Collect 1 Type of Unique Expedition Artwork",
           "iconPath": null,
@@ -219487,8 +222573,8 @@
         },
         {
           "id": 440102402,
-          "nameDe": "Gemälde des Eroberers II",
-          "nameEn": "Conquering Boots Artwork II",
+          "nameDe": "Gemälde des Eroberers Ⅱ",
+          "nameEn": "Conqueror's Artwork II",
           "conditionDe": "Sammle 2 einzigartiges Expedition-Gemälde",
           "conditionEn": "Collect 2 Types of Unique Expedition Artwork",
           "iconPath": null,
@@ -219511,8 +222597,8 @@
         },
         {
           "id": 440102403,
-          "nameDe": "Gemälde des Eroberers III",
-          "nameEn": "Conquering Boots Artwork III",
+          "nameDe": "Gemälde des Eroberers Ⅲ",
+          "nameEn": "Conqueror's Artwork III",
           "conditionDe": "Sammle 3 einzigartiges Expedition-Gemälde",
           "conditionEn": "Collect 3 Types of Unique Expedition Artwork",
           "iconPath": null,
@@ -219535,8 +222621,8 @@
         },
         {
           "id": 440102404,
-          "nameDe": "Gemälde des Eroberers IV",
-          "nameEn": "Conquering Boots Artwork IV",
+          "nameDe": "Gemälde des Eroberers Ⅳ",
+          "nameEn": "Conqueror's Artwork IV",
           "conditionDe": "Sammle 4 einzigartiges Expedition-Gemälde",
           "conditionEn": "Collect 4 Types of Unique Expedition Artwork",
           "iconPath": null,
@@ -219566,8 +222652,8 @@
         },
         {
           "id": 440102405,
-          "nameDe": "Gemälde des Eroberers V",
-          "nameEn": "Conquering Boots Artwork V",
+          "nameDe": "Gemälde des Eroberers Ⅴ",
+          "nameEn": "Conqueror's Artwork V",
           "conditionDe": "Sammle 5 einzigartige Expedition-Gemälde",
           "conditionEn": "Collect 5 Types of Unique Expedition Artwork",
           "iconPath": null,
@@ -219590,8 +222676,8 @@
         },
         {
           "id": 440102406,
-          "nameDe": "Gemälde des Eroberers VI",
-          "nameEn": "Conquering Boots Artwork VI",
+          "nameDe": "Gemälde des Eroberers Ⅵ",
+          "nameEn": "Conqueror's Artwork VI",
           "conditionDe": "Sammle 6 einzigartige Expedition-Gemälde",
           "conditionEn": "Collect 6 Types of Unique Expedition Artwork",
           "iconPath": null,
@@ -219618,16 +222704,81 @@
               "itemId": 503700026
             }
           ]
+        },
+        {
+          "id": 440102407,
+          "nameDe": "Gemälde des Eroberers Ⅶ",
+          "nameEn": "Conqueror's Artwork VII",
+          "conditionDe": "Sammle 8 einzigartige Expedition-Gemälde",
+          "conditionEn": "Collect 8 Types of Unique Expedition Artwork",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 440102408,
+          "nameDe": "Gemälde des Eroberers Ⅷ",
+          "nameEn": "Conqueror's Artwork VIII",
+          "conditionDe": "Sammle 10 einzigartige Expedition-Gemälde",
+          "conditionEn": "Collect 10 Types of Unique Expedition Artwork",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Meilenstein der Reise",
+              "nameEn": "Title: Journey's Milestone",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1
+            }
+          ],
+          "hasCompleteRewards": false
         }
       ],
-      "unknownStageIds": []
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Feines Od (Gebunden)",
+          "nameEn": "Fine Odyle (Bound)",
+          "iconPath": "loot-icons/i-69eee6aa0d52626759330e6c.png",
+          "quantity": 6,
+          "itemId": 630610002
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 115000
+        },
+        {
+          "nameDe": "Reines Od (Gebunden)",
+          "nameEn": "Pure Odyle (Bound)",
+          "iconPath": "loot-icons/i-51b7dd5698f4216dce8f2f6e.png",
+          "quantity": 6,
+          "itemId": 630610003
+        },
+        {
+          "nameDe": "Strahlendes Od (Gebunden)",
+          "nameEn": "Radiant Odyle (Bound)",
+          "iconPath": "loot-icons/i-7ade3daab212e57efb3c92fd.png",
+          "quantity": 6,
+          "itemId": 630610004
+        },
+        {
+          "nameDe": "Vollendeter Veredelungsstein des Meisters (Gebunden)",
+          "nameEn": "Artisan's Ultimate Refining Stone (Bound)",
+          "iconPath": "loot-icons/i-5e6cb17df58f269f2a167396.png",
+          "quantity": 2,
+          "itemId": 630530004
+        }
+      ]
     },
     {
       "id": 440102500,
       "categoryId": "Item",
       "groupId": 400000501,
-      "nameDe": "Albtraumstatue I",
-      "nameEn": "Nightmare Statue I",
+      "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅰ",
+      "nameEn": "Nightmare Layer I Nightmare Statue I",
       "conditionDe": "Bedingung noch nicht zugeordnet",
       "conditionEn": "Condition not mapped",
       "iconPath": null,
@@ -219637,8 +222788,8 @@
       "stages": [
         {
           "id": 440102501,
-          "nameDe": "Albtraumstatue I",
-          "nameEn": "Nightmare Statue I",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅰ",
+          "nameEn": "Nightmare Layer I Nightmare Statue I",
           "conditionDe": "Sammle 1 einzigartige Albtraumstatue",
           "conditionEn": "Collect 1 Unique Nightmare Statue",
           "iconPath": null,
@@ -219661,8 +222812,8 @@
         },
         {
           "id": 440102502,
-          "nameDe": "Albtraumstatue II",
-          "nameEn": "Nightmare Statue II",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅱ",
+          "nameEn": "Nightmare Layer I Nightmare Statue II",
           "conditionDe": "Sammle 2 einzigartige Albtraumstatuen",
           "conditionEn": "Collect 2 Unique Nightmare Statues",
           "iconPath": null,
@@ -219685,8 +222836,8 @@
         },
         {
           "id": 440102503,
-          "nameDe": "Albtraumstatue III",
-          "nameEn": "Nightmare Statue III",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅲ",
+          "nameEn": "Nightmare Layer I Nightmare Statue III",
           "conditionDe": "Sammle 3 einzigartige Albtraumstatuen",
           "conditionEn": "Collect 3 Unique Nightmare Statues",
           "iconPath": null,
@@ -219709,8 +222860,8 @@
         },
         {
           "id": 440102504,
-          "nameDe": "Albtraumstatue IV",
-          "nameEn": "Nightmare Statue IV",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅳ",
+          "nameEn": "Nightmare Layer I Nightmare Statue IV",
           "conditionDe": "Sammle 4 einzigartige Albtraumstatuen",
           "conditionEn": "Collect 4 Unique Nightmare Statues",
           "iconPath": null,
@@ -219740,8 +222891,8 @@
         },
         {
           "id": 440102505,
-          "nameDe": "Albtraumstatue V",
-          "nameEn": "Nightmare Statue V",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅴ",
+          "nameEn": "Nightmare Layer I Nightmare Statue V",
           "conditionDe": "Sammle 5 einzigartige Albtraumstatuen",
           "conditionEn": "Collect 5 Unique Nightmare Statues",
           "iconPath": null,
@@ -219764,8 +222915,8 @@
         },
         {
           "id": 440102506,
-          "nameDe": "Albtraumstatue VI",
-          "nameEn": "Nightmare Statue VI",
+          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅵ",
+          "nameEn": "Nightmare Layer I Nightmare Statue VI",
           "conditionDe": "Sammle 6 einzigartige Albtraumstatuen",
           "conditionEn": "Collect 6 Unique Nightmare Statues",
           "iconPath": null,
@@ -220157,9 +223308,179 @@
               "itemId": 503700087
             }
           ]
+        },
+        {
+          "id": 440102707,
+          "nameDe": "Schritte eines Helden Ⅶ",
+          "nameEn": "Hero's Footsteps VII",
+          "conditionDe": "Sammle 8 legendäre Expedition-Gemälde",
+          "conditionEn": "Collect 8 Types of Heroic Expedition Artwork",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 440102708,
+          "nameDe": "Schritte eines Helden Ⅷ",
+          "nameEn": "Hero's Footsteps VIII",
+          "conditionDe": "Sammle 10 legendäre Expedition-Gemälde",
+          "conditionEn": "Collect 10 Types of Heroic Expedition Artwork",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Weg des Helden",
+              "nameEn": "Title: Hero's Path",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1
+            }
+          ],
+          "hasCompleteRewards": false
         }
       ],
-      "unknownStageIds": []
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Feines Od (Gebunden)",
+          "nameEn": "Fine Odyle (Bound)",
+          "iconPath": "loot-icons/i-69eee6aa0d52626759330e6c.png",
+          "quantity": 6,
+          "itemId": 630610002
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 115000
+        },
+        {
+          "nameDe": "Reines Od (Gebunden)",
+          "nameEn": "Pure Odyle (Bound)",
+          "iconPath": "loot-icons/i-51b7dd5698f4216dce8f2f6e.png",
+          "quantity": 6,
+          "itemId": 630610003
+        },
+        {
+          "nameDe": "Strahlendes Od (Gebunden)",
+          "nameEn": "Radiant Odyle (Bound)",
+          "iconPath": "loot-icons/i-7ade3daab212e57efb3c92fd.png",
+          "quantity": 8,
+          "itemId": 630610004
+        }
+      ]
+    },
+    {
+      "id": 440102800,
+      "categoryId": "Item",
+      "groupId": 400000501,
+      "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅰ",
+      "nameEn": "Nightmare Layer II Nightmare Statue I",
+      "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 1 Art",
+      "conditionEn": "Collect 1 Unique Nightmare Statue",
+      "iconPath": null,
+      "nativeTarget": null,
+      "rewards": [],
+      "hasNativeName": true,
+      "stages": [
+        {
+          "id": 440102801,
+          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅰ",
+          "nameEn": "Nightmare Layer II Nightmare Statue I",
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 1 Art",
+          "conditionEn": "Collect 1 Unique Nightmare Statue",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 440102802,
+          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅱ",
+          "nameEn": "Nightmare Layer II Nightmare Statue II",
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 2 Arten",
+          "conditionEn": "Collect 2 Unique Nightmare Statues",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 440102803,
+          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅲ",
+          "nameEn": "Nightmare Layer II Nightmare Statue III",
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 3 Arten",
+          "conditionEn": "Collect 3 Unique Nightmare Statues",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 440102804,
+          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅳ",
+          "nameEn": "Nightmare Layer II Nightmare Statue IV",
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 4 Arten",
+          "conditionEn": "Collect 4 Unique Nightmare Statues",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 440102805,
+          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅴ",
+          "nameEn": "Nightmare Layer II Nightmare Statue V",
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 5 Arten",
+          "conditionEn": "Collect 5 Unique Nightmare Statues",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [],
+          "hasCompleteRewards": false
+        },
+        {
+          "id": 440102806,
+          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅵ",
+          "nameEn": "Nightmare Layer II Nightmare Statue VI",
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 6 Arten",
+          "conditionEn": "Collect 6 Unique Nightmare Statues",
+          "iconPath": null,
+          "nativeTarget": null,
+          "rewards": [
+            {
+              "nameDe": "Titel: Alle Blicke auf sich ziehen",
+              "nameEn": "Title: All Eyes on Me",
+              "iconPath": "loot-icons/i-7b3eae8a8160a7aba1bdf25c.png",
+              "quantity": 1,
+              "itemId": 503700158
+            }
+          ],
+          "hasCompleteRewards": false
+        }
+      ],
+      "unknownStageIds": [],
+      "totalRewards": [
+        {
+          "nameDe": "Herausforderungsticket: Albtraum-Dungeon (Gebunden)",
+          "nameEn": "Nightmare Dungeon Challenge Ticket (Bound)",
+          "iconPath": "loot-icons/i-0c44644cd6d7d04c76c7e60f.png",
+          "quantity": 3,
+          "itemId": 503700034
+        },
+        {
+          "nameDe": "Kinah (Gebunden)",
+          "nameEn": "Kina (Bound)",
+          "iconPath": "loot-icons/i-59563ee4f660ece966aafaa3.png",
+          "quantity": 60000
+        },
+        {
+          "nameDe": "Geiststein der Wiederbelebung (Gebunden)",
+          "nameEn": "Resurrection Spiritstone (Bound)",
+          "iconPath": "loot-icons/i-ed0e78d830ea18b41f6cbc67.png",
+          "quantity": 3,
+          "itemId": 532760001
+        }
+      ]
     },
     {
       "id": 441100200,

@@ -22,12 +22,12 @@ public sealed class CombatAchievementDisplayCatalogTests
     {
         var catalog = CombatAchievementDisplayCatalog.Default;
         Assert.Equal(26425393, catalog.MetadataBuild);
-        Assert.Equal(5, catalog.Categories.Count); Assert.Equal(473, catalog.Groups.Count); Assert.Equal(6428, catalog.Achievements.Count);
+        Assert.Equal(5, catalog.Categories.Count); Assert.Equal(477, catalog.Groups.Count); Assert.Equal(6468, catalog.Achievements.Count);
         Assert.Equal(new[] { "Progress", "Challenge", "Exploration", "Dungeon", "Resource" }, catalog.Categories.Select(category => category.NameEn));
-        Assert.Equal(13961, catalog.Achievements.Sum(row => row.Stages.Count));
-        Assert.Equal(3355, catalog.Achievements.Sum(row => row.UnknownStageIds.Count));
+        Assert.Equal(14107, catalog.Achievements.Sum(row => row.Stages.Count));
+        Assert.Equal(3367, catalog.Achievements.Sum(row => row.UnknownStageIds.Count));
         var stepIds = catalog.Achievements.SelectMany(row => row.Stages.Select(stage => stage.Id).Concat(row.UnknownStageIds)).ToArray();
-        Assert.Equal(17316, stepIds.Distinct().Count());
+        Assert.Equal(17474, stepIds.Distinct().Count());
         Assert.All(catalog.Achievements, row => { Assert.Null(row.NativeTarget); Assert.All(row.Stages, stage => Assert.Null(stage.NativeTarget)); });
         Assert.Equal(2417, catalog.Achievements.Count(row => !row.HasNativeName));
         Assert.Equal(134, catalog.Groups.Count(row => !row.HasNativeName));

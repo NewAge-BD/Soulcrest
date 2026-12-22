@@ -91,7 +91,7 @@ public sealed class CharacterDisplayStatProjectionTests
         Assert.DoesNotContain(result.Rows, row => row.Id is "Light" or "Dark");
         Assert.DoesNotContain(gods.SelectMany(rule => rule.FlatInputs), term => term.NativeId is 12 or 18);
         Assert.Empty(CombatEffectCatalog.Default.NativeForwardRules);
-        Assert.Equal("character-display-26262663-v6-named-components20261222", result.Version);
+        Assert.Equal("character-display-26262663-v7-main-all-classes20261222", result.Version);
     }
 
     [Fact]
@@ -161,12 +161,46 @@ public sealed class CharacterDisplayStatProjectionTests
     [Theory]
     [InlineData("Assassin")]
     [InlineData(null)]
-    public void GodNumbersApplyToEveryClassWhileMainFormulasKeepTheirClass(string? classId)
+    public void GodNumbersApplyToEveryClass(string? classId)
     {
         var values = NamedGodPanelVectors.ToDictionary(row => (ushort)row[1], row => (int)row[2]);
         var result = CharacterDisplayStatProjection.Project(Input(values) with { ClassId = classId });
         foreach (var vector in NamedGodPanelVectors) Assert.Equal((int)vector[2], Row(result, (string)vector[0]).Value);
-        Assert.Equal("UnqualifiedClass", Row(result, "Attack").Reason);
+    }
+
+    [Theory]
+    // Own live lists and in-game panels of the same moment, user screenshots 2026-12-22.
+    [InlineData("Sorcerer", "14945 1235 3294 4070 1664 566 461 264 1730 2170 9034 2010 381 238 900 151 57 880 1024 910 539 370",
+        "16791 4635 2863 13456 674 226 1117 558")]
+    [InlineData("Elementalist", "14648 1105 3767 150 944 601 306 233 550 1750 5966 1010 352 177 940 188 48 1190 1026 800 293 730",
+        "16267 3824 1720 8495 578 264 1108 314")]
+    [InlineData("Ranger", "15446 2645 3402 150 1068 351 236 276 540 1940 7878 610 347 357 730 348 46 810 792 710 439 370",
+        "19532 3454 1725 10416 755 425 848 455")]
+    public void OwnPanelsOfOtherClassesMatchTheSharedMainFormulas(string classId, string raw, string panel)
+    {
+        ushort[] keys = [193, 196, 199, 197, 317, 31, 33, 19, 425, 52, 307, 426, 104, 318, 427, 116, 312, 428, 128, 429, 133, 430];
+        string[] ids = ["HPMax", "MPMax", "Attack", "Defense", "Accuracy", "Evasion", "Critical", "CriticalResist"];
+        var values = keys.Zip(raw.Split(' ').Select(int.Parse)).ToDictionary(pair => pair.First, pair => pair.Second);
+        Assert.Equal(keys.Length, raw.Split(' ').Length);
+        var result = CharacterDisplayStatProjection.Project(Input(values) with { ClassId = classId });
+        Assert.Equal(panel.Split(' ').Select(int.Parse), ids.Select(id => (int)Row(result, id).Value!.Value));
+        Assert.All(ids, id => Assert.NotEqual(CharacterDisplayStatQualification.TableInferred, Row(result, id).Qualification));
+    }
+
+    [Theory]
+    [InlineData("Gladiator")]
+    [InlineData("Templar")]
+    [InlineData("Assassin")]
+    [InlineData("Chanter")]
+    public void EveryOtherClassShowsTheMainValuesLikeTheConfirmedOnes(string classId)
+    {
+        var own = CharacterDisplayStatProjection.Project(Input(MainVector()));
+        var other = CharacterDisplayStatProjection.Project(Input(MainVector()) with { ClassId = classId });
+        foreach (var id in new[] { "Attack", "Defense", "Accuracy", "Evasion", "Critical", "CriticalResist", "HPMax", "MPMax" })
+        {
+            Assert.NotNull(Row(other, id).Value); Assert.Equal(Row(own, id).Value, Row(other, id).Value);
+            Assert.Equal(Row(own, id).Qualification, Row(other, id).Qualification);
+        }
     }
 
     [Theory]
@@ -238,13 +272,11 @@ public sealed class CharacterDisplayStatProjectionTests
     }
 
     [Fact]
-    public void BuildClassTimestampAndSourceCodeAreIndependentGates()
+    public void BuildTimestampAndSourceCodeAreIndependentGates()
     {
         var input = Input(MainVector());
         var build = CharacterDisplayStatProjection.Project(input with { ClientBuild = 26262664 });
         Assert.All(build.Rows, row => { Assert.Null(row.Value); Assert.Equal("UnqualifiedBuild", row.Reason); });
-        var otherClass = CharacterDisplayStatProjection.Project(input with { ClassId = "Gladiator" });
-        Assert.Equal("UnqualifiedClass", Row(otherClass, "Attack").Reason); Assert.Null(Row(otherClass, "Attack").Value);
         var missingAt = CharacterDisplayStatProjection.Project(input with { NativeStats = input.NativeStats! with { ObservedAt = null } });
         Assert.Equal("MissingTimestamp", Row(missingAt, "HPMax").Reason);
         var unknownSource = CharacterDisplayStatProjection.Project(input with { NativeStats = input.NativeStats! with { Source = "manual-values" } });
@@ -266,9 +298,8 @@ public sealed class CharacterDisplayStatProjectionTests
         Assert.Equal(At, hp.ObservedAt); Assert.Equal(At.AddSeconds(12), mp.ObservedAt);
         Assert.Equal("own-entry-resource-maxima", hp.Source); Assert.Equal("own-resource-maxima-update", mp.Source);
         Assert.Equal(CharacterDisplayStatQualification.NativeDirect, hp.Qualification);
-        Assert.Equal(CombatKnowledgeStatus.Complete, hp.Status); Assert.Null(hp.ForwardValue);
-        Assert.Equal("UnqualifiedClass", hp.ForwardReason);
-        Assert.Null(Row(result, "Attack").Value);
+        Assert.Equal(CombatKnowledgeStatus.Complete, hp.Status); Assert.Equal(25543, hp.ForwardValue);
+        Assert.NotNull(Row(result, "Attack").Value);
     }
 
     [Fact]

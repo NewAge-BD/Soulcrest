@@ -708,10 +708,14 @@ public sealed class DaevanionPlanService : IDisposable
         lock (_gate)
         {
             if (_disposed || _characterSource == null) return;
-            _plannedClass = job;
-            _plannedTargets = solution == null || build == null ? null : solution.Levels
+            var targets = solution == null || build == null ? null : solution.Levels
                 .Where(x => build.For(x.Key) is { Target: not null } or { Board: not null })
                 .ToDictionary();
+            // Another card distribution alone changes no input here and must not discard a route.
+            if (_plannedClass == job && targets != null && _plannedTargets?.Count == targets.Count &&
+                targets.All(t => _plannedTargets.TryGetValue(t.Key, out var old) && old == t.Value)) return;
+            _plannedClass = job;
+            _plannedTargets = targets;
             stop = Invalidate();
             _status = null;
         }

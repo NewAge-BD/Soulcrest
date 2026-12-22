@@ -83,6 +83,34 @@ public sealed class MapLocatorTests(ITestOutputHelper output)
         Assert.Null(locator.Locate(foreign));
     }
 
+    /// <summary>
+    /// Small map and world map search the same reference with one shared index: the position of one must
+    /// not narrow the other, and closing one locator must not take the index from the other.
+    /// </summary>
+    [Fact]
+    public void LocatorsOfOneReferenceShareTheIndexButNotThePosition()
+    {
+        using var gray = new Mat(1024, 1024, MatType.CV_8UC1, Scalar.All(40));
+        var random = new Random(7);
+        for (var i = 0; i < 900; i++)
+            Cv2.Circle(gray, new OpenCvSharp.Point(random.Next(1024), random.Next(1024)), random.Next(4, 22), Scalar.All(random.Next(60, 250)), -1);
+        using var reference = MapReference.Build("synthetic", gray, 1.0);
+        using var frame = new Mat(gray, new Rect(300, 420, 400, 320)).Clone();
+        using var small = new MapLocator(reference);
+        using (var world = new MapLocator(reference))
+        {
+            Assert.False(Assert.IsType<MapFix>(small.Locate(frame)).Local);
+            Assert.True(Assert.IsType<MapFix>(small.Locate(frame)).Local);
+            Assert.False(Assert.IsType<MapFix>(world.Locate(frame)).Local);
+        }
+        small.Reset();
+        var fix = Assert.IsType<MapFix>(small.Locate(frame));
+        Assert.False(fix.Local);
+        var corner = fix.FrameToReference(new Point2d(0, 0));
+        Assert.InRange(corner.X, 299, 301);
+        Assert.InRange(corner.Y, 419, 421);
+    }
+
     private static MapReference Build(Mat gray, string cache)
     {
         var reference = MapReference.Build("verteron", gray, 1.0);

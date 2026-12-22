@@ -61,6 +61,27 @@ public sealed class AchievementStateStoreTests
     }
 
     [Fact]
+    public void RepeatedSavesReadTheHistoryOnlyAgainAfterAForeignChange()
+    {
+        using var fixture = new Fixture();
+        var first = fixture.Snapshot(1);
+        fixture.Store.Save(first, [fixture.Milestone(first)]);
+        for (var count = 2; count < 10; count++) fixture.Store.Save(fixture.Snapshot(count), [fixture.Milestone(first)]);
+        Assert.Equal((9L, 1L), fixture.Store.Activity);
+        Assert.Single(File.ReadAllLines(fixture.Journal));
+
+        var other = new AchievementStateStore(fixture.Root);
+        other.Save(fixture.Snapshot(10), [fixture.Milestone(first) with { Id = "second-completed", StageId = 102 }]);
+        var latest = fixture.Store.Save(fixture.Snapshot(11), [fixture.Milestone(first)]);
+        Assert.Equal(2, fixture.Store.Activity.FullReads);
+        Assert.Equal(2, latest.JournalWatermark);
+        Assert.Equal(2, fixture.Store.Load(fixture.Binding).Milestones.Length);
+
+        File.AppendAllText(fixture.Journal, "damaged\n");
+        Assert.True(fixture.Store.Save(fixture.Snapshot(12), []).HistoryGap);
+    }
+
+    [Fact]
     public void RepeatedImportsAndAcknowledgementsKeepTheOriginalHistoricalFact()
     {
         using var fixture = new Fixture();

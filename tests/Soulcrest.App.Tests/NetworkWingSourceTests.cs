@@ -23,6 +23,9 @@ public sealed class NetworkWingSourceTests
         }
         internal void Send(byte[] message, int second, string stream = "synthetic-own") =>
             Network.ProcessProgressMessage(stream, message, At.AddSeconds(second));
+        /// <summary>The server sends full lists only before the entry that confirms their character.</summary>
+        internal void Enter(byte[] list, int second, string stream = "synthetic-own", long character = 101, uint entity = 300)
+        { Send(list, second, stream); Send(Prepare(), second, stream); Send(Own(character, entity), second, stream); }
         internal void Login()
         {
             Send(Candidate(), 0); Send(List((30101100, 7), (30101200, 0)), 1);
@@ -105,12 +108,12 @@ public sealed class NetworkWingSourceTests
     public void MalformedListsInvalidateOnlyOwnershipAndFullEmptyListsReplaceTheCollection()
     {
         using var f = new Fixture(); f.Login(); var original = f.Network.CombatSnapshot;
-        f.Send([0x72, 0x56], 4);
+        f.Enter([0x72, 0x56], 4);
         var rejected = f.Network.CombatSnapshot;
         Assert.Equal(NetworkCombatSourceStatus.Conflict, rejected.WingOwnership.Status);
-        Assert.False(rejected.WingOwnership.IsFresh); Assert.Same(original.EquippedWing, rejected.EquippedWing);
-        Assert.Equal(2, rejected.WingOwnership.Value!.Wings.Count);
-        f.Send(List(), 5);
+        Assert.False(rejected.WingOwnership.IsFresh); Assert.Equal(original.EquippedWing.Value, rejected.EquippedWing.Value);
+        Assert.Null(rejected.WingOwnership.Value);
+        f.Enter(List(), 5);
         Assert.True(f.Network.CombatSnapshot.WingOwnership.IsFresh);
         Assert.Equal(NetworkCombatSourceStatus.Complete, f.Network.CombatSnapshot.WingOwnership.Status);
         Assert.Empty(f.Network.CombatSnapshot.WingOwnership.Value!.Wings);
@@ -153,7 +156,7 @@ public sealed class NetworkWingSourceTests
         f.Send(Own(character: 102, entity: 301, wing: 40101100, skin: 40109999), 6);
         Assert.Null(f.Network.CombatSnapshot.WingOwnership.Value);
         Assert.Equal(40101100, f.Network.CombatSnapshot.EquippedWing.Value!.WingId);
-        f.Send(List((40101100, 2)), 7);
+        f.Enter(List((40101100, 2)), 7, character: 102, entity: 301);
         Assert.Single(f.Network.CombatSnapshot.WingOwnership.Value!.Wings);
         f.Send(Own(), 8); Assert.Null(f.Network.CombatSnapshot.WingOwnership.Value);
     }
@@ -167,7 +170,7 @@ public sealed class NetworkWingSourceTests
         Assert.Equal(NetworkCombatSourceStatus.Stale, f.Network.CombatSnapshot.WingOwnership.Status);
         Assert.Same(original.WingOwnership.Value, f.Network.CombatSnapshot.WingOwnership.Value);
         Assert.Equal(new CharacterWingEquipment(30101200, 3, 0), f.Network.CombatSnapshot.EquippedWing.Value);
-        f.Send(List((30101100, 7), (30101200, 3)), 5);
+        f.Enter(List((30101100, 7), (30101200, 3)), 5);
         Assert.True(f.Network.CombatSnapshot.WingOwnership.IsFresh);
     }
 

@@ -108,7 +108,7 @@ public sealed class ItemNameColorProductionViewTests
         var contribution = Assert.Single(contributions, row => row.FeatureIds.Contains("item-name-colors"));
         var result = contribution.Collect("item-name-colors");
         Assert.Equal(DiagnosticStatus.Healthy, result.Status);
-        Assert.Equal(9452, result.Facts["knownItems"]);
+        Assert.Equal(10481, result.Facts["knownItems"]);
         Assert.Equal(7, result.Facts["knownGrades"]);
         Assert.Equal(true, result.Facts["unknownItemsStayNeutral"]);
         Assert.Equal(false, result.Facts["changesBusinessRarity"]);

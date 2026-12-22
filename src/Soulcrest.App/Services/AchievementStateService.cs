@@ -13,6 +13,11 @@ namespace Soulcrest.App.Services;
 public sealed class AchievementStateService : IDisposable, IAchievementTrackerSource
 {
     private const int QueueCapacity = 512;
+    /// <summary>
+    /// Counter changes arrive with nearly every kill and each save replaces the whole state. They are written together;
+    /// a crash loses at most this span, which the next world entry reports again. New facts are always saved at once.
+    /// </summary>
+    internal static readonly TimeSpan CounterSaveInterval = TimeSpan.FromSeconds(10);
     private readonly INetworkAchievementSource _source;
     private readonly ExplorationService? _profiles;
     private readonly Func<OwnCharacterContext, AchievementProfileBinding?> _resolve;
@@ -29,7 +34,9 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
     private readonly ConcurrentDictionary<AchievementProfileBinding, State> _states = new();
     private readonly HashSet<string> _deleted = new(StringComparer.Ordinal);
     private Task _worker = Task.CompletedTask;
-    private bool _running, _disposed, _selectionRefresh;
+    private bool _running, _disposed, _selectionRefresh, _saveDue;
+    private readonly ITimer _saveTimer;
+    private bool _saveScheduled;
     private Guid _sourceInstance;
     private long _sequence;
     private AchievementProfileBinding? _liveBinding, _selectedBinding;
@@ -42,8 +49,10 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
     public AchievementViewState Snapshot { get { lock (_gate) return _live; } }
     public AchievementViewState SavedSnapshot { get { lock (_gate) return _saved; } }
 
+    internal (long Writes, long FullReads) StorageActivity => _store.Activity;
+
     public AchievementStateService(INetworkAchievementSource source, ExplorationService profiles, AchievementStateStore store)
-        : this(source, store, profiles.GetAchievementBinding, () => profiles.TryGetAchievementBinding(), profiles) { }
+        : this(source, store, profiles.GetAchievementBinding, () => profiles.TryGetAchievementBinding(profiles.ViewedId), profiles) { }
 
     internal AchievementStateService(INetworkAchievementSource source, AchievementStateStore store,
         Func<OwnCharacterContext, AchievementProfileBinding?> resolve, Func<AchievementProfileBinding?> selected,
@@ -51,6 +60,7 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
     {
         _source = source; _time = time ?? TimeProvider.System; _store = store; _resolve = resolve; _selected = selected; _profiles = profiles;
         _rules = rules ?? new(); _catalog = CombatAchievementDisplayCatalog.Default;
+        _saveTimer = _time.CreateTimer(_ => SaveDue(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         source.AchievementObserved += Observe;
         if (profiles is not null) { profiles.Changed += ProfileChanged; profiles.CharacterRemoved += ProfileRemoved; }
         ProfileChanged();
@@ -119,6 +129,17 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
         }
     }
 
+    private void SaveDue()
+    {
+        lock (_gate)
+        {
+            _saveScheduled = false;
+            if (_disposed) return;
+            _saveDue = true;
+            StartWorker();
+        }
+    }
+
     private void StartWorker()
     {
         if (_running) return;
@@ -131,9 +152,12 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
         while (true)
         {
             Work[] batch;
+            bool saveDue, refresh;
             lock (_gate)
             {
-                if (_queue.Count == 0 && !_selectionRefresh) { _running = false; return; }
+                if (_queue.Count == 0 && !_selectionRefresh && !_saveDue) { _running = false; return; }
+                saveDue = _saveDue; _saveDue = false;
+                refresh = _queue.Count > 0 || _selectionRefresh;
                 batch = _selectionRefresh ? [.. _queue, new(_selectedBinding, null)] : _queue.ToArray();
                 _queue.Clear(); _selectionRefresh = false;
             }
@@ -155,7 +179,9 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
                     AchievementStoreRead read;
                     try { read = _store.Load(binding); }
                     catch (Exception error) when (StorageError(error)) { read = new(null, [], ["history-read-failed"]); }
-                    state = new() { Saved = read.Snapshot, Milestones = read.Milestones.Select(item => item with { NotificationEligible = false }).ToImmutableArray(), Issues = read.Issues, HistoryGap = read.Snapshot?.HistoryGap == true || !read.Issues.IsEmpty };
+                    state = new() { Saved = read.Snapshot, Journal = read.Milestones.Select(item => item with { NotificationEligible = false }).ToImmutableArray(), Issues = read.Issues, HistoryGap = read.Snapshot?.HistoryGap == true || !read.Issues.IsEmpty };
+                    state.Milestones = read.Snapshot is { Coverage: "received-list" or "accumulated-observations" } last
+                        ? AchievementHistoryOwnership.OwnOnly(state.Journal, last.Raw, _rules, completeList: false) : state.Journal;
                     _states.TryAdd(binding, state);
                 }
                 if (work.GapOnly)
@@ -164,7 +190,7 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
                     state.HistoryGap = true; state.Live = null; state.Previous = null;
                     state.Activities = ImmutableDictionary<int, AchievementActivity>.Empty;
                     if (_liveBinding == binding) _liveBinding = null;
-                    if (state.Saved is { } saved) pending[binding] = saved with { HistoryGap = true };
+                    if (state.Latest is { } saved) pending[binding] = saved with { HistoryGap = true };
                     continue;
                 }
                 if (work.Observation is not { } observation) continue;
@@ -176,15 +202,18 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
                     state.Live = null; state.Previous = null;
                     state.Activities = ImmutableDictionary<int, AchievementActivity>.Empty;
                     state.HistoryGap |= observation.HistoryGap;
-                    if (observation.HistoryGap && (pending.GetValueOrDefault(binding) ?? state.Saved) is { } checkpoint)
+                    if (observation.HistoryGap && (pending.GetValueOrDefault(binding) ?? state.Latest) is { } checkpoint)
                         pending[binding] = checkpoint with { HistoryGap = true };
                     if (_liveBinding == binding) _liveBinding = null;
-                    var unready = MakeUnreadyOwn(binding, state, pending.GetValueOrDefault(binding) ?? state.Saved,
+                    var unready = MakeUnreadyOwn(binding, state, pending.GetValueOrDefault(binding) ?? state.Latest,
                         observation, work.ReceivedTimestamp);
                     PublishTracker(unready, observation, [], [], work.ReceivedTimestamp);
                     continue;
                 }
                 var raw = observation.Domain.Value!;
+                // First changes may already have refined the list before the entry was confirmed; it stays complete.
+                if (observation is { Kind: NetworkAchievementObservationKind.Baseline, Domain.Status: NetworkCombatSourceStatus.Complete })
+                    state.Milestones = AchievementHistoryOwnership.OwnOnly(state.Journal, raw, _rules, completeList: true);
                 var progress = _rules.Evaluate(raw, _catalog.MetadataBuild, observation.Generation, observation.Sequence,
                     KnownEarned(state, _catalog.MetadataBuild), KnownClaimed(state, _catalog.MetadataBuild));
                 var continuous = observation.Kind is NetworkAchievementObservationKind.Update or NetworkAchievementObservationKind.Reward
@@ -194,6 +223,8 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
                 var discovered = Discover(binding, state, progress, raw, observation, continuous);
                 state.HistoryGap |= observation.HistoryGap;
                 state.Milestones = state.Milestones.AddRange(discovered);
+                state.Journal = state.Journal.AddRange(discovered.Where(item => state.Journal.All(old => old.Id != item.Id)));
+                state.SaveNow |= !discovered.IsEmpty || observation.Kind != NetworkAchievementObservationKind.Update;
                 state.Previous = observation;
                 state.Live = new()
                 {
@@ -203,7 +234,7 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
                     HistoryGap = state.HistoryGap, Coverage = observation.Domain.Status == NetworkCombatSourceStatus.Complete ? "received-list" : "received-partial",
                 };
                 _liveBinding = binding;
-                var currentCheckpoint = AccumulateCheckpoint(state.Live, pending.GetValueOrDefault(binding) ?? state.Saved);
+                var currentCheckpoint = AccumulateCheckpoint(state.Live, pending.GetValueOrDefault(binding) ?? state.Latest);
                 var ownSnapshot = new AchievementOwnSnapshot(binding, MakeView(state, state.Live, AchievementViewSource.Live), raw, work.ReceivedTimestamp)
                 {
                     SourceInstanceId = observation.SourceInstanceId,
@@ -214,21 +245,46 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
                 pending[binding] = currentCheckpoint;
             }
             // Every transition above was evaluated. Counter-only checkpoints may now be coalesced safely.
+            if (saveDue)
+                foreach (var (binding, state) in _states)
+                    if (state.Unsaved is { } unsaved) pending.TryAdd(binding, unsaved);
             foreach (var (binding, checkpoint) in pending)
             {
                 lock (_gate) if (_deleted.Contains(binding.ProfileId)) continue;
-                var state = _states[binding];
+                if (!_states.TryGetValue(binding, out var state)) continue;
+                state.Unsaved = checkpoint;
+                if (!saveDue && !state.SaveNow && state.Live is not null && state.Saved is not null
+                    && _time.GetElapsedTime(state.SavedAt) < CounterSaveInterval)
+                {
+                    ScheduleSave();
+                    continue;
+                }
+                state.SavedAt = _time.GetTimestamp();
                 try
                 {
                     state.Saved = _store.Save(checkpoint, state.Milestones);
+                    state.Unsaved = null; state.SaveNow = false;
+                    refresh = true;
                     state.Issues = state.Issues.Remove("history-write-failed");
                 }
                 catch (Exception error) when (StorageError(error))
                 {
+                    refresh = true;
                     state.Issues = state.Issues.Add("history-write-failed").Distinct().ToImmutableArray();
                 }
             }
-            Publish();
+            // A flush without anything to write changes nothing on screen.
+            if (refresh) Publish();
+        }
+    }
+
+    private void ScheduleSave()
+    {
+        lock (_gate)
+        {
+            if (_saveScheduled || _disposed) return;
+            _saveScheduled = true;
+            _saveTimer.Change(CounterSaveInterval, Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -341,6 +397,7 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
             ObservedFamilyIds = value.Raw.Achievements.Keys.ToImmutableHashSet(), Milestones = state.Milestones,
             ObservedValues = value.Raw.Achievements.ToImmutableDictionary(pair => pair.Key, pair => pair.Value.Count),
             Activities = source == AchievementViewSource.Live ? state.Activities : ImmutableDictionary<int, AchievementActivity>.Empty,
+            ForeignMilestones = state.Journal.Length - state.Milestones.Length,
             Issues = state.Issues, HistoryGap = state.HistoryGap || value.HistoryGap,
         };
 
@@ -422,14 +479,16 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
     private static bool StorageError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException
         or System.Text.Json.JsonException or ArgumentException or InvalidOperationException or NotSupportedException;
 
+    /// <summary>Processes everything received so far and writes counters that were still waiting.</summary>
     public async Task FlushAsync()
     {
+        lock (_gate) { _saveDue = true; StartWorker(); }
         while (true)
         {
             Task worker;
             lock (_gate) worker = _worker;
             await worker.ConfigureAwait(false);
-            lock (_gate) if (!_running && _queue.Count == 0 && !_selectionRefresh) return;
+            lock (_gate) if (!_running && _queue.Count == 0 && !_selectionRefresh && !_saveDue) return;
         }
     }
 
@@ -438,14 +497,20 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
         _source.AchievementObserved -= Observe;
         if (_profiles is not null) { _profiles.Changed -= ProfileChanged; _profiles.CharacterRemoved -= ProfileRemoved; }
         lock (_gate) _disposed = true;
+        _saveTimer.Dispose();
         FlushAsync().GetAwaiter().GetResult();
     }
 
     private sealed record Work(AchievementProfileBinding? Binding, NetworkAchievementObservation? Observation, string? DeletedProfile = null, bool GapOnly = false, long ReceivedTimestamp = 0);
     private sealed class State
     {
-        public AchievementSavedSnapshot? Saved, Live;
+        public AchievementSavedSnapshot? Saved, Live, Unsaved;
+        public AchievementSavedSnapshot? Latest => Unsaved ?? Saved;
+        public long SavedAt;
+        public bool SaveNow;
         public NetworkAchievementObservation? Previous, LastObservation;
+        /// <summary>Everything saved for this assignment; <see cref="Milestones"/> leaves out facts of another character.</summary>
+        public ImmutableArray<AchievementMilestone> Journal = [];
         public ImmutableArray<AchievementMilestone> Milestones = [];
         public ImmutableArray<string> Issues = [];
         public ImmutableDictionary<int, AchievementActivity> Activities = ImmutableDictionary<int, AchievementActivity>.Empty;

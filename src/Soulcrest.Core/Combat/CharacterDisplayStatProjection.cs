@@ -8,7 +8,7 @@ namespace Soulcrest.Core.Combat;
 /// </summary>
 public static class CharacterDisplayStatProjection
 {
-    public const string Version = "character-display-26262663-v6-named-components20261222";
+    public const string Version = "character-display-26262663-v7-main-all-classes20261222";
     public const int QualifiedClientBuild = 26262663;
     public static IReadOnlyList<CharacterDisplayForwardRule> Rules { get; } = CreateRules();
 
@@ -175,14 +175,17 @@ public static class CharacterDisplayStatProjection
             Evidence = Array.AsReadOnly(new[] { "historical-enum-current-primary-semantic-localization-crosscheck-2026-11-03",
                 "explicit-native-primary-panel-vector-2026-11-03" })
         };
+        // Cleric, Sorcerer, Elementalist and Ranger panels matched exactly. User decision 2026-12-22: the same formulas
+        // apply to every class without a separate note.
         CharacterDisplayForwardRule Main(string id, string label, CharacterDisplayStatTerm[] terms, ushort ratio,
             CombatRounding rounding, CharacterDisplayStatQualification qualification, string formula) => new()
         {
             Id = $"character-display-26262663-{id.ToLowerInvariant()}-v1", OutputId = id, LabelStatId = label,
-            ClientBuild = QualifiedClientBuild, RequiredClassId = "Cleric", Category = CharacterDisplayStatCategory.Main,
+            ClientBuild = QualifiedClientBuild, Category = CharacterDisplayStatCategory.Main,
             FlatInputs = Array.AsReadOnly(terms), IncreaseBasisPointsInput = ratio, Rounding = rounding,
             Qualification = qualification, Formula = formula,
             Evidence = Array.AsReadOnly(new[] { "current-cleric-panel-component-crosscheck-2026-11-03",
+                "own-sorcerer-elementalist-ranger-panel-exact-match-2026-12-22",
                 qualification == CharacterDisplayStatQualification.ControlledChange
                     ? "controlled-component-return-2026-11-03" : "single-state-numeric-match-2026-11-03" })
         };

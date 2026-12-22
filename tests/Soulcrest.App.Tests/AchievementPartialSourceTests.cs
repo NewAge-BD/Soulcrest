@@ -132,7 +132,7 @@ public sealed class AchievementPartialSourceTests
     {
         using var fixture = new Fixture();
         fixture.Login();
-        fixture.Send(Rows(true, (Riding, 4, 0), (Other, 12, 0)), 4);
+        fixture.Enter(Rows(true, (Riding, 4, 0), (Other, 12, 0)), 4);
         await fixture.Drain();
         var old = fixture.Network.AchievementSnapshot;
         Assert.NotEmpty(old.Domain.Value!.RewardGroups);
@@ -251,7 +251,7 @@ public sealed class AchievementPartialSourceTests
         await fixture.Drain();
         var partial = fixture.Network.AchievementSnapshot;
 
-        fixture.Send(Rows(true, (Riding, 7, 1), (888888, 9, 0)), 5);
+        fixture.Enter(Rows(true, (Riding, 7, 1), (888888, 9, 0)), 5);
         await fixture.Drain();
 
         var complete = fixture.Network.AchievementSnapshot;
@@ -315,6 +315,9 @@ public sealed class AchievementPartialSourceTests
         internal void Send(byte[] message, int second, string stream = OwnStream) =>
             Network.ProcessProgressMessage(stream, message, At.AddSeconds(second));
 
+        /// <summary>The server sends full lists only before the entry that confirms their character.</summary>
+        internal void Enter(byte[] list, int second, string stream = "synthetic-own")
+        { Send(list, second, stream); Send(Prepare(), second, stream); Send(Own(), second, stream); }
         internal void Login(int second = 0)
         {
             Send(Candidate(), second);

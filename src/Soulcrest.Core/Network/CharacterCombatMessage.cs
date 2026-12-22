@@ -37,7 +37,11 @@ public sealed record CharacterEquipmentItem(int ItemId, CharacterEquipmentDetail
     [JsonIgnore] public long InstanceKey { get; init; }
     public override string ToString() => $"CharacterEquipmentItem {{ ItemId = {ItemId}, Detail = {Detail} }}";
 }
-public sealed record CharacterEquipmentState(ImmutableArray<CharacterEquipmentItem> Items);
+public sealed record CharacterEquipmentState(ImmutableArray<CharacterEquipmentItem> Items)
+{
+    /// <summary>Arcana cards that are not worn right now; the other Arcana sets refer to them.</summary>
+    public ImmutableArray<CharacterEquipmentItem> StoredArcana { get; init; } = [];
+}
 public sealed record CharacterGenusEffect(byte Slot, byte Grade, ushort StatType, long Value, bool IsLocked, bool IsActivated);
 public sealed record CharacterGenusBoard(byte CreatureType, int Level, long Experience,
     ImmutableDictionary<byte, ImmutableArray<CharacterGenusEffect>> Panels);

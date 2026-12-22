@@ -104,16 +104,18 @@ public sealed class CharacterWingPersistenceTests
     }
 
     [Fact]
-    public void CharacterAndServerBindingsStaySeparateAndLiveBindingWinsOverSelection()
+    public void CharacterAndServerBindingsStaySeparateAndAnotherSavedProfileCanBeViewed()
     {
         using var f = new Fixture(); f.Login(101, 7, Wings((40101100, 0)));
         var first = f.Exploration.ActiveId;
         f.Login(102, 8, Wings((30101100, 2)), 502);
         var second = f.Exploration.ActiveId;
         Assert.NotEqual(first, second);
-        f.Exploration.Select(first);
         Assert.Equal(second, f.State.SavedWings!.ProfileId);
         Assert.True(f.State.SavedWings.Wings.ContainsKey(30101100));
+        f.Exploration.Select(first);
+        Assert.Equal(first, f.State.SavedWings!.ProfileId);
+        Assert.True(f.State.SavedWings.Wings.ContainsKey(40101100));
         Assert.True(f.Exploration.TryGetSavedWings(first)!.Wings.ContainsKey(40101100));
         f.Source.Running = false; f.Source.Raise();
         Assert.Equal(first, f.State.SavedWings!.ProfileId);

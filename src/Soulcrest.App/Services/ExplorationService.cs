@@ -110,6 +110,19 @@ public sealed partial class ExplorationService
         ("altgard|kibelisk|Steel Hammer Temporary Trading Post#2", "altgard|kibelisk|Steel Hammer Temporary Trading Post"),
     ];
     public string ActiveId { get { lock (_gate) return _state.Active; } }
+    private string? _viewed;
+    /// <summary>What the character pages show. Map targets, routes and overlays keep following <see cref="ActiveId"/>.</summary>
+    public string ViewedId { get { lock (_gate) return _viewed ?? _state.Active; } }
+    /// <summary>Looks at a saved profile without making it the active one; never stored and ended by the next world entry.</summary>
+    public void View(string id)
+    {
+        lock (_gate)
+        {
+            if (!_state.Characters.Any(c => c.Id == id) || (_viewed ?? _state.Active) == id) return;
+            _viewed = id == _state.Active ? null : id;
+        }
+        SafeEvent.Raise(Changed, "Profilansicht");
+    }
     public IReadOnlyList<(string Id, string Name)> Characters { get { lock (_gate) return _state.Characters.Select(c => (c.Id, c.Name)).ToArray(); } }
     public HashSet<string> Completed { get { lock (_gate) return new(_state.Characters.Single(c => c.Id == _state.Active).Done); } }
     /// <summary>Atomic character/progress pair for UI handlers (user request 2026-10-11).</summary>
@@ -128,13 +141,13 @@ public sealed partial class ExplorationService
     }
     public void Select(string id)
     {
-        lock (_gate) { if (!_state.Characters.Any(c => c.Id == id)) return; _state.Active = id; Persist(); }
+        lock (_gate) { if (!_state.Characters.Any(c => c.Id == id)) return; _state.Active = id; _viewed = null; Persist(); }
         Changed?.Invoke();
     }
     public void Add(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return;
-        lock (_gate) { var c = new CharacterExploration { Name = name.Trim() }; _state.Characters.Add(c); _state.Active = c.Id; Persist(); }
+        lock (_gate) { var c = new CharacterExploration { Name = name.Trim() }; _state.Characters.Add(c); _state.Active = c.Id; _viewed = null; Persist(); }
         Changed?.Invoke();
     }
     [GeneratedRegex(@"^Character \d+$")]
@@ -200,6 +213,7 @@ public sealed partial class ExplorationService
             c.ServerId = context.ServerId;
             EnsureAchievementBinding(c);
             _state.Active = c.Id;
+            _viewed = null;
             _networkCharacter = c.Id;
             _networkContext = context;
             _questSequence = _teleportSequence = _teleportBindingSequence = _dungeonSequence = -1;

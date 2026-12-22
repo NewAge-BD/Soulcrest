@@ -145,6 +145,23 @@ public sealed class ExchangeLootValuationTests
         await frozen.FlushAsync(); Assert.Equal(17, frozen.GetSessionSummary(source.Session).NetKina); Assert.Single(client.Requests);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnknownTradeCategoryIsRequestedAndPricedOnlyByAnExactOffer(bool offered)
+    {
+        const int unclassified = int.MaxValue;
+        Assert.Null(MonsterLootItemCatalog.Default.TradeFacts(unclassified).HasTradeCategory);
+        await using var f = new Fixture();
+        if (!offered) f.Client.Reply = (_, _, _) => Task.FromResult(ImmutableArray<ExchangeMarketQuote>.Empty);
+        f.Source.Commit(unclassified, 2, Model()); await f.Service.FlushAsync();
+        Assert.Equal(new[] { unclassified }, Assert.Single(f.Client.Requests).Items);
+        Assert.Equal(offered ? 17L : null, f.Service.GetSessionSummary(f.Source.Session).NetKina);
+        f.Clock.Advance(TimeSpan.FromMinutes(11)); await f.Service.RefreshPendingAsync();
+        Assert.Equal(offered ? ExchangeLootValueStatus.Estimated : ExchangeLootValueStatus.Unknown,
+            Assert.Single(f.Service.Snapshot.Entries).Status);
+    }
+
     [Fact]
     public async Task MissingResponsesStayPendingUntilWindowThenUnknownAndNeverRepriceLater()
     {

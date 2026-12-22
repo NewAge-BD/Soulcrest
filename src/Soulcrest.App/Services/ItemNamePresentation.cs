@@ -21,7 +21,8 @@ public static class ItemNamePresentation
     public static int GradeCount => Embedded.Value.GradeCount;
     public static IReadOnlyDictionary<int, string> CssColorsByItemId => Embedded.Value.CssColorsByItemId;
 
-    /// <summary>An unknown exact item ID remains neutral; no name, ID-range or older-catalog fallback.</summary>
+    /// <summary>An unknown exact item ID remains neutral; no name or ID-range fallback.
+    /// Items newer than the colour table use the exact rarity of their own label.</summary>
     public static ItemNameStyle ForItem(int itemId) => Embedded.Value.ForItem(itemId);
     public static ItemNameStyle ForGrade(string? grade) => Embedded.Value.ForGrade(grade);
     public static ItemNameStyle ForGrade(LootItemRarity rarity) => Enum.IsDefined(rarity)
@@ -54,7 +55,7 @@ public static class ItemNamePresentation
             using var stream = typeof(ItemNamePresentation).Assembly.GetManifestResourceStream("Soulcrest.ItemNameAppearance.json")
                 ?? throw new InvalidDataException("Missing item-name appearance catalog.");
             using var reader = new StreamReader(stream);
-            return FromJson(reader.ReadToEnd());
+            return FromJson(reader.ReadToEnd(), MonsterLootItemCatalog.Default.Rarities);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or JsonException)
         {
@@ -62,7 +63,7 @@ public static class ItemNamePresentation
         }
     }
 
-    internal static Catalog FromJson(string json)
+    internal static Catalog FromJson(string json, IEnumerable<KeyValuePair<int, LootItemRarity>>? newer = null)
     {
         try
         {
@@ -75,7 +76,10 @@ public static class ItemNamePresentation
             if (file?.SchemaVersion != 1 || file.Palette is null || file.Items is null
                 || file.Palette.Length > 16 || file.Items.Length > 100000)
                 throw new InvalidDataException("Unsupported item-name appearance catalog.");
-            return new(file.Palette, file.Items);
+            var listed = file.Items.Where(row => row is not null).Select(row => row.Id).ToHashSet();
+            return new(file.Palette, file.Items.Concat((newer ?? [])
+                .Where(pair => pair.Value != LootItemRarity.Unknown && !listed.Contains(pair.Key))
+                .Select(pair => new ItemRow(pair.Key, pair.Value.ToString()))));
         }
         catch (JsonException error) { throw new InvalidDataException("Invalid item-name appearance catalog.", error); }
     }

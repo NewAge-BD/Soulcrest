@@ -165,7 +165,7 @@ public sealed class CombatWorkspaceViewTests
         {
             var html = await fixture.Render("pantheon", snapshot: DemoSnapshot(), faction: faction);
             Assert.Contains("data-pantheon-source=\"unknown\"", html);
-            Assert.Equal(98, Regex.Matches(html, "data-pantheon-decor=").Count);
+            Assert.Equal(103, Regex.Matches(html, "data-pantheon-decor=").Count);
             Assert.DoesNotContain("data-ownership=\"missing\"", html);
         }
     }
@@ -477,6 +477,26 @@ public sealed class CombatWorkspaceViewTests
         Assert.Empty(fixture.Arcana.Build.Gear);
     }
 
+    private static CharacterEquipmentItem SeasonTwoMace() => ExampleMace() with
+    {
+        ItemId = 110720007, Detail = ExampleMace().Detail with { ItemLevel = 126, EnchantLevel = 0 }
+    };
+
+    [Fact]
+    public async Task SeasonTwoCraftedWeaponShowsNameIconAndLevel()
+    {
+        await using var fixture = new Fixture("en");
+        var html = await fixture.Render("gear", DemoSnapshot() with
+        {
+            Equipment = new(new([SeasonTwoMace()]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture")
+        });
+        Assert.Contains("Splendent Horned Dragon Lord Mace", html);
+        Assert.Contains("data-item-level=\"126\"", html);
+        Assert.DoesNotContain("110720007", html);
+        Assert.Equal(0, GearPresentation.UnidentifiedItems([SeasonTwoMace(), ExampleEarrings()]));
+        Assert.Equal(1, GearPresentation.UnidentifiedItems([SeasonTwoMace() with { ItemId = 110729999 }, ExampleEarrings()]));
+    }
+
     [Theory]
     [InlineData(100530001)]
     [InlineData(100539999)]
@@ -646,7 +666,7 @@ public sealed class CombatWorkspaceViewTests
         }, omitsZeroKeys: true) with { ActivatedBoards = new(new(ImmutableDictionary<int, ImmutableHashSet<int>>.Empty.Add(71,
                 ImmutableHashSet.Create(710113, 710112, 710111, 710110, 710095, 710080, 710065, 710050, 710035))),
                 NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"),
-            Equipment = new(new([ExampleMace(), ExampleEarrings()]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"), PointPools = [new(DaevanionBudgetPool.Normal, Total: 376, Status: NetworkCombatSourceStatus.Complete)] },
+            Equipment = new(new([SeasonTwoMace(), ExampleEarrings()]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"), PointPools = [new(DaevanionBudgetPool.Normal, Total: 376, Status: NetworkCombatSourceStatus.Complete)] },
             faction: Factions.Asmodian);
         var wwwroot = Path.Combine(repository, "src", "Soulcrest.App", "wwwroot");
         var css = string.Join("\n", new[] { "css/app.css", "combat-score-calculator.css", "daevanion-calculator.css", "daevanion-board.css", "pantheon.css", "css/arcana.css", "css/skill-planner.css" }
@@ -665,7 +685,7 @@ public sealed class CombatWorkspaceViewTests
                 {
                     demo = new(new() { [17060000] = new(Gear: 1) }, new()
                     {
-                        ["weapon"] = new("Splendent Ebony Dragon Lord Mace",
+                        ["weapon"] = new("Splendent Horned Dragon Lord Mace",
                             ["Weapon Damage Boost", "", "Multi-hit Chance", "", "Combat Speed"], "Damage Boost")
                     });
                 }

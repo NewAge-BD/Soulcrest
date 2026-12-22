@@ -364,7 +364,15 @@ public static class DiagnosticContributors
             "loot-pve" or "loot-lifeskill" or "loot-sessions" or "loot-statistics" => Loot(),
             "combat-arcana" or "combat-skill-planner" => Existing<ArcanaDraft>() is not { } draft ? Missing() : draft.Health is { } health
                 ? Result(health.Valid ? DiagnosticStatus.Healthy : DiagnosticStatus.Warning,
-                    ("cards", health.Cards), ("skills", health.Skills), ("goals", health.Goals), ("elapsedMs", health.ElapsedMs))
+                    ("cards", health.Cards), ("skills", health.Skills), ("goals", health.Goals), ("elapsedMs", health.ElapsedMs),
+                    ("manualClass", draft.Selection.Length > 0), ("panelOverlay", draft.PanelOverlayEnabled),
+                    ("panelStage", draft.PanelHealth?.Stage), ("panelReads", draft.PanelHealth?.Reads),
+                    ("panelRows", draft.PanelHealth?.Rows), ("panelLevelsRead", draft.PanelHealth?.Levels),
+                    ("panelMisses", draft.PanelHealth?.Misses), ("panelWidth", draft.PanelHealth?.Width),
+                    ("panelHeight", draft.PanelHealth?.Height),
+                    ("targetBuildShown", draft.ShowTargetBuild), ("wornSetsDetected", Enum.GetValues<Soulcrest.Core.Combat.ArcanaCard>().Count(card => draft.WornSet(card) != null)), ("arcanaSetsKnown", draft.OwnLoadouts?.Sets.Count), ("activeArcanaSet", draft.OwnLoadouts?.Active), ("shownArcanaSet", draft.ShownLoadout),
+                    ("heldSoulbinds", draft.Build.Held?.Values.Sum(h => h?.Count(id => id > 0) ?? 0) ?? 0), ("wornCards", draft.Match?.Cards), ("wornSkillsKept", draft.Match?.Kept), ("wornSkillsCompared", draft.Match?.Lines),
+                    ("ownPlan", draft.PresetProfile is not null), ("presets", draft.Presets.Count), ("presetChanged", draft.PresetChanged))
                 : Result(DiagnosticStatus.Waiting, ("calculated", false)),
             "character" => Character(), "combat-skills" => Skills(),
             "crafting-calculator" or "crafting-dependency-map" => Crafting(),
@@ -536,6 +544,9 @@ public static class DiagnosticContributors
                 ("uiLanguage", Language(settings.UiLanguage)), ("nameLanguage", Language(settings.NameLanguage)),
                 ("tutorialCompleted", settings.TutorialDone), ("tutorialOpen", ui?.TutorialOpen),
                 ("mapRegionConfigured", settings.MapRegion is not null), ("recentStalls", stalls.Count),
+                ("mainWindowVisible", Existing<MainWindowVisibility>()?.IsVisible),
+                ("deferredPageUpdates", Existing<MainWindowVisibility>()?.Deferred),
+                ("gameWindowSearches", Soulcrest.App.Capture.MonitorCapture.GameWindowSearches),
                 ("longestStallMs", stalls.Count == 0 ? null : stalls.Max(stall => stall.Duration.TotalMilliseconds)),
                 ("mapDataAvailable", Existing<ProgressService>()?.MapDataDirectory is not null));
         }
@@ -588,7 +599,7 @@ public static class DiagnosticContributors
                 ("running", map.Running), ("found", map.Found), ("paused", map.Paused), ("fps", map.Fps),
                 ("mode", EnumValue(map.Mode)), ("regionConfigured", map.Region is not null),
                 ("previewAvailable", map.PreviewDataUrl is not null), ("positionAvailable", map.Position is not null),
-                ("worldMapOpen", map.WorldMapOpen), ("escMenuOpen", map.EscMenuOpen),
+                ("worldMapOpen", map.WorldMapOpen), ("escMenuOpen", map.EscMenuOpen), ("loadedMaps", map.LoadedMapCount),
                 ("worldStatus", world is null ? null : EnumValue(world.Status)),
                 ("worldKind", world is null ? null : EnumValue(world.Kind)),
                 ("worldObservedAtUtc", world?.ObservedAt?.ToUniversalTime()));
@@ -790,6 +801,7 @@ public static class DiagnosticContributors
                 ("liveMarketAverageFallbackEnabled", liveMarket?.AverageFallbackEnabled),
                 ("liveMarketCurrentRows", liveMarket?.CurrentRows), ("liveMarketAverageRows", liveMarket?.AverageRows),
                 ("liveMarketPricedRows", liveMarket?.PricedRows), ("liveMarketUnknownRows", liveMarket?.UnknownRows),
+                ("liveMarketUnclassifiedRows", liveMarket?.UnclassifiedRows),
                 ("liveMarketSamples", liveMarket?.AverageSamples), ("liveMarketLoading", liveMarket?.Loading),
                 ("liveMarketStale", liveMarket?.Stale), ("liveMarketWindowStart", liveMarket?.AverageWindowStart),
                 ("liveMarketWindowEnd", liveMarket?.AverageWindowEnd));
@@ -849,16 +861,24 @@ public static class DiagnosticContributors
                         && row.Qualification == Soulcrest.Core.Combat.CharacterDisplayStatQualification.TableInferred)),
                     ("omittedZeroValues", snapshot.DisplayStats.Rows.Count(row => row.Value is not null
                         && row.Inputs.Any(input => input.IsOmittedZero))),
+                    ("savedStatProfiles", Existing<ExplorationService>()?.SavedStatProfiles),
+                    ("savedStatStorageError", Existing<ExplorationService>()?.StatStorageError),
                     ("hpMaximumKnown", snapshot.HpMaximum.Value is not null), ("mpMaximumKnown", snapshot.MpMaximum.Value is not null),
                     ("evaluationAvailable", snapshot.Breakdown is not null), ("missingRequirements", snapshot.MissingRequirements.Count)),
                 "combat-wings" => Domain(snapshot.WingOwnership, ("ownedWings", snapshot.WingOwnership.Value?.Wings.Count),
+                    ("catalogueWings", Components.CombatWingDisplayCatalog.Default.Count),
+                    ("ownedWingsMissingInCatalogue", snapshot.WingOwnership.Value?.Wings.Keys.Count(id => Components.CombatWingDisplayCatalog.Default.Find(id) is null)),
                     ("equipmentStatus", EnumValue(snapshot.EquippedWing.Status)), ("equipmentFresh", snapshot.EquippedWing.IsFresh)),
                 "combat-gear" => Domain(snapshot.Equipment, ("equipmentItems", snapshot.Equipment.Value?.Items.Length),
+                    ("unidentifiedItems", snapshot.Equipment.Value is { } worn
+                        ? Components.GearPresentation.UnidentifiedItems(worn.Items) : null),
                     ("unknownRollStats", snapshot.Equipment.Value is { } equipment
                         ? Components.GearPresentation.UnknownStats(equipment.Items.Select(item => item.Detail)) : null),
                     ("abnormalStatus", EnumValue(snapshot.Abnormals.Status)), ("abnormalsFresh", snapshot.Abnormals.IsFresh)),
                 "combat-pets" => Domain(snapshot.Pets, ("collectionAvailable", Existing<ProgressService>() is not null)),
                 "combat-titles" => Domain(snapshot.Titles, ("ownedTitles", snapshot.TitleOwnership.Value?.Count),
+                    ("catalogueTitles", Components.CombatTitleDisplayCatalog.Default.Count),
+                    ("ownedTitlesMissingInCatalogue", snapshot.TitleOwnership.Value?.Count(id => Components.CombatTitleDisplayCatalog.Default.Find(id) is null)),
                     ("ownershipStatus", EnumValue(snapshot.TitleOwnership.Status)), ("equippedCategories", snapshot.Titles.Value?.EquippedByCategory.Count)),
                 _ => throw new InvalidOperationException("Unexpected combat feature.")
             };
@@ -925,8 +945,13 @@ public static class DiagnosticContributors
             return Result(snapshot.State.Issues.Length > 0 || snapshot.State.HistoryGap ? DiagnosticStatus.Warning
                 : snapshot.IsLive ? DiagnosticStatus.Healthy : snapshot.IsHistorical ? DiagnosticStatus.Warning : DiagnosticStatus.Waiting,
                 ("live", snapshot.IsLive), ("historical", snapshot.IsHistorical), ("hasProgressEvidence", snapshot.HasProgressEvidence),
-                ("observedFamilies", snapshot.State.ObservedFamilyIds.Count), ("observedCounters", snapshot.State.ObservedValues.Count),
+                ("observedFamilies", snapshot.State.ObservedFamilyIds.Count),
+                ("contradictoryFamilies", snapshot.State.Progress.Families.Values.Count(family => family.Status == Soulcrest.Core.Combat.CombatKnowledgeStatus.Conflict)),
+                ("foreignHistoryFacts", snapshot.State.ForeignMilestones),
+                ("catalogueFamilies", Components.CombatAchievementDisplayCatalog.Default.Achievements.Count),
+                ("observedFamiliesMissingInCatalogue", snapshot.State.ObservedFamilyIds.Count(id => Components.CombatAchievementDisplayCatalog.Default.Find(id) is null)), ("observedCounters", snapshot.State.ObservedValues.Count),
                 ("historyGap", snapshot.State.HistoryGap), ("saving", snapshot.State.Saving), ("issues", snapshot.State.Issues.Length),
+                ("checkpointWrites", source.StorageActivity.Writes), ("fullHistoryReads", source.StorageActivity.FullReads),
                 ("trackerRows", tracker?.Rows.Length), ("trackerLive", tracker?.IsLive),
                 ("observedAtUtc", snapshot.State.ObservedAt?.ToUniversalTime()));
         }
@@ -938,6 +963,9 @@ public static class DiagnosticContributors
             var snapshot = source.PantheonSnapshot;
             return Domain(snapshot.Decorations, ("sourceRunning", source.Running),
                 ("ownBound", snapshot.Character is not null), ("decorations", snapshot.Decorations.Value?.Decorations.Count),
+                ("catalogueDecorations", Soulcrest.Core.Pantheon.PantheonCatalog.Default.Items.Count),
+                ("ownedDecorationsMissingInCatalogue", snapshot.Decorations.Value?.Decorations.Keys
+                    .Count(id => Soulcrest.Core.Pantheon.PantheonCatalog.Default.Find(id) is null)),
                 ("presentationServiceAvailable", Existing<PantheonStateService>() is not null));
         }
 

@@ -1,4 +1,6 @@
+using System.Collections;
 using System.Drawing;
+using System.Reflection;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Services;
@@ -7,7 +9,7 @@ using Xunit;
 namespace Soulcrest.App.Tests;
 
 [Collection("Settings file")]
-public sealed class DetectedMapContextTests : IDisposable
+public sealed class DetectedMapContextTests : IDisposable, IClassFixture<DetectedMapContextTests.ReferenceCache>
 {
     private static readonly Rectangle SmallMap = new(1792, 960, 518, 469);
     private static readonly Rectangle Screen = new(0, 0, 2560, 1440);
@@ -30,6 +32,23 @@ public sealed class DetectedMapContextTests : IDisposable
         Assert.Null(tracking.DetectedMap);
         Assert.Null(tracking.Position);
         Assert.False(tracking.Running);
+    }
+
+    [RequiresFact(TestRequirement.MapData)]
+    public void MatchFinishedAfterTheFrameAgeLimitIsDiscardedAndTheNextFrameIsFound()
+    {
+        using var capture = new GameCaptureService();
+        using var tracking = Tracker(capture);
+        using var normal = Frame("live-2026-10-03-screen.png");
+        // Exactly what a loaded computer does to a search: the picture is too old once it finishes.
+        tracking.SearchStartedForTests = (_, _) => Thread.Sleep(MapTrackingService.MaximumFrameAge + TimeSpan.FromMilliseconds(50));
+        tracking.ProcessMiniMapFrame(SmallMap, Screen, normal, CancellationToken.None);
+        Assert.Null(tracking.Position);
+        Assert.Null(tracking.DetectedMap);
+        tracking.SearchStartedForTests = null;
+        tracking.ProcessMiniMapFrame(SmallMap, Screen, normal, CancellationToken.None);
+        Assert.NotNull(tracking.Position);
+        Assert.NotNull(tracking.DetectedMap);
     }
 
     [RequiresFact(TestRequirement.MapData)]
@@ -133,6 +152,7 @@ public sealed class DetectedMapContextTests : IDisposable
         var context = new WorldContextService();
         using var capture = new GameCaptureService();
         using var tracking = new MapTrackingService(settings, new ProgressService(), capture, context);
+        LoadReferences(tracking);
         var invalidated = false;
         // SIFT has succeeded when the remembered zoom changes, but publication has not happened.
         // This deterministic notification reproduces a concurrent load/stop at that boundary.
@@ -266,7 +286,42 @@ public sealed class DetectedMapContextTests : IDisposable
         settings.Current.LootTrackingEnabled = false;
         settings.Current.LastMap = "verteron";
         settings.Current.MiniMapZoom = null;
-        return new(settings, new ProgressService(), capture, context);
+        var tracking = new MapTrackingService(settings, new ProgressService(), capture, context);
+        LoadReferences(tracking);
+        return tracking;
+    }
+
+    /// <summary>
+    /// Loads the coarse reference before the first picture, as the running app does in the background. Loaded
+    /// inside the first search it counted towards the two-second frame age, and the match was discarded.
+    /// </summary>
+    private static void LoadReferences(MapTrackingService tracking, bool fine = false)
+    {
+        if (TestPrerequisites.MapDataDirectory is null) return; // the tests that need the package are skipped
+        object? Private(string method, params object?[] arguments) => typeof(MapTrackingService)
+            .GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(tracking, arguments);
+        object Locators(string field) => typeof(MapTrackingService)
+            .GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tracking)!;
+        var map = ((IEnumerable)Private("LoadMaps")!).Cast<object>()
+            .FirstOrDefault(definition => (string)definition.GetType().GetProperty("Id")!.GetValue(definition)! == "verteron");
+        if (map is null) return;
+        Private("Load", map, map.GetType().GetProperty("CoarseZoom")!.GetValue(map), Locators("_coarse"), CancellationToken.None);
+        if (fine)
+            Private("Load", map, map.GetType().GetProperty("FineZoom")!.GetValue(map), Locators("_fine"), CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Builds both reference files once. A found map loads the fine one in the background; without the file
+    /// every test started its own keypoint build, and the leftovers slowed down the following tests.
+    /// </summary>
+    public sealed class ReferenceCache
+    {
+        public ReferenceCache()
+        {
+            using var capture = new GameCaptureService();
+            using var tracking = new MapTrackingService(new SettingsService(), new ProgressService(), capture);
+            LoadReferences(tracking, fine: true);
+        }
     }
 
     private static Mat Frame(string name)

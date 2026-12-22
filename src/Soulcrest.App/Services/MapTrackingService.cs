@@ -718,7 +718,7 @@ public sealed partial class MapTrackingService : IDisposable
                     lastRegion = null;
                     previousMainCapture = default;
                     Pause();
-                    await WaitForContextChangeAsync(token, suspended: true);
+                    await WaitSuspendedAsync(detecting, token);
                     continue;
                 }
                 var visualGeneration = ContextGeneration;
@@ -893,6 +893,7 @@ public sealed partial class MapTrackingService : IDisposable
                     DetectionInterval = interval;
                     if (Stopwatch.GetElapsedTime(lastSubmit).TotalMilliseconds >= interval)
                     {
+                        ReleaseUnusedMaps(); // no detection in flight here
                         stillRuns = Found && !flowLost && motion < StillPixels ? stillRuns + 1 : 0;
                         motion = 0;
                         flowLost = false;
@@ -1132,6 +1133,7 @@ public sealed partial class MapTrackingService : IDisposable
         // half the cost (114 → 57 ms, live captures 2026-10-03). Each locator always gets the same size,
         // so its local search stays consistent; the coarse search for a lost position keeps full size.
         if (!IsCurrentMapContext(contextGeneration)) return;
+        MarkMapUsed(candidate);
         SearchStartedForTests?.Invoke(candidate, false);
         var fix = LocateAt(locator, frame, locator == fineLocator ? FineFrameScaleFor(region.Size) : 1.0);
         if (fix is not null && candidate != _currentMap && fix.Inliers < SwitchMinInliers)
@@ -1421,9 +1423,10 @@ public sealed partial class MapTrackingService : IDisposable
         return !small.Contains(bounds) && (bounds.Width > region.Width * 1.3f || bounds.Height > region.Height * 1.3f);
     }
 
-    /// <summary>Own locator per map for the world map (search state apart from the small map's).</summary>
+    /// <summary>Own locator per map for the world map: search state apart from the small map's, same reference and index.</summary>
     private MapLocator WorldLocator(MapDefinition definition, CancellationToken token)
     {
+        MarkMapUsed(definition.Id);
         lock (_gate)
         {
             if (_world.TryGetValue(definition.Id, out var existing))
@@ -1584,6 +1587,7 @@ public sealed partial class MapTrackingService : IDisposable
                 return raced;
             }
             into[definition.Id] = locator;
+            MarkMapUsed(definition.Id);
         }
         return locator;
     }

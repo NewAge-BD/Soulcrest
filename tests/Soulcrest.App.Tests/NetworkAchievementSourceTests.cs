@@ -45,7 +45,7 @@ public sealed class NetworkAchievementSourceTests
         await Drain(fixture.Network);
         var received = new ConcurrentQueue<NetworkAchievementObservation>();
         fixture.Network.AchievementObserved += received.Enqueue;
-        fixture.Send(Rows(true, (Family, 4, 0)), 4);
+        fixture.Enter(Rows(true, (Family, 4, 0)), 4);
         fixture.Send(Rows(false, (Family, 5, 0)), 5);
         fixture.Send(Reward(1), 6);
         fixture.Send(Reward(1), 7); // Duplicate and regressive ACKs have no authority to refresh facts.
@@ -54,7 +54,8 @@ public sealed class NetworkAchievementSourceTests
         fixture.Send(Rows(false, (Family, 9, 0)), 9, "synthetic-other");
         await Drain(fixture.Network);
 
-        var events = received.ToArray();
+        // The entry itself first invalidates the previous source.
+        var events = received.Where(item => item.Kind != NetworkAchievementObservationKind.Invalidated).ToArray();
         Assert.Equal(new[] { NetworkAchievementObservationKind.Baseline, NetworkAchievementObservationKind.Update,
             NetworkAchievementObservationKind.Reward }, events.Select(item => item.Kind));
         Assert.Equal(new[] { 4, 5, 5 }, events.Select(item => item.Domain.Value!.Achievements[Family].Count));
@@ -71,14 +72,14 @@ public sealed class NetworkAchievementSourceTests
     {
         using var fixture = new Fixture();
         fixture.Login();
-        fixture.Send(Rows(true, (Family, 4, 0)), 4);
+        fixture.Enter(Rows(true, (Family, 4, 0)), 4);
         await Drain(fixture.Network);
         var received = new ConcurrentQueue<NetworkAchievementObservation>();
         fixture.Network.AchievementObserved += item =>
         {
             if (item.Kind != NetworkAchievementObservationKind.Update) return;
             fixture.Send(Own(character: 102, entity: 301), 6);
-            fixture.Send(Rows(true, (999999, 12, 0)), 7);
+            fixture.Enter(Rows(true, (999999, 12, 0)), 7, character: 102, entity: 301);
         };
         fixture.Network.AchievementObserved += received.Enqueue;
         fixture.Send(Rows(false, (Family, 5, 0)), 5);
@@ -104,7 +105,7 @@ public sealed class NetworkAchievementSourceTests
     {
         using var fixture = new Fixture();
         fixture.Login();
-        fixture.Send(Rows(true, (Family, 5, 0)), 4);
+        fixture.Enter(Rows(true, (Family, 5, 0)), 4);
         await Drain(fixture.Network);
         var before = fixture.Network.AchievementSnapshot;
         var received = new ConcurrentQueue<NetworkAchievementObservation>();
@@ -112,14 +113,16 @@ public sealed class NetworkAchievementSourceTests
         switch (boundary)
         {
             case "gap": fixture.Network.ProcessProgressGap("synthetic-own", capturedAtUtc: At.AddSeconds(5)); break;
-            case "conflict": fixture.Send([0x83, 0x56], 5); break;
+            case "conflict": fixture.Enter([0x83, 0x56], 5); break;
             case "stop": fixture.Network.Stop(); break;
             case "dispose": fixture.Network.Dispose(); break;
         }
         fixture.Send(Reward(1), 6);
         await Drain(fixture.Network);
         var last = received.Last();
-        Assert.Equal(NetworkAchievementObservationKind.Invalidated, last.Kind);
+        // An unreadable entry list replaces the invalidated source with an explicit conflict.
+        Assert.Equal(boundary == "conflict" ? NetworkAchievementObservationKind.Baseline
+            : NetworkAchievementObservationKind.Invalidated, last.Kind);
         Assert.False(last.Domain.IsFresh);
         Assert.Equal(101, last.Character!.Identity.CharacterId);
         Assert.Equal(0, before.Domain.Value!.Achievements[Family].RewardedStep);
@@ -135,11 +138,12 @@ public sealed class NetworkAchievementSourceTests
         var received = new ConcurrentQueue<NetworkAchievementObservation>();
         fixture.Network.AchievementObserved += _ => throw new InvalidOperationException("Synthetic failure");
         fixture.Network.AchievementObserved += received.Enqueue;
-        fixture.Send(Rows(true, (Family, 4, 0)), 4);
+        fixture.Enter(Rows(true, (Family, 4, 0)), 4);
         fixture.Send(Rows(false, (Family, 5, 0)), 5);
         await Drain(fixture.Network);
-        Assert.Equal(2, received.Count);
-        Assert.Equal(2, fixture.Network.AchievementDiagnostics.SubscriberFailures);
+        Assert.Contains(received, item => item.Kind == NetworkAchievementObservationKind.Baseline);
+        Assert.Contains(received, item => item.Kind == NetworkAchievementObservationKind.Update);
+        Assert.Equal(received.Count, fixture.Network.AchievementDiagnostics.SubscriberFailures);
     }
 
     [Fact]
@@ -147,7 +151,7 @@ public sealed class NetworkAchievementSourceTests
     {
         using var fixture = new Fixture();
         fixture.Login();
-        fixture.Send(Rows(true, (Family, 1, 0)), 4);
+        fixture.Enter(Rows(true, (Family, 1, 0)), 4);
         await Drain(fixture.Network);
         var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
@@ -190,18 +194,18 @@ public sealed class NetworkAchievementSourceTests
         fixture.Send([0x33, 0x36], 0, "synthetic-other");
         fixture.Send(Rows(true, (Family, 3, 0)), 0, "synthetic-other");
         fixture.Login();
-        fixture.Send(Rows(true, (Family, 4, 0)), 4);
+        fixture.Enter(Rows(true, (Family, 4, 0)), 4);
         fixture.Send(Rows(false, (Family, 5, 0)), 5);
         fixture.Send(Reward(1), 6);
         await Drain(fixture.Network);
         var diagnostics = fixture.Network.AchievementDiagnostics;
         Assert.Equal(1, diagnostics.Entry3620Framed);
         Assert.Equal(1, diagnostics.Entry3620Parsed);
-        Assert.Equal(1, diagnostics.Own3621Framed);
-        Assert.Equal(1, diagnostics.Own3621Parsed);
-        Assert.Equal(2, diagnostics.Own3633Framed);
-        Assert.Equal(1, diagnostics.Own3633Parsed);
-        Assert.Equal(1, diagnostics.OwnBindings);
+        Assert.Equal(2, diagnostics.Own3621Framed);
+        Assert.Equal(2, diagnostics.Own3621Parsed);
+        Assert.Equal(3, diagnostics.Own3633Framed);
+        Assert.Equal(2, diagnostics.Own3633Parsed);
+        Assert.Equal(2, diagnostics.OwnBindings);
         Assert.Equal(2, diagnostics.Lists5683Framed);
         Assert.Equal(1, diagnostics.AcceptedBaselines);
         Assert.Equal(1, diagnostics.AcceptedUpdates);
@@ -209,7 +213,7 @@ public sealed class NetworkAchievementSourceTests
         Assert.True(diagnostics.CharacterBound);
         Assert.True(diagnostics.SourceFresh);
         var report = DiagnosticsService.FormatAchievementIngressDiagnostics(diagnostics);
-        Assert.Contains("Own3633Framed: 2; Own3633Parsed: 1; OwnBindings: 1", report);
+        Assert.Contains("Own3633Framed: 3; Own3633Parsed: 2; OwnBindings: 2", report);
         Assert.DoesNotContain("SyntheticAlpha", report);
         Assert.DoesNotContain("synthetic-own", report);
         Assert.DoesNotContain("SyntheticAlpha", fixture.Network.AchievementSnapshot.ToString());
@@ -234,6 +238,9 @@ public sealed class NetworkAchievementSourceTests
         }
         internal void Send(byte[] message, int second, string stream = "synthetic-own") =>
             Network.ProcessProgressMessage(stream, message, At.AddSeconds(second));
+        /// <summary>The server sends full lists only before the entry that confirms their character.</summary>
+        internal void Enter(byte[] list, int second, string stream = "synthetic-own", long character = 101, uint entity = 300)
+        { Send(list, second, stream); Send(Prepare(), second, stream); Send(Own(character, entity), second, stream); }
         internal void Login() { Send(Candidate(), 0); Send(Prepare(), 1); Send(Own(), 3); }
         public void Dispose() { Network.Dispose(); Directory.Delete(_root, true); }
     }

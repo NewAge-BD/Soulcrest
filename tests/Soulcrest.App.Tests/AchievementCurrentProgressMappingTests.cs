@@ -40,7 +40,7 @@ public sealed class AchievementCurrentProgressMappingTests
             403100600, 403100700, 403100800, 403100900, 403101000, 403101100, 403101200, 403101300,
             403101400, 403101500, 403101600, 403101700, 420100100, 420100200, 420100600, 420100800,
             420101300, 420101400, 421106200, 422100200, 422100300, 422100400, 422100500, 422100600,
-            422100700, 422100800, 422100900, 422101000, 430100300, 430100400, 430100500, 430100600,
+            422100700, 422100800, 422100900, 422101000, 422101400, 430100300, 430100400, 430100500, 430100600,
             430100700, 430100800, 431100300, 431100400, 431100500, 431100600, 431100700, 431100800,
             432100300, 432100400, 432100500, 432100600, 432100700, 432100800, 433100300, 433100400,
             433100500, 433100600, 433100700, 433100800, 434100300, 434100400, 434100500, 434100600,
@@ -50,7 +50,7 @@ public sealed class AchievementCurrentProgressMappingTests
             443100200, 443100300, 443100400, 444100100, 445100100, 445100400, 445100700, 445101000,
             445101300 }.Concat(bindings).Order(),
             catalog.Families.Where(family => family.ModelCurrentState).Select(family => family.Id).Order());
-        Assert.Equal(330, catalog.Families.Count(family => family.CounterSemantics == AchievementProgressCounterSemantics.Cumulative));
+        Assert.Equal(350, catalog.Families.Count(family => family.CounterSemantics == AchievementProgressCounterSemantics.Cumulative));
         var triniel = catalog.FindFamily(Triniel)!;
         var rare = catalog.FindFamily(Rare)!;
         Assert.Equal(AchievementProgressCounterSemantics.CurrentState, triniel.CounterSemantics);

@@ -19,11 +19,11 @@ public sealed class CombatAchievementFactionCatalogTests
         Assert.Equal(26425393, catalog.MetadataBuild);
         Assert.Equal(definitions.MetadataBuild, catalog.MetadataBuild);
         Assert.Equal(display.MetadataBuild, catalog.MetadataBuild);
-        Assert.Equal(6428, catalog.Definitions.Count);
-        Assert.Equal(17316, catalog.Definitions.Sum(row => row.StageIds.Count));
+        Assert.Equal(6468, catalog.Definitions.Count);
+        Assert.Equal(17474, catalog.Definitions.Sum(row => row.StageIds.Count));
         Assert.Equal(794, catalog.Definitions.Count(row => row.Faction == CombatAchievementFaction.All));
-        Assert.Equal(2884, catalog.Definitions.Count(row => row.Faction == CombatAchievementFaction.Elyos));
-        Assert.Equal(2750, catalog.Definitions.Count(row => row.Faction == CombatAchievementFaction.Asmodian));
+        Assert.Equal(2904, catalog.Definitions.Count(row => row.Faction == CombatAchievementFaction.Elyos));
+        Assert.Equal(2770, catalog.Definitions.Count(row => row.Faction == CombatAchievementFaction.Asmodian));
         Assert.DoesNotContain(catalog.Definitions, row => row.Faction == CombatAchievementFaction.Unknown);
         Assert.Equal(definitions.Definitions.Select(row => row.Id).Order(), catalog.Definitions.Select(row => row.Id).Order());
         Assert.All(catalog.Definitions, row =>

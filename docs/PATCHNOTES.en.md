@@ -2,6 +2,32 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.20.0 – 2026-12-22
+
+- **New:** Presets per character. Skill Planner, soulbinds, Arcana and accessory targets now belong to
+  the character instead of the class and can be saved under your own names, up to 20 per character.
+  The list shows the skills each preset plans at level 20.
+- **New:** The character pages can also show your other saved characters. Overlays stay with the
+  logged-in character.
+- **New:** The Arcana tab shows your three Arcana sets and which one is active. One click switches
+  between a set and your target build. Missing skills are listed below each card.
+- **New:** Stat Overview is saved per character and stays visible when the game is not running.
+- **New:** Season 2 content: 234 gear pieces including Horned Dragon Lord, names and icons for more
+  than 1,100 loot items, 24 wings, 44 titles, 40 achievements and 5 Pantheon decorations.
+- **Improved:** The Arcana overlay recognizes cards more reliably and also reads the tooltip in the
+  enhancement menu. Green means exactly on target level, yellow above it, orange not there yet.
+- **Improved:** The Arcana calculator keeps as many of your equipped skills on their card as possible.
+- **Improved:** Soulcrest uses less memory, and the overlays stutter less often.
+- **Improved:** Cradle of Nihility and Submerged Life Temple (stages 1 to 3) now count as available
+  for pets. Maxed pets with a dungeon source appear green at the Black Cloud Merchant.
+- **Fixed:** When switching characters, titles, wings, Pantheon, achievements and CP sometimes ended up
+  on the previous character. The next login corrects entries that were already saved wrong.
+- **Fixed:** Attack, Defense, Accuracy, Evasion and critical stats were missing in Stat Overview for
+  every class except Cleric.
+- **Fixed:** Market Kina left out prices, mostly for new Season 2 items.
+- **Fixed:** Gear and Arcana sets no longer count as outdated after a map change.
+- **Fixed:** Text in other overlays could shift as soon as Genus Insight was shown.
+
 ## 0.19.1 – 2026-12-22
 
 - **Improved:** Animations in the live overlays run much more smoothly, at up to 60 instead of

@@ -83,11 +83,20 @@ public sealed class WorldMapInteractionTests : IDisposable
         typeof(RouteOverlayForm).GetMethod("Present", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(overlay, [frame]);
         overlay.Update();
         var marker = new Point(overlay.Left + 112, overlay.Top + 100);
-        Assert.Equal(behind.Handle, WindowFromPoint(marker));
+        Assert.Equal(behind.Handle, HitWindow(behind, overlay));
         host.SetOverlayInteractionEnabled(true);
-        Assert.Equal(behind.Handle, WindowFromPoint(marker));
+        Assert.Equal(behind.Handle, HitWindow(behind, overlay));
         Assert.Empty(overlay.OwnedForms);
         AssertPassive(overlay);
+
+        using var foreign = new PassiveTestBackground
+        {
+            FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, TopMost = true,
+            StartPosition = FormStartPosition.Manual, Bounds = behind.Bounds
+        };
+        foreign.Show();
+        Assert.NotEqual(behind.Handle, WindowFromPoint(marker));
+        Assert.Equal(behind.Handle, HitWindow(behind, overlay));
     });
 
     [Theory]
@@ -118,6 +127,55 @@ public sealed class WorldMapInteractionTests : IDisposable
         Assert.NotEqual((nint)0, style & NativeMethods.WS_EX_TRANSPARENT);
         Assert.NotEqual((nint)0, style & NativeMethods.WS_EX_NOACTIVATE);
     }
+
+    /// <summary>
+    /// Window under the drawn marker. A foreign topmost window (game overlay, notification) can cover the test
+    /// windows, and a background process cannot raise its own reliably: only then both move together to another
+    /// place on the screens. A hit on the overlay is never retried.
+    /// </summary>
+    private static nint HitWindow(Form behind, Form overlay)
+    {
+        nint Hit() => WindowFromPoint(new Point(overlay.Left + 112, overlay.Top + 100));
+        var hit = Hit();
+        var places = from screen in Screen.AllScreens
+            let area = screen.WorkingArea
+            from y in Enumerable.Range(0, Math.Max(1, (area.Height - behind.Height) / 100))
+            from x in Enumerable.Range(0, Math.Max(1, (area.Width - behind.Width) / 200))
+            select new Point(area.Left + x * 200, area.Top + y * 100);
+        foreach (var place in places)
+        {
+            if (hit == behind.Handle || hit == overlay.Handle) break;
+            behind.Location = place;
+            overlay.Location = place;
+            hit = Hit();
+        }
+        Assert.True(hit == behind.Handle, $"Hit {(hit == overlay.Handle ? "the overlay itself" : Describe(hit))} instead of the window behind the overlay.");
+        return hit;
+    }
+
+    /// <summary>Class, process and style only: titles of foreign windows can be private.</summary>
+    private static string Describe(nint window)
+    {
+        var name = new System.Text.StringBuilder(128);
+        _ = GetClassName(window, name, name.Capacity);
+        _ = GetWindowThreadProcessId(window, out var process);
+        _ = GetWindowRect(window, out var bounds);
+        var own = process == Environment.ProcessId ? Control.FromHandle(window)?.GetType().Name ?? "own window" : "foreign process " + process;
+        return $"{name} ({own}, style {NativeMethods.GetWindowLongPtr(window, NativeMethods.GWL_EXSTYLE):x}, " +
+            $"{bounds.Left},{bounds.Top}-{bounds.Right},{bounds.Bottom})";
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowBounds { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(nint window, System.Text.StringBuilder name, int capacity);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint window, out int process);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(nint window, out WindowBounds bounds);
 
     [DllImport("user32.dll")]
     private static extern nint WindowFromPoint(Point point);

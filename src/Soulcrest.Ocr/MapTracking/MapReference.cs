@@ -1,6 +1,7 @@
 using System.Text;
 using OpenCvSharp;
 using OpenCvSharp.Features2D;
+using OpenCvSharp.Flann;
 
 namespace Soulcrest.Ocr.MapTracking;
 
@@ -12,6 +13,9 @@ namespace Soulcrest.Ocr.MapTracking;
 public sealed class MapReference : IDisposable
 {
     private const string Magic = "SCMAPREF3";
+    private readonly object _indexGate = new();
+    private FlannBasedMatcher? _index;
+    private bool _disposed;
 
     private MapReference(string mapId, int width, int height, double worldPerPixel, Point2f[] points, float[] descriptors)
     {
@@ -223,5 +227,47 @@ public sealed class MapReference : IDisposable
         return bytes.Length == length ? new UTF8Encoding(false, true).GetString(bytes) : null;
     }
 
-    public void Dispose() => Descriptors.Dispose();
+    /// <summary>
+    /// Builds the search index over all keypoints once. Every locator of this reference shares it: OpenCV
+    /// copies the descriptors twice per index, so one index per locator held another ~330 MB for all maps.
+    /// </summary>
+    internal void PrepareIndex()
+    {
+        lock (_indexGate) Index();
+    }
+
+    /// <summary>The two nearest reference keypoints per frame descriptor; one search at a time.</summary>
+    internal DMatch[][] MatchGlobal(Mat descriptors)
+    {
+        lock (_indexGate) return Index().KnnMatch(descriptors, 2);
+    }
+
+    private FlannBasedMatcher Index()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_index is { } ready) return ready;
+        var index = new FlannBasedMatcher(new KDTreeIndexParams(4), new SearchParams(64));
+        try
+        {
+            index.Add([Descriptors]);
+            index.Train();
+        }
+        catch
+        {
+            index.Dispose();
+            throw;
+        }
+        return _index = index;
+    }
+
+    public void Dispose()
+    {
+        lock (_indexGate)
+        {
+            _disposed = true;
+            _index?.Dispose();
+            _index = null;
+            Descriptors.Dispose();
+        }
+    }
 }

@@ -16,7 +16,7 @@ public sealed class CombatTitleDisplayCatalogTests
     {
         var catalog = CombatTitleDisplayCatalog.Default;
         Assert.Equal(26425393, catalog.MetadataBuild);
-        Assert.Equal(1517, catalog.Count);
+        Assert.Equal(1561, catalog.Count);
         Assert.Equal("Draped in Sky", catalog.Name(11010001));
         Assert.Equal("Himmelsbekleidet", catalog.Name(11010001, "de"));
         Assert.Null(catalog.Name(0)); Assert.Null(catalog.Name(999999));

@@ -163,11 +163,10 @@ public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
             var entry = new ExchangeLootValuationEntry(committed.CanonicalSessionId, committed.ProfileId,
                 fact.Id, id, item.Quantity, fact.At, committed.MarketProfile with { }, ExchangeLootValueStatus.Pending);
             if (_entries.ContainsKey(FullKey(entry))) continue;
-            var facts = MonsterLootItemCatalog.Default.TradeFacts(id);
             if (!entry.Model.HasServerSelection) entry = Unknown(entry, "market-not-selected");
             else if (!entry.Model.HasValidFees) entry = Unknown(entry, "invalid-fee-model");
-            else if (facts.HasTradeCategory is null || facts.ExchangeType == LootItemExchangeType.Unknown)
-                entry = Unknown(entry, "unknown-item-trade-category");
+            // An unknown trade category is no exclusion: only an offer for this exact ID can price it,
+            // and without one the entry becomes unknown after the usual receipt window.
             Put(entry);
         }
     }

@@ -249,11 +249,11 @@
     private async Task Calculate()
     {
         _localFeedback = null;
-        var solution = Planner?.Solution;
+        var demand = Planner?.BoardDemand;
         var job = Draft.ClassId;
         await Plans.CalculateAsync();
         Snapshot = Plans.Snapshot;
-        if (Planner != null && solution == Planner.Solution && Snapshot.Result is { Status: DaevanionOptimizationStatus.Optimal } result &&
+        if (Planner != null && demand == Planner.BoardDemand && Snapshot.Result is { Status: DaevanionOptimizationStatus.Optimal } result &&
             result.ClassId == job) Planner.CompareBoard(job, result.Boards.SelectMany(b => b.NodeIds));
     }
     private IReadOnlyList<DaevanionPriorityDisplayRow> RowsFor(DaevanionPriorityKind kind)

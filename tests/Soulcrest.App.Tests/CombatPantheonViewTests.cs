@@ -37,10 +37,10 @@ public sealed class CombatPantheonViewTests
     {
         await using var fixture = new Fixture(language, faction);
         var html = await fixture.Render(PantheonSnapshot.Empty);
-        Assert.Equal(98, Ids(html).Length);
+        Assert.Equal(103, Ids(html).Length);
         Assert.Equal(17, Regex.Matches(html, "data-pantheon-slot=\"").Count);
         Assert.Equal(17, Regex.Matches(html, "data-slot-known=\"false\"").Count);
-        Assert.Equal(98, Regex.Matches(html, "data-ownership=\"unknown\"").Count);
+        Assert.Equal(103, Regex.Matches(html, "data-ownership=\"unknown\"").Count);
         Assert.DoesNotContain("data-ownership=\"missing\"", html);
         Assert.Contains("data-pantheon-effects-known=\"false\"", html);
         foreach (var filter in new[] { "owned", "missing" })
@@ -60,7 +60,7 @@ public sealed class CombatPantheonViewTests
             Regex.Matches(html, "<button[^>]*data-pantheon-category=\"([^\"]*)\"").Select(match => match.Groups[1].Value));
         foreach (var (category, count) in new[] { ("Colossus", 1), ("Statue", 4), ("Artwork", 12) })
             Assert.Contains("data-pantheon-slot-category=\"" + category + "\" data-slot-count=\"" + count + "\"", html);
-        Assert.Equal(98, Regex.Matches(html, "role=\"listitem\"").Count);
+        Assert.Equal(103, Regex.Matches(html, "role=\"listitem\"").Count);
         Assert.Contains("Pantheon Display Effect", html);
         Assert.DoesNotContain("src=\"\"", html);
         foreach (var item in fixture.Items.Where(item => string.IsNullOrWhiteSpace(item.IconPath)))
@@ -70,7 +70,7 @@ public sealed class CombatPantheonViewTests
         }
         html = await fixture.Click("data-pantheon-category", "Artwork");
         Assert.All(Ids(html), id => Assert.Equal(PantheonDecorCategory.Artwork, PantheonCatalog.Default.Find(id)!.Category));
-        Assert.Equal(79, Ids(html).Length);
+        Assert.Equal(83, Ids(html).Length);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public sealed class CombatPantheonViewTests
         Assert.Contains("data-pantheon-source=\"saved\"", html);
         Assert.DoesNotContain("private-fixture-profile", html);
         Assert.Single(Regex.Matches(html, "data-ownership=\"owned\""));
-        Assert.Equal(97, Regex.Matches(html, "data-ownership=\"missing\"").Count);
+        Assert.Equal(102, Regex.Matches(html, "data-ownership=\"missing\"").Count);
         Assert.Equal(2, Regex.Matches(html, "data-slot-known=\"true\"").Count);
         foreach (var (stat, amount) in new[] { ("Justice", 12), ("Time", 7) })
         {
@@ -112,7 +112,7 @@ public sealed class CombatPantheonViewTests
         });
         Assert.Single(Regex.Matches(html, "data-slot-known=\"true\""));
         Assert.Equal(16, Regex.Matches(html, "data-slot-known=\"false\"").Count);
-        Assert.Equal(98, Regex.Matches(html, "data-ownership=\"unknown\"").Count);
+        Assert.Equal(103, Regex.Matches(html, "data-ownership=\"unknown\"").Count);
         Assert.Contains("data-pantheon-effects-known=\"false\"", html);
         Assert.DoesNotContain("data-pantheon-effect=", html);
         Assert.Contains("data-pantheon-source=\"live\"", html);
@@ -159,7 +159,7 @@ public sealed class CombatPantheonViewTests
         var html = await fixture.Click("data-pantheon-filter", "owned");
         Assert.Equal(owned.Order(), Ids(html).Order());
         html = await fixture.Click("data-pantheon-filter", "missing");
-        Assert.Equal(95, Ids(html).Length); Assert.DoesNotContain(Ids(html), id => owned.Contains(id));
+        Assert.Equal(100, Ids(html).Length); Assert.DoesNotContain(Ids(html), id => owned.Contains(id));
         await fixture.Click("data-pantheon-filter", "all");
         html = await fixture.Click("data-pantheon-category", "Statue");
         Assert.Equal(16, Ids(html).Length);

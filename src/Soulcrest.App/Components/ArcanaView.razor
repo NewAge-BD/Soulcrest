@@ -1,5 +1,6 @@
 @using Soulcrest.Core.Combat
 @using Soulcrest.Core.Daevanion
+@using Soulcrest.App.Overlay
 @using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
 @using static Soulcrest.App.Services.UiText
 
@@ -62,22 +63,68 @@
         </div>
     }
     <div class="arc-title">
-        <h3>@T("Kartenverteilung")</h3>
-        <small><b>◆ @T("Wunschlevel")</b> · @T("Automatisch ergänzt")</small>
+        <h3>@T(ShowWorn ? "Ausgerüstete Arcana" : "Kartenverteilung")</h3>
+        @if (Draft.HasEquipped)
+        {
+            var own = Draft.OwnLoadouts;
+            <div class="arc-switch" role="group" aria-label="@T("Kartenansicht")" title="@(own is null ? T("Die drei Sets werden beim nächsten Einloggen des Charakters gelesen.") : null)">
+                <button type="button" aria-pressed="@(ShowWorn ? "false" : "true")" @onclick="() => Draft.ShowCards(true)">@T("Ziel-Build")</button>
+                <span>@T("Ausgerüstetes Set")</span>
+                @if (own?.Active is null)
+                {
+                    <button type="button" aria-pressed="@(ShowWorn && Draft.ShownLoadout is null ? "true" : "false")" @onclick="() => Draft.ShowLoadout(null)">@T("Aktuell")</button>
+                }
+                @foreach (var number in own?.Sets.Keys.Order() ?? Enumerable.Empty<int>())
+                {
+                    var active = own!.Active == number;
+                    var hint = F("Set {0}", number) + (active ? " · " + T("Gerade ausgerüstet") : "") + (own.Sets[number].Occupied == 0 ? " · " + T("Leer") : "");
+                    <button type="button" class="@(active ? "active" : own.Sets[number].Occupied == 0 ? "empty" : "")" data-arcana-loadout="@number" data-active="@(active ? "true" : "false")"
+                            aria-pressed="@(ShowWorn && Draft.ShownLoadout == number ? "true" : "false")" aria-label="@hint" title="@hint" @onclick="() => Draft.ShowLoadout(number)">@number</button>
+                }
+            </div>
+        }
+        @if (!ShowWorn) { <small><b>◆ @T("Wunschlevel")</b> · @T("Automatisch ergänzt")</small> }
+        @if ((ShowWorn ? Draft.EquippedMatch : Draft.Match) is { } match)
+        {
+            <small class="arc-worn" role="status" data-arcana-match="@match.Kept"
+                   title="@T("Unter gleichwertigen Plänen wird der mit den meisten bereits getragenen Skills gewählt.")">
+                <b>✓ @F("{0} von {1} Skills schon ausgerüstet", match.Kept, match.Lines)</b>
+                @if (match.LevelChanges > 0) { <span> · @F("{0} mit anderem Level", match.LevelChanges)</span> }
+            </small>
+            @if (ShowWorn) { <small class="arc-legend"><b class="exact">✓ @T("Ziel genau erreicht")</b> · <b class="above">✓ @T("Über dem Ziel")</b> · <b class="below">@T("Noch nicht erreicht")</b></small> }
+        }
     </div>
     <div class="arc-cards">
         @foreach (var (card, lines) in Draft.Plan.Cards)
         {
-            var variant = Draft.SelectedSet(card);
+            var detected = ShowWorn ? Draft.EquippedSet(card) : null;
+            var chosen = Draft.SelectedSet(card);
+            var variant = detected ?? chosen;
+            var worn = ShowWorn ? Draft.Equipped.GetValueOrDefault(card) : null;
             var cardName = card == ArcanaCard.Compass ? T("Kompass") : card.ToString();
-            <article @key="card" data-arcana-card="@card" style="background-image:var(--shade),url('@variant.Image(card)')">
+            <article @key="card" data-arcana-card="@card" class="@(ShowWorn && detected is null && worn is null ? "vacant" : "")" style="background-image:var(--shade),url('@variant.Image(card)')">
                 <h4><svg viewBox="0 0 24 24" aria-hidden="true"><path d="@Symbols[(int)card]" /></svg> @cardName <em>+5</em></h4>
+                @if (detected != null)
+                {
+                    // Green with a tick like a reached level, orange as long as the target wants another set.
+                    var same = detected.Id == chosen.Id;
+                    <p class="arc-set @(same ? "exact" : "below")" data-worn-set="@detected.Id" title="@(same ? T("Entspricht dem Ziel-Set") : F("Ziel-Set: {0}", chosen.Name))">@(same ? "✓ " : "")@detected.Name</p>
+                }
+                else if (ShowWorn)
+                {
+                    <p class="arc-set">@T(worn is null ? "—" : "Set nicht erkannt")</p>
+                }
+                else
+                {
                 <select aria-label="@cardName · Set" value="@variant.Id" @onchange="args => Draft.SelectSet(card, args.Value?.ToString())">
                     @foreach (var option in ArcanaSet.For(card))
                     {
                         <option value="@option.Id">@option.Name</option>
                     }
                 </select>
+                }
+                @if (!ShowWorn || detected != null)
+                {
                 <p class="arc-god">
                     <span>@StatName(variant.Stat) <b>@variant.PointsPerStatAtPlusFive</b></span>
                     @if (variant.SecondStat is { } second)
@@ -85,21 +132,59 @@
                         <span>@StatName(second) <b>@variant.PointsPerStatAtPlusFive</b></span>
                     }
                 </p>
-                @foreach (var line in lines)
+                }
+                @if (worn is { Length: > 0 })
                 {
-                    var requested = Draft.Goals.ContainsKey(line.SkillId);
-                    <div class="@(requested ? "target" : "")">
-                        <img src="@Icon(line.SkillId)" alt="" />
-                        <span>@SkillName(line.SkillId)</span>
-                        <strong>@(requested ? "◆ " : "")+@line.Level</strong>
-                    </div>
+                    // The worn card with its real levels; targets carry the colours of the in-game overlay.
+                    @foreach (var line in worn)
+                    {
+                        var target = ArcanaRenderer.TargetLevel(lines, Draft.Goals, line.SkillId);
+                        var state = target > 0 ? EquippedArcana.State(target, line.Level).ToString().ToLowerInvariant() : target == 0 ? "off" : "";
+                        <div class="worn @state" data-worn-level="@line.Level">
+                            <img src="@Icon(line.SkillId)" alt="" />
+                            <span>@SkillName(line.SkillId)
+                                <small>@(state is "exact" or "above" ? "✓ " : "")@T("Ziellevel") @(target > 0 ? "+" + target : target == 0 ? "0" : "—")</small>
+                            </span>
+                            <strong>+@line.Level</strong>
+                        </div>
+                    }
+                    @if (ArcanaRenderer.Missing(lines, Draft.Goals, worn.Select(l => l.SkillId).ToArray()) is { Length: > 0 } missing)
+                    {
+                        <section class="arc-missing">
+                            <h5>@T("Fehlt auf der Karte")</h5>
+                            @foreach (var id in missing)
+                            {
+                                <p data-missing-skill="@id">
+                                    <img src="@Icon(id)" alt="" />
+                                    <span>@SkillName(id)</span>
+                                    <strong>+@lines.First(l => l.SkillId == id).Level</strong>
+                                </p>
+                            }
+                        </section>
+                    }
+                }
+                else if (ShowWorn)
+                {
+                    <p class="arc-vacant">@T(detected != null ? "Skills nicht lesbar" : Draft.EquippedMayBeUnread ? "Keine Karte erkannt" : "Keine Karte")</p>
+                }
+                else
+                {
+                    @foreach (var line in lines)
+                    {
+                        var requested = Draft.Goals.ContainsKey(line.SkillId);
+                        <div class="@(requested ? "target" : "")">
+                            <img src="@Icon(line.SkillId)" alt="" />
+                            <span>@SkillName(line.SkillId)</span>
+                            <strong>@(requested ? "◆ " : "")+@line.Level</strong>
+                        </div>
+                    }
                 }
             </article>
         }
     </div>
     <div class="arc-title"><h3>@T("Set-Effekte")</h3></div>
     <div class="arc-sets" aria-live="polite">
-        @foreach (var group in Draft.Plan.Cards.Keys.Select(Draft.SelectedSet).GroupBy(set => set.Id)
+        @foreach (var group in Draft.Plan.Cards.Keys.Select(ShownSet).OfType<ArcanaSet>().GroupBy(set => set.Id)
             .OrderByDescending(group => group.Count()))
         {
             var count = group.Count();
@@ -123,6 +208,8 @@
 @code {
     [Parameter] public string? DetectedClass { get; set; }
     [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
+    private bool ShowWorn => !Draft.ShowTargetBuild && Draft.HasEquipped;
+    private ArcanaSet? ShownSet(ArcanaCard card) => ShowWorn ? Draft.EquippedSet(card) : Draft.SelectedSet(card);
     private static DaevanionCatalog Catalog => DaevanionCatalog.Default;
     private static readonly Dictionary<string, (int Threshold, string Text)[]> SetEffects = new()
     {

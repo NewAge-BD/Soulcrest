@@ -150,6 +150,7 @@ public sealed class ScreenshotAchievementMappingTests
         var factions = CombatAchievementFactionCatalog.Default;
         var actual = thresholds.Families.Where(family => family.ModelCurrentState
             && factions.FindFamily(family.Id) == CombatAchievementFaction.Asmodian
+            && family.Id != 422101400 // Season 2, own evidence in Season2CatalogTests.
             && display.Find(family.Id) is { } shown && (shown.CategoryId == "Dungeon" || shown.GroupId == 400000303)).ToArray();
         Assert.Equal(Expected.Select(binding => binding.Id).Order(), actual.Select(family => family.Id).Order());
         var flags = actual.SelectMany(family => family.Stages)

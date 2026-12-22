@@ -5,7 +5,15 @@ using Soulcrest.Core.Network;
 
 namespace Soulcrest.App.Services;
 
-public sealed record CharacterGearHistory(string ClassId, DateTimeOffset ObservedAt, CharacterEquipmentItem[] Items);
+public sealed record CharacterGearHistory(string ClassId, DateTimeOffset ObservedAt, CharacterEquipmentItem[] Items)
+{
+    /// <summary>Worn cards; null in profiles saved before 2026-12-22, a missing card was not readable.</summary>
+    public Dictionary<ArcanaCard, ArcanaLine[]>? Arcana { get; init; }
+    /// <summary>Set of each worn card; null in profiles saved before the sets were read.</summary>
+    public Dictionary<ArcanaCard, string>? ArcanaSets { get; init; }
+    /// <summary>All three Arcana sets; null until one login listed them.</summary>
+    public ArcanaLoadouts? ArcanaLoadouts { get; init; }
+}
 
 public sealed partial class ExplorationService
 {
@@ -23,11 +31,21 @@ public sealed partial class ExplorationService
                 _state.Characters.SingleOrDefault(c => c.Id == _networkCharacter) is not {} owner ||
                 owner.Id != state.ProfileId || owner.NetworkCharacterId != current.CharacterId ||
                 owner.ServerId != current.ServerId || owner.Gear?.ObservedAt > at ||
-                !GearStorageError && ReferenceEquals(_lastGearEvidence, state.Equipment) && owner.Gear?.ObservedAt == at) return;
+                !GearStorageError && ReferenceEquals(_lastGearEvidence, state.Equipment) &&
+                ReferenceEquals(_lastArcanaPresetEvidence, state.ArcanaPresets) && owner.Gear?.ObservedAt == at) return;
             var items = GearHistory.Equipped(state);
+            var arcana = EquippedArcana.Read(state.ClassId, state.Equipment.Value!.Items);
+            var sets = EquippedArcana.ReadSets(state.Equipment.Value!.Items);
+            var loadouts = ReadLoadouts(state, owner.Gear, arcana, sets);
             _lastGearEvidence = state.Equipment;
-            if (!GearStorageError && owner.Gear is { Items: {} previous } && previous.SequenceEqual(items)) return;
-            owner.Gear = new(state.ClassId!, at, items);
+            _lastArcanaPresetEvidence = state.ArcanaPresets;
+            // A switch is reported about 50 ms before its cards. Keep the saved state until both agree.
+            if (loadouts is { Active: null } && state.ArcanaPresets is { IsFresh: true, ObservedAt: { } changed } && changed > at) return;
+            if (!GearStorageError && owner.Gear is { Items: {} previous } && previous.SequenceEqual(items) &&
+                owner.Gear.Arcana != null && EquippedArcana.Same(owner.Gear.Arcana, arcana) &&
+                owner.Gear.ArcanaSets is { } known && known.Count == sets.Count && !known.Except(sets).Any() &&
+                ArcanaLoadouts.Same(owner.Gear.ArcanaLoadouts, loadouts)) return;
+            owner.Gear = new(state.ClassId!, at, items) { Arcana = arcana, ArcanaSets = sets, ArcanaLoadouts = loadouts };
             try { Persist(); GearStorageError = false; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -37,11 +55,32 @@ public sealed partial class ExplorationService
         }
     }
 
+    /// <summary>Without a current list the saved sets stay, but only unchanged worn cards still prove the active one.</summary>
+    private static ArcanaLoadouts? ReadLoadouts(CharacterCombatSnapshot state, CharacterGearHistory? saved,
+        Dictionary<ArcanaCard, ArcanaLine[]> arcana, Dictionary<ArcanaCard, string> sets)
+    {
+        if (state.ArcanaPresets is { IsFresh: true, Value: { } presets })
+            return EquippedArcana.ReadLoadouts(state.ClassId, presets, state.Equipment.Value!);
+        if (saved?.ArcanaLoadouts is not { } kept || saved.ClassId != state.ClassId) return null;
+        return EquippedArcana.Same(saved.Arcana, arcana) && saved.ArcanaSets is { } known && known.Count == sets.Count &&
+            !known.Except(sets).Any() ? kept : kept with { Active = null };
+    }
+
     private NetworkCombatDomain<CharacterEquipmentState>? _lastGearEvidence;
+    private NetworkCombatDomain<CharacterArcanaPresets>? _lastArcanaPresetEvidence;
     internal CharacterGearHistory? SavedGear(string profileId)
     {
         lock (_gate) return _state.Characters.SingleOrDefault(c => c.Id == profileId)?.Gear;
     }
+
+    internal IReadOnlyDictionary<ArcanaCard, ArcanaLine[]>? WornArcana(string profileId, string classId) =>
+        SavedGear(profileId) is { Arcana.Count: > 0 } gear && gear.ClassId == classId ? gear.Arcana : null;
+
+    internal IReadOnlyDictionary<ArcanaCard, string>? WornArcanaSets(string profileId, string classId) =>
+        SavedGear(profileId) is { } gear && gear.ClassId == classId ? gear.ArcanaSets : null;
+
+    internal ArcanaLoadouts? SavedArcanaLoadouts(string profileId, string classId) =>
+        SavedGear(profileId) is { } gear && gear.ClassId == classId ? gear.ArcanaLoadouts : null;
 }
 
 internal static class GearHistory

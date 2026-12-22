@@ -87,10 +87,10 @@ public sealed class KibeliskProgressMappingTests
     public void AllSixtyOneBindingsMatchTheIndependentExplicitNativeWhitelist()
     {
         var thresholds = AchievementProgressThresholdCatalog.Default;
-        Assert.Equal(496, thresholds.Families.Count);
-        Assert.Equal(2048, thresholds.Families.Sum(family => family.Stages.Count));
-        Assert.Equal(330, thresholds.Families.Count(family => family.CounterSemantics == AchievementProgressCounterSemantics.Cumulative));
-        Assert.Equal(166, thresholds.Families.Count(family => family.ModelCurrentState));
+        Assert.Equal(517, thresholds.Families.Count);
+        Assert.Equal(2159, thresholds.Families.Sum(family => family.Stages.Count));
+        Assert.Equal(350, thresholds.Families.Count(family => family.CounterSemantics == AchievementProgressCounterSemantics.Cumulative));
+        Assert.Equal(167, thresholds.Families.Count(family => family.ModelCurrentState));
         Assert.Equal(61, Expected.Length);
         Assert.Equal(61, Expected.Select(row => row.FamilyId).Distinct().Count());
         var definitions = AchievementDefinitionCatalog.Default;

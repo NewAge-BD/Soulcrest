@@ -37,10 +37,14 @@ public sealed partial class ArcanaDraft
     public bool CanImport => _legacy.GetValueOrDefault(ClassId)?.Count > 0;
     public string? Problem { get; private set; }
     public int Revision { get; private set; }
-    public SkillBuild Build => _builds.GetValueOrDefault(ClassId) ?? new(
+    public SkillBuild Build => Own(_builds) ?? new(
         Goals.ToDictionary(x => x.Key, x => new SkillInput(Arcana: x.Value)), []);
     public SkillBuild Editing => _pending ?? Build;
     public Dictionary<int, int> BoardResult { get; private set; } = [];
+    /// <summary>Planned board levels as a comparable value; a new card distribution alone leaves it unchanged.</summary>
+    public string BoardDemand => Solution is not { } solution ? "" : ClassId + ":" + string.Join(",", Build.Skills
+        .Where(s => s.Value.Target.HasValue || s.Value.Board.HasValue).OrderBy(s => s.Key)
+        .Select(s => $"{s.Key}={solution.Levels[s.Key].Board}"));
     public IEnumerable<int> BoardDifferences => BoardResult.Keys.Where(id =>
         Solution != null && Build.For(id) is { } pin && (pin.Board.HasValue || pin.Target.HasValue)
         && Solution.Levels[id].Board != BoardResult[id]);
@@ -55,8 +59,10 @@ public sealed partial class ArcanaDraft
         _arcanaMaxima.Clear();
         Suggestion = null;
         BoardResult = [];
+        _worn = _aligned = null;
+        _alignTimeouts = 0;
         Revision++;
-        if (_builds.TryGetValue(job, out var saved) && saved != null)
+        if (Own(_builds) is { } saved)
         {
             // Do not display a partial plan while reloading a class.
             Apply([], persist: false);
@@ -64,7 +70,7 @@ public sealed partial class ArcanaDraft
         }
         else
         {
-            Apply(_drafts.GetValueOrDefault(job) ?? [], persist: false);
+            Apply(Own(_drafts) ?? [], persist: false);
             if (_showMaxima) _ = Submit(Build);
         }
     }
@@ -88,12 +94,14 @@ public sealed partial class ArcanaDraft
         if (!Checking && _maxima.Count < Plan.Allowed.Count) _ = Submit(Build);
     }
 
-    public Task Edit(int id, SkillInput input) => Submit(Editing.Set(id, input));
-    public Task Bind(string piece, GearBinding binding)
+    public Task Edit(int id, SkillInput input)
     {
         var next = Editing;
-        return Submit(next with { Gear = new(next.Gear) { [piece] = binding } });
+        // Removing one target by hand also frees the slots that were only kept for it.
+        if (next.For(id).Target.HasValue && !input.Target.HasValue) next = next.Release(id);
+        return Submit(next.Set(id, input));
     }
+    public Task Bind(string piece, GearBinding binding) => Submit(Editing.Bind(piece, binding));
 
     public Task Import()
     {
@@ -109,6 +117,8 @@ public sealed partial class ArcanaDraft
         var next = Editing;
         foreach (var (id, pin) in next.Skills)
             next = next.Set(id, pin with { Arcana = null });
+        // Fixed soulbinds stay in the build anyway; the automatic ones are kept as they are shown now.
+        if (Solution is { } shown) next = next.Hold(shown.Gear);
         return Submit(next);
     }
 
@@ -171,14 +181,82 @@ public sealed partial class ArcanaDraft
         return null;
     }
 
-    public async Task Submit(SkillBuild next, bool restoring = false)
+    private static Dictionary<int, int> GoalsOf(SkillBuild build, SkillSolution solution)
+    {
+        var goals = new Dictionary<int, int>();
+        foreach (var (id, pin) in build.Skills)
+        {
+            if (pin.Arcana is int value) goals[id] = value;
+            else if (pin.Target.HasValue && solution.Levels[id].Arcana > 0) goals[id] = solution.Levels[id].Arcana;
+        }
+        return goals;
+    }
+
+    private (string Key, object? Build, object? Goals, ArcanaPlan Plan, IReadOnlyDictionary<int, int> Levels,
+        IReadOnlyDictionary<ArcanaCard, ArcanaLine[]>? Worn, int Timeouts, long RetryAt)? _livePlan;
+    internal delegate SkillSolution? LiveSolver(string job, SkillBuild build, IReadOnlyDictionary<ArcanaCard, ArcanaLine[]>? worn);
+    internal LiveSolver LiveSolve { get; init; } = (job, build, worn) => SkillPlanner.Solve(job, build, worn: worn);
+    internal Func<long> LiveClock { get; init; } = () => Environment.TickCount64;
+
+    /// <summary>
+    /// The plan of the character being played, for the overlay. The page may show another saved profile meanwhile;
+    /// that never changes the overlay, and the overlay never changes the page.
+    /// </summary>
+    public async Task<(ArcanaPlan Plan, IReadOnlyDictionary<int, int> Goals)> PlanFor(string? profile, string job)
+    {
+        var key = string.IsNullOrEmpty(profile) ? job : profile + "/" + job;
+        if (ClassId == job && (_key == key || string.IsNullOrEmpty(profile)))
+        {
+            FollowWornCards();
+            return (Plan, Goals);
+        }
+        var worn = WornFor(key);
+        var build = _builds.GetValueOrDefault(key) ?? _builds.GetValueOrDefault(job);
+        var goals = _drafts.GetValueOrDefault(key) ?? _drafts.GetValueOrDefault(job);
+        // The same inputs as before; only the worn cards may differ.
+        var last = _livePlan is { } saved && saved.Key == key && ReferenceEquals(saved.Build, build) && ReferenceEquals(saved.Goals, goals)
+            ? saved : ((string, object?, object?, ArcanaPlan Plan, IReadOnlyDictionary<int, int> Levels,
+                IReadOnlyDictionary<ArcanaCard, ArcanaLine[]>? Worn, int Timeouts, long RetryAt)?)null;
+        var sameCards = last is { } previous && EquippedArcana.Same(previous.Worn, worn);
+        if (sameCards && (last!.Value.Timeouts == 0 || LiveClock() < last.Value.RetryAt)) return (last.Value.Plan, last.Value.Levels);
+        var (plan, levels, timeout) = await Task.Run<(ArcanaPlan, IReadOnlyDictionary<int, int>, bool)>(() =>
+        {
+            var calculator = new ArcanaCalculator(job);
+            if (build is null)
+            {
+                var basis = calculator.Calculate(goals ?? [])!;
+                return (Nearest(job, goals ?? [], worn) is { } cards ? basis with { Cards = cards } : basis, goals ?? [], false);
+            }
+            try
+            {
+                if (LiveSolve(job, build, worn) is { } solution)
+                    return (new ArcanaPlan(solution.Cards, new Dictionary<int, int[]>()), GoalsOf(build, solution), false);
+            }
+            catch (SkillLimitException)
+            {
+                // The game may load the processor. The last plan for these inputs stays valid whatever cards are worn.
+                if (last is { } valid) return (valid.Plan, valid.Levels, true);
+                return (calculator.Calculate(new Dictionary<int, int>())!, new Dictionary<int, int>(), true);
+            }
+            return (calculator.Calculate(new Dictionary<int, int>())!, new Dictionary<int, int>(), false);
+        });
+        // A timeout is never the final answer: try again after 10 s, then at growing intervals up to 5 minutes.
+        var timeouts = timeout ? (sameCards ? last!.Value.Timeouts : 0) + 1 : 0;
+        var retryAt = timeout ? LiveClock() + Math.Min(300_000, 10_000L << Math.Min(timeouts - 1, 5)) : 0;
+        _livePlan = (key, build, goals, plan, levels, worn, timeouts, retryAt);
+        return (plan, levels);
+    }
+
+    public async Task Submit(SkillBuild next, bool restoring = false, Action? accepted = null)
     {
         _work?.Cancel();
         using var source = new CancellationTokenSource();
         _work = source;
         var token = source.Token;
         var job = ClassId;
+        var key = _key;
         var calculator = _calculator;
+        var worn = WornFor(key);
         _pending = next;
         Suggestion = null;
         Problem = null;
@@ -189,7 +267,7 @@ public sealed partial class ArcanaDraft
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var (solution, allowed, suggestion) = await Task.Run(() =>
             {
-                var result = SkillPlanner.Solve(job, next, token: token);
+                var result = SkillPlanner.Solve(job, next, token: token, worn: worn);
                 var manual = next.Skills.Where(x => x.Value.Arcana.HasValue)
                     .ToDictionary(x => x.Key, x => x.Value.Arcana!.Value);
                 return (result, result == null ? null : calculator.Calculate(manual)?.Allowed,
@@ -203,28 +281,28 @@ public sealed partial class ArcanaDraft
                 Problem = restoring ? "Gespeicherter Plan ist ungültig. Bitte Eingaben prüfen."
                     : "Änderung nicht möglich. Ziel anpassen, eine Fixierung lösen oder einen passenden Gear-Slot freigeben.";
                 Suggestion = suggestion;
-                if (restoring) _builds.Remove(job);
+                // Without an own empty plan the older shared class plan would silently take its place.
+                if (restoring && key != job && _builds.ContainsKey(key)) _builds[key] = new([], []);
+                else if (restoring) _builds.Remove(job);
             }
             else
             {
                 if (next.Skills.Count == 0 && next.Gear.Count == 0) BoardResult = [];
-                _builds[job] = next;
+                _builds[key] = next;
+                accepted?.Invoke();
+                _worn = _aligned = worn;
                 Solution = solution;
                 Plan = new(solution.Cards, allowed);
-                var goals = new Dictionary<int, int>();
-                foreach (var (id, pin) in next.Skills)
-                {
-                    if (pin.Arcana is int value) goals[id] = value;
-                    else if (pin.Target.HasValue && solution.Levels[id].Arcana > 0)
-                        goals[id] = solution.Levels[id].Arcana;
-                }
-                _drafts[job] = goals;
+                var goals = GoalsOf(next, solution);
+                _drafts[key] = goals;
                 _maxima.Clear();
                 _arcanaMaxima.Clear();
                 Volatile.Write(ref _health, new Summary(true, solution.Cards.Count, solution.Levels.Count,
                     goals.Count, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds));
                 if (!restoring) Save();
             }
+            // A rejected edit keeps the old plan, which may still wait for changed cards.
+            FollowWornCards();
             Changed?.Invoke();
             if (Solution == null) return;
             var current = Build;
@@ -265,6 +343,7 @@ public sealed partial class ArcanaDraft
         {
             _pending = null;
             Problem = "Berechnung unvollständig. Bitte erneut versuchen.";
+            FollowWornCards();
             Changed?.Invoke();
         }
         finally

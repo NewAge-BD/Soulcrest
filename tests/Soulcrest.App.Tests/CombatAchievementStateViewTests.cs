@@ -360,7 +360,7 @@ public sealed class CombatAchievementStateViewTests
         var html = await fixture.Render(state, native, AchievementDefinitionCatalog.Default);
         Assert.DoesNotContain("data-achievement-area-filter", html);
         Assert.DoesNotContain("data-achievement-card=\"239241400\"", html);
-        Assert.Contains("data-achievement-catalog-count=\"676\"", html);
+        Assert.Contains("data-achievement-catalog-count=\"716\"", html);
         Assert.Contains("data-achievement-observed-family-count>0", html);
         Assert.Contains("data-achievement-recent-family-count>0", html);
         Assert.Contains("data-achievement-milestone-kind=\"Completed\"", html);
