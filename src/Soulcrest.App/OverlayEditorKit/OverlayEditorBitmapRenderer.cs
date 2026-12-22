@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -26,7 +25,11 @@ public sealed class OverlayEditorBitmapRenderer : IOverlayEditorBitmapRenderer
     private OverlaySnapshot? _publishedSnapshot;
     private string? _readyRevision;
     private Task? _pendingCapture;
-    private long _lastCaptureAt;
+    private OverlayEditorFrameStream? _stream;
+    private bool _streamUnavailable;
+    private Size _calibrated;
+    private double _readyAt;
+    private bool _animated;
     private readonly List<string> _browserDiagnostics = [];
     private RenderHost? _host;
     private TaskCompletionSource<BrowserView>? _initialized;
@@ -35,6 +38,19 @@ public sealed class OverlayEditorBitmapRenderer : IOverlayEditorBitmapRenderer
     private int _calls;
     private OverlayEditorRenderStage _stage;
     internal static readonly TimeSpan RenderTimeout = TimeSpan.FromSeconds(15);
+    // A busy desktop may delay one moving frame. Only a longer silence means the stream has stalled.
+    private static readonly TimeSpan AnimatedStreamWait = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>Changed pixels of the last completed revision. The image is valid during the callback only.</summary>
+    internal event Action<Bitmap>? AnimationFrame;
+    /// <summary>False only while moving content has no working stream and therefore needs polling.</summary>
+    internal bool StreamsAnimations => _readyRevision is not null && (!_animated || _stream is not null);
+    private Size? _outputSize;
+    internal Size? AnimationSize
+    {
+        get => _outputSize;
+        set { _outputSize = value; if (_stream is { } stream) stream.OutputSize = value; }
+    }
 
     public OverlayEditorBitmapRenderer(IServiceProvider services) : this(services, pauseAnimations: true) { }
     internal OverlayEditorBitmapRenderer(IServiceProvider services, bool pauseAnimations, bool drawLockWidget = true,
@@ -71,15 +87,11 @@ public sealed class OverlayEditorBitmapRenderer : IOverlayEditorBitmapRenderer
                 await WaitForPreviousCaptureAsync(pendingCapture, timeout.Token);
                 _pendingCapture = null;
             }
-            if (!_pauseAnimations && _lastCaptureAt != 0)
-            {
-                var delay = TimeSpan.FromMilliseconds(100) - Stopwatch.GetElapsedTime(_lastCaptureAt);
-                if (delay > TimeSpan.Zero) await Task.Delay(delay, timeout.Token);
-            }
             var normalized = window with { Settings = OverlayLayout.Normalize(window.Settings) };
             var size = Measure(normalized, snapshot);
             if (!Equals(_publishedWindow, window) || !ReferenceEquals(_publishedSnapshot, snapshot))
             {
+                _stream?.Suspend();
                 _model.Publish(normalized, snapshot);
                 _publishedWindow = window;
                 _publishedSnapshot = snapshot;
@@ -91,16 +103,27 @@ public sealed class OverlayEditorBitmapRenderer : IOverlayEditorBitmapRenderer
             timeout.Token.ThrowIfCancellationRequested();
             await _documentReady!.Ready.WaitAsync(timeout.Token);
             _stage = OverlayEditorRenderStage.PixelCalibration;
-            await CalibratePixelsAsync(browser, size, timeout.Token);
+            if (_pauseAnimations || _calibrated != size)
+            {
+                await CalibratePixelsAsync(browser, size, timeout.Token);
+                _calibrated = size;
+            }
             _stage = OverlayEditorRenderStage.SurfaceReady;
             if (_readyRevision != _model.Revision)
             {
-                await WaitForSurfaceAsync(browser.CoreWebView2, _model.Revision, size, timeout.Token);
+                if (!await WaitForSurfaceAsync(browser.CoreWebView2, _model.Revision, size, timeout.Token))
+                {
+                    // Recalibrating every revision would interrupt the running animation; a changed
+                    // monitor density or viewport is detected by the surface report instead.
+                    await CalibratePixelsAsync(browser, size, timeout.Token);
+                    if (!await WaitForSurfaceAsync(browser.CoreWebView2, _model.Revision, size, timeout.Token))
+                        throw new InvalidOperationException("The browser did not render in logical 1:1 pixels.");
+                }
                 _readyRevision = _model.Revision;
             }
-            _lastCaptureAt = Stopwatch.GetTimestamp();
             _stage = OverlayEditorRenderStage.Capture;
-            var image = await CaptureAsync(browser.CoreWebView2, size, timeout.Token);
+            var image = await StreamedFrameAsync(browser.CoreWebView2, size, timeout.Token)
+                ?? await CaptureAsync(browser.CoreWebView2, size, timeout.Token);
             OverlayEditorRenderDiagnostics.Current.Success();
             return image;
         }
@@ -281,10 +304,41 @@ public sealed class OverlayEditorBitmapRenderer : IOverlayEditorBitmapRenderer
             .WaitAsync(cancellationToken);
     }
 
-    private async Task WaitForSurfaceAsync(CoreWebView2 core, string revision, Size expected, CancellationToken cancellationToken)
+    private async Task<Bitmap?> StreamedFrameAsync(CoreWebView2 core, Size size, CancellationToken cancellationToken)
+    {
+        // Static content keeps the exact screenshot; the suspended stream then presents nothing.
+        if (_pauseAnimations || _streamUnavailable || !_animated) return null;
+        if (_stream is null)
+        {
+            var stream = new OverlayEditorFrameStream(core, image => AnimationFrame?.Invoke(image)) { OutputSize = _outputSize };
+            _stream = stream;
+            try { await stream.StartAsync().WaitAsync(cancellationToken); }
+            catch (Exception error) when (error is COMException or InvalidOperationException or ArgumentException)
+            {
+                // Without the stream the host falls back to its timer and screenshots.
+                _streamUnavailable = true;
+                StopStream();
+                return null;
+            }
+        }
+        _stream.Resume(size, _readyAt);
+        var image = await _stream.NextAsync(AnimatedStreamWait, cancellationToken);
+        // Moving content without a frame means a stalled stream. The next update starts a new one.
+        if (image is null) StopStream();
+        return image;
+    }
+
+    private void StopStream()
+    {
+        _stream?.Dispose();
+        _stream = null;
+    }
+
+    /// <summary>False when the finished surface does not use the logical 1:1 viewport.</summary>
+    private async Task<bool> WaitForSurfaceAsync(CoreWebView2 core, string revision, Size expected, CancellationToken cancellationToken)
     {
         while (await ExecuteSurfaceScriptAsync(core, "typeof window.soulcrestPlacementRender === 'object'", cancellationToken) != "true")
-            await Task.Delay(25, cancellationToken);
+            await Task.Delay(8, cancellationToken);
         var token = JsonSerializer.Serialize(revision);
         _ = await ExecuteSurfaceScriptAsync(core, $"window.soulcrestPlacementRender.begin({token})", cancellationToken);
         while (true)
@@ -302,11 +356,13 @@ public sealed class OverlayEditorBitmapRenderer : IOverlayEditorBitmapRenderer
                         || root.GetProperty("viewportWidth").GetInt32() != expected.Width
                         || root.GetProperty("viewportHeight").GetInt32() != expected.Height
                         || Math.Abs(root.GetProperty("left").GetDouble()) > .25 || Math.Abs(root.GetProperty("top").GetDouble()) > .25)
-                        throw new InvalidOperationException("The browser did not render in logical 1:1 pixels.");
-                    return;
+                        return false;
+                    _readyAt = root.GetProperty("readyAt").GetDouble();
+                    _animated = root.GetProperty("animated").GetBoolean();
+                    return true;
                 }
             }
-            await Task.Delay(25, cancellationToken);
+            await Task.Delay(8, cancellationToken);
         }
     }
 
@@ -362,6 +418,8 @@ public sealed class OverlayEditorBitmapRenderer : IOverlayEditorBitmapRenderer
     private void ResetHost()
     {
         var host = _host;
+        StopStream();
+        _calibrated = Size.Empty;
         _host = null;
         _readyRevision = null;
         _pendingCapture = null;

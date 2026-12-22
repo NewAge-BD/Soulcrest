@@ -1153,7 +1153,7 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
                 ProcessDailyGatheringLimitMessage(stream, opcode, message, at);
                 return;
             }
-            if (opcode is 0xFFA5 or 0xFFA6)
+            if (opcode is DailyMonsterKinaMessage.InitialOpcode or DailyMonsterKinaMessage.UpdateOpcode)
             {
                 ProcessDailyKinaMessage(stream, opcode, message, at);
                 return;
@@ -1195,7 +1195,7 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
                 ProcessAbyssActorRevocation(stream, message, at);
                 return;
             }
-            if (opcode == 0xFFA9)
+            if (opcode == AbyssFarmTotalMessage.Opcode)
             {
                 ProcessAbyssFarmMessage(stream, message, at);
                 return;

@@ -23,7 +23,7 @@ public sealed class NetworkDailyGatheringLimitTests
     [InlineData(4_294_967_372L, null)]
     public void OnlyCompleteEnvelopesWithCountsInRangeDecode(long count, int? expected)
     {
-        foreach (var opcode in new ushort[] { 0xFFA7, 0xFFA8 })
+        foreach (var opcode in new ushort[] { 0xFFA8, 0xFFA9 })
         {
             var message = Count(opcode, count);
             Assert.Equal(expected, DailyGatheringLimitMessage.TryParse(message));
@@ -45,18 +45,18 @@ public sealed class NetworkDailyGatheringLimitTests
         source.Changed += () => Interlocked.Increment(ref refreshed);
 
         fixture.Begin();
-        fixture.Send(Count(0xFFA7, 76), milliseconds: 20);
+        fixture.Send(Count(0xFFA8, 76), milliseconds: 20);
         Assert.Null(source.Capture().GatheringProgress!.Fraction);
         fixture.Prepare();
         fixture.Bind();
         Assert.Equal("76 / 1,000", source.Capture(language: "en").GatheringProgress!.Value);
         var refreshesAtEntry = Volatile.Read(ref refreshed);
 
-        fixture.Send(Count(0xFFA8, 77), milliseconds: 200);
+        fixture.Send(Count(0xFFA9, 77), milliseconds: 200);
         Assert.True(Volatile.Read(ref refreshed) > refreshesAtEntry);
-        fixture.Send(Count(0xFFA8, 77), milliseconds: 201);
+        fixture.Send(Count(0xFFA9, 77), milliseconds: 201);
         Assert.Equal("77 / 1,000", source.Capture(language: "en").GatheringProgress!.Value);
-        fixture.Send(Count(0xFFA8, 0), milliseconds: 202);
+        fixture.Send(Count(0xFFA9, 0), milliseconds: 202);
         Assert.Equal(0d, source.Capture().GatheringProgress!.Fraction);
         fixture.Network.ProcessProgressGap(Game);
         Assert.Null(source.Capture().GatheringProgress!.Fraction);
@@ -72,15 +72,15 @@ public sealed class NetworkDailyGatheringLimitTests
     {
         using var fixture = new Fixture();
         fixture.Begin();
-        fixture.Send(Count(0xFFA7, 76), milliseconds: 20);
-        if (failure == "duplicate") fixture.Send(Count(0xFFA7, 76), milliseconds: 21);
+        fixture.Send(Count(0xFFA8, 76), milliseconds: 20);
+        if (failure == "duplicate") fixture.Send(Count(0xFFA8, 76), milliseconds: 21);
         if (failure != "no-preparation") fixture.Prepare();
-        if (failure == "pre-own-update") fixture.Send(Count(0xFFA8, 77), milliseconds: 50);
+        if (failure == "pre-own-update") fixture.Send(Count(0xFFA9, 77), milliseconds: 50);
         if (failure == "gap") fixture.Network.ProcessProgressGap(Game);
 
         fixture.Bind(failure == "other-character" ? Identity with { CharacterId = 8 } : Identity);
         Assert.Null(fixture.Network.DailyGatheringLimit);
-        fixture.Send(Count(0xFFA8, 77), milliseconds: 200);
+        fixture.Send(Count(0xFFA9, 77), milliseconds: 200);
         Assert.Equal(77, fixture.Network.DailyGatheringLimit!.Count);
     }
 
@@ -91,7 +91,7 @@ public sealed class NetworkDailyGatheringLimitTests
         using var presentation = new OverlayEditorPresentationSource(() => UnifiedLootOverlayState.Empty,
             () => null, (_, _) => throw new InvalidOperationException(), () => throw new InvalidOperationException(),
             network: fixture.Network);
-        fixture.Send(Count(0xFFA7, 77), milliseconds: 20);
+        fixture.Send(Count(0xFFA8, 77), milliseconds: 20);
         fixture.Prepare();
         Assert.Null(fixture.Network.DailyGatheringLimit);
         Assert.Null(presentation.Capture().GatheringProgress!.Fraction);
@@ -119,8 +119,8 @@ public sealed class NetworkDailyGatheringLimitTests
     public void InterruptedUnprefixedEntryCannotPublishAnInitialStand(string failure)
     {
         using var fixture = new Fixture();
-        fixture.Send(Count(0xFFA7, 77), milliseconds: 20);
-        if (failure == "duplicate") fixture.Send(Count(0xFFA7, 77), milliseconds: 21);
+        fixture.Send(Count(0xFFA8, 77), milliseconds: 20);
+        if (failure == "duplicate") fixture.Send(Count(0xFFA8, 77), milliseconds: 21);
         if (failure == "gap-before-prepare") fixture.Network.ProcessProgressGap(Game);
         if (failure == "invalid-preparation") fixture.Send([0x21, 0x36], milliseconds: 25);
         if (failure != "no-preparation") fixture.Prepare(stream: failure == "different-preparation-stream" ? "other" : Game);
@@ -143,7 +143,7 @@ public sealed class NetworkDailyGatheringLimitTests
     public void SecondOwnBindingNeedsMatchingCharacterAndContinuousFreshEntry(string variant, int? expected)
     {
         using var fixture = new Fixture();
-        fixture.Send(Count(0xFFA7, 77), milliseconds: 20);
+        fixture.Send(Count(0xFFA8, 77), milliseconds: 20);
         fixture.Prepare();
         fixture.FullOwn();
         Assert.Equal(77, fixture.Network.DailyGatheringLimit!.Count);
@@ -168,7 +168,7 @@ public sealed class NetworkDailyGatheringLimitTests
     public void GapDuringPreparationCannotResurrectAnUnprefixedStand()
     {
         using var fixture = new Fixture();
-        fixture.Send(Count(0xFFA7, 77), milliseconds: 20);
+        fixture.Send(Count(0xFFA8, 77), milliseconds: 20);
         var interrupted = false;
         fixture.Network.WorldContext.Changed += () =>
         {
@@ -188,19 +188,19 @@ public sealed class NetworkDailyGatheringLimitTests
     public void ForeignStaleAndInvalidUpdatesKeepTheirOwnBoundaries()
     {
         using var fixture = new Fixture();
-        fixture.Send(Count(0xFFA8, 76), milliseconds: 20);
+        fixture.Send(Count(0xFFA9, 76), milliseconds: 20);
         fixture.Bind();
         Assert.Null(fixture.Network.DailyGatheringLimit);
-        fixture.Send(Count(0xFFA8, 77), milliseconds: 200);
-        fixture.Send(Count(0xFFA8, 88), milliseconds: 210, stream: "other");
-        fixture.Send(Count(0xFFA8, 76), milliseconds: 190);
+        fixture.Send(Count(0xFFA9, 77), milliseconds: 200);
+        fixture.Send(Count(0xFFA9, 88), milliseconds: 210, stream: "other");
+        fixture.Send(Count(0xFFA9, 76), milliseconds: 190);
         Assert.Equal(77, fixture.Network.DailyGatheringLimit!.Count);
 
-        fixture.Send(Count(0xFFA8, 1_001), milliseconds: 220);
+        fixture.Send(Count(0xFFA9, 1_001), milliseconds: 220);
         Assert.Null(fixture.Network.DailyGatheringLimit!.Count);
-        fixture.Send(Count(0xFFA8, 77), milliseconds: 215);
+        fixture.Send(Count(0xFFA9, 77), milliseconds: 215);
         Assert.Null(fixture.Network.DailyGatheringLimit!.Count);
-        fixture.Send(Count(0xFFA8, 78), milliseconds: 230);
+        fixture.Send(Count(0xFFA9, 78), milliseconds: 230);
         Assert.Equal(78, fixture.Network.DailyGatheringLimit!.Count);
         fixture.Bind(Identity with { CharacterId = 8 }, milliseconds: 250);
         Assert.Null(fixture.Network.DailyGatheringLimit);

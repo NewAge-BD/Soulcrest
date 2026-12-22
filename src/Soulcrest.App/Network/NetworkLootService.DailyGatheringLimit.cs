@@ -7,7 +7,7 @@ public sealed record NetworkDailyGatheringLimitSnapshot(int? Count, DateTimeOffs
 
 public sealed partial class NetworkLootService
 {
-    // The server also sends FFA7, Prepare and full Own on one stream without a 3620 prefix.
+    // The server also sends the initial total, Prepare and full Own on one stream without a 3620 prefix.
     private sealed record UnprefixedGatheringEntry(string Stream, DateTimeOffset StartedAt,
         NetworkDailyGatheringLimitSnapshot? Initial, DateTimeOffset? PreparedAt = null,
         (long CharacterId, int ServerId)? ConfirmedCharacter = null);

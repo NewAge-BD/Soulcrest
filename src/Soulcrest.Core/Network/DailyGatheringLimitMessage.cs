@@ -6,8 +6,8 @@ namespace Soulcrest.Core.Network;
 public static class DailyGatheringLimitMessage
 {
     public const int Limit = 1_000;
-    public const ushort InitialOpcode = 0xFFA7;
-    public const ushort UpdateOpcode = 0xFFA8;
+    public const ushort InitialOpcode = 0xFFA8;
+    public const ushort UpdateOpcode = 0xFFA9;
 
     public static int? TryParse(ReadOnlySpan<byte> message)
     {

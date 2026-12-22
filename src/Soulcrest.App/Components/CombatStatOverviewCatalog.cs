@@ -125,6 +125,8 @@ public static class CombatStatOverviewCatalog
             R("HardHit", "Wucht", "Double Chance", CombatStatUnit.Percent, "HardHit"),
             R("HardHitResist", "Wucht-Widerstand", "Double Resist", CombatStatUnit.Percent, "HardHitResist")),
         G(CombatStatOverviewGroup.StatusEffects, "Zustandseffekte", "Status Effects",
+            R("AbnormalAccuracy", "Statuseffekt-Trefferchance", "Status Effect Chance", CombatStatUnit.Percent, null),
+            R("AbnormalResistance", "Widerstand (Statuseffekte)", "Status Effect Resist", CombatStatUnit.Percent, null),
             R("StunAccuracy", "Treffer (Betäubung)", "Stun Chance", CombatStatUnit.Percent, null),
             R("StunResist", "Widerstand (Betäubung)", "Stun Resist", CombatStatUnit.Percent, null),
             R("KnockdownInstantAccuracy", "Treffer (K. o.)", "Knockdown Chance", CombatStatUnit.Percent, null),
@@ -298,7 +300,8 @@ public static class CombatStatOverviewCatalog
     }
 
     private static CombatStatOverviewRowDefinition R(string id, string de, string en, CombatStatUnit unit, string? output) =>
-        new(id, de, en, unit, output ?? (CharacterDisplayRollStatRules.CanBind(id, unit) ? id : null)) { IconKey = id };
+        new(id, de, en, unit, output ?? (CharacterDisplayRollStatRules.CanBind(id, unit)
+            || CharacterDisplayNamedComponentRules.OutputIds.Contains(id) ? id : null)) { IconKey = id };
 
     private static CombatStatOverviewGroupDefinition G(CombatStatOverviewGroup group, string de, string en,
         params CombatStatOverviewRowDefinition[] rows)

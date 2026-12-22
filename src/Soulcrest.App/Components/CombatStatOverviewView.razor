@@ -74,6 +74,7 @@
                 @if (row.ObservedAt is { } observed) { <p>@UiText.F("Stand: {0}", observed.ToLocalTime().ToString("g", Culture))</p> }
                 @if (row.UnroundedValue is { } raw && raw != row.Value) { <p>@UiText.T("Vor Rundung"): @ExactNumber(raw)</p> }
                 @if (row.Value is null) { <p>@UiText.T("Für diesen Wert liegen noch keine bestätigten Eingaben oder Zuordnungen vor.")</p> }
+                @if (row.Value is not null && row.Inputs.Any(input => input.IsOmittedZero)) { <p>@UiText.T("Das Spiel sendet Werte von 0 nicht. Fehlende Teile zählen deshalb als 0.")</p> }
                 @if (!string.IsNullOrEmpty(row.Formula)) { <code>@row.Formula</code> }
             </div>
         </details>;

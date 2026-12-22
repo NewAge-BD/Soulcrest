@@ -11,7 +11,8 @@ internal static class OverlayEditorFrameDecoder
 {
     private const string InvalidFrameMessage = "The editor frame response is invalid.";
 
-    internal static Bitmap Decode(string response, Size expected)
+    /// <param name="premultiplied">Screencast PNGs store colors already multiplied by alpha, unlike screenshots.</param>
+    internal static Bitmap Decode(string response, Size expected, bool premultiplied = false)
     {
         if (expected.Width <= 0 || expected.Height <= 0)
             throw new ArgumentOutOfRangeException(nameof(expected), "Expected dimensions must be positive.");
@@ -49,6 +50,7 @@ internal static class OverlayEditorFrameDecoder
             var result = new Bitmap(expected.Width, expected.Height, PixelFormat.Format32bppPArgb);
             try
             {
+                if (premultiplied) { CopyChannels(decoded, result); return result; }
                 using var graphics = Graphics.FromImage(result);
                 graphics.CompositingMode = CompositingMode.SourceCopy;
                 graphics.DrawImageUnscaled(decoded, Point.Empty);
@@ -61,6 +63,28 @@ internal static class OverlayEditorFrameDecoder
         {
             throw InvalidFrame(error);
         }
+    }
+
+    // Moves the stored channels unchanged. Drawing would multiply them by alpha a second time.
+    private static void CopyChannels(Bitmap source, Bitmap target)
+    {
+        var area = new Rectangle(Point.Empty, source.Size);
+        var from = source.LockBits(area, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            var to = target.LockBits(area, ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+            try
+            {
+                var row = new byte[area.Width * 4];
+                for (var y = 0; y < area.Height; y++)
+                {
+                    Marshal.Copy(from.Scan0 + y * from.Stride, row, 0, row.Length);
+                    Marshal.Copy(row, 0, to.Scan0 + y * to.Stride, row.Length);
+                }
+            }
+            finally { target.UnlockBits(to); }
+        }
+        finally { source.UnlockBits(from); }
     }
 
     private static InvalidOperationException InvalidFrame(Exception? inner = null) => new(InvalidFrameMessage, inner);

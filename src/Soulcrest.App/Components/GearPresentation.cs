@@ -13,11 +13,19 @@ public static class GearPresentation
     };
 
     // Equipment-only aliases. These display values are not inputs to combat score formulas.
+    // Every bindable stat needs the exact English pool name here: targets are compared by name,
+    // and the localized catalog fallback would never match them in the German interface.
+    // 3 is the only primary stat left for jewellery beside the panel-confirmed 1 and 5.
     public static string Stat(ushort id) => id switch
     {
-        1 => "Might", 317 => "Attack", 318 or 104 => "Accuracy", 128 => "Critical Hit",
+        1 => "Might", 2 => "Dexterity", 3 => "Intelligence", 4 => "Constitution", 5 => "Precision", 6 => "Willpower",
+        38 => "Critical Attack", 41 => "Critical Damage Defense", 44 => "Critical Damage Boost",
+        47 => "Critical Damage Tolerance", 70 => "Damage Tolerance", 74 => "Weapon Damage Tolerance",
+        98 => "Back Attack", 99 => "Back Defense", 587 => "Front Attack", 588 => "Front Defense",
+        194 => "Natural HP Regen", 200 => "Natural MP Regen", 298 => "Flight Power",
+        445 => "Endurance", 449 => "Endurance Penetration", 317 => "Attack", 318 or 104 => "Accuracy", 128 => "Critical Hit",
         307 => "Defense", 205 => "Move Speed", 235 => "Incoming Heal", 425 => "Attack increase",
-        426 => "Defense increase", 133 => "Critical Hit Resist", 116 => "Evasion",
+        426 => "Defense increase", 133 => "Critical Hit Resist", 116 or 312 => "Evasion",
         193 => "HP", 199 => "MP", 28 => "Damage Boost", 32 => "Weapon Damage Boost",
         282 => "Combat Speed", 146 => "Multi-hit Chance", 158 => "Status Effect Chance",
         159 => "Status Effect Resist", 255 => "Block", 443 => "Double Chance", 442 => "Perfect Chance", 444 => "Restoration",
@@ -42,11 +50,22 @@ public static class GearPresentation
         public string Target => Skill > 0 ? Skill.ToString() : Name;
     }
 
+    private static bool IsPercent(ushort id) => id is 28 or 32 or 44 or 47 or 70 or 74 or 146 or 147 or 158 or 159
+        or 205 or 235 or 282 or 425 or 426 or 442 or 443 or 444 or 445 or 446 or 447 or 448 or 449 or 590;
+
+    /// <summary>The same units as the Stat Overview: basis points for rates, hundredths for flight power.</summary>
+    public static string StatValue(CharacterStatValue stat) => IsPercent(stat.StatType) ? $"{stat.Value / 100m:0.#}%"
+        : stat.StatType == 298 ? $"{stat.Value / 100m:0}" : stat.Value.ToString();
+
+    /// <summary>Anonymous stat IDs of current rolls that still lack a name.</summary>
+    public static string UnknownStats(IEnumerable<CharacterEquipmentDetail> details) => string.Join(",", details
+        .SelectMany(detail => detail.SubStats.Concat(detail.SoulAdditionalSubStats)).Select(stat => stat.StatType).Distinct().Order()
+        .Where(id => Stat(id) == $"Stat #{id}"));
+
     public static IEnumerable<Roll> Rolls(CharacterEquipmentDetail detail)
     {
         static Roll Attribute(CharacterStatValue stat, bool extra = false) =>
-            new(Stat(stat.StatType), stat.StatType is 28 or 32 or 146 or 158 or 159 or 205 or 235 or 282 or 425 or 426 or 443 or 442 or 444 or 446 or 447 or 147
-                ? $"{stat.Value / 100m:0.#}%" : stat.Value.ToString(), Extra: extra);
+            new(Stat(stat.StatType), StatValue(stat), Extra: extra);
         static Roll Skill(CharacterSkillBonus bonus, bool extra = false) =>
             new(CombatScoreCalculatorPresentation.SkillName(bonus.SkillId), $"Lv. +{bonus.Level}", bonus.SkillId, extra);
         foreach (var stat in detail.SubStats) yield return Attribute(stat);

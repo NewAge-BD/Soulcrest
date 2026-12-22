@@ -2,6 +2,17 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.19.1 – 2026-12-22
+
+- **Improved:** Animations in the live overlays run much more smoothly, at up to 60 instead of
+  about 9 frames per second.
+- **Improved:** Stat Overview shows 58 more values, including individual status effects, elemental
+  stats and sprint speed. Values the game does not send at 0 now appear as 0 instead of unknown.
+- **Fixed:** The daily bound Kina total, daily gathering limit and Abyss farm total are adapted to
+  Season 2. Since the update they were missing or wrong.
+- **Fixed:** The Gear tab shows all soulbinds by name and rates as percentages. In the German
+  interface, some soulbinds never matched the selected target.
+
 ## 0.19.0 – 2026-12-21
 
 - **New:** Arcana calculator in the Stat Overview. It spreads your target levels across the six

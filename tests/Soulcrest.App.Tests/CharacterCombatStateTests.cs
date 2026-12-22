@@ -59,6 +59,27 @@ public sealed class CharacterCombatStateTests
         Assert.All(fixture.Character.Snapshot.DisplayStats.Rows, row => Assert.Null(row.Value));
     }
 
+    [Theory]
+    [InlineData("own-full-stat-list", true, true)]
+    [InlineData("own-stat-update", true, true)]
+    [InlineData("own-stat-update", false, false)]
+    [InlineData("own-entry-stat-subset", true, false)]
+    public void StatsLeftOutOfACompleteOwnListCountAsZero(string source, bool complete, bool zero)
+    {
+        using var fixture = new Fixture(); fixture.Publish();
+        fixture.Source.CombatSnapshot = fixture.Source.CombatSnapshot with
+        {
+            Sequence = 2,
+            Stats = new(ImmutableDictionary<ushort, int>.Empty.Add(158, 100),
+                complete ? NetworkCombatSourceStatus.Complete : NetworkCombatSourceStatus.Partial, true, At, 2, source)
+        };
+        fixture.Source.Raise();
+        var rows = fixture.Character.Snapshot.DisplayStats.Rows;
+        Assert.Equal(zero ? 0m : null, rows.Single(row => row.Id == "IntellectDamage").Value);
+        Assert.Equal(zero ? 1m : null, rows.Single(row => row.Id == "StunAccuracy").Value);
+        Assert.Equal(1m, rows.Single(row => row.Id == "AbnormalAccuracy").Value);
+    }
+
     [Fact]
     public async Task CharacterBoundTitleOwnershipIsProjectedIndependentlyOfStaleCharacterSlots()
     {

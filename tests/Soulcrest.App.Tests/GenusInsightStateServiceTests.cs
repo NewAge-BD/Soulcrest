@@ -32,12 +32,12 @@ public sealed class GenusInsightStateServiceTests
         var contributor = contributors.Single(item => item.FeatureIds.Contains("combat-genus-insight"));
         var diagnosis = contributor.Collect("combat-genus-insight");
         Assert.Equal(89, diagnosis.Facts["catalogStats"]);
-        Assert.Equal(87, diagnosis.Facts["boundCatalogStats"]);
-        Assert.Equal(2, diagnosis.Facts["unboundCatalogStats"]);
+        Assert.Equal(89, diagnosis.Facts["boundCatalogStats"]);
+        Assert.Equal(0, diagnosis.Facts["unboundCatalogStats"]);
         Assert.Equal(45, diagnosis.Facts["rangeQualifiedRolls"]);
         var statsDiagnosis = contributors.Single(item => item.FeatureIds.Contains("combat-stat-overview")).Collect("combat-stat-overview");
-        Assert.Equal(131, statsDiagnosis.Facts["displayRuleCount"]);
-        Assert.Equal(30, statsDiagnosis.Facts["tableInferredRuleCount"]);
+        Assert.Equal(191, statsDiagnosis.Facts["displayRuleCount"]);
+        Assert.Equal(90, statsDiagnosis.Facts["tableInferredRuleCount"]);
         Assert.Equal(before, fields.Select(field => field.GetValue(preset)).ToArray());
         Assert.Equal(beforeFile, File.ReadAllBytes(f.Path));
     }

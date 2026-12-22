@@ -17,20 +17,20 @@ public sealed class NativeRollStatOverviewTests
     public void EveryAdditionalNamedRowHasOnePresentationBindingWhileOtherUnknownRowsStayUnbound()
     {
         var additions = Definitions.Where(row => CharacterDisplayRollStatRules.OutputIds.Contains(row.Id)).ToArray();
-        Assert.Equal(30, additions.Length);
+        Assert.Equal(34, additions.Length);
         Assert.All(additions, row =>
         {
             Assert.Equal(row.Id, row.OutputId);
             Assert.True(CharacterDisplayRollStatRules.CanBind(row.Id, row.Unit));
         });
-        foreach (var id in new[] { "AmplifyFrontAttack", "FrontAttackCriticalResist", "Light", "Dark", "StunAccuracy", "HealCostAPRate" })
+        foreach (var id in new[] { "Light", "Dark", "BindAccuracy", "BindResist", "PvPBlockPierce", "BattleAPRegen", "RestAPRegen", "HealCostAPRate" })
         {
             var definition = Assert.Single(Definitions, row => row.Id == id);
             Assert.Null(definition.OutputId);
             Assert.Null(CombatStatOverviewCatalog.Resolve(definition, new()).Value);
         }
-        Assert.Equal(197, Definitions.Count());
-        Assert.Equal(131, Definitions.Count(row => row.OutputId is not null));
+        Assert.Equal(199, Definitions.Count());
+        Assert.Equal(191, Definitions.Count(row => row.OutputId is not null));
     }
 
     [Fact]

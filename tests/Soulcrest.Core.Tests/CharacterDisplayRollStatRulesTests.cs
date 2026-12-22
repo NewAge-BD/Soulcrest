@@ -85,11 +85,13 @@ public sealed class CharacterDisplayRollStatRulesTests
     }
 
     [Fact]
-    public void AdditionsAreBoundedToThirtyRowsAndDoNotReplaceExistingFormulasOrCreateScoreRules()
+    public void AdditionsAreBoundedAndDoNotReplaceExistingFormulasOrCreateScoreRules()
     {
-        Assert.Equal(30, CharacterDisplayRollStatRules.OutputIds.Count);
-        var added = CharacterDisplayStatProjection.Rules.Where(rule => rule.Qualification == CharacterDisplayStatQualification.TableInferred).ToArray();
-        Assert.Equal(30, added.Length);
+        Assert.Equal(34, CharacterDisplayRollStatRules.OutputIds.Count);
+        var added = CharacterDisplayStatProjection.Rules.Where(rule => rule.Qualification == CharacterDisplayStatQualification.TableInferred
+            && rule.OutputId != "Intelligence" // Its own jewellery evidence, not a Genus table row.
+            && !CharacterDisplayNamedComponentRules.OutputIds.Contains(rule.OutputId)).ToArray();
+        Assert.Equal(34, added.Length);
         Assert.Equal(CharacterDisplayRollStatRules.OutputIds.Order(), added.Select(rule => rule.OutputId).Order());
         Assert.All(added, rule =>
         {
@@ -114,14 +116,16 @@ public sealed class CharacterDisplayRollStatRulesTests
     }
 
     [Fact]
-    public void TwoUnboundFrontStatsAndWrongUnitsCannotAcquireADisplayBinding()
+    public void AllFrontStatsBindOnlyWithTheirOwnUnit()
     {
-        Assert.False(CharacterDisplayRollStatRules.CanBind("AmplifyFrontAttack", CombatStatUnit.Percent));
-        Assert.False(CharacterDisplayRollStatRules.CanBind("FrontAttackCriticalResist", CombatStatUnit.Points));
+        Assert.True(CharacterDisplayRollStatRules.CanBind("AmplifyFrontAttack", CombatStatUnit.Percent));
+        Assert.False(CharacterDisplayRollStatRules.CanBind("AmplifyFrontAttack", CombatStatUnit.Points));
+        Assert.True(CharacterDisplayRollStatRules.CanBind("FrontAttackCriticalResist", CombatStatUnit.Points));
         Assert.False(CharacterDisplayRollStatRules.CanBind("FrontAttackDamage", CombatStatUnit.Percent));
         Assert.True(CharacterDisplayRollStatRules.CanBind("FrontAttackDamage", CombatStatUnit.Points));
-        var display = Project(new Dictionary<ushort, int> { [589] = 100, [592] = 10 });
-        Assert.DoesNotContain(display.Rows, row => row.Id is "AmplifyFrontAttack" or "FrontAttackCriticalResist");
+        var display = Project(new Dictionary<ushort, int> { [589] = 30, [592] = 40 });
+        Assert.Equal(.3m, Row(display, "AmplifyFrontAttack").Value);
+        Assert.Equal(40, Row(display, "FrontAttackCriticalResist").Value);
     }
 
     private static ushort NativeId(string id) => Assert.Single(NativeStatDisplayBindings.Stats, pair => pair.Value == id).Key;

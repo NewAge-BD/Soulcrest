@@ -135,9 +135,9 @@ public sealed class GenusInsightMappingCoverageTests
     {
         var catalog = GenusInsightCatalog.Default;
         var bindings = GenusInsightNativeBindings.Stats;
-        string[] unqualified = ["AmplifyFrontAttack", "FrontAttackCriticalResist"];
+        string[] unqualified = [];
         Assert.Equal(89, catalog.Stats.Count);
-        Assert.Equal(87, bindings.Count);
+        Assert.Equal(89, bindings.Count);
         Assert.Equal(bindings.Count, bindings.Values.Distinct(StringComparer.Ordinal).Count());
         Assert.DoesNotContain((ushort)0, bindings.Keys);
         Assert.Equal(unqualified.Order(StringComparer.Ordinal),
@@ -186,7 +186,7 @@ public sealed class GenusInsightMappingCoverageTests
             }
         }
         Assert.True(tested > 0);
-        Assert.True(unqualified > 0);
+        Assert.Equal(0, unqualified);
         Assert.Equal(catalog.Slots.Sum(slot => slot.Options.Count), tested + unqualified);
     }
 

@@ -26,6 +26,8 @@ internal sealed class OverlayEditorLiveWindow : Form, IOverlayEditorLiveSurface
 {
     private readonly OverlayCaptureVisibility _captureVisibility = new();
     private readonly OverlayLockButton _lockButton;
+    private readonly LayeredOverlaySurface _native = new();
+    private Bitmap? _scaled;
     private OverlayInstance? _window;
     private OverlayMonitor? _monitor;
     private Size _logicalSize;
@@ -117,7 +119,7 @@ internal sealed class OverlayEditorLiveWindow : Form, IOverlayEditorLiveSurface
         if (_recordings != visibleInRecordings) { _recordings = visibleInRecordings; _lockButton.SetVisibleInRecordings(visibleInRecordings); }
         if (_gesture is null && !_savingPlacement) { Bounds = bounds; _committedBounds = bounds; }
         var previous = _frame;
-        _frame = new Bitmap(image);
+        _frame = image.Clone(new Rectangle(Point.Empty, image.Size), PixelFormat.Format32bppPArgb);
         previous?.Dispose();
         _presentationAllowed = true;
         PresentFrame();
@@ -131,10 +133,16 @@ internal sealed class OverlayEditorLiveWindow : Form, IOverlayEditorLiveSurface
         if (!_presentationAllowed || _frame is null || IsDisposed || Disposing || !IsHandleCreated) return;
         if (_frame.Size == Bounds.Size && _locked && !_blocked)
         {
-            if (!LayeredOverlayPresenter.Present(this, _frame)) throw new InvalidOperationException("Das Overlay konnte nicht angezeigt werden.");
+            if (!_native.Present(this, _frame)) throw new InvalidOperationException("Das Overlay konnte nicht angezeigt werden.");
             return;
         }
-        using var scaled = new Bitmap(Math.Max(1, Width), Math.Max(1, Height), PixelFormat.Format32bppPArgb);
+        var target = new Size(Math.Max(1, Width), Math.Max(1, Height));
+        if (_scaled?.Size != target)
+        {
+            _scaled?.Dispose();
+            _scaled = new Bitmap(target.Width, target.Height, PixelFormat.Format32bppPArgb);
+        }
+        var scaled = _scaled;
         using (var graphics = Graphics.FromImage(scaled))
         {
             graphics.CompositingMode = CompositingMode.SourceCopy;
@@ -160,7 +168,7 @@ internal sealed class OverlayEditorLiveWindow : Form, IOverlayEditorLiveSurface
                 }
             }
         }
-        if (!LayeredOverlayPresenter.Present(this, scaled)) throw new InvalidOperationException("Das Overlay konnte nicht angezeigt werden.");
+        if (!_native.Present(this, scaled)) throw new InvalidOperationException("Das Overlay konnte nicht angezeigt werden.");
     }
 
     private Rectangle LockBounds()
@@ -343,6 +351,8 @@ internal sealed class OverlayEditorLiveWindow : Form, IOverlayEditorLiveSurface
             _lockButton.Toggled -= ToggleManualInteraction;
             _lockButton.Dispose();
             _frame?.Dispose(); _frame = null;
+            _scaled?.Dispose(); _scaled = null;
+            _native.Dispose();
         }
         base.Dispose(disposing);
     }

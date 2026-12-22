@@ -4,14 +4,16 @@ namespace Soulcrest.Core.Network;
 public sealed record AbyssFarmTotalObservation(long Total);
 
 /// <summary>
-/// Complete empirically observed FFA9 envelope. The final eight bytes remain opaque and
+/// Complete empirically observed envelope, FFAC since Season 2 (previously FFAB and FFA9). The final eight bytes remain opaque and
 /// supply no reset, time, identity or maximum semantics. Own-stream binding is the caller's job.
 /// </summary>
 public static class AbyssFarmTotalMessage
 {
+    public const ushort Opcode = 0xFFAC;
+
     public static AbyssFarmTotalObservation? TryParse(ReadOnlySpan<byte> message)
     {
-        if (message.Length != 18 || !PetProgressMessage.HasOpcode(message, 0xFFA9)) return null;
+        if (message.Length != 18 || !PetProgressMessage.HasOpcode(message, Opcode)) return null;
         try
         {
             var reader = new ProgressPacketReader(message[2..]);

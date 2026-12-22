@@ -82,7 +82,7 @@ public static class CombatScoreCalculatorPresentation
         CharacterDisplayStatQualification.NativeDirect => "Direkt beobachtet",
         CharacterDisplayStatQualification.ControlledChange => "Abgeleitet · Änderungstest",
         CharacterDisplayStatQualification.ObservedMatch => "Abgeleitet · Zahlenabgleich",
-        CharacterDisplayStatQualification.TableInferred => "Aus Rolltabellen abgeleitet",
+        CharacterDisplayStatQualification.TableInferred => "Aus Spieldaten abgeleitet",
         _ => "Zuordnung ungeklärt"
     });
     public static string DisplayStatStatus(CharacterDisplayStatRow row) => UiText.T(row.Status switch

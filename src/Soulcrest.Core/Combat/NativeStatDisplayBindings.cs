@@ -9,7 +9,8 @@ public static class NativeStatDisplayBindings
     // Bounded to current catalog symbols: observed anchors plus historical numeric names, checked
     // against current slot/rank/scaling ranges. Not every entry is a fresh independent observation.
     // 588/590 follow uniquely by exclusion from observed rolls after the named numeric anchors.
-    // AmplifyFrontAttack and FrontAttackCriticalResist lack a numeric witness and remain unbound.
+    // 592 matches the panel value 40 as the only unassigned number carrying it. 589 is the last front name;
+    // its single recorded value 30 equals the 0.3 % collection bonus of the titles with that stat.
     public static IReadOnlyDictionary<ushort, string> Stats { get; } = new Dictionary<ushort, string>
     {
         [19] = "FixingDamage",
@@ -97,7 +98,9 @@ public static class NativeStatDisplayBindings
         [490] = "TransDecreaseDamage",
         [587] = "FrontAttackDamage",
         [588] = "FrontAttackDefense",
+        [589] = "AmplifyFrontAttack",
         [590] = "DecreaseFrontAttack",
         [591] = "FrontAttackCritical",
+        [592] = "FrontAttackCriticalResist",
     }.ToFrozenDictionary();
 }

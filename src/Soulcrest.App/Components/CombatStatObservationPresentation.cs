@@ -45,7 +45,7 @@ public static class CombatStatObservationPresentation
                 MissingInputIds = Array.AsReadOnly(row.MissingInputIds.ToArray()),
                 RawDependencies = Array.AsReadOnly(row.Inputs.Select(input => new CombatStatRawDependencyDto(input.NativeId,
                     projectionCurrent && nativeValues?.TryGetValue(input.NativeId, out var observed) == true ? observed : null,
-                    input.Coefficient, input.Role)).ToArray())
+                    input.Coefficient, input.Role, projectionCurrent && input.IsOmittedZero)).ToArray())
             }).ToArray())
         };
     }
@@ -107,7 +107,7 @@ public sealed record CombatStatNativeObservationDto(NetworkCombatSourceStatus St
     string Source, IReadOnlyDictionary<ushort, int>? Values);
 public sealed record CombatStatMaximumObservationDto(NetworkCombatSourceStatus Status, bool IsFresh, DateTimeOffset? ObservedAt,
     string Source, long? Value);
-public sealed record CombatStatRawDependencyDto(ushort NativeId, int? RawValue, decimal Coefficient, CharacterDisplayInputRole Role);
+public sealed record CombatStatRawDependencyDto(ushort NativeId, int? RawValue, decimal Coefficient, CharacterDisplayInputRole Role, bool IsOmittedZero);
 public sealed record CombatStatProjectedObservationDto
 {
     public string Id { get; init; } = "";

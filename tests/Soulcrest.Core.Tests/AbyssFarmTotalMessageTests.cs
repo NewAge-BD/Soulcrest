@@ -22,7 +22,7 @@ public sealed class AbyssFarmTotalMessageTests
     public void RejectsNegativeTotals(long total) => Assert.Null(AbyssFarmTotalMessage.TryParse(Message(total)));
 
     [Theory]
-    [InlineData(0)] [InlineData(0xFFA8)] [InlineData(0xFFAA)] [InlineData(0xFFA5)] [InlineData(0xFFA6)] [InlineData(0xE273)]
+    [InlineData(0)] [InlineData(0xFFA8)] [InlineData(0xFFA9)] [InlineData(0xFFAB)] [InlineData(0xFFAD)] [InlineData(0xFFA5)] [InlineData(0xFFA6)] [InlineData(0xE273)]
     public void NeitherNeighborsNorOtherExistingMessagesAreInitialSources(ushort opcode)
     {
         var message = Message(100); BinaryPrimitives.WriteUInt16LittleEndian(message, opcode);
@@ -39,7 +39,7 @@ public sealed class AbyssFarmTotalMessageTests
 
     private static byte[] Message(long total)
     {
-        var message = new byte[18]; BinaryPrimitives.WriteUInt16LittleEndian(message, 0xFFA9);
+        var message = new byte[18]; BinaryPrimitives.WriteUInt16LittleEndian(message, 0xFFAC);
         BinaryPrimitives.WriteInt64LittleEndian(message.AsSpan(2), total);
         return message;
     }

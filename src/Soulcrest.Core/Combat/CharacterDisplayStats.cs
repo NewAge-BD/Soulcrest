@@ -7,7 +7,13 @@ public enum CharacterDisplayInputRole { Flat, IncreaseBasisPoints }
 
 /// <summary>Already own-bound, atomic raw observations. Partial lists have no implicit zero keys.</summary>
 public sealed record CharacterDisplayNativeStats(IReadOnlyDictionary<ushort, int> Values,
-    CombatKnowledgeStatus Status, bool IsFresh, long Generation, DateTimeOffset? ObservedAt, string Source);
+    CombatKnowledgeStatus Status, bool IsFresh, long Generation, DateTimeOffset? ObservedAt, string Source)
+{
+    /// <summary>
+    /// The values start from a complete own list. The game leaves out stats at zero there, so a missing key is zero.
+    /// </summary>
+    public bool OmitsZeroKeys { get; init; }
+}
 
 /// <summary>One separately observed resource maximum; HP and MP never borrow each other's timestamp.</summary>
 public sealed record CharacterDisplayMaximumFact(long Value, CombatKnowledgeStatus Status, bool IsFresh,
@@ -25,7 +31,11 @@ public sealed record CharacterDisplayStatsInput
 }
 
 public sealed record CharacterDisplayStatDependency(ushort NativeId, int? RawValue, decimal Coefficient,
-    CharacterDisplayInputRole Role = CharacterDisplayInputRole.Flat);
+    CharacterDisplayInputRole Role = CharacterDisplayInputRole.Flat)
+{
+    /// <summary>Zero because the complete own list left the stat out, not because a zero was transmitted.</summary>
+    public bool IsOmittedZero { get; init; }
+}
 
 public sealed record CharacterDisplayStatTerm(ushort NativeId, decimal Coefficient = 1);
 

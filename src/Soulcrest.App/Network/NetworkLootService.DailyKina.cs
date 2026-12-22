@@ -36,12 +36,12 @@ public sealed partial class NetworkLootService
     {
         if (!Running) return;
         _dailyKinaMessageRevision++;
-        var observation = opcode == 0xFFA5 ? DailyMonsterKinaMessage.TryParseInitial(message)
+        var observation = opcode == DailyMonsterKinaMessage.InitialOpcode ? DailyMonsterKinaMessage.TryParseInitial(message)
             : DailyMonsterKinaMessage.TryParseUpdate(message);
         if (_ownCharacter is null)
         {
             if (_entryCandidate is not { } candidate || candidate.Stream != stream) return;
-            if (opcode != 0xFFA5 || observation is null || candidate.Prepared || candidate.DailyKinaSeen)
+            if (opcode != DailyMonsterKinaMessage.InitialOpcode || observation is null || candidate.Prepared || candidate.DailyKinaSeen)
             {
                 candidate.DailyKinaRejected = true;
                 candidate.DailyKina = null;
@@ -53,7 +53,7 @@ public sealed partial class NetworkLootService
             return;
         }
         if (_identityStream != stream) return;
-        if (observation is null || opcode != 0xFFA6)
+        if (observation is null || opcode != DailyMonsterKinaMessage.UpdateOpcode)
         {
             ResetDailyKinaContext();
             SafeEvent.Raise(Changed, "Monster-Kina-Tagesstand");

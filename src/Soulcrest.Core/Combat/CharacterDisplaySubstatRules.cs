@@ -44,7 +44,7 @@ internal static class CharacterDisplaySubstatRules
             // The new field has its own current controlled evidence, independent of the 03 November panel vector.
             Direct(102, "AmplifyBackAttack", 100m, true, "Back Attack Damage Boost", "Schadensverstärkung (Rückseitig)") with
             {
-                Id = "controlled-title-amplifybackattack-2026-11-09-v1", RequiredClassId = "Cleric",
+                Id = "controlled-title-amplifybackattack-2026-11-09-v1",
                 Qualification = CharacterDisplayStatQualification.ControlledChange,
                 Evidence = Array.AsReadOnly(new[] { "display-reference-catalog-integration-scope-only",
                     "independent-source-metadata-crosscheck-2026-11-09",
@@ -54,7 +54,7 @@ internal static class CharacterDisplaySubstatRules
             Direct(146, "AdditionalHitRate", 100m, true, "Multi-hit Chance", "Mehrfachtreffer"),
             Direct(147, "AdditionalHitResistRate", 100m, true, "Multi-hit Resist", "Widerstand (Mehrfachtreffer)") with
             {
-                Id = "controlled-title-additionalhitresistrate-2026-11-09-v1", RequiredClassId = "Cleric",
+                Id = "controlled-title-additionalhitresistrate-2026-11-09-v1",
                 Qualification = CharacterDisplayStatQualification.ControlledChange,
                 Evidence = Array.AsReadOnly(new[] { "display-reference-catalog-integration-scope-only",
                     "independent-source-metadata-crosscheck-2026-11-09",

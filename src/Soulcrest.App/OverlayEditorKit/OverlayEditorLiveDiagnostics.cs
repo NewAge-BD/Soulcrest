@@ -106,6 +106,28 @@ public static class OverlayEditorLiveDiagnostics
         if (Enabled) Buffer.FramePresented(settings, snapshot, epoch);
     }
 
+    private static long _animationSecond;
+    private static int _animationFrames, _completedAnimationFrames;
+
+    /// <summary>Counts one repainted animation frame. Only the UI thread writes.</summary>
+    internal static void AnimationFramePresented(long? tick = null)
+    {
+        var second = (tick ?? Environment.TickCount64) / 1000;
+        if (second != _animationSecond)
+        {
+            _completedAnimationFrames = second == _animationSecond + 1 ? _animationFrames : 0;
+            _animationFrames = 0; _animationSecond = second;
+        }
+        _animationFrames++;
+    }
+
+    /// <summary>Frames of all windows in the last completed second; zero while nothing moves.</summary>
+    internal static int AnimationFramesPerSecond(long? tick = null)
+    {
+        var elapsed = (tick ?? Environment.TickCount64) / 1000 - _animationSecond;
+        return elapsed switch { 0 => _completedAnimationFrames, 1 => _animationFrames, _ => 0 };
+    }
+
     internal static OverlayLiveAuthorityChanges AuthorityChanges(OverlaySnapshot previous, OverlaySnapshot current)
     {
         var changes = OverlayLiveAuthorityChanges.None;

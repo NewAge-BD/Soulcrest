@@ -9,6 +9,8 @@ public static class CharacterDisplayRollStatRules
     private static readonly FrozenSet<string> Outputs = new[]
     {
         "FrontAttackDamage", "FrontAttackDefense", "DecreaseWeaponDamage", "DecreaseFrontAttack", "FrontAttackCritical",
+        "AmplifyFrontAttack", "FrontAttackCriticalResist",
+        "AbnormalAccuracy", "AbnormalResistance",
         "IntellectDamage", "IntellectCritical", "IntellectCriticalResist", "IntellectBlock", "IntellectAmplifyDamage", "IntellectDecreaseDamage",
         "FeralDamage", "FeralAccuracy", "FeralCritical", "FeralBlock", "FeralAmplifyDamage", "FeralDecreaseDamage",
         "NatureDamage", "NatureAccuracy", "NatureEvasion", "NatureCritical", "NatureAmplifyDamage", "NatureDecreaseDamage",

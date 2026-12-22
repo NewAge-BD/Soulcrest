@@ -52,6 +52,19 @@ public sealed class OverlayEditorFrameDecoderTests
     public void InvalidJsonDataOrBase64IsRejectedWithAStableInternalMessage(string response) => Invalid(response, new(1, 1));
 
     [Fact]
+    public void AScreencastFrameKeepsItsAlreadyPremultipliedColors()
+    {
+        using var source = new Bitmap(1, 1, PixelFormat.Format32bppArgb);
+        source.SetPixel(0, 0, Color.FromArgb(188, 17, 20, 23));
+        using var stream = new MemoryStream();
+        source.Save(stream, ImageFormat.Png);
+        using var image = OverlayEditorFrameDecoder.Decode(Response(stream.ToArray()), new(1, 1), premultiplied: true);
+        var data = image.LockBits(new(0, 0, 1, 1), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+        try { Assert.Equal(Color.FromArgb(188, 17, 20, 23).ToArgb(), System.Runtime.InteropServices.Marshal.ReadInt32(data.Scan0)); }
+        finally { image.UnlockBits(data); }
+    }
+
+    [Fact]
     public void ADecodedNonPngPayloadIsRejected() => Invalid(Response(Encoding.UTF8.GetBytes("not a PNG image")), new(1, 1));
 
     [Fact]

@@ -643,8 +643,9 @@ und Entwurfsformate sowie die Overlay-Anbindung des Boardrechners bleiben erhalt
 `CombatStatOverviewCatalog` enthält reine Anzeigedefinitionen: 28 Main-/Attribut-
 zeilen und 169 Sub-Statzeilen in neun Kategorien. `CombatStatOverviewView` übernimmt
 Werte nur aus der bestehenden qualifizierten `CharacterDisplayStats`-Projektion.
-Nicht gebundene God-/Ragewerte bleiben unbekannt; fehlende Einträge bedeuten keine
-Nullwerte. Metadaten und Icons erweitern keine Wire- oder CP-Bewertungsverträge.
+Nicht gebundene Zeilen (Grab, PvP Block Penetration, Rage) bleiben unbekannt. Fehlt ein
+gebundener Stat in einer vollständigen eigenen Liste, ist er 0 (`OmitsZeroKeys`): Das Spiel
+lässt Nullen dort weg. Bei Teillisten, veralteten Ständen sowie HP/MP gilt das nicht. Metadaten und Icons erweitern keine Wire- oder CP-Bewertungsverträge.
 
 `CombatSourceCategoryView` trennt beobachtete Quellenstände von Modellbeiträgen.
 Gear, Pets, Genus, Titel und Erfolge verwenden ihre eigenen Domänen und Frische-
@@ -729,8 +730,25 @@ Die eigene Offscreen-WebView liefert PNGs über Chromium `Page.captureScreenshot
 mit `fromSurface:true` und `captureBeyondViewport:false`. Dieser Oberflächenabzug
 erhält Alpha und liefert den aktuellen Rasterstand; `fromSurface:false` wäre ein
 opaker Viewabzug. DOM-/Assetbereitschaft, genau eine laufende Captureoperation,
-Abbruch-Epochen, die bisherige Drossel und die logische Pixeldichte bleiben erhalten.
+Abbruch-Epochen und die logische Pixeldichte bleiben erhalten.
 Spät abgeschlossene Abzüge werden nach Abbruch nicht präsentiert.
+
+Seit 2026-12-22 dient der Abzug nur noch für unbewegte Inhalte und als Rückfall. Animationen
+kommen über `Page.startScreencast` als PNG mit Alpha, sobald sich Pixel ändern. Vorher
+entstand jedes Animationsbild als einzelner Abzug nacheinander für alle Fenster (rund 9 fps).
+
+- `OverlayEditorFrameGate` nimmt nur Bilder der aktuellen, fertig gemeldeten Revision in
+  zeitlicher Reihenfolge an. Die Bestätigung an Chromium folgt erst nach der Anzeige.
+- Ein Animationsbild malt ausschließlich ein sichtbares, berechtigtes Fenster der aktuellen
+  Epoche neu. Es zeigt, verschiebt oder berechtigt nie ein Fenster.
+- Bilder des Stroms tragen bereits mit Alpha multiplizierte Farben, Einzelabzüge nicht. Der
+  Decoder übernimmt sie deshalb unverändert; sonst wären durchscheinende Flächen zu dunkel.
+- Unveränderte Inhalte behalten ihren DOM; Mount und Texteinpassung laufen nur nach Änderungen.
+- Chromium verwirft 250 ms lang alle Bilder, wenn sich der bewegte Bereich ändert. Eine
+  unsichtbare, dauernd animierte Vollflächenebene hält ihn konstant, solange Inhalte animiert sind.
+- Startet der Strom nicht, bleiben Einzelabzüge mit höchstens zehn Bildern pro Sekunde.
+- Diagnose: `animationFramesPerSecond` im Beitrag `overlay-editor`.
+  Messung: `OverlayEditorLiveFramePacingDiagnostic` (manuell).
 
 Ein separater Decoder prüft JSON/Base64, PNG-Signatur, IHDR und erwartete Maße vor
 GDI sowie ein von der Pixelzahl abgeleitetes Größenbudget. Die Ausgabe bleibt neu

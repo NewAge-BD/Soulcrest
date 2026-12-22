@@ -28,7 +28,7 @@ public sealed class CharacterDisplayStatProjectionTests
     }
 
     [Fact]
-    public void ExplicitPrimaryAttributesKeepTheirSemanticIdentityWithoutInventingMissingIntelligence()
+    public void ExplicitPrimaryAttributesKeepTheirSemanticIdentityWithoutInventingMissingValues()
     {
         var values = new Dictionary<ushort, int> { [1] = 83, [2] = 49, [4] = 44, [5] = 41, [6] = 9 };
         var input = Input(values) with { ClassId = "Assassin" };
@@ -43,12 +43,11 @@ public sealed class CharacterDisplayStatProjectionTests
         }
         var unknown = Row(result, "Intelligence");
         Assert.Null(unknown.Value); Assert.Equal(CombatKnowledgeStatus.Unknown, unknown.Status);
-        Assert.Equal(CharacterDisplayStatQualification.Unknown, unknown.Qualification);
-        Assert.Equal("UnqualifiedMapping", unknown.Reason); Assert.Equal(new ushort[] { 3 }, unknown.MissingInputIds);
-        values[3] = 0; // A previously absent wire key alone cannot retrospectively qualify its mapping.
-        Assert.Null(Row(CharacterDisplayStatProjection.Project(input), "Intelligence").Value);
+        Assert.Equal(new ushort[] { 3 }, unknown.MissingInputIds); // Absent is unknown, never zero.
         values[3] = 17;
-        Assert.Null(Row(CharacterDisplayStatProjection.Project(input), "Intelligence").Value);
+        var intelligence = Row(CharacterDisplayStatProjection.Project(input), "Intelligence");
+        Assert.Equal(17, intelligence.Value);
+        Assert.Equal(CharacterDisplayStatQualification.TableInferred, intelligence.Qualification);
         values.Remove(1);
         Assert.Null(Row(CharacterDisplayStatProjection.Project(input), "Might").Value);
         Assert.Null(CombatEffectCatalog.Default.NormalizeNative(1, 83));
@@ -84,15 +83,15 @@ public sealed class CharacterDisplayStatProjectionTests
         Assert.All(gods, rule =>
         {
             Assert.Equal($"character-display-god-{rule.OutputId.ToLowerInvariant()}-observed-2026-11-09-v1", rule.Id);
-            Assert.Equal(rule.OutputId, rule.LabelStatId); Assert.Equal("Cleric", rule.RequiredClassId);
+            Assert.Equal(rule.OutputId, rule.LabelStatId); Assert.Null(rule.RequiredClassId);
             Assert.Equal(26262663, rule.ClientBuild); Assert.Equal(1m, rule.Divisor); Assert.Equal(CombatRounding.None, rule.Rounding);
             Assert.False(rule.AllowNegative); Assert.Null(rule.IncreaseBasisPointsInput);
         });
         var result = CharacterDisplayStatProjection.Project(Input(new Dictionary<ushort, int> { [12] = 50, [18] = 60, [3] = 99 }));
         Assert.DoesNotContain(result.Rows, row => row.Id is "Light" or "Dark");
         Assert.DoesNotContain(gods.SelectMany(rule => rule.FlatInputs), term => term.NativeId is 12 or 18);
-        Assert.Null(Row(result, "Intelligence").Value); Assert.Empty(CombatEffectCatalog.Default.NativeForwardRules);
-        Assert.Equal("character-display-26262663-v4-roll-tables20261112", result.Version);
+        Assert.Empty(CombatEffectCatalog.Default.NativeForwardRules);
+        Assert.Equal("character-display-26262663-v6-named-components20261222", result.Version);
     }
 
     [Fact]
@@ -139,9 +138,7 @@ public sealed class CharacterDisplayStatProjectionTests
     [InlineData("generation", CombatKnowledgeStatus.Stale, "GenerationMismatch")]
     [InlineData("unknown-generation", CombatKnowledgeStatus.Unknown, "MissingGeneration")]
     [InlineData("source", CombatKnowledgeStatus.Unknown, "UnqualifiedSource")]
-    [InlineData("class", CombatKnowledgeStatus.Unknown, "UnqualifiedClass")]
-    [InlineData("missing-class", CombatKnowledgeStatus.Unknown, "UnqualifiedClass")]
-    public void GodMatchesKeepTheirOwnSourceGenerationAndClassBoundaries(string variant, CombatKnowledgeStatus status, string reason)
+    public void GodMatchesKeepTheirOwnSourceAndGenerationBoundaries(string variant, CombatKnowledgeStatus status, string reason)
     {
         var values = NamedGodPanelVectors.ToDictionary(row => (ushort)row[1], row => (int)row[2]);
         var input = Input(values);
@@ -151,8 +148,6 @@ public sealed class CharacterDisplayStatProjectionTests
             "generation" => input with { NativeStats = input.NativeStats! with { Generation = 6 } },
             "unknown-generation" => input with { Generation = 0 },
             "source" => input with { NativeStats = input.NativeStats! with { Source = "unqualified-source" } },
-            "class" => input with { ClassId = "Assassin" },
-            "missing-class" => input with { ClassId = null },
             _ => throw new ArgumentOutOfRangeException(nameof(variant))
         };
         var result = CharacterDisplayStatProjection.Project(input);
@@ -161,11 +156,17 @@ public sealed class CharacterDisplayStatProjectionTests
             var row = Row(result, (string)vector[0]);
             Assert.Null(row.Value); Assert.Equal(status, row.Status); Assert.Equal(reason, row.Reason);
         }
-        if (variant == "class")
-        {
-            values[1] = 83;
-            Assert.Equal(83, Row(CharacterDisplayStatProjection.Project(input), "Might").Value);
-        }
+    }
+
+    [Theory]
+    [InlineData("Assassin")]
+    [InlineData(null)]
+    public void GodNumbersApplyToEveryClassWhileMainFormulasKeepTheirClass(string? classId)
+    {
+        var values = NamedGodPanelVectors.ToDictionary(row => (ushort)row[1], row => (int)row[2]);
+        var result = CharacterDisplayStatProjection.Project(Input(values) with { ClassId = classId });
+        foreach (var vector in NamedGodPanelVectors) Assert.Equal((int)vector[2], Row(result, (string)vector[0]).Value);
+        Assert.Equal("UnqualifiedClass", Row(result, "Attack").Reason);
     }
 
     [Theory]
@@ -328,11 +329,11 @@ public sealed class CharacterDisplayStatProjectionTests
     }
 
     [Fact]
-    public void UnqualifiedGodPrimaryAndUiZerosNeverCreateMappingsOrChangeTheScoreCatalog()
+    public void UnnamedNumbersNeverCreateMappingsOrChangeTheScoreCatalog()
     {
-        var result = CharacterDisplayStatProjection.Project(Input(new Dictionary<ushort, int> { [564] = 320, [569] = 25 }));
+        var result = CharacterDisplayStatProjection.Project(Input(new Dictionary<ushort, int> { [564] = 320, [559] = 1000 }));
         Assert.All(result.Rows, row => Assert.Null(row.Value));
-        Assert.DoesNotContain(CharacterDisplayStatProjection.Rules.SelectMany(rule => rule.FlatInputs), term => term.NativeId is 564 or 569);
+        Assert.DoesNotContain(CharacterDisplayStatProjection.Rules.SelectMany(rule => rule.FlatInputs), term => term.NativeId is 564 or 559);
         Assert.Empty(CombatEffectCatalog.Default.NativeForwardRules);
         Assert.Null(CombatEffectCatalog.Default.NormalizeNative(193, 19059));
     }
@@ -348,7 +349,7 @@ public sealed class CharacterDisplayStatProjectionTests
         Assert.Throws<NotSupportedException>(() => ((IList<CharacterDisplayStatDependency>)Row(result, "HPMax").Inputs).Clear());
         Assert.All(result.Rows, row => { Assert.DoesNotContain('\uFFFD', row.LabelDe); Assert.DoesNotContain('\uFFFD', row.LabelEn); });
         Assert.Equal(CharacterDisplayStatProjection.Version, result.Version);
-        Assert.Equal(131, result.Rows.Count); Assert.Equal(131, result.Rows.Select(row => row.Id).Distinct().Count());
+        Assert.Equal(191, result.Rows.Count); Assert.Equal(191, result.Rows.Select(row => row.Id).Distinct().Count());
     }
 
     [Theory]
@@ -381,8 +382,8 @@ public sealed class CharacterDisplayStatProjectionTests
         Assert.Null(Row(CharacterDisplayStatProjection.Project(Input(values)), id).Value);
 
         values[nativeId] = titleRaw;
-        var wrongClass = Row(CharacterDisplayStatProjection.Project(Input(values) with { ClassId = "Assassin" }), id);
-        Assert.Null(wrongClass.Value); Assert.Equal("UnqualifiedClass", wrongClass.Reason);
+        var otherClass = Row(CharacterDisplayStatProjection.Project(Input(values) with { ClassId = "Assassin" }), id);
+        Assert.Equal(equipped.Value, otherClass.Value);
         var staleInput = Input(values);
         var stale = Row(CharacterDisplayStatProjection.Project(staleInput with
         {

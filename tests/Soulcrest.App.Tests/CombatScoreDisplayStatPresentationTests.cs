@@ -75,8 +75,8 @@ public sealed class CombatScoreDisplayStatPresentationTests
     }
 
     [Theory]
-    [InlineData("de", "Aus Rolltabellen abgeleitet")]
-    [InlineData("en", "Inferred from roll tables")]
+    [InlineData("de", "Aus Spieldaten abgeleitet")]
+    [InlineData("en", "Inferred from game data")]
     public void RollTableRecognitionRetainsItsOwnEvidenceLabel(string language, string expected)
     {
         var previous = UiText.Language; UiText.Language = language;

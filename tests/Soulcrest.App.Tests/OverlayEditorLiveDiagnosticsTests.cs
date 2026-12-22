@@ -8,6 +8,18 @@ namespace Soulcrest.App.Tests;
 public sealed class OverlayEditorLiveDiagnosticsTests
 {
     [Fact]
+    public void AnimationRateReportsTheLastCompletedSecondAndFallsToZeroWhenNothingMoves()
+    {
+        const long start = 1L << 50;
+        for (var frame = 0; frame < 48; frame++) OverlayEditorLiveDiagnostics.AnimationFramePresented(start / 1000 * 1000 + frame * 20);
+        var next = start / 1000 * 1000 + 1000;
+        Assert.Equal(48, OverlayEditorLiveDiagnostics.AnimationFramesPerSecond(next));
+        OverlayEditorLiveDiagnostics.AnimationFramePresented(next);
+        Assert.Equal(48, OverlayEditorLiveDiagnostics.AnimationFramesPerSecond(next + 500));
+        Assert.Equal(0, OverlayEditorLiveDiagnostics.AnimationFramesPerSecond(next + 5000));
+    }
+
+    [Fact]
     public void UserDiagnosisLeasesObserveExistingRuntimeWithoutADeveloperPort()
     {
         var previous = Environment.GetEnvironmentVariable("SOULCREST_WEBVIEW_DEBUG_PORT");

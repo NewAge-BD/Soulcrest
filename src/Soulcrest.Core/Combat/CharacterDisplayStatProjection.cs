@@ -4,11 +4,11 @@ namespace Soulcrest.Core.Combat;
 
 /// <summary>
 /// Explicit forward projection of observed or table-inferred wire components to character-panel values.
-/// No inferred absent zeros, visual input, runtime IO, or promotion to a combat-score stat-ID contract occurs.
+/// A missing key is zero only after a complete own list. No visual input, runtime IO, or promotion to a combat-score stat-ID contract occurs.
 /// </summary>
 public static class CharacterDisplayStatProjection
 {
-    public const string Version = "character-display-26262663-v4-roll-tables20261112";
+    public const string Version = "character-display-26262663-v6-named-components20261222";
     public const int QualifiedClientBuild = 26262663;
     public static IReadOnlyList<CharacterDisplayForwardRule> Rules { get; } = CreateRules();
 
@@ -95,11 +95,19 @@ public static class CharacterDisplayStatProjection
     private static ForwardValue Forward(CharacterDisplayStatsInput input, CharacterDisplayNativeStats? stats,
         CharacterDisplayForwardRule rule)
     {
-        var dependencies = rule.FlatInputs.Select(term => new CharacterDisplayStatDependency(term.NativeId,
-            stats?.Values.TryGetValue(term.NativeId, out var value) == true ? value : null, term.Coefficient)).ToList();
+        var omitsZero = stats is { OmitsZeroKeys: true, Status: CombatKnowledgeStatus.Complete };
+        CharacterDisplayStatDependency Dependency(ushort nativeId, decimal coefficient, CharacterDisplayInputRole role, bool canBeZero)
+        {
+            if (stats?.Values.TryGetValue(nativeId, out var value) == true) return new(nativeId, value, coefficient, role);
+            var omitted = omitsZero && canBeZero;
+            return new(nativeId, omitted ? 0 : null, coefficient, role) { IsOmittedZero = omitted };
+        }
+        // A character never has zero HP or MP capacity, so their base stays an explicit requirement.
+        var baseCanBeZero = rule.OutputId is not ("HPMax" or "MPMax");
+        var dependencies = rule.FlatInputs.Select(term => Dependency(term.NativeId, term.Coefficient,
+            CharacterDisplayInputRole.Flat, baseCanBeZero)).ToList();
         if (rule.IncreaseBasisPointsInput is { } ratio)
-            dependencies.Add(new(ratio, stats?.Values.TryGetValue(ratio, out var value) == true ? value : null,
-                1, CharacterDisplayInputRole.IncreaseBasisPoints));
+            dependencies.Add(Dependency(ratio, 1, CharacterDisplayInputRole.IncreaseBasisPoints, true));
         var frozen = Array.AsReadOnly(dependencies.ToArray());
         var missing = Array.AsReadOnly(dependencies.Where(value => value.RawValue is null).Select(value => value.NativeId).ToArray());
         ForwardValue Result(decimal? value, CombatKnowledgeStatus status, string? reason, bool scope = true, decimal? unrounded = null) =>
@@ -158,15 +166,14 @@ public static class CharacterDisplayStatProjection
 
     private static IReadOnlyList<CharacterDisplayForwardRule> CreateRules()
     {
-        CharacterDisplayForwardRule Primary(ushort nativeId, string id, string label, bool qualified = true) => new()
+        CharacterDisplayForwardRule Primary(ushort nativeId, string id, string label) => new()
         {
             Id = $"character-display-26262663-primary-{id.ToLowerInvariant()}-v1", OutputId = id, LabelStatId = label,
             ClientBuild = QualifiedClientBuild, Category = CharacterDisplayStatCategory.Main,
             FlatInputs = Array.AsReadOnly(new[] { new CharacterDisplayStatTerm(nativeId) }),
-            Qualification = qualified ? CharacterDisplayStatQualification.ObservedMatch : CharacterDisplayStatQualification.Unknown,
-            Formula = qualified ? $"raw[{nativeId}]" : "unqualified native component",
+            Qualification = CharacterDisplayStatQualification.ObservedMatch, Formula = $"raw[{nativeId}]",
             Evidence = Array.AsReadOnly(new[] { "historical-enum-current-primary-semantic-localization-crosscheck-2026-11-03",
-                qualified ? "explicit-native-primary-panel-vector-2026-11-03" : "missing-native-component-is-not-observed-ui-zero" })
+                "explicit-native-primary-panel-vector-2026-11-03" })
         };
         CharacterDisplayForwardRule Main(string id, string label, CharacterDisplayStatTerm[] terms, ushort ratio,
             CombatRounding rounding, CharacterDisplayStatQualification qualification, string formula) => new()
@@ -182,20 +189,30 @@ public static class CharacterDisplayStatProjection
         CharacterDisplayForwardRule God(ushort nativeId, string id) => new()
         {
             Id = $"character-display-god-{id.ToLowerInvariant()}-observed-2026-11-09-v1", OutputId = id, LabelStatId = id,
-            ClientBuild = QualifiedClientBuild, RequiredClassId = "Cleric", Category = CharacterDisplayStatCategory.Main,
+            ClientBuild = QualifiedClientBuild, Category = CharacterDisplayStatCategory.Main,
             Unit = CombatStatUnit.Points, FlatInputs = Array.AsReadOnly(new[] { new CharacterDisplayStatTerm(nativeId) }),
             Divisor = 1, Rounding = CombatRounding.None, AllowNegative = false,
             Qualification = CharacterDisplayStatQualification.ObservedMatch, Formula = $"raw[{nativeId}]",
             Evidence = Array.AsReadOnly(new[] { "explicit-named-god-panel-vector-2026-11-09",
                 "historical-estat-numeric-enum-crosscheck-2026-11-09",
-                "current-god-semantic-localization-crosscheck-2026-11-09", "reference-contract-build-scope-only" })
+                "current-god-semantic-localization-crosscheck-2026-11-09", "reference-contract-build-scope-only",
+                "native-numbers-class-independent-own-recordings-2026-12-22" })
         };
         const CharacterDisplayStatQualification controlled = CharacterDisplayStatQualification.ControlledChange;
         const CharacterDisplayStatQualification observed = CharacterDisplayStatQualification.ObservedMatch;
         var primary = new[]
         {
             Primary(1, "Might", "STR"), Primary(2, "Dexterity", "DEX"),
-            Primary(3, "Intelligence", "INT", false), Primary(4, "Constitution", "CON"),
+            // Never seen in the panel vector. Jewellery can roll only Might, Precision and Intelligence as
+            // primary stats; 1 and 5 are confirmed, so the third observed jewellery ID is Intelligence.
+            Primary(3, "Intelligence", "INT") with
+            {
+                Id = "character-display-primary-intelligence-roll-exclusion-2026-12-22-v1",
+                Qualification = CharacterDisplayStatQualification.TableInferred,
+                Evidence = Array.AsReadOnly(new[] { "historical-enum-current-primary-semantic-localization-crosscheck-2026-11-03",
+                    "own-jewellery-roll-and-complete-pool-exclusion-2026-12-22" })
+            },
+            Primary(4, "Constitution", "CON"),
             Primary(5, "Precision", "AGI"), Primary(6, "Willpower", "WIS")
         };
         var gods = new[]
@@ -225,6 +242,6 @@ public static class CharacterDisplayStatProjection
                 .OrderBy(rule => rule.OutputId == "CombatSpeed" ? 0 : 1))
             .Concat(sub.Where(rule => rule.Category == CharacterDisplayStatCategory.Sub)).ToArray();
         var added = CharacterDisplayRollStatRules.Create(existing.Select(rule => rule.OutputId).ToHashSet(StringComparer.Ordinal));
-        return Array.AsReadOnly(existing.Concat(added).ToArray());
+        return Array.AsReadOnly(existing.Concat(added).Concat(CharacterDisplayNamedComponentRules.Create()).ToArray());
     }
 }

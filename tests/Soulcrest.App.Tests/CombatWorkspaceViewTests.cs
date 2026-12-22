@@ -44,7 +44,7 @@ public sealed class CombatWorkspaceViewTests
 
         Assert.Contains("data-workspace-section=\"stat-overview\"", html);
         Assert.Contains("data-stat-overview", html);
-        Assert.Contains("data-display-stats-count=\"195\"", html);
+        Assert.Contains("data-display-stats-count=\"197\"", html);
         Assert.Contains(primaryLabel, html); Assert.Contains(godLabel, html);
         Assert.Contains("Main Stats", html); Assert.Contains("Sub Stats", html);
         var groups = Regex.Matches(html, "data-stat-group=\"([^\"]+)\"")
@@ -57,8 +57,8 @@ public sealed class CombatWorkspaceViewTests
             "Defense", "Evasion", "CriticalResist", "MPMax", "MoveSpeed" }, RowIds(Group(html, "main-stats")));
         Assert.Equal(26, RowIds(Group(html, "primary-attributes")).Length + RowIds(Group(html, "god-attributes")).Length
             + RowIds(Group(html, "main-stats")).Length);
-        Assert.Equal(169, groups.Skip(3).Sum(group => RowIds(Group(html, group)).Length));
-        Assert.Equal(195, RowIds(html).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(171, groups.Skip(3).Sum(group => RowIds(Group(html, group)).Length));
+        Assert.Equal(197, RowIds(html).Distinct(StringComparer.Ordinal).Count());
         Assert.Contains("data-display-value=\"1350\"", Row(html, "HPMax"));
         Assert.Contains("data-display-value=\"0\"", Row(html, "DecreaseDamage"));
         Assert.Contains("data-display-stat-value>0 %</strong>", Row(html, "DecreaseDamage"));
@@ -182,6 +182,21 @@ public sealed class CombatWorkspaceViewTests
         Assert.Empty(fixture.ChangedSections);
     }
 
+    [Theory]
+    [InlineData("de", "Das Spiel sendet Werte von 0 nicht.")]
+    [InlineData("en", "The game does not send stats at 0.")]
+    public async Task ACompleteOwnListFillsEveryBoundRowAndExplainsLeftOutZeros(string language, string explanation)
+    {
+        await using var fixture = new Fixture(language);
+        var html = await fixture.Render(snapshot: DemoSnapshot(omitsZeroKeys: true));
+        Assert.Contains("data-display-value=\"0\"", Row(html, "FrontAttackDamage"));
+        Assert.Contains(explanation, Row(html, "FrontAttackDamage"));
+        Assert.DoesNotContain(explanation, Row(html, "Might"));
+        var unknown = RowIds(html).Where(id => Row(html, id).Contains("data-display-value=\"\"", StringComparison.Ordinal));
+        Assert.Equal(new[] { "BattleAPRegen", "BindAccuracy", "BindResist", "HealCostAPRate", "PvPBlockPierce", "RestAPRegen" },
+            unknown.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task UnavailableLightAndDarkStayOutsideTheActiveRosterEvenWhenSameNamedValuesExist()
     {
@@ -202,7 +217,7 @@ public sealed class CombatWorkspaceViewTests
         {
             Assert.DoesNotContain("data-display-stat=\"" + id + "\"", html);
         }
-        Assert.Contains("data-display-stats-count=\"195\"", html);
+        Assert.Contains("data-display-stats-count=\"197\"", html);
         Assert.Contains("data-display-stat-value>—</strong>", Row(html, "FrontAttackDamage"));
     }
 
@@ -433,6 +448,10 @@ public sealed class CombatWorkspaceViewTests
             8, [], [], [new(32, 964), new(1, 32), new(146, 964), new(317, 51), new(282, 1298)],
             [], [], [], [new(318, 98)], [], 0));
 
+    private static CharacterEquipmentItem ExampleEarrings() => new(310230137,
+        new(15, 0, 0, 0, 0, 153, false, 12, [], 8, [], [],
+            [new(200, 24), new(194, 38), new(298, 21000), new(5, 9), new(312, 20)], [], [], [], [new(3, 11)], [], 0));
+
     [Fact]
     public async Task GearHistorySeparatesProfilesAndKeepsObservedBindsApartFromTargets()
     {
@@ -622,11 +641,12 @@ public sealed class CombatWorkspaceViewTests
         await fixture.Render(snapshot: DemoSnapshot(new Dictionary<ushort, int>
         {
             [7] = 51, [8] = 63, [9] = 50, [10] = 52, [11] = 76,
-            [13] = 76, [14] = 38, [15] = 31, [16] = 25, [17] = 38
-        }) with { ActivatedBoards = new(new(ImmutableDictionary<int, ImmutableHashSet<int>>.Empty.Add(71,
+            [13] = 76, [14] = 38, [15] = 31, [16] = 25, [17] = 38, [3] = 17, [158] = 1240, [159] = 960,
+            [592] = 40, [589] = 30, [569] = 25, [164] = 12, [177] = 2500, [184] = 150, [399] = 18, [241] = 500, [148] = 250
+        }, omitsZeroKeys: true) with { ActivatedBoards = new(new(ImmutableDictionary<int, ImmutableHashSet<int>>.Empty.Add(71,
                 ImmutableHashSet.Create(710113, 710112, 710111, 710110, 710095, 710080, 710065, 710050, 710035))),
                 NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"),
-            Equipment = new(new([ExampleMace()]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"), PointPools = [new(DaevanionBudgetPool.Normal, Total: 376, Status: NetworkCombatSourceStatus.Complete)] },
+            Equipment = new(new([ExampleMace(), ExampleEarrings()]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"), PointPools = [new(DaevanionBudgetPool.Normal, Total: 376, Status: NetworkCombatSourceStatus.Complete)] },
             faction: Factions.Asmodian);
         var wwwroot = Path.Combine(repository, "src", "Soulcrest.App", "wwwroot");
         var css = string.Join("\n", new[] { "css/app.css", "combat-score-calculator.css", "daevanion-calculator.css", "daevanion-board.css", "pantheon.css", "css/arcana.css", "css/skill-planner.css" }
@@ -675,7 +695,8 @@ public sealed class CombatWorkspaceViewTests
         Assert.True(match.Success, "Stat group missing: " + key); return match.Value;
     }
 
-    private static CharacterCombatSnapshot DemoSnapshot(IReadOnlyDictionary<ushort, int>? godValues = null)
+    private static CharacterCombatSnapshot DemoSnapshot(IReadOnlyDictionary<ushort, int>? godValues = null,
+        bool omitsZeroKeys = false)
     {
         var raw = new Dictionary<ushort, int>
         {
@@ -691,7 +712,7 @@ public sealed class CombatWorkspaceViewTests
         var display = CharacterDisplayStatProjection.Evaluate(new()
         {
             ClientBuild = 26262663, ClassId = "Cleric", Generation = 7,
-            NativeStats = new(raw, CombatKnowledgeStatus.Complete, true, 7, At, "own-full-stat-list"),
+            NativeStats = new(raw, CombatKnowledgeStatus.Complete, true, 7, At, "own-full-stat-list") { OmitsZeroKeys = omitsZeroKeys },
             HpMaximum = new(1350, CombatKnowledgeStatus.Complete, true, 7, At, "own-entry-resource-maxima", CharacterDisplayVitalSourceKind.Own),
             MpMaximum = new(600, CombatKnowledgeStatus.Complete, true, 7, At, "own-entry-resource-maxima", CharacterDisplayVitalSourceKind.Own)
         });

@@ -57,10 +57,10 @@ public sealed class NetworkAbyssFarmSourceTests
     [Fact]
     public void PreOwnAndUnqualifiedInitialOpcodeNeverBufferOrConfirmAFarmCounter()
     {
-        using var f = new Fixture(); f.Farm(717_422, -1); f.Send(FarmPacket(717_422, opcode: 0xFFA8));
+        using var f = new Fixture(); f.Farm(717_422, -1); f.Send(FarmPacket(717_422, opcode: 0xFFAB));
         f.Own(); var before = f.Network.AbyssSnapshot;
         Assert.Null(before.FarmedAbyssPoints);
-        f.Send(FarmPacket(717_422, opcode: 0xFFA8), At.AddSeconds(1));
+        f.Send(FarmPacket(717_422, opcode: 0xFFAB), At.AddSeconds(1));
         Assert.Equal(before, f.Network.AbyssSnapshot);
         f.Farm(717_427, 2); Assert.Equal(717_427, f.Network.AbyssSnapshot.FarmedAbyssPoints);
         Assert.Empty(f.ApGains);
@@ -248,7 +248,7 @@ public sealed class NetworkAbyssFarmSourceTests
         public void Dispose() { Network.Dispose(); Directory.Delete(_root, recursive: true); }
     }
 
-    private static byte[] FarmPacket(long total, byte tail = 0, ushort opcode = 0xFFA9)
+    private static byte[] FarmPacket(long total, byte tail = 0, ushort opcode = 0xFFAC)
     {
         var bytes = new byte[18]; BinaryPrimitives.WriteUInt16LittleEndian(bytes, opcode);
         BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(2), total); bytes.AsSpan(10).Fill(tail); return bytes;

@@ -9,9 +9,13 @@ public sealed record DailyMonsterKinaObservation(long Total);
 /// </summary>
 public static class DailyMonsterKinaMessage
 {
-    public static DailyMonsterKinaObservation? TryParseInitial(ReadOnlySpan<byte> message) => Parse(message, 0xFFA5);
+    // Season 2 moved the whole limit block (FFA5 to FFAE) up by one; see NETWORK_LOOT.md.
+    public const ushort InitialOpcode = 0xFFA6;
+    public const ushort UpdateOpcode = 0xFFA7;
 
-    public static DailyMonsterKinaObservation? TryParseUpdate(ReadOnlySpan<byte> message) => Parse(message, 0xFFA6);
+    public static DailyMonsterKinaObservation? TryParseInitial(ReadOnlySpan<byte> message) => Parse(message, InitialOpcode);
+
+    public static DailyMonsterKinaObservation? TryParseUpdate(ReadOnlySpan<byte> message) => Parse(message, UpdateOpcode);
 
     private static DailyMonsterKinaObservation? Parse(ReadOnlySpan<byte> message, ushort opcode)
     {

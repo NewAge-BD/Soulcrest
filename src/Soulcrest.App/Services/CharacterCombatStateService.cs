@@ -373,7 +373,11 @@ public sealed class CharacterCombatStateService : IDisposable
             ClientBuild = _catalog.ClientBuild, ClassId = evidence.ClassId, Generation = evidence.Generation,
             NativeStats = evidence.Stats.Value is { } values
                 ? new(values, Status(evidence.Stats), evidence.Stats.IsFresh, evidence.Generation,
-                    evidence.Stats.ObservedAt, evidence.Stats.Source) : null,
+                    evidence.Stats.ObservedAt, evidence.Stats.Source)
+                {
+                    OmitsZeroKeys = evidence.Stats.Status == NetworkCombatSourceStatus.Complete
+                        && evidence.Stats.Source is "own-full-stat-list" or "own-stat-update"
+                } : null,
             HpMaximum = MaximumFact(evidence.HpMaximum, evidence.Generation),
             MpMaximum = MaximumFact(evidence.MpMaximum, evidence.Generation)
         });

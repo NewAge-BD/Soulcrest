@@ -847,11 +847,15 @@ public static class DiagnosticContributors
                     ("tableInferredValues", snapshot.DisplayStats.Rows.Count(row => row.Value is not null
                         && row.Status == Soulcrest.Core.Combat.CombatKnowledgeStatus.Complete
                         && row.Qualification == Soulcrest.Core.Combat.CharacterDisplayStatQualification.TableInferred)),
+                    ("omittedZeroValues", snapshot.DisplayStats.Rows.Count(row => row.Value is not null
+                        && row.Inputs.Any(input => input.IsOmittedZero))),
                     ("hpMaximumKnown", snapshot.HpMaximum.Value is not null), ("mpMaximumKnown", snapshot.MpMaximum.Value is not null),
                     ("evaluationAvailable", snapshot.Breakdown is not null), ("missingRequirements", snapshot.MissingRequirements.Count)),
                 "combat-wings" => Domain(snapshot.WingOwnership, ("ownedWings", snapshot.WingOwnership.Value?.Wings.Count),
                     ("equipmentStatus", EnumValue(snapshot.EquippedWing.Status)), ("equipmentFresh", snapshot.EquippedWing.IsFresh)),
                 "combat-gear" => Domain(snapshot.Equipment, ("equipmentItems", snapshot.Equipment.Value?.Items.Length),
+                    ("unknownRollStats", snapshot.Equipment.Value is { } equipment
+                        ? Components.GearPresentation.UnknownStats(equipment.Items.Select(item => item.Detail)) : null),
                     ("abnormalStatus", EnumValue(snapshot.Abnormals.Status)), ("abnormalsFresh", snapshot.Abnormals.IsFresh)),
                 "combat-pets" => Domain(snapshot.Pets, ("collectionAvailable", Existing<ProgressService>() is not null)),
                 "combat-titles" => Domain(snapshot.Titles, ("ownedTitles", snapshot.TitleOwnership.Value?.Count),
@@ -961,6 +965,7 @@ public static class DiagnosticContributors
                 ("runtimeObservations", runtime.Entries.Count), ("runtimeErrors", runtime.Entries.Count(entry => entry.Action == "error")),
                 ("blockedPolicies", runtime.Entries.Count(entry => entry.Policy is { Result: false })),
                 ("lastFailedGates", runtime.Entries.LastOrDefault(entry => entry.Policy is not null)?.Policy?.FailedGates.ToString()),
+                ("animationFramesPerSecond", OverlayEditorLiveDiagnostics.AnimationFramesPerSecond()),
                 ("renderSucceeded", rendering.Succeeded), ("renderFailed", rendering.Failed),
                 ("lastRenderAttemptFailed", rendering.LastAttemptFailed), ("lastRenderFailureStage", rendering.FailureStage?.ToString()),
                 ("lastRenderExceptionType", rendering.ExceptionType), ("lastRenderHResult", rendering.HResult),

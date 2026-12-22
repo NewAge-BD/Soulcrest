@@ -39,6 +39,8 @@ public sealed class OverlayEditorLiveHostCoordinator : IDisposable
         internal Action<bool>? LockHandler { get; set; }
         internal bool SavingLock { get; set; }
         internal string? PlacementError { get; set; }
+        internal Action<Bitmap>? FrameHandler { get; set; }
+        internal Rectangle Bounds { get; set; }
     }
 
     public OverlayEditorLiveHostCoordinator(Control owner, IOverlayService layouts,
@@ -169,7 +171,7 @@ public sealed class OverlayEditorLiveHostCoordinator : IDisposable
             return;
         }
         if (_snapshot?.ItemAnimationsEnabled != true) return;
-        if (_slots.Any(pair => !pair.Value.Failed && pair.Value.Window.Visible
+        if (_slots.Any(pair => !pair.Value.Failed && !pair.Value.Session.StreamsAnimations && pair.Value.Window.Visible
             && _layouts.Overlays.FirstOrDefault(window => window.Id == pair.Key) is { } current && Animated(current)))
         {
             _requested = true;
@@ -218,6 +220,8 @@ public sealed class OverlayEditorLiveHostCoordinator : IDisposable
                             surface.PlacementCompleted += slot.PlacementHandler;
                             slot.LockHandler = locked => SaveLock(window.Id, created, locked);
                             surface.LockRequested += slot.LockHandler;
+                            slot.FrameHandler = image => PresentAnimationFrame(window.Id, created, image);
+                            session.AnimationFrame += slot.FrameHandler;
                             _slots.Add(window.Id, slot);
                         }
                         if (slot.Failed) continue;
@@ -237,7 +241,9 @@ public sealed class OverlayEditorLiveHostCoordinator : IDisposable
                         layout = OverlayPlacementForm.FitLayout(layout, bitmap.Size, monitor.WorkingArea, .5);
                         var size = OverlayEditorPlacementGeometry.ScaledSize(bitmap.Size, layout.Scale);
                         slot.Window.ConfigureInteraction(current, bitmap.Size, monitor, snapshot.ThemeId, layout.Scale);
-                        slot.Window.ShowFrame(bitmap, new(new Point(layout.X, layout.Y), size),
+                        slot.Bounds = new(new Point(layout.X, layout.Y), size);
+                        slot.Session.AnimationSize = size;
+                        slot.Window.ShowFrame(bitmap, slot.Bounds,
                             _recordings() && !current.Settings.CaptureExcluded);
                         OverlayEditorLiveDiagnostics.FramePresented(current.Settings, snapshot, epoch);
                         CompletePresentation(window.Id, slot, current.Settings, snapshot, epoch);
@@ -256,6 +262,29 @@ public sealed class OverlayEditorLiveHostCoordinator : IDisposable
             }
         }
         finally { _rendering = false; }
+    }
+
+    /// <summary>Repaints an authorized window. It never shows, moves or re-authorizes one.</summary>
+    private void PresentAnimationFrame(string id, Slot slot, Bitmap image)
+    {
+        if (_disposed || _paused || slot.Failed || !_owner.IsHandleCreated
+            || !_slots.TryGetValue(id, out var active) || !ReferenceEquals(active, slot) || !slot.Window.Visible) return;
+        // A pending revision decides about this window first; the next frame follows shortly.
+        var epoch = Volatile.Read(ref _appliedEpoch);
+        if (epoch != Volatile.Read(ref _epoch) || _snapshot is not { } snapshot) return;
+        var current = _layouts.Overlays.FirstOrDefault(window => window.Id == id);
+        if (current is null || !ReferenceEquals(current.Settings, slot.Settings) || !Eligible(current, snapshot)) return;
+        try
+        {
+            slot.Window.ShowFrame(image, slot.Bounds, _recordings() && !current.Settings.CaptureExcluded);
+            OverlayEditorLiveDiagnostics.AnimationFramePresented();
+            OverlayEditorLiveDiagnostics.FramePresented(current.Settings, snapshot, epoch);
+        }
+        catch (Exception error)
+        {
+            OverlayEditorLiveDiagnostics.Error(slot.Settings, error, "animation", epoch);
+            slot.Failed = true; slot.Window.HideFrame(); Report(id, false, error.Message);
+        }
     }
 
     private void CompletePresentation(string id, Slot presented, OverlaySettings settings, OverlaySnapshot rendered, long epoch)
@@ -495,6 +524,7 @@ public sealed class OverlayEditorLiveHostCoordinator : IDisposable
         slot.Window.GeometryInvalidated -= Invalidate;
         if (slot.PlacementHandler is not null) slot.Window.PlacementCompleted -= slot.PlacementHandler;
         if (slot.LockHandler is not null) slot.Window.LockRequested -= slot.LockHandler;
+        if (slot.FrameHandler is not null) slot.Session.AnimationFrame -= slot.FrameHandler;
         slot.Window.HideFrame();
         slot.Window.Dispose();
         slot.Session.Dispose();

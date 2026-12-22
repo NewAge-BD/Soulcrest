@@ -156,7 +156,7 @@ public sealed class AbyssRankNetworkIntegrationTests
         await f.FarmTotal(717_427);
         var farmAt = f.Clock.GetUtcNow();
         f.Clock.Advance();
-        f.Network.ProcessProgressMessage(f.Stream, [0xA9, 0xFF, 1], f.Clock.GetUtcNow());
+        f.Network.ProcessProgressMessage(f.Stream, [0xAC, 0xFF, 1], f.Clock.GetUtcNow());
         await f.Drain();
         Assert.Null(f.Network.AbyssSnapshot.FarmedAbyssPoints);
         Assert.False(f.Tracker.ProgressSnapshot.FarmedAbyssPointsConfirmed);
@@ -777,7 +777,7 @@ public sealed class AbyssRankNetworkIntegrationTests
             Clock.Advance();
             using var bytes = new MemoryStream();
             using var writer = new BinaryWriter(bytes);
-            writer.Write((ushort)0xFFA9); writer.Write(total); writer.Write(123L); // Opaque tail, no reset semantics.
+            writer.Write((ushort)0xFFAC); writer.Write(total); writer.Write(123L); // Opaque tail, no reset semantics.
             Network.ProcessProgressMessage(_stream, bytes.ToArray(), Clock.GetUtcNow());
             await Drain();
         }

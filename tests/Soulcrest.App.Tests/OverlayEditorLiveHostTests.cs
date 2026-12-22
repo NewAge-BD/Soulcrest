@@ -970,6 +970,54 @@ public sealed class OverlayEditorLiveHostTests
         var thread = new Thread(() => { try { action(); completion.SetResult(); } catch (Exception error) { completion.SetException(error); } });
         thread.SetApartmentState(ApartmentState.STA); thread.Start(); return completion.Task;
     }
+    [Fact]
+    public Task StreamedAnimationFramesRepaintOnlyAVisibleCurrentWindow() => RunSta(() =>
+    {
+        using var fixture = new Fixture();
+        fixture.Host.Start();
+        var surface = Assert.Single(fixture.Surfaces);
+        var session = Assert.Single(fixture.Renderer.Sessions);
+        Assert.Equal(1, surface.Shows);
+        Assert.NotNull(session.AnimationSize);
+        session.Push();
+        Assert.Equal(2, surface.Shows);
+        Assert.Single(session.Snapshots); // No further document revision or screenshot.
+
+        fixture.Allowed = false;
+        fixture.Host.Invalidate();
+        Assert.False(surface.Visible);
+        var shows = surface.Shows;
+        session.Push(); // A late frame can never bring a revoked window back.
+        Assert.False(surface.Visible);
+        Assert.Equal(shows, surface.Shows);
+
+        fixture.Host.Dispose();
+        Assert.False(session.Subscribed);
+        session.Push();
+        Assert.Equal(shows, surface.Shows);
+    });
+
+    [Fact]
+    public void FrameGateRejectsFramesOfAnotherRevisionAndKeepsTheirOrder()
+    {
+        var gate = new OverlayEditorFrameGate();
+        Assert.Null(gate.Ticket);
+        Assert.False(gate.Accept(null, 10));
+        gate.Open(10);
+        var ticket = gate.Ticket;
+        Assert.False(gate.Accept(ticket, 9.9)); // Rasterized before the surface was complete.
+        Assert.True(gate.Accept(ticket, 10.1));
+        Assert.False(gate.Accept(ticket, 10.1));
+        Assert.False(gate.Accept(ticket, 10.05));
+        Assert.False(gate.Accept(ticket, 10.105)); // Faster than the overlay repaints.
+        Assert.True(gate.Accept(ticket, 10.12));
+        gate.Close();
+        Assert.False(gate.Accept(ticket, 10.2));
+        gate.Open(10.3);
+        Assert.False(gate.Accept(ticket, 10.4)); // Decoded for the previous revision.
+        Assert.True(gate.Accept(gate.Ticket, 10.4));
+    }
+
     private sealed class BufferedContext : SynchronizationContext, IDisposable
     {
         private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _queue = new();
@@ -1045,6 +1093,11 @@ public sealed class OverlayEditorLiveHostTests
             internal List<CancellationToken> Tokens { get; } = [];
             internal bool Disposed { get; private set; }
             internal Action? OnDispose { get; set; }
+            public bool StreamsAnimations { get; set; }
+            public Size? AnimationSize { get; set; }
+            public event Action<Bitmap>? AnimationFrame;
+            internal bool Subscribed => AnimationFrame is not null;
+            internal void Push() { using var image = new Bitmap(4, 4); AnimationFrame?.Invoke(image); }
             public Task<Bitmap> UpdateAndCaptureAsync(OverlayInstance window, OverlaySnapshot snapshot, CancellationToken cancellationToken = default)
             {
                 if (owner.Throw) throw new InvalidOperationException("synthetic renderer failure");

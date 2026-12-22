@@ -379,8 +379,8 @@ public sealed class NetworkDailyMonsterKinaSourceTests
         public void Dispose() { Network.Dispose(); Directory.Delete(_root, recursive: true); }
     }
 
-    private static byte[] Initial(long total) => Daily(0xFFA5, total);
-    private static byte[] Update(long total) => Daily(0xFFA6, total);
+    private static byte[] Initial(long total) => Daily(0xFFA6, total);
+    private static byte[] Update(long total) => Daily(0xFFA7, total);
     private static byte[] Daily(ushort opcode, long total) => Packet(opcode, w => { w.Write(total); w.Write(0L); });
     private static byte[] Entry(OwnCharacterIdentity identity) => Packet(0x3620, w =>
     { w.Write((ushort)0); V(w, identity.EntityKey); w.Write(new byte[4]); w.Write(identity.CharacterId); });

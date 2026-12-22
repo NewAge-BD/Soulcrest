@@ -62,7 +62,7 @@ public sealed class CombatStatOverviewCatalogTests
     {
         var all = CombatStatOverviewCatalog.MainGroups.Concat(CombatStatOverviewCatalog.SubGroups).SelectMany(group => group.Rows).ToArray();
         var active = CombatStatOverviewCatalog.ActiveMainGroups.Concat(CombatStatOverviewCatalog.ActiveSubGroups).SelectMany(group => group.Rows).ToArray();
-        Assert.Equal(197, all.Length); Assert.Equal(195, active.Length);
+        Assert.Equal(199, all.Length); Assert.Equal(197, active.Length);
         Assert.Equal(new[] { "Light", "Dark" }, all.Where(row => !row.IsVisible).Select(row => row.Id));
         Assert.Equal(all.Where(row => row.IsVisible), active);
         Assert.All(all.Where(row => row.Id is "Light" or "Dark"), row =>
@@ -82,12 +82,14 @@ public sealed class CombatStatOverviewCatalogTests
     {
         var types = new[] { "Stun", "KnockdownInstant", "Aerial", "Bind", "Fear", "Sleep", "Polymorph", "Taunt",
             "BlockActive", "Frozen", "Paralysis", "Hold", "Blind", "Slow", "Snare", "Poison", "Bleed" };
-        AssertSet(types.SelectMany(type => new[] { type + "Accuracy", type + "Resist" }),
+        AssertSet(types.SelectMany(type => new[] { type + "Accuracy", type + "Resist" }).Concat(["AbnormalAccuracy", "AbnormalResistance"]),
             Group(CombatStatOverviewGroup.StatusEffects).Rows.Select(row => row.Id));
         Assert.All(Group(CombatStatOverviewGroup.StatusEffects).Rows, row =>
         {
             Assert.Equal(CombatStatUnit.Percent, row.Unit);
-            Assert.Null(row.OutputId); Assert.Null(CombatStatOverviewCatalog.Resolve(row, null).Value);
+            // The native number of the later added Grab pair is still unknown.
+            Assert.Equal(row.Id.StartsWith("Bind", StringComparison.Ordinal) ? null : row.Id, row.OutputId);
+            Assert.Null(CombatStatOverviewCatalog.Resolve(row, null).Value);
         });
     }
 
@@ -118,7 +120,7 @@ public sealed class CombatStatOverviewCatalogTests
             var row = rows.Single(row => row.Id == id);
             Assert.Null(row.OutputId); Assert.Null(CombatStatOverviewCatalog.Resolve(row, new()).Value);
         }
-        Assert.Equal(197, CombatStatOverviewCatalog.MainGroups.Sum(group => group.Rows.Count)
+        Assert.Equal(199, CombatStatOverviewCatalog.MainGroups.Sum(group => group.Rows.Count)
             + CombatStatOverviewCatalog.SubGroups.Sum(group => group.Rows.Count));
     }
 

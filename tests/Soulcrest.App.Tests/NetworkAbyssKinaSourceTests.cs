@@ -175,7 +175,7 @@ public sealed partial class NetworkAbyssKinaSourceTests
         Assert.Equal(before.RankPoints, after.RankPoints); Assert.Equal(before.RankPointsObservedAt, after.RankPointsObservedAt);
         Assert.True(after.RankPointChangesQualified);
         // Parser-rejected inventories also invalidate AP; parseable unsupported Kina reasons
-        // must leave its independent fact intact. FFA9 did not pass through this inventory.
+        // must leave its independent fact intact. The farm total did not pass through this inventory.
         if (CurrencyInventoryMessage.TryParseChanges(invalid) is not null)
             Assert.Equal(before.AbyssPointBalance, after.AbyssPointBalance);
         Assert.Equal(before.FarmedAbyssPoints, after.FarmedAbyssPoints);
@@ -324,7 +324,7 @@ public sealed partial class NetworkAbyssKinaSourceTests
         internal void Own(long? rank = 1_000, int seconds = 0, int map = 20) => Send(OwnPacket(rank, map), At.AddSeconds(seconds));
         internal void Pair() { Send(Changes(new Change(488_546)), At.AddSeconds(1)); Send(Changes(new Change(488_645)), At.AddSeconds(2)); }
         internal void Rank(long total, int seconds) => Send(Packet(0xE273, w => { w.U8(0); w.I64(total); }), At.AddSeconds(seconds));
-        internal void Farm(long total, int seconds) => Send(Packet(0xFFA9, w => { w.I64(total); w.I64(0); }), At.AddSeconds(seconds));
+        internal void Farm(long total, int seconds) => Send(Packet(0xFFAC, w => { w.I64(total); w.I64(0); }), At.AddSeconds(seconds));
         internal void Login(long unbound)
         {
             Send(Packet(0x3620, w => { w.U16(0); w.V(Identity.EntityKey); w.Z(4); w.I64(Identity.CharacterId); }), At.AddSeconds(-3));

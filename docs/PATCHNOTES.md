@@ -2,6 +2,18 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.19.1 – 2026-12-22
+
+- **Verbessert:** Animationen in den Live-Overlays laufen deutlich flüssiger, mit bis zu 60 statt
+  bisher rund 9 Bildern pro Sekunde.
+- **Verbessert:** Stat Overview zeigt 58 weitere Werte, darunter einzelne Zustandseffekte,
+  Elementwerte und Sprinttempo. Werte, die das Spiel bei 0 nicht sendet, erscheinen als 0 statt als
+  unbekannt.
+- **Behoben:** Tageswert für Bound Kina, tägliches Sammellimit und Abyss-Farmstand sind an Season 2
+  angepasst. Seit dem Update fehlten sie oder stimmten nicht.
+- **Behoben:** Der Gear-Tab zeigt alle Soulbinds mit Namen und Raten als Prozentwert. In der
+  deutschen Oberfläche passten einige Soulbinds nie zum gewählten Ziel.
+
 ## 0.19.0 – 2026-12-21
 
 - **Neu:** Arcana-Rechner in der Werteübersicht. Er verteilt eingetragene Wunschlevel auf die sechs

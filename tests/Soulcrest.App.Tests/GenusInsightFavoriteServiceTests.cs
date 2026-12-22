@@ -132,7 +132,7 @@ public sealed class GenusInsightFavoriteServiceTests
     }
 
     [Fact]
-    public void GlobalStatsApplyToEveryValidSlotPoolIncludingBothUnboundNativeStats()
+    public void GlobalStatsApplyToEveryValidSlotPoolIncludingBothLastBoundFrontStats()
     {
         using var f = new Folder();
         var saves = 0;
