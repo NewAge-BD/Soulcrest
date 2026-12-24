@@ -24,6 +24,8 @@
 .sp-target input { width:50px; color:var(--gold); font-size:16px; }
 .sp-cooldown { font-size:12px; }
 .sp-cooldown input { width:64px; font-size:14px; }
+.sp-reduction { margin-bottom:12px; }
+.sp-reduction label { margin-right:0; }
 .sp input::placeholder { color:var(--muted); opacity:.93; }
 .sp-marks button { flex:1; color:var(--gold); border-color:#99753c85; background:#eebd570b; height:24px; }
 .sp-marks button.met { color:var(--mint); background:#4dccc519; border-color:#44ac9b66; }
