@@ -75,7 +75,18 @@ export class Planner {
         this.changed();
     }
 
-    async submit(next, restoring = false) {
+    submit(next, restoring = false) { return this.running = this.check(next, restoring); }
+    /** Waits until no change is being checked, so that the plan holds the last accepted one. */
+    async settled() { while (this.pending) await this.running; }
+    /** A rejected change leaves the plan as it was; what its check stopped or held back goes on. */
+    resume() {
+        this.totals = { ...this.totals };
+        this.arcana = { ...this.arcana };
+        this.followBoards();
+        this.maxima();
+    }
+
+    async check(next, restoring) {
         this.work?.abort();
         const work = this.work = new AbortController();
         this.pending = next;
@@ -88,6 +99,7 @@ export class Planner {
             if (error instanceof Aborted) return false;
             this.pending = null;
             this.problem = 'Berechnung unvollständig. Bitte erneut versuchen.';
+            this.resume();
             this.changed();
             return false;
         }
@@ -99,7 +111,7 @@ export class Planner {
             // A broken plan is shown as empty, but the stored one is only replaced by the next accepted change.
             if (restoring) { this.plan = { ...this.plan, build: { skills: {}, gear: {} } }; const problem = this.problem; await this.submit(this.plan.build, 'empty'); this.problem = problem; }
             this.changed();
-            if (!restoring) this.maxima();
+            if (!restoring) this.resume();
             return false;
         }
         this.plan = { ...this.plan, build: next };
@@ -122,7 +134,7 @@ export class Planner {
         const { job, build } = this;
         if (store.started) return;
         Object.defineProperty(store, 'started', { value: true });
-        await Promise.all(this.skills.map(async ({ id }) => {
+        await Promise.all(this.skills.filter(({ id }) => !has(store[id])).map(async ({ id }) => {
             try {
                 store[id] = await this.pool.run('maximum', { job, build, mode: { [kind]: id } }, { signal, priority: 1 });
                 this.changed();
@@ -158,15 +170,18 @@ export class Planner {
         this.boardsEdited();
     }
     clearBoards(group) { delete this.boardPlan.stats[group]; this.boardsEdited(); }
-    /** The route on the board: chosen by hand, or calculated when something is wanted. */
-    shownRoute(group) {
-        const wanted = this.boardPlan.manual[group] || Object.keys(this.boardPlan.stats[group] ?? {}).length > 0
+    hasRoute(group) {
+        return !!this.boardPlan.manual[group] || Object.keys(this.boardPlan.stats[group] ?? {}).length > 0
             || group === 'normal' && Object.values(this.demands()).some(d => d.level > 0);
-        return wanted ? this.groups[group].route : null;
     }
+    /** The route on the board: chosen by hand, or calculated when something is wanted. */
+    shownRoute(group) { return this.hasRoute(group) ? this.groups[group].route : null; }
     /** Adds or removes one node by hand. From then on the group keeps this route until it is calculated again. */
     editNode(group, id, add) {
-        const state = this.groups[group], ids = this.shownRoute(group)?.ids ?? [], map = this.mapOf(state);
+        const state = this.groups[group];
+        // Without the current route the edit would replace the whole plan with this one node.
+        if (group === 'normal' && this.checking || this.hasRoute(group) && (!state.route || state.busy && !state.current)) return;
+        const ids = this.shownRoute(group)?.ids ?? [], map = this.mapOf(state);
         const next = manualRoute(map, add ? withNode(map, ids, id) : ids.filter(own => own !== id)).ids;
         if (next.length === manualRoute(map, ids).ids.length) return;
         state.undo.push(this.boardPlan.manual[group]);
@@ -190,7 +205,7 @@ export class Planner {
         for (const id of GROUPS) {
             if (!this.groups[id]) {
                 const boards = this.owner.boards.filter(b => groupOf(b.family) === id);
-                this.groups[id] = { id, boards, route: null, current: false, busy: false, failed: false, maxima: {}, routes: {}, skills: {}, undo: [], signature: '' };
+                this.groups[id] = { id, boards, route: null, current: false, busy: false, failed: false, maxima: {}, routes: {}, reached: {}, skills: {}, undo: [], signature: '' };
             }
         }
         if (this.section === 'daevanion') for (const id of GROUPS) this.refresh(id);
@@ -206,10 +221,10 @@ export class Planner {
         const skills = id === 'normal' ? this.demands() : {};
         const stats = Object.fromEntries(Object.entries(this.boardPlan.stats[id] ?? {}).filter(([stat]) => this.nodesOf(id, stat) > 0));
         const manual = this.boardPlan.manual[id], signature = JSON.stringify([points, skills, Object.entries(stats).sort(), manual]);
-        if (state.signature === signature) return;
+        if (state.signature === signature) { if (!state.busy && !state.failed) state.current = true; return; }
         state.work?.abort();
         if (manual) {
-            Object.assign(state, { signature, manual: true, route: manualRoute(this.mapOf(state), manual), current: true, busy: false, failed: false, maxima: {}, routes: {},
+            Object.assign(state, { signature, manual: true, route: manualRoute(this.mapOf(state), manual), current: true, busy: false, failed: false, maxima: {}, routes: {}, reached: {},
                 skills: Object.fromEntries(Object.entries(skills).filter(([, d]) => d.level > 0).map(([skill, d]) => [skill, d.level])) });
             return;
         }
@@ -218,7 +233,7 @@ export class Planner {
         // The route behind a shown maximum guarantees that choosing this maximum works.
         const starts = !state.route ? [] : [state.route.ids, ...Object.entries(stats)
             .filter(([stat, count]) => count > countOf(state.route, stat) && state.routes[stat]).map(([stat]) => state.routes[stat])];
-        Object.assign(state, { signature, manual: false, busy: true, current: false, failed: false, maxima: {}, routes: {} });
+        Object.assign(state, { signature, manual: false, busy: true, current: false, failed: false, maxima: {}, routes: {}, reached: {} });
         const task = { job: this.job, boards: state.boards.map(b => b.id) };
         try {
             await new Promise(done => setTimeout(done, 120));
@@ -240,7 +255,7 @@ export class Planner {
                 const best = await this.pool.run('most', { ...task, inputs: { ...inputs, stats: reached }, key: stat, board, starts: [route.ids] }, { signal, priority: board === null ? 3 : 4 });
                 store(stat, board, Math.max(countOf(route, stat, board ?? 'all'), countOf(best, stat, board ?? 'all')));
                 // A route found for one board can also be the best one for the whole group.
-                if (countOf(best, stat) > Math.max(countOf(route, stat), state.found?.[stat] ?? 0) || !state.routes[stat]) state.routes[stat] = best.ids;
+                if (countOf(best, stat) > (state.reached[stat] ?? -1)) { state.reached[stat] = countOf(best, stat); state.routes[stat] = best.ids; }
                 if (state.maxima[stat].all !== undefined) store(stat, null, countOf(best, stat));
                 this.changed();
             }));

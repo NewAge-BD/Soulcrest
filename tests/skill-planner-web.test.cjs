@@ -217,3 +217,74 @@ test('a route edited by hand stays connected and survives links', async () => {
     assert.deepEqual(cleanPlan(catalog, 'Cleric', plan).boards.manual.normal, route.ids);
     assert.deepEqual(cleanPlan(catalog, 'Cleric', { boards: { manual: { normal: [far, 'x', 5] } } }).boards.manual.normal, empty.ids);
 });
+
+/** A planner whose calculations wait until the test answers them. */
+async function heldPlanner(section) {
+    const [{ Planner }, { Aborted }, { solveSkills }, { cleanPlan }] = await Promise.all(['planner.js', 'pool.js', 'skills.js', 'share.js'].map(load));
+    const jobs = [], pool = { run: (task, input, { signal } = {}) => new Promise((resolve, reject) => {
+        jobs.push({ task, input, signal, resolve, reject });
+        signal?.addEventListener('abort', () => reject(new Aborted()));
+    }) };
+    const planner = new Planner(catalog, pool, () => { }, () => { });
+    planner.section = section;
+    const job = 'Cleric', [skill] = jobOf(job).skills, turn = () => new Promise(done => setTimeout(done, 5));
+    const open = task => jobs.filter(j => j.task === task && !j.signal.aborted && !j.done);
+    const answer = async (j, value) => { j.done = true; j.resolve(value); await turn(); };
+    planner.open(job, cleanPlan(catalog, job, { build: { skills: { [skill.id]: { board: 2 } } } }));
+    await answer(open('solve')[0], { solution: solveSkills(catalog, job, planner.editing), allowed: {} });
+    return { planner, skill, jobs, open, answer, turn };
+}
+
+test('a rejected change lets the maxima and the board minimum go on', async () => {
+    const { planner, skill, open, answer } = await heldPlanner('skill-planner');
+    const first = open('maximum'), [done] = first;
+    await answer(done, 17);
+    planner.edit(skill.id, 'target', 40);
+    planner.show('gear');
+    planner.minimum = null;
+    planner.show('skill-planner');
+    assert.equal(planner.minimum, null);
+    await answer(open('solve')[0], { solution: null, suggestion: null });
+    assert.equal(planner.totals[done.input.mode.total], 17);
+    assert.equal(open('maximum').length, first.length - 1, 'only the missing ones are asked again');
+    assert.ok(planner.minimum?.pending && open('route').length > 0);
+    planner.work.abort(); planner.minimum.work.abort();
+});
+
+test('boards follow after a rejected change, wait with edits and keep the best route of a maximum', async () => {
+    const { planner, skill, open, answer, turn } = await heldPlanner('gear');
+    planner.edit(skill.id, 'target', 40);
+    planner.show('daevanion');
+    await answer(open('solve')[0], { solution: null, suggestion: null });
+    const state = planner.groups.normal;
+    assert.ok(state.busy);
+    const node = state.boards[0].nodes.at(-1)[0];
+    planner.editNode('normal', node, true);
+    assert.equal(planner.boardPlan.manual.normal, undefined);
+    await new Promise(done => setTimeout(done, 150));
+    const route = { ids: [], cost: 0, loss: 0, counts: {}, skillsReached: true };
+    for (const j of open('route')) await answer(j, route);
+    const questions = open('most'), key = questions.find(q => q.input.board !== null).input.key, mine = questions.filter(q => q.input.key === key);
+    const whole = mine.find(q => q.input.board === null), part = mine.find(q => q.input.board !== null);
+    await answer(whole, { ids: [1, 2], counts: { [key]: { all: 20 } } });
+    await answer(part, { ids: [3], counts: { [key]: { all: 14 } } });
+    assert.deepEqual([state.maxima[key].all, state.routes[key]], [20, [1, 2]]);
+    planner.editNode('normal', node, true);
+    assert.ok(planner.boardPlan.manual.normal.includes(node));
+    for (const group of Object.values(planner.groups)) group.work?.abort();
+    await turn();
+});
+
+test('saving and sharing wait for a change that is still being checked', async () => {
+    const { planner, skill, open, answer, turn } = await heldPlanner('gear');
+    const { solveSkills } = await load('skills.js');
+    planner.edit(skill.id, 'target', 5);
+    let settled = false;
+    const wait = planner.settled().then(() => { settled = true; });
+    planner.edit(skill.id, 'target', 6);
+    await turn();
+    assert.equal(settled, false);
+    await answer(open('solve')[0], { solution: solveSkills(catalog, 'Cleric', planner.editing), allowed: {} });
+    await wait;
+    assert.equal(planner.plan.build.skills[skill.id].target, 6);
+});

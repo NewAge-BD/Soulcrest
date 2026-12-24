@@ -118,7 +118,7 @@ dialog.addEventListener('click', ({ target }) => { if (target === dialog || targ
 
 const actions = {
     info: ({ id }) => showInfo(+id),
-    class: ({ job }) => { if (job !== planner.job) openClass(job); },
+    async class({ job }) { await planner.settled(); if (job !== planner.job) openClass(job); },
     tab: ({ tab }) => { write('tab', tab); planner.show(tab); },
     language: ({ language }) => { setLanguage(language); write('language', language); changed(); },
     dismiss: () => { ui.message = ui.link = null; changed(); },
@@ -148,13 +148,15 @@ const actions = {
     retry: ({ group }) => planner.retry(group),
     builds: () => { ui.builds = !ui.builds; ui.confirm = null; changed(); },
     async share() {
+        await planner.settled();
         const link = new URL(location.href);
         link.hash = 'plan=' + await encodePlan(planner.job, planner.plan);
         try { await navigator.clipboard.writeText(link.href); ui.copied = true; ui.link = null; setTimeout(() => { ui.copied = false; changed(); }, 2500); }
         catch { ui.link = link.href; }
         changed();
     },
-    'load-build': ({ index }) => {
+    async 'load-build'({ index }) {
+        await planner.settled();
         const build = presets()[index], plan = build && cleanPlan(catalog, build.job, build.plan);
         if (!plan) return;
         const current = build.job === planner.job ? planner.plan : cleanPlan(catalog, build.job, read(`plan:${build.job}`, {}));
@@ -212,10 +214,11 @@ page.addEventListener('change', ({ target }) => {
     if (target.dataset.change) changes[target.dataset.change](target.value, target.dataset, target.checked);
     changed();
 });
-page.addEventListener('submit', event => {
+page.addEventListener('submit', async event => {
     event.preventDefault();
     const name = page.querySelector('#build-name').value.trim();
     if (!name) return;
+    await planner.settled();
     const others = presets().filter(b => b.name !== name);
     if (others.length < presets().length && !confirmed('save')) { changed(); return; }
     if (write('builds', [...others, { name, job: planner.job, plan: planner.plan }].sort((a, b) => a.name.localeCompare(b.name)))) { ui.name = ''; ui.message = 'Build gespeichert.'; }
@@ -230,13 +233,15 @@ async function openLink() {
     history.replaceState(null, '', location.pathname + location.search);
     const shared = await decodePlan(catalog, text);
     if (!shared) { ui.message = 'Der Link enthält keinen lesbaren Plan.'; return false; }
+    await planner.settled();
     // The own plan of this class is kept as a saved build before the shared one takes its place.
     const own = cleanPlan(catalog, shared.job, read(`plan:${shared.job}`, {}));
     let kept = true;
     if (!isEmpty(own) && JSON.stringify(own) !== JSON.stringify(shared.plan)) {
         const label = `${T('Vor dem Link')} · ${L(catalog.classes.find(c => c.id === shared.job).name)} · ${new Date().toLocaleString(getLanguage())}`;
         kept = write('builds', [...presets(), { name: label, job: shared.job, plan: own }]);
-        ui.message = 'Geteilter Plan geöffnet. Dein bisheriger Plan liegt unter „Gespeicherte Builds“.';
+        ui.message = kept ? 'Geteilter Plan geöffnet. Dein bisheriger Plan liegt unter „Gespeicherte Builds“.'
+            : 'Geteilter Plan geöffnet. Dein bisheriger Plan konnte nicht als Build gesichert werden und wird bei der nächsten Änderung ersetzt.';
     } else ui.message = 'Geteilter Plan geöffnet.';
     if (kept) write(`plan:${shared.job}`, shared.plan);
     openClass(shared.job, shared.plan);
