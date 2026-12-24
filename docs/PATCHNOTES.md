@@ -2,24 +2,6 @@
 
 Kurz und für Spieler geschrieben.
 
-## 0.22.0 – 2026-12-24
-
-- **Neu:** Skillbeschreibungen im Skill Planner. Das „?“ neben jedem Skill zeigt Spieltext, Werte beim
-  geplanten Level, Abklingzeit, MP-Kosten, Reichweite und alle Spezialisierungen.
-- **Neu:** Aktive Skills zeigen die geschätzte Abklingzeit mit der Abklingzeitreduktion deines Charakters.
-  Du kannst die Reduktion und die Abklingzeit jedes Skills auch selbst eintragen. Beides wird mit dem Plan
-  oder Preset gespeichert.
-- **Neu:** Boards von Hand anpassen. Linksklick fügt eine Node mit dem günstigsten Weg hinzu, Rechtsklick
-  entfernt sie. „Automatisch berechnen“ stellt die geplante Route wieder her.
-- **Neu:** Skill Planner im Browser, mit Gear, Arcana und Boards, ohne Installation:
-  https://newage-bd.github.io/Soulcrest/
-- **Verbessert:** Eine Legende neben jedem Board zeigt, wie viele Nodes du je Stat und Skill gewählt hast
-  und wie viele es gibt. Die Stat-Karten nennen auch die Gesamtzahl.
-- **Verbessert:** 40 neue Items der Reihen „Celestial Dragon Lord“ und „Demonic Dragon Lord“ sowie aktuelle
-  Werte für Skills, Marchutan und die Faustkämpfer-Boards. Items, die es im Spiel nicht gibt, stehen nicht mehr
-  zur Auswahl.
-- **Behoben:** Das Daevanion-Overlay flackerte und übersah auf Ultrawide-Bildschirmen einzelne Nodes.
-
 ## 0.21.0 – 2026-12-24
 
 - **Neu:** Daevanion Board Planner. Du legst fest, wie viele Nodes du je Stat und Skill haben

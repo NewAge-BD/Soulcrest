@@ -2,23 +2,6 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
-## 0.22.0 – 2026-12-24
-
-- **New:** Skill descriptions in the Skill Planner. The "?" next to each skill shows the game text, values
-  at the planned level, cooldown, MP cost, range and all specializations.
-- **New:** Active skills show the estimated cooldown with your character's cooldown reduction. You can also
-  enter the reduction and the cooldown of each skill yourself. Both are saved with the plan or preset.
-- **New:** Edit boards by hand. Left-click adds a node with the cheapest path, right-click removes it.
-  "Calculate automatically" brings back the planned route.
-- **New:** Skill Planner in the browser, with gear, Arcana and boards, no installation needed:
-  https://newage-bd.github.io/Soulcrest/
-- **Improved:** A legend next to each board shows how many nodes you selected per stat and skill and how
-  many there are. The stat cards also show the total.
-- **Improved:** 40 new items of the "Celestial Dragon Lord" and "Demonic Dragon Lord" sets, and current
-  values for skills, Marchutan and the Brawler boards. Items that do not exist in the game can no longer
-  be selected.
-- **Fixed:** The Daevanion overlay flickered and missed some nodes on ultrawide screens.
-
 ## 0.21.0 – 2026-12-24
 
 - **New:** Daevanion Board Planner. Choose how many nodes you want for each stat and skill, and

@@ -50,7 +50,7 @@
             </dl>
             @if (Info.EstimatedCooldown(Change, Level) is not null)
             {
-                <p class="si-hint" data-cooldown-estimate>@T(OwnCooldown ? "Geschätzt aus Grundwert und deiner eingetragenen Abklingzeitreduktion, ohne Spezialisierungen." : "Geschätzt aus Grundwert und dem Abklingzeit-Wert deines Charakters, ohne Spezialisierungen.")</p>
+                <p class="si-hint" data-cooldown-estimate>@T("Geschätzt aus Grundwert und dem Abklingzeit-Wert deines Charakters, ohne Spezialisierungen.")</p>
             }
             <p class="si-hint">@(F("Zahlen gelten für Skill-Level {0}. Schaden: fester Wert plus Anteil deines Angriffs, ohne weitere Boni.", Level) + (Info.HasUnknown(Level) ? " " + T("Mit „?“ markierte Werte sind noch nicht bekannt.") : ""))</p>
         }
@@ -62,10 +62,8 @@
     [Parameter, EditorRequired] public DaevanionSkill Skill { get; set; } = null!;
     [Parameter] public SkillInfo? Info { get; set; }
     [Parameter] public int Planned { get; set; } = 1;
-    /// <summary>The signed cooldown stat in percent, null when it is unknown.</summary>
+    /// <summary>The character's signed cooldown stat in percent, null when it is unknown.</summary>
     [Parameter] public decimal? CooldownPercent { get; set; }
-    /// <summary>The player entered the value; it does not come from the character.</summary>
-    [Parameter] public bool OwnCooldown { get; set; }
     [Parameter] public EventCallback Closed { get; set; }
     private int Level => Math.Max(1, Planned);
     // The cooldown of a passive is the internal one of its text, nothing says that the stat changes it.

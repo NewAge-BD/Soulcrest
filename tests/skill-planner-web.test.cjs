@@ -150,7 +150,7 @@ test('markup escapes inserted values', async () => {
         '<b title="&quot;&lt;" aria-pressed="false" disabled>&lt;i&gt;<u></u></b>');
 });
 
-test('the Top 100 preset gives every ranked class a valid plan with automatic slots', async () => {
+test('the Top 100 preset gives every class a valid plan with automatic slots', async () => {
     const usage = json('web/skill-planner/data/top-players.json');
     const [{ bind, itemsByUse, preset }, { cleanPlan }, { linesOf, solveSkills }] = await Promise.all(['gear.js', 'share.js', 'skills.js'].map(load));
     const pieces = [...catalog.active, ...catalog.passive];
@@ -161,9 +161,9 @@ test('the Top 100 preset gives every ranked class a valid plan with automatic sl
             assert.ok(worn.every((item, i) => i === 0 || worn[i - 1].share >= item.share), `${job} ${piece}: order`);
             assert.ok(others.every(item => !worn.some(w => w.name === item.name)));
             build = bind(build, piece, preset(catalog, usage, job, piece, build.gear[piece]));
-            if (usage.classes[job] && build.gear[piece].item) assert.equal(build.gear[piece].item, worn[0].name);
+            assert.equal(build.gear[piece].item, worn[0].name);
         }
-        if (!usage.classes[job]) { assert.ok(Object.values(build.gear).every(g => !g.item), `${job} has no ranking`); continue; }
+        assert.ok(Object.values(build.gear).every(g => g.item), `${job}: every piece has an item`);
         const lines = Object.values(build.gear).flatMap(linesOf);
         assert.ok(lines.filter(line => line === '').length >= 10, `${job}: automatic slots`);
         assert.ok(lines.some(line => line && line !== '-'), `${job}: attributes`);

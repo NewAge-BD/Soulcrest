@@ -9,6 +9,7 @@
   "Top-100-Vorlage": "Top 100 preset",
   "Top 100 · nach Häufigkeit": "Top 100 · by use",
   "Die Vorlage setzt die häufigsten Soulbinds der {0} stärksten Charaktere dieser Klasse nach Combat Power (Stand {1}). Wo sie im Schnitt Skills haben, bleibt der Slot automatisch.": "The preset uses the most frequent soulbinds of this class's {0} strongest characters by Combat Power (as of {1}). Where they have skills on average, the slot stays automatic.",
+  "Für diese Klasse gibt es noch keine Rangliste. Die Vorlage nutzt die {0} stärksten von {2} zufällig gewählten Charakteren auf Level 45 nach Combat Power (Stand {1}). Wo sie im Schnitt Skills haben, bleibt der Slot automatisch.": "There is no ranking for this class yet. The preset uses the {0} strongest of {2} randomly picked level 45 characters by Combat Power (as of {1}). Where they have skills on average, the slot stays automatic.",
   "Für diese Klasse gibt es noch keine Rangliste und damit keine Vorlage.": "There is no ranking for this class yet, so there is no preset.",
   "Deine Punkte": "Your points",
   "Höchstens mögliche Punkte": "Most points possible",
@@ -68,6 +69,5 @@
   "Ziele gelten erst wieder, wenn du automatisch berechnen lässt.": "Targets apply again once you let the planner calculate automatically.",
   "Zahlen gelten für Skill-Level {0}. Schaden: fester Wert plus Anteil deines Angriffs, ohne weitere Boni.": "Numbers are for skill level {0}. Damage: fixed value plus a share of your Attack, without other bonuses.",
   "Angriff": "Attack",
-  "Wird sofort im Build „{0}“ gespeichert. Leer gilt der Grundwert.": "Saved in the build “{0}” right away. Empty means the base value.",
-  "Wird mit dem Plan gespeichert. Leer gilt der Grundwert.": "Saved with the plan. Empty means the base value."
+  "Wird sofort im Build „{0}“ gespeichert. Leer gilt der Grundwert.": "Saved in the build “{0}” right away. Empty means the base value."
 }

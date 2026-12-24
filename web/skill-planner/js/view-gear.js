@@ -15,7 +15,9 @@ export function gearView(planner, usage, confirming) {
             ${top && html`<button type="button" class="btn primary" ${flag('disabled', planner.checking)} data-act="top-preset">${T(confirming ? 'Aktuelles Gear ersetzen?' : 'Top-100-Vorlage')}</button>`}
             <button type="button" ${flag('disabled', planner.checking || Object.keys(planner.build.gear).length === 0)} data-act="clear-gear">${T('Gear zurücksetzen')}</button></header>
         ${status(planner)}
-        <small>${top ? F('Die Vorlage setzt die häufigsten Soulbinds der {0} stärksten Charaktere dieser Klasse nach Combat Power (Stand {1}). Wo sie im Schnitt Skills haben, bleibt der Slot automatisch.', top.players, new Date(usage.read + 'T12:00').toLocaleDateString(getLanguage()))
+        <small>${top ? F(top.sampled ? 'Für diese Klasse gibt es noch keine Rangliste. Die Vorlage nutzt die {0} stärksten von {2} zufällig gewählten Charakteren auf Level 45 nach Combat Power (Stand {1}). Wo sie im Schnitt Skills haben, bleibt der Slot automatisch.'
+            : 'Die Vorlage setzt die häufigsten Soulbinds der {0} stärksten Charaktere dieser Klasse nach Combat Power (Stand {1}). Wo sie im Schnitt Skills haben, bleibt der Slot automatisch.',
+            top.players, new Date((top.read ?? usage.read) + 'T12:00').toLocaleDateString(getLanguage()), top.sampled?.toLocaleString(getLanguage()))
             : T('Für diese Klasse gibt es noch keine Rangliste und damit keine Vorlage.')}</small>
         ${[true, false].map(active => html`<div class="arc-title"><h3>Gear · ${T(active ? 'Aktive Skills' : 'Passive Skills')}</h3>
             <small>${T('„Automatischer Skill-Slot“ gibt einen Platz für den Planner frei. Jeder Skill zählt einmal pro Teil.')}</small></div>

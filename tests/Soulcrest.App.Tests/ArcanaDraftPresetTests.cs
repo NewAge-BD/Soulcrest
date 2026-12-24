@@ -110,35 +110,6 @@ public sealed class ArcanaDraftPresetTests
     }
 
     [Fact]
-    public async Task AnOwnCooldownReductionBelongsToThePlanAndTheSelectedPreset()
-    {
-        using var folder = new ArcanaDraftTests.TempFolder();
-        var path = Path.Combine(folder.FullName, "planner.json");
-        var draft = new ArcanaDraft(path);
-        draft.Select("Cleric", null);
-        Assert.True(draft.SetCooldownReduction(5)); // The older shared class plan.
-        draft.Select("", null);
-        draft.FollowCharacter("profile-a", 1, "Cleric");
-        Assert.Equal(5, draft.CooldownReduction);
-        Assert.True(draft.SetCooldownReduction(null));
-        Assert.Null(draft.CooldownReduction);
-        await Plan(draft, 4);
-        Assert.True(draft.AddPreset("PvE"));
-        Assert.True(draft.AddPreset("PvP"));
-        Assert.True(draft.SetCooldownReduction(12.345m));
-        Assert.False(draft.PresetChanged);
-        foreach (var refused in new[] { -101m, 101m }) Assert.False(draft.SetCooldownReduction(refused));
-
-        var restored = new ArcanaDraft(path);
-        restored.FollowCharacter("profile-a", 1, "Cleric");
-        Assert.Equal(12.34m, restored.CooldownReduction);
-        await restored.LoadPreset(restored.Presets[0].Id);
-        Assert.Null(restored.CooldownReduction);
-        await restored.LoadPreset(restored.Presets[1].Id);
-        Assert.Equal(12.34m, restored.CooldownReduction);
-    }
-
-    [Fact]
     public async Task UpdatingRenamingAndDeletingTouchOnlyTheActivePresetAndNeverThePlan()
     {
         var draft = new ArcanaDraft();
