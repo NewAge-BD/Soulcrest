@@ -1,44 +1,33 @@
-import { T, F, L, N, getLanguage, html, flag } from './view-common.js';
+import { T, F, L, N, getLanguage, html } from './view-common.js';
 
-const TOP = 40;
-const at = (row, level) => Array.isArray(row) ? row[level - 1] : row;
-
-/** Numbers of the data are written the English way ("7.5", "1,200", "3s"). */
+/** Numbers of the data are written the English way ("7.5", "3s", "1min"); unknown ones stay "?". */
 function shown(value) {
-    if (value === null || value === undefined) return '?';
-    if (Array.isArray(value)) {
-        const [low, high, attack, hits] = value, range = (hits > 1 ? hits + ' × ' : '') + N(low) + (high && high !== low ? '–' + N(high) : '');
-        return attack ? `${range} (${F('+{0} % Angriff', N(attack))})` : range;
-    }
-    const [, text, unit] = /^([\d,.]+)(s?)$/.exec(value) ?? [];
-    return text ? N(+text.replaceAll(',', ''), { maximumFractionDigits: 2 }) + (unit && (getLanguage() === 'de' ? ' s' : 's')) : value;
+    const [, number, unit] = /^(-?[\d.]+)(min|s)?$/.exec(value ?? '') ?? [];
+    return number ? N(+number, { maximumFractionDigits: 2 }) + (unit ? (getLanguage() === 'de' ? ' ' : '') + unit : '') : '?';
 }
-
+const time = seconds => shown(seconds >= 60 && seconds % 60 === 0 ? seconds / 60 + 'min' : seconds + 's');
 /** Splits a game text at its values, so that they can stand out. */
-const filled = (text, values, level) => text.split(/\{(\d+)\}/).map((part, i) => i % 2 ? html`<b>${shown(at(values[part], level))}</b>` : part);
+const filled = (text, values) => text.split(/\{(\d+)\}/).map((part, i) => i % 2 ? html`<b>${shown(values[part])}</b>` : part);
 
-/** The game's own description of a skill at one level. */
-export function skillInfo(skill, info, level, planned) {
-    const cooldown = at(info?.cooldown, level), cast = at(info?.cast, level), mp = at(info?.mp, level);
-    const facts = [['Wirkzeit', cast === undefined ? null : cast ? shown(cast + 's') : skill.active ? T('Sofort') : null],
-        ['Abklingzeit', cooldown ? shown(cooldown + 's') : null], ['MP-Kosten', mp ? N(mp) : null],
-        ['Ziel', info?.range === 'self' ? T('Wirker') : null], ['Reichweite', info?.range === 'self' ? null : info?.range], ['Benötigte Waffen', info?.weapon && L(info.weapon)]].filter(([, value]) => value);
+/** The game's own description of a skill, laid out like its tooltip. */
+export function skillInfo(skill, info, planned) {
+    const open = info.text && Object.values(info.specialties ?? []).some(([, ...text]) => text.some(t => t.includes('?')));
+    const facts = [['Abklingzeit', info.cooldown ? time(info.cooldown) : T('Keine')], ['MP-Kosten', info.mp ? N(info.mp) : null],
+        [info.self ? 'Ziel' : 'Reichweite', info.self ? T('Wirker') : info.range ? shown(info.range + '') + (getLanguage() === 'de' ? ' m' : 'm') : null],
+        ['Benötigte Waffen', info.weapon && L(info.weapon)]].filter(([, value]) => value);
     return html`<div class="si" data-skill-info="${skill.id}">
-        <header><img src="${skill.icon}" alt=""><div><h2 id="skill-info-title">${L(skill.name)}</h2>
-            <p>${[T(skill.active ? 'Aktiver Skill' : 'Passiver Skill'), ...(info?.tags ?? []).map(L)].map(tag => html`<span>${tag}</span>`)}</p></div>
+        <header><img src="${skill.icon}" alt=""><div><h2 id="skill-info-title">${L(skill.name)} <small>(+${planned})</small></h2>
+            <p>${info.tags.map(tag => html`<span>${L(tag)}</span>`)}</p></div>
             <button type="button" class="btn" data-info="close" aria-label="${T('Schließen')}">×</button></header>
-        <div class="si-level"><button type="button" ${flag('disabled', level <= 1)} data-info="${level - 1}" aria-label="${T('Level senken')}">−</button>
-            <label>Level <input type="range" min="1" max="${TOP}" value="${level}" data-info-level aria-label="Level"></label><output>${level}</output>
-            <button type="button" ${flag('disabled', level >= TOP)} data-info="${level + 1}" aria-label="${T('Level erhöhen')}">+</button>
-            <small>${F('Geplant: {0}', planned)}</small></div>
-        ${!info ? html`<p>${T('Für diesen Skill liegt noch kein Spieltext vor.')}</p>` : html`
-            ${info.english && getLanguage() === 'de' && html`<p class="si-hint">${T('Für diese Klasse liegt bisher nur der englische Spieltext vor.')}</p>`}
-            <p class="si-text">${filled(L(info.text), info.values, level)}</p>
+        ${info.chain.length > 0 && html`<div class="si-chain"><small>${T('Folgeskill')}</small>${info.chain.map(([de, en, icon]) => html`<span>${icon && html`<img src="${icon}" alt="">`}${L([de, en])}</span>`)}</div>`}
+        ${!info.text ? html`<p>${T('Für diesen Skill liegt noch kein Spieltext vor.')}</p>` : html`
+            <p class="si-text">${filled(L(info.text), info.values)}</p>
             ${info.note && html`<p class="si-note">${L(info.note)}</p>`}
-            ${info.specialties?.length > 0 && html`<h3>${T('Spezialisierungen')}</h3>
-                <ol class="si-special">${info.specialties.map(([needed, ...text]) => html`<li class="${needed && level >= needed ? 'open' : ''}"><i></i><span>${L(text)}</span>
-                    <small>${needed ? (level >= needed ? '✓ ' : '') + F('ab Level {0}', needed) : T('Level unbekannt')}</small></li>`)}</ol>`}
-            ${facts.length > 0 && html`<dl>${facts.map(([label, value]) => html`<div><dt>${T(label)}</dt><dd>${value}</dd></div>`)}</dl>`}
-            ${info.url && html`<p class="si-source">${T('Werte je Level:')} <a href="${info.url}" target="_blank" rel="noopener noreferrer">aion2data.com</a></p>`}`}
+            ${info.specialties && html`<h3>${T('Spezialisierungen')}</h3>
+                <ol class="si-special">${info.specialties.map(([needed, ...text]) => html`<li class="${planned >= needed ? 'open' : ''}"><i></i><span>${L(text)}</span>
+                    <small>${(planned >= needed ? '✓ ' : '') + F('ab Level {0}', needed)}</small></li>`)}</ol>
+                <p class="si-hint">${T('Bis zu drei lassen sich ausrüsten. Die Plätze öffnen sich bei Level 8, 12 und 20.')}</p>`}`}
+        <dl>${facts.map(([label, value]) => html`<div><dt>${T(label)}</dt><dd>${value}</dd></div>`)}</dl>
+        ${info.text && html`<p class="si-hint">${T('Zahlen gelten für Skill-Level 1.')}${(open || info.values.includes(null)) && ' ' + T('Mit „?“ markierte Werte sind noch nicht bekannt.')}</p>`}
     </div>`;
 }

@@ -64,7 +64,7 @@ function paint() {
             <div data-key="view-${section}" class="web-view">${section === 'skill-planner' ? skillsView(planner) : section === 'gear' ? gearView(planner, usage, ui.confirm === 'top-preset') : section === 'arcana' ? arcanaView(planner, ui.arcanaError) : boardsView(planner, ui.family)}</div>
         </main>
         <footer class="web-footer"><p>${T('Alles wird in deinem Browser berechnet und gespeichert. Es werden keine Eingaben übertragen.')}</p>
-            <p>${T('Soulcrest nutzt Daten von')} <a href="https://aion2.gaming.tools/" target="_blank" rel="noopener noreferrer">aion2.gaming.tools</a> · ${T('Ausrüstung und Soulbind-Tabellen:')} GameWith · ${T('Ranglisten und Skillwerte:')} <a href="https://aion2data.com/" target="_blank" rel="noopener noreferrer">aion2data.com</a></p>
+            <p>${T('Soulcrest nutzt Daten von')} <a href="https://aion2.gaming.tools/" target="_blank" rel="noopener noreferrer">aion2.gaming.tools</a> · ${T('Ausrüstung und Soulbind-Tabellen:')} GameWith · ${T('Ranglisten:')} <a href="https://aion2data.com/" target="_blank" rel="noopener noreferrer">aion2data.com</a></p>
             <p>${T('Inoffizielles Fanprojekt. Aion 2 und alle Spielgrafiken sind Eigentum von NCSOFT. Soulcrest ist nicht mit NCSOFT verbunden.')}</p></footer>`);
     const element = page.querySelector('[data-board-viewer]');
     if (attached && attached !== element) boardView.detach(attached);
@@ -108,18 +108,12 @@ function setArcana(id, text) {
 const dialog = document.body.appendChild(document.createElement('dialog'));
 dialog.className = 'si-dialog';
 dialog.setAttribute('aria-labelledby', 'skill-info-title');
-function showInfo(id, level) {
+function showInfo(id) {
     const row = planner.solution?.levels[id], planned = planner.pin(id).target ?? (row ? totalOf(row) : 1);
-    dialog.dataset.skill = id;
-    render(dialog, skillInfo(planner.skills.find(s => s.id === id), infos[id], level ?? planned, planned));
-    if (!dialog.open) dialog.showModal();
+    render(dialog, skillInfo(planner.skills.find(s => s.id === id), infos[id], planned));
+    dialog.showModal();
 }
-dialog.addEventListener('click', ({ target }) => {
-    const button = target.closest('[data-info]');
-    if (target === dialog || button?.dataset.info === 'close') dialog.close();
-    else if (button && !button.disabled) showInfo(+dialog.dataset.skill, +button.dataset.info);
-});
-dialog.addEventListener('input', ({ target }) => showInfo(+dialog.dataset.skill, +target.value));
+dialog.addEventListener('click', ({ target }) => { if (target === dialog || target.closest('[data-info]')) dialog.close(); });
 
 const actions = {
     info: ({ id }) => showInfo(+id),

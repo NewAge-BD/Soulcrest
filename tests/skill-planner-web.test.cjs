@@ -173,22 +173,24 @@ test('the Top 100 preset gives every ranked class a valid plan with automatic sl
     }
 });
 
-test('every skill has its game text with values for all levels', async () => {
+test('skill descriptions show the game text, its specializations and no invented values', async () => {
     const infos = json('web/skill-planner/data/skill-info.json');
     const [{ skillInfo }, { setLanguage, useTexts }] = await Promise.all(['view-info.js', 'i18n.js'].map(load));
     useTexts(json('web/skill-planner/texts.en.json'));
-    const text = (skill, level) => skillInfo(skill, infos[skill.id], level, 1).text;
+    const text = (skill, level) => skillInfo(skill, infos[skill.id], level).text;
     for (const { id: job, skills } of catalog.classes) for (const skill of skills) {
         const info = infos[skill.id];
-        assert.ok(info?.text[0] && info.text[1], `${job} ${skill.id}: text`);
-        if (skill.active) assert.deepEqual(info.specialties.map(s => s[0]), [8, 8, 8, 12, 16], `${job} ${skill.id}: specializations`);
+        assert.equal(!!info.text, job !== 'Fighter', `${job} ${skill.id}: only the Brawler has no text`);
+        if (skill.active && info.text) assert.deepEqual(info.specialties.map(s => s[0]), [8, 8, 8, 12, 16]);
         for (const language of ['de', 'en']) {
             setLanguage(language);
-            for (const level of [1, 12, 40]) assert.doesNotMatch(text(skill, level), /undefined|NaN|\{|null|\[object|<b>\?/, `${job} ${skill.id} ${language} ${level}`);
+            assert.doesNotMatch(text(skill, 12), /undefined|NaN|\{|null|\[object|https?:/, `${job} ${skill.id} ${language}`);
         }
     }
     setLanguage('en');
-    const thunder = catalog.classes.flatMap(c => c.skills).find(s => s.id === 17040000);
-    assert.match(text(thunder, 12), /<li class="open">[^]*20% MP consumed/);
-    assert.notEqual(text(thunder, 5).match(/<b>[^<]+/)[0], text(thunder, 10).match(/<b>[^<]+/)[0]);
+    const skill = id => catalog.classes.flatMap(c => c.skills).find(s => s.id === id);
+    assert.match(text(skill(17040000), 12), /<span>Magic<\/span><span>Attack<\/span><span>Wind<\/span>/);
+    assert.match(text(skill(17040000), 12), /<li class="open">[^]*20% MP consumed/);
+    assert.match(text(skill(11790000), 1), /Status Effect Resist by <b>17<\/b>%/);
+    assert.match(text(skill(11790000), 1), /Damage Tolerance Increase Cooldown: <b>1min<\/b>/);
 });
