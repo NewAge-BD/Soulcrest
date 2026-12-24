@@ -66,7 +66,8 @@ function paint() {
         </main>
         <footer class="web-footer"><p>${T('Alles wird in deinem Browser berechnet und gespeichert. Es werden keine Eingaben übertragen.')}</p>
             <p>${T('Soulcrest nutzt Daten von')} <a href="https://aion2.gaming.tools/" target="_blank" rel="noopener noreferrer">aion2.gaming.tools</a> · ${T('Ausrüstung und Soulbind-Tabellen:')} GameWith · ${T('Ranglisten:')} <a href="https://aion2data.com/" target="_blank" rel="noopener noreferrer">aion2data.com</a></p>
-            <p>${T('Inoffizielles Fanprojekt. Aion 2 und alle Spielgrafiken sind Eigentum von NCSOFT. Soulcrest ist nicht mit NCSOFT verbunden.')}</p></footer>`);
+            <p>${T('Inoffizielles Fanprojekt. Aion 2 und alle Spielgrafiken sind Eigentum von NCSOFT. Soulcrest ist nicht mit NCSOFT verbunden.')}</p>
+            <p><a href="https://github.com/NewAge-BD/Soulcrest" target="_blank" rel="noopener noreferrer">${T('Quellcode auf GitHub')}</a>, ${T('Lizenz:')} <a href="https://github.com/NewAge-BD/Soulcrest/blob/main/LICENSE.md" target="_blank" rel="noopener noreferrer">PolyForm Noncommercial 1.0.0</a> ${T('(nicht kommerziell). Spielinhalte und die Daten von aion2.gaming.tools sind davon ausgenommen.')}</p></footer>`);
     const element = page.querySelector('[data-board-viewer]');
     if (attached && attached !== element) boardView.detach(attached);
     if (element && attached !== element) boardView.attach(element);
@@ -191,13 +192,13 @@ page.addEventListener('click', ({ target }) => {
     if (!button.dataset.act.endsWith('-build') && button.dataset.act !== 'top-preset') ui.confirm = null;
     actions[button.dataset.act](button.dataset);
 });
-// Nodes on a board: the left button removes, the right one adds, a tap switches. Moving the board changes nothing.
+// Nodes on a board: the left button adds, the right one removes, a tap switches. Moving the board changes nothing.
 let press = null;
 page.addEventListener('pointerdown', ({ pointerType, clientX: x, clientY: y }) => { press = { touch: pointerType !== 'mouse', x, y }; }, true);
 function editNode(event, add) {
     if (!event.target.closest('[data-board-viewer]') || event.target.closest('button')) return;
-    if (add) event.preventDefault();
-    if (!press || add && press.touch || Math.hypot(event.clientX - press.x, event.clientY - press.y) > 5) return;
+    if (!add) event.preventDefault();
+    if (!press || !add && press.touch || Math.hypot(event.clientX - press.x, event.clientY - press.y) > 5) return;
     // The viewer captures the pointer, so the node is looked up by its place.
     const id = +document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-node]')?.dataset.node;
     const board = id && planner.owner.boards.find(b => b.nodes.some(n => n[0] === id));
@@ -205,8 +206,8 @@ function editNode(event, add) {
     const group = groupOf(board.family);
     planner.editNode(group, id, press.touch ? !planner.shownRoute(group)?.ids.includes(id) : add);
 }
-page.addEventListener('click', event => editNode(event, false));
-page.addEventListener('contextmenu', event => editNode(event, true));
+page.addEventListener('click', event => editNode(event, true));
+page.addEventListener('contextmenu', event => editNode(event, false));
 watchTyping(page);
 // A slider shows its number while it moves; the plan follows when it is released.
 page.addEventListener('input', ({ target }) => { if (target.dataset.shows) document.getElementById(target.dataset.shows).value = target.value; });

@@ -24,4 +24,5 @@ dotnet run --project scripts/skill-planner-web -c Release -- web/skill-planner/d
 - `data/top-players.json`: Häufigkeiten von Ausrüstung und Soulbinds je Klasse, ohne Namen. `data/skill-info.json`: Skilltexte.
 - `texts.en.json`: nur Texte, die es in der App nicht gibt. Alle anderen kommen aus `Localization/en.json`.
 
+Der Code steht unter der [PolyForm Noncommercial License 1.0.0](../../LICENSE.md); Spielinhalte und die Daten von aion2.gaming.tools sind ausgenommen.
 Der sichtbare Link auf aion2.gaming.tools in der Fußzeile ist Bedingung der Datennutzung.

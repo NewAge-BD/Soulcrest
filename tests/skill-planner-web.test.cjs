@@ -288,3 +288,22 @@ test('saving and sharing wait for a change that is still being checked', async (
     await wait;
     assert.equal(planner.plan.build.skills[skill.id].target, 6);
 });
+
+test('the legend of a board counts the chosen and all nodes of every kind', async () => {
+    const [{ boardsView }, { manualRoute }] = await Promise.all(['view-boards.js', 'boards.js'].map(load));
+    const { planner } = await heldPlanner('gear');
+    const board = planner.groups.normal.boards[0], kindOf = n => catalog.kinds[n[3]], nodes = board.nodes.filter(n => kindOf(n).key);
+    const rows = () => new Map([...boardsView(planner, board.family).text.matchAll(/data-legend="([^"]+)".*?<b>([^<]+)<small> \/ (\d+)<\/small>/gs)].map(m => [m[1].replaceAll('&#39;', "'"), [m[2], +m[3]]]));
+    const kinds = new Set(nodes.map(n => kindOf(n).key)), all = key => nodes.filter(n => kindOf(n).key === key).length;
+    assert.deepEqual(new Set(rows().keys()), kinds);
+    for (const [key, row] of rows()) assert.deepEqual(row, ['—', all(key)]);
+    planner.boardPlan.manual = {}; planner.plan.build = { skills: {}, gear: {} };
+    for (const [key, row] of rows()) assert.deepEqual(row, ['0', all(key)]);
+    planner.boardPlan.manual.normal = [];
+    planner.groups.normal.route = manualRoute(planner.mapOf(planner.groups.normal), []);
+    planner.editNode('normal', board.nodes.at(-1)[0], true);
+    const { ids } = planner.shownRoute('normal');
+    assert.ok(ids.length > 1);
+    for (const [key, row] of rows()) assert.deepEqual(row, [String(nodes.filter(n => ids.includes(n[0]) && kindOf(n).key === key).length), all(key)]);
+    for (const group of Object.values(planner.groups)) group.work?.abort();
+});

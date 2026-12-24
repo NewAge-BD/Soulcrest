@@ -52,15 +52,35 @@ function viewer(planner, board) {
             ${state.busy && !state.current && html`<small class="web-busy" role="status"><i></i>${T('Route wird berechnet …')}</small>`}
             ${state.manual && byHand(planner, state)}</div>
         ${manualNotice(planner, state)}
-        <small class="bp-how">${T('Linksklick entfernt eine Node, Rechtsklick fügt sie mit dem günstigsten Weg hinzu. Auf Touchscreens wechselt Antippen.')}</small>
-        <div class="bp-viewer" data-key="viewer-${board.id}" data-board-viewer="${board.id}" data-own="class" tabindex="0" role="group" data-width="${width}" data-height="${height}" aria-label="${F('{0}: ziehen zum Verschieben, Mausrad zum Zoomen', L(board.name))}">
+        <small class="bp-how">${T('Linksklick fügt eine Node mit dem günstigsten Weg hinzu, Rechtsklick entfernt sie. Auf Touchscreens wechselt Antippen.')}</small>
+        <div class="bp-board"><div class="bp-viewer" data-key="viewer-${board.id}" data-board-viewer="${board.id}" data-own="class" tabindex="0" role="group" data-width="${width}" data-height="${height}" aria-label="${F('{0}: ziehen zum Verschieben, Mausrad zum Zoomen', L(board.name))}">
             <div class="bp-stage" data-board-stage data-own="style" style="width:${width}px;height:${height}px"><svg class="web-board" viewBox="0 0 ${width} ${height}">
                 ${lines.map(([[x1, y1], [x2, y2]]) => html`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`)}
                 ${board.nodes.map(n => html`<g data-key="n${n[0]}-${getLanguage()}" data-node="${n[0]}" class="${!route || on(n) ? '' : 'off'} ${route?.has(n[0]) && !start(n) ? 'planned' : ''} ${state.route && skillIn(kinds[n[3]]) in state.skills ? 'wanted' : ''}" transform="translate(${at.get(n[0]).join(' ')})"><title>${title(n)}</title>${node(planner, kinds[n[3]], !route || on(n))}
                     ${route?.has(n[0]) && !start(n) && html`<rect x="1" y="1" width="${SIZE - 2}" height="${SIZE - 2}" rx="22"></rect>`}</g>`)}
             </svg></div>
             <div class="bp-zoom"><button type="button" data-board-zoom="in" aria-label="${T('Vergrößern')}" title="${T('Vergrößern')}">+</button><button type="button" data-board-zoom="out" aria-label="${T('Verkleinern')}" title="${T('Verkleinern')}">−</button>
-                <button type="button" data-board-zoom="width">${T('Volle Breite')}</button><button type="button" data-board-zoom="whole">${T('Ganzes Board')}</button></div></div>`;
+                <button type="button" data-board-zoom="width">${T('Volle Breite')}</button><button type="button" data-board-zoom="whole">${T('Ganzes Board')}</button></div></div>
+        ${legend(planner, state, board, shown)}</div>`;
+}
+
+/** Every kind of node on this board: how many the route uses and how many there are. */
+function legend(planner, { id }, board, route) {
+    const found = new Map();
+    for (const n of board.nodes) {
+        const kind = planner.catalog.kinds[n[3]];
+        if (kind.key) found.set(kind.key, { kind, all: (found.get(kind.key)?.all ?? 0) + 1 });
+    }
+    // Same order as the planner: single stats, combinations, then skills; frequent ones first.
+    const rank = key => skillOfKey(key) !== null ? 2 : key.includes('+') ? 1 : 0;
+    return html`<aside class="bp-legend" data-key="legend-${board.id}" data-board-legend="${board.id}" aria-label="${T('Nodes auf diesem Board')}">
+        <header><strong>${T('Nodes auf diesem Board')}</strong><small>${T('Gewählt / vorhanden')}</small></header>
+        <ul>${[...found].sort(([a, x], [b, y]) => rank(a) - rank(b) || y.all - x.all || (a < b ? -1 : 1)).map(([key, { kind, all }]) => {
+            const skill = skillOfKey(key), chosen = route ? countOf(route, key, board.id) : planner.hasRoute(id) ? null : 0;
+            return html`<li data-key="${key}" data-legend="${key}" class="${chosen > 0 ? '' : 'none'}">${skill !== null ? html`<i style="background-image:url('${frame(kind)}')"><img alt="" src="${icon(planner, skill)}"></i><span>${skillName(planner, skill)}</span>`
+                : html`${nodeIcon(planner, kind, L(kind.title))}<span>${kind.effects.map(e => statName(planner, id, e.stat)).join(' + ')}</span>`}
+                <b>${chosen ?? '—'}<small> / ${all}</small></b></li>`;
+        })}</ul></aside>`;
 }
 
 function groups(planner) {

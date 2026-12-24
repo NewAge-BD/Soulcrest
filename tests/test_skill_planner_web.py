@@ -20,7 +20,7 @@ class SkillPlannerWebTests(unittest.TestCase):
             self.assertNotIn('="/', page)
             self.assertNotIn('README.md', [f.name for f in target.rglob('*')])
             for script in (target / 'js').glob('*.js'):
-                text = script.read_text(encoding='utf-8').replace('https://aion2.gaming.tools/', '').replace('https://aion2data.com/', '')
+                text = script.read_text(encoding='utf-8').replace('https://aion2.gaming.tools/', '').replace('https://aion2data.com/', '').replace('https://github.com/NewAge-BD/Soulcrest', '')
                 self.assertNotRegex(text, r'https?://', script.name)
             self.assertIn('https://aion2.gaming.tools/', (target / 'js' / 'main.js').read_text(encoding='utf-8'))
             texts = json.loads((target / 'data' / 'texts.en.json').read_text(encoding='utf-8'))
