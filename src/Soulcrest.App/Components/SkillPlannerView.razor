@@ -44,6 +44,13 @@
         }
         <div><small>@T("Ziellevel")</small><strong>@Draft.Build.Skills.Count(x => x.Value.Target.HasValue) <small>/ @Catalog.Skills.Count(s => s.ClassId == Draft.ClassId)</small></strong></div>
     </div>
+    <div class="sp-target sp-cooldown sp-reduction" title="@(SavedHint + " " + T("Leer gilt der Wert deines Charakters. 0 rechnet ohne Reduktion."))">
+        <label for="cooldown-reduction">@T("Abklingzeitreduktion") (%)</label>
+        <input @key="@((Draft.CooldownReduction, _cooldownRevision))" id="cooldown-reduction" type="number" min="@(-ArcanaDraft.MaximumCooldownReduction)" max="@ArcanaDraft.MaximumCooldownReduction" step="any" data-cooldown-reduction
+               placeholder="@Seconds(-CooldownPercent)" value="@Seconds(Draft.CooldownReduction)" @onchange="EnterReduction" />
+        <button type="button" disabled="@(Draft.CooldownReduction is null)" title="@T("Eigene Abklingzeitreduktion entfernen")" aria-label="@T("Eigene Abklingzeitreduktion entfernen")" @onclick="() => Draft.SetCooldownReduction(null)">×</button>
+        <small>@T(Draft.CooldownReduction is not null ? "Eigener Wert" : CooldownPercent is not null ? "Wert deines Charakters" : "Charakterwert unbekannt, es gelten die Grundwerte.")</small>
+    </div>
     <small>@T("Leere Felder bleiben automatisch. Eingetragene Beiträge sind fixiert. Das Board-Budget begrenzt die Ziellevel nicht.")</small>
     @foreach (var kind in Enum.GetValues<DaevanionSkillKind>())
     {
@@ -90,10 +97,11 @@
                 @if (kind == DaevanionSkillKind.Active)
                 {
                     var own = Draft.Cooldowns.TryGetValue(id, out var entered) ? entered : (decimal?)null;
-                    <div class="sp-target sp-cooldown" title="@CooldownHint">
+                    var estimate = Texts.Get(id)?.EstimatedCooldown(CooldownChange, level);
+                    <div class="sp-target sp-cooldown" title="@(SavedHint + " " + T(estimate is null ? "Leer gilt der Grundwert." : "Leer gilt der Grundwert mit der Abklingzeitreduktion (geschätzt)."))">
                         <label for="@($"cooldown-{id}")">@T("Abklingzeit") (s)</label>
                         <input @key="@((own, _cooldownRevision))" id="@($"cooldown-{id}")" type="number" min="0" max="@ArcanaDraft.MaximumCooldown" step="any" data-cooldown="@id"
-                               placeholder="@Seconds(Texts.Get(id)?.Cooldown(level))" value="@Seconds(own)" @onchange="e => EnterCooldown(id, e)" />
+                               placeholder="@(estimate is null ? Seconds(Texts.Get(id)?.Cooldown(level)) : "≈" + Seconds(estimate))" value="@Seconds(own)" @onchange="e => EnterCooldown(id, e)" />
                         <button type="button" disabled="@(own is null)" title="@T("Eigene Abklingzeit entfernen")" aria-label="@(name + ": " + T("Eigene Abklingzeit entfernen"))" @onclick="() => Draft.SetCooldown(id, null)">×</button>
                     </div>
                 }
@@ -125,7 +133,7 @@
     }
     @if (_info is var (described, planned))
     {
-        <SkillInfoDialog @key="described.Id" Skill="described" Info="Texts.Get(described.Id)" Planned="planned" CooldownPercent="CooldownPercent" Closed="() => _info = null" />
+        <SkillInfoDialog @key="described.Id" Skill="described" Info="Texts.Get(described.Id)" Planned="planned" CooldownPercent="CooldownChange" OwnCooldown="@(Draft.CooldownReduction is not null)" Closed="() => _info = null" />
     }
 </section>
 
@@ -140,18 +148,31 @@
     private static string Score((int Score, bool Estimated) value) => new DaevanionNodeScore(value.Score, value.Score, Estimated: value.Estimated).Text(Language);
     private static DaevanionCatalog Catalog => DaevanionCatalog.Default;
     private int _cooldownRevision;
-    private string CooldownHint => Draft.ActivePreset is { } preset ? F("Wird sofort im Preset „{0}“ gespeichert. Leer gilt der Grundwert.", preset.Name)
-        : T("Wird mit dem Plan gespeichert. Leer gilt der Grundwert.");
+    /// <summary>The cooldown stat the cards calculate with: the player's own reduction before the one of the character.</summary>
+    private decimal? CooldownChange => Draft.CooldownReduction is { } own ? -own : CooldownPercent;
+    private string SavedHint => Draft.ActivePreset is { } preset ? F("Wird sofort im Preset „{0}“ gespeichert.", preset.Name) : T("Wird mit dem Plan gespeichert.");
     // Number fields use the invariant form in every language.
-    private static string? Seconds(decimal? value) => value?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    private static string? Seconds(decimal? value) => value is 0 ? "0" : value?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     private void EnterCooldown(int id, ChangeEventArgs args)
     {
         // A refused entry can equal the old value; the new key replaces the typed text in the field.
         _cooldownRevision++;
+        if (Entered(args, out var seconds)) Draft.SetCooldown(id, seconds);
+    }
+    private void EnterReduction(ChangeEventArgs args)
+    {
+        _cooldownRevision++;
+        if (Entered(args, out var percent)) Draft.SetCooldownReduction(percent);
+    }
+    /// <summary>An empty field is null; false for anything that is not a number.</summary>
+    private static bool Entered(ChangeEventArgs args, out decimal? value)
+    {
+        value = null;
         var text = args.Value?.ToString();
-        if (string.IsNullOrWhiteSpace(text)) Draft.SetCooldown(id, null);
-        else if (decimal.TryParse(text, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var seconds))
-            Draft.SetCooldown(id, seconds);
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        if (!decimal.TryParse(text, System.Globalization.NumberStyles.AllowDecimalPoint | System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var number)) return false;
+        value = number;
+        return true;
     }
     protected override void OnInitialized() => Draft.ShowMaxima();
     private void SelectClass(ChangeEventArgs args) => Draft.Select(args.Value?.ToString() ?? "", DetectedClass);

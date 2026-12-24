@@ -7,7 +7,7 @@ namespace Soulcrest.App.Services;
 /// <summary>A named copy of one character's own plan: skills, soulbinds, Arcana sets and accessory targets.</summary>
 public sealed record PlannerPreset(string Id, string Name, string ClassId, SkillBuild Build,
     Dictionary<string, string> Sets, Dictionary<string, string[]> AccessoryTargets, DateTimeOffset SavedAt,
-    Dictionary<int, decimal>? Cooldowns = null);
+    Dictionary<int, decimal>? Cooldowns = null, decimal? CooldownReduction = null);
 
 /// <summary>User request 2026-12-22: the plan and any number of presets belong to one character profile.</summary>
 public sealed partial class ArcanaDraft
@@ -51,6 +51,21 @@ public sealed partial class ArcanaDraft
         return Commit();
     }
 
+    public const decimal MaximumCooldownReduction = 100;
+    // A null entry means the player removed the value, so an older shared class plan does not bring it back.
+    private readonly Dictionary<string, decimal?> _cooldownReductions = [];
+    /// <summary>User request 2026-12-24: the player's own cooldown reduction in percent. Null uses the value of the character.</summary>
+    public decimal? CooldownReduction => _cooldownReductions.TryGetValue(_key, out var own) ? own : _cooldownReductions.GetValueOrDefault(ClassId);
+    /// <summary>Saved like the cooldowns of the skills. A negative value makes them longer, 0 keeps the base values.</summary>
+    public bool SetCooldownReduction(decimal? percent)
+    {
+        if (percent is < -MaximumCooldownReduction or > MaximumCooldownReduction) return false;
+        if (percent is { } value) percent = Math.Round(value, 2);
+        _cooldownReductions[_key] = percent;
+        if (PresetProfile is { } profile && ActivePreset is { } active) Replace(profile, active with { CooldownReduction = percent });
+        return Commit();
+    }
+
     /// <summary>Null while another class is only previewed; presets always belong to a character.</summary>
     public string? PresetProfile => _owner is { } owner && owner.Job == ClassId ? owner.Profile : null;
     public IReadOnlyList<PlannerPreset> Presets => PresetProfile is { } profile && _presets.TryGetValue(profile, out var list)
@@ -67,7 +82,7 @@ public sealed partial class ArcanaDraft
         {
             if (PresetProfile is not { } profile) return false;
             var current = Current(profile);
-            return current != Fingerprint(new([], []), [], [], new Dictionary<int, decimal>()) &&
+            return current != Fingerprint(new([], []), [], [], new Dictionary<int, decimal>(), null) &&
                 Presets.All(preset => Fingerprint(preset) != current);
         }
     }
@@ -127,6 +142,7 @@ public sealed partial class ArcanaDraft
         {
             _sets[key] = new(preset.Sets);
             _cooldowns[key] = new(preset.Cooldowns ?? []);
+            _cooldownReductions[key] = preset.CooldownReduction;
             foreach (var old in AccessoriesOf(profile).Keys) _accessoryTargets.Remove(old);
             foreach (var (piece, values) in preset.AccessoryTargets) _accessoryTargets[piece] = [.. values];
             _activePresets[profile] = preset.Id;
@@ -134,7 +150,7 @@ public sealed partial class ArcanaDraft
     }
 
     private PlannerPreset Capture(string profile, string id, string name) => new(id, name, ClassId, Copy(Build),
-        new(Sets ?? []), AccessoriesOf(profile), DateTimeOffset.UtcNow, new(Cooldowns));
+        new(Sets ?? []), AccessoriesOf(profile), DateTimeOffset.UtcNow, new(Cooldowns), CooldownReduction);
 
     private void Replace(string profile, PlannerPreset preset)
     {
@@ -155,11 +171,11 @@ public sealed partial class ArcanaDraft
 
     private static SkillBuild Copy(SkillBuild build) => build with { Skills = new(build.Skills), Gear = new(build.Gear) };
 
-    private string Current(string profile) => Fingerprint(Build, Sets ?? [], AccessoriesOf(profile), Cooldowns);
+    private string Current(string profile) => Fingerprint(Build, Sets ?? [], AccessoriesOf(profile), Cooldowns, CooldownReduction);
     private static string Fingerprint(PlannerPreset preset) =>
-        Fingerprint(preset.Build, preset.Sets, preset.AccessoryTargets, preset.Cooldowns ?? []);
+        Fingerprint(preset.Build, preset.Sets, preset.AccessoryTargets, preset.Cooldowns ?? [], preset.CooldownReduction);
     private static string Fingerprint(SkillBuild build, Dictionary<string, string> sets, Dictionary<string, string[]> accessories,
-        IReadOnlyDictionary<int, decimal> cooldowns) =>
+        IReadOnlyDictionary<int, decimal> cooldowns, decimal? reduction) =>
         JsonSerializer.Serialize(new
         {
             Skills = build.Skills.Where(pair => pair.Value != new SkillInput()).OrderBy(pair => pair.Key).Select(pair => new { pair.Key, pair.Value }),
@@ -169,6 +185,7 @@ public sealed partial class ArcanaDraft
             Sets = sets.OrderBy(pair => pair.Key, StringComparer.Ordinal),
             // 30 and 30.0 are the same cooldown.
             Cooldowns = cooldowns.OrderBy(pair => pair.Key).Select(pair => new { pair.Key, Value = pair.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) }),
+            Reduction = reduction?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
             Accessories = accessories.Where(pair => pair.Value.Any(value => value.Length > 0)).OrderBy(pair => pair.Key, StringComparer.Ordinal),
         });
 
