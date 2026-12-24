@@ -171,5 +171,8 @@ public sealed class ArcanaDraftTests
         Assert.Equal(4, result.Facts["panelRows"]);
         Assert.Equal(3, result.Facts["panelLevelsRead"]);
         Assert.Equal(1, result.Facts["panelMisses"]);
+        draft.ReportSoulbind("layout", 2560, 1440, 0);
+        draft.ReportSoulbind("shown", 2560, 1440, 5);
+        Assert.Equal(new ArcanaDraft.PanelSummary("shown", 1, 1, 2560, 1440, 5), draft.SoulbindHealth);
     }
 }

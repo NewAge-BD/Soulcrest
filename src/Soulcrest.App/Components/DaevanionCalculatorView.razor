@@ -47,12 +47,12 @@
         </section>
         <aside class="dc-panel dc-summary" aria-label="@UiText.F("Ergebnis: {0}", PoolName(SelectedPool))" data-summary-pool="@SelectedPool">
             <h3>@UiText.F("Ergebnis: {0}", PoolName(SelectedPool))</h3>
-            <span class="dc-hint">@UiText.T(Draft.Mode == DaevanionOptimizationMode.CombatScore ? "Geschätzter CP-Zuwachs" : "Prioritätswert")</span><div class="dc-result-hero" data-estimated-combat-score>@(Draft.Mode == DaevanionOptimizationMode.CombatScore ? EstimateNumber(Snapshot.Result?.ActualEstimatedCombatScore) : Number(SelectedPlans.Sum(board => board.Score)))</div>
+            <span class="dc-hint">@if (Draft.Mode == DaevanionOptimizationMode.CombatScore) { <CombatScoreIcon /> }@UiText.T(Draft.Mode == DaevanionOptimizationMode.CombatScore ? "Geschätzter CP-Zuwachs" : "Prioritätswert")</span><div class="dc-result-hero" data-estimated-combat-score>@(Draft.Mode == DaevanionOptimizationMode.CombatScore ? EstimateNumber(Snapshot.Result?.ActualEstimatedCombatScore) : Number(SelectedPlans.Sum(board => board.Score)))</div>
             @if (Draft.Mode == DaevanionOptimizationMode.CombatScore) { <p class="dc-hint">@UiText.T("Gesamte Route · alle drei Punktepools")</p> }
             <div class="dc-summary-metrics"><div class="dc-result-metric"><span>@PoolName(SelectedPool)</span><strong>@SelectedPlans.Sum(board => board.Cost) / @Draft.Budgets.For(SelectedPool)</strong></div></div>
             <div class="dc-divider"></div>
             <div class="dc-result-metric"><span>@UiText.T("Geplante Nodes")</span><strong>@SelectedPlans.Sum(board => Math.Max(0, board.NodeIds.Count - 1))</strong></div>
-            <div class="dc-result-metric"><span>@UiText.T("Geschätzter Gesamt-CP")</span><strong data-estimated-total-combat-score title="@UiText.T("Benötigt einen vollständigen aktuellen Quellenvergleich.")">@EstimateNumber(Snapshot.Result?.EstimatedTotalCombatScore)</strong></div>
+            <div class="dc-result-metric"><span><CombatScoreIcon />@UiText.T("Geschätzter Gesamt-CP")</span><strong data-estimated-total-combat-score title="@UiText.T("Benötigt einen vollständigen aktuellen Quellenvergleich.")">@EstimateNumber(Snapshot.Result?.EstimatedTotalCombatScore)</strong></div>
             @if (Snapshot.Result is { EstimatedCombatScore: { } capped, ActualEstimatedCombatScore: { } actual } && capped != actual)
             { <div class="dc-result-metric"><span>@UiText.T("Nutzen bis zu den Wunschleveln")</span><strong>@Number(capped)</strong></div> }
             @if (Snapshot.IsBusy)

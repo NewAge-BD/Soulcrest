@@ -7,7 +7,7 @@
     <header><div><h3>@UiText.T(Title)</h3><span>@UiText.F("{0} Einträge", Rows.Count)</span></div><label class="dc-weight">@UiText.T("Gewicht")<input type="number" min="0" max="100" value="@CategoryWeight" disabled="@Busy" aria-label="@UiText.F("Kategoriegewicht: {0}", UiText.T(Title))" @onchange="SetWeight" /></label></header>
     <div class="dc-priority-scroll">
         <table aria-label="@UiText.T(Title)" data-priority-table="@Kind">
-            <thead><tr><th scope="col">@UiText.T("Priorität")</th><th scope="col">@UiText.T("Eintrag")</th><th scope="col" title="@UiText.T("Prioritätsgewicht im Modus Nach Priorität")">@UiText.T("Wert")</th><th scope="col">CP</th><th scope="col"><span class="dc-sr-only">@UiText.T("Verschieben")</span></th></tr></thead>
+            <thead><tr><th scope="col">@UiText.T("Priorität")</th><th scope="col">@UiText.T("Eintrag")</th><th scope="col" title="@UiText.T("Prioritätsgewicht im Modus Nach Priorität")">@UiText.T("Wert")</th><th scope="col"><CombatScoreIcon />CP</th><th scope="col"><span class="dc-sr-only">@UiText.T("Verschieben")</span></th></tr></thead>
             @foreach (var zone in new[] { "required", "normal", "ignored" })
             {
                 var required = zone == "required";

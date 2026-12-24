@@ -21,6 +21,17 @@
         }
         <button disabled="@Draft.Checking" @onclick="() => Draft.Submit(SkillBuild.Empty)">@T("Plan zurücksetzen")</button>
     </header>
+    @if (!Draft.HasAutomaticSlots)
+    {
+        <div class="sp-alert sp-setup" role="note" data-planner-setup>
+            <div>
+                <b>@T("Stelle zuerst deine Ziel-Soulbinds im Gear-Tab ein.")</b>
+                <span>@T("Der Rechner kann nur Slots verteilen, die auf „Automatischer Skill-Slot“ stehen. Bisher gibt es keinen.")</span>
+                <span>@T("Du kannst dort auch Soulbinds für bestimmte Skills fest vorgeben. Der Rechner zählt sie mit, kann sie aber nicht ändern.")</span>
+            </div>
+            <button type="button" class="btn" data-open-gear @onclick="OpenGear">@T("Zum Gear-Tab")</button>
+        </div>
+    }
     <div class="sp-budget">
         <div><small>@T("Skillpunkte")</small><strong>@Draft.Solution?.Points <small>/ 383</small></strong>
             <progress value="@(Draft.Solution?.Points ?? 0)" max="383"></progress>
@@ -61,6 +72,7 @@
                     <input @key="Draft.Revision" id="@($"level-{id}")" type="number" min="1" max="@max" placeholder="@row?.Total" value="@pin.Target"
                         @onchange="e => Change(id, -1, e)" />
                     <button disabled="@(max != null && level >= max)" aria-label="@T("Level erhöhen")" @onclick="() => SetTarget(id, level + 1)">+</button>
+                    <button class="max" data-set-max disabled="@(max is null || pin.Target == max)" title="@T("Höchstwert als Ziel setzen")" aria-label="@(name + ": " + T("Höchstwert als Ziel setzen"))" @onclick="() => SetTarget(id, max)">Max</button>
                     <button disabled="@(pin.Target == null)" title="@T("Ziel entfernen")" @onclick="() => SetTarget(id, null)">×</button>
                 </div>
                 @if (kind == DaevanionSkillKind.Active)
@@ -88,6 +100,13 @@
                         </label>
                     }
                 </div>
+                <div class="sp-total" data-skill-score>
+                    <CombatSkillScore Kind="kind" Level="row?.Total ?? level" />
+                    @if (row is not null && CombatScoreWeights.SkillStepOrEstimate(kind, row.Total + 1) is { } next)
+                    {
+                        <small title="@(next.Estimated ? T(BoardPlannerView.EstimatedLevels) : null)">@T("Nächste Stufe") <b>@Score(next)</b></small>
+                    }
+                </div>
                 <div class="sp-total"><small>@T("Skillpunkte") <b>@row?.Cost</b></small><small>@T("Gesamt") <b>@row?.Total</b></small></div>
             </article>
         }
@@ -98,6 +117,8 @@
 @code {
     [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
     [Parameter] public string? DetectedClass { get; set; }
+    [Parameter] public EventCallback OpenGear { get; set; }
+    private static string Score((int Score, bool Estimated) value) => new DaevanionNodeScore(value.Score, value.Score, Estimated: value.Estimated).Text(Language);
     private static DaevanionCatalog Catalog => DaevanionCatalog.Default;
     protected override void OnInitialized() => Draft.ShowMaxima();
     private void SelectClass(ChangeEventArgs args) => Draft.Select(args.Value?.ToString() ?? "", DetectedClass);

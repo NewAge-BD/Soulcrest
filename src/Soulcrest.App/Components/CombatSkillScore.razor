@@ -1,0 +1,16 @@
+@using Soulcrest.Core.Combat
+@using Soulcrest.Core.Daevanion
+@using static Soulcrest.App.Services.UiText
+@{
+    var total = CombatScoreWeights.SkillTotal(Kind, Level);
+    var hint = F("Alle Stufen über Stufe 1 bis Stufe {0} zusammen. Der Wert von Stufe 1 selbst ist nicht bekannt.", Level)
+        + (total.Complete ? "" : " " + T("Für die obersten Stufen ist noch kein Wert bekannt, sie fehlen in der Summe."))
+        + (total.Estimated ? " " + T(BoardPlannerView.EstimatedLevels) : "");
+}
+<small title="@hint" data-skill-total><CombatScoreIcon />Combat Score <b>@(total.Complete ? "" : T("mind.") + " ")@(new DaevanionNodeScore(total.Score, total.Score, Estimated: total.Estimated).Text(Language))</b></small>
+
+@code {
+    /// <summary>What a skill adds in total at a level; the same text in Skill Planner and Board Planner.</summary>
+    [Parameter, EditorRequired] public DaevanionSkillKind Kind { get; set; }
+    [Parameter, EditorRequired] public int Level { get; set; }
+}

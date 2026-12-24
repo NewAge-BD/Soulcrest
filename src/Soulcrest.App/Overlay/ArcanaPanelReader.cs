@@ -31,6 +31,8 @@ internal sealed record ArcanaPanel(bool Enhancement, int X, int Y, float Pitch, 
         previous.Skills.AsSpan().SequenceEqual(current.Skills);
 }
 
+internal enum ArcanaTab { None, Equip, Extract }
+
 // Selecting another inventory item is local to the game. Identify the large card and
 // read only its cyan skill labels, independently of any previous opening event.
 internal sealed class ArcanaPanelReader
@@ -44,17 +46,24 @@ internal sealed class ArcanaPanelReader
 
     // How far the latest frame got, for the diagnosis of a selection that is not recognised.
     internal string Stage { get; private set; } = "none";
-    private const int LineHeight = 96;
-    private const int LineWidth = 1000;
+    internal const int LineHeight = 96;
+    internal const int LineWidth = 1000;
 
     internal static Rectangle Header(System.Drawing.Size game) =>
-        new(game.Width / 4, 0, game.Width / 4, game.Height / 6);
+        new(game.Width / 4, 0, game.Width * 3 / 8, game.Height / 6);
 
-    // Probe only the top strip while idle. The active Equip tab has a pale blue glow
-    // under the label in both views, with the other tabs dark.
-    internal static bool HasEquipTab(Mat strip)
+    // Probe only the top strip while idle. The active tab has a pale blue glow under its
+    // label, with the other tabs dark. The tabs stand 5.96 rows apart around the centre.
+    internal static ArcanaTab ActiveTab(Mat strip)
     {
-        if (strip.Empty() || strip.Type() != MatType.CV_8UC3) return false;
+        if (strip.Empty() || strip.Type() != MatType.CV_8UC3) return ArcanaTab.None;
+        int centre = strip.Width * 2 / 3;
+        return HasTab(strip, centre, -5.2f, true) ? ArcanaTab.Equip
+            : HasTab(strip, centre, .76f, false) ? ArcanaTab.Extract : ArcanaTab.None;
+    }
+
+    internal static bool HasTab(Mat strip, int centre, float left, bool modal)
+    {
         int height = strip.Height, width = strip.Width;
         for (int y = height / 3; y < height; y++)
         {
@@ -62,12 +71,12 @@ internal sealed class ArcanaPanelReader
             int count = 0, dim = 0;
             for (int dx = 0; dx <= 16; dx++)
             {
-                int x = width - (int)((2 + dx * .2f) * pitch);
+                int x = centre + (int)((left + dx * .2f) * pitch);
                 if (x < 0 || x >= width) continue;
                 var bgr = strip.At<Vec3b>(y, x);
                 if (bgr.Item0 > 155 && bgr.Item0 > bgr.Item2 + 24 && bgr.Item1 > 90) count++;
                 // The modal scrim leaves a faint blue highlight over an almost black tab.
-                if (bgr.Item0 is >= 25 and <= 50 && bgr.Item0 > bgr.Item2 + 10 &&
+                if (modal && bgr.Item0 is >= 25 and <= 50 && bgr.Item0 > bgr.Item2 + 10 &&
                     bgr.Item0 > bgr.Item1 + 4 && strip.At<Vec3b>(y - (int)(pitch * .5), x).Item0 < 19)
                     dim++;
             }
@@ -77,18 +86,23 @@ internal sealed class ArcanaPanelReader
     }
 
     // The enhancement view can show two cards: the one being enhanced and the tooltip of a
-    // card selected in the inventory. All other views show exactly one.
+    // card selected in the inventory. All other views show exactly one. The Extract tab
+    // only has that tooltip, at the same place beside the list.
     internal async Task<ArcanaPanel[]> ReadAsync(Mat frame, string job)
     {
         Stage = "frame";
         if (frame.Empty() || frame.Type() != MatType.CV_8UC3 || frame.Height < 400) return [];
         var header = Header(new(frame.Width, frame.Height));
+        ArcanaTab tab;
         using (var strip = new Mat(frame, new Rect(header.X, header.Y, header.Width, header.Height)))
         {
             Stage = "tab";
-            if (!HasEquipTab(strip)) return [];
+            tab = ActiveTab(strip);
+            if (tab == ArcanaTab.None) return [];
         }
         Stage = "rows";
+        if (tab == ArcanaTab.Extract)
+            return await ReadViewAsync(frame, job, View.Inventory) is { } material ? [material] : [];
         if (await ReadViewAsync(frame, job, View.Equip) is { } equip) return [equip];
         var enhanced = await ReadViewAsync(frame, job, View.Enhance);
         if (enhanced == null && await ReadViewAsync(frame, job, View.Redistribute) is { } popup) return [popup];
@@ -398,7 +412,7 @@ internal sealed class ArcanaPanelReader
         return digits.ToArray();
     }
 
-    private static byte[] Variant(byte[] text, int attempt)
+    internal static byte[] Variant(byte[] text, int attempt)
     {
         if (attempt == 0) return text;
         using var sheet = new Mat(text.Length / LineWidth, LineWidth, MatType.CV_8UC1);

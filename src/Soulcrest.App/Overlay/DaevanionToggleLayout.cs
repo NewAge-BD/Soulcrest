@@ -17,28 +17,43 @@ internal static class DaevanionToggleLayout
     internal static Rectangle Bounds(DaevanionSnapshot snapshot, int dpi = 96) =>
         Bounds(snapshot.Board, snapshot.Detection, snapshot.GameBounds.Size, dpi);
 
-    internal static Rectangle Bounds(DaevanionBoard boardData, DaevanionBoardDetection geometry, Size clientSize, int dpi = 96)
+    /// <summary>The complete board with its label plates; null for an impossible geometry.</summary>
+    internal static RectangleF? BoardArea(DaevanionBoard boardData, DaevanionBoardDetection geometry)
     {
         var cells = boardData.Nodes;
-        if (dpi <= 0 || dpi > 960 || clientSize.Width <= 0 || clientSize.Height <= 0 || cells.Count == 0
-            || !double.IsFinite(geometry.Origin.X) || !double.IsFinite(geometry.Origin.Y)
+        if (cells.Count == 0 || !double.IsFinite(geometry.Origin.X) || !double.IsFinite(geometry.Origin.Y)
             || !double.IsFinite(geometry.NodeSize) || geometry.NodeSize <= 0
             || !double.IsFinite(geometry.Spacing) || geometry.Spacing <= 0
-            || cells.Any(n => n.Row is < 1 or > 15 || n.Column is < 1 or > 15)) return Rectangle.Empty;
+            || cells.Any(n => n.Row is < 1 or > 15 || n.Column is < 1 or > 15)) return null;
 
         RectangleF? complete = null;
         foreach (var node in cells)
         {
             var x = geometry.Origin.X + (node.Column - 1) * geometry.Spacing - geometry.NodeSize / 2;
             var y = geometry.Origin.Y + (node.Row - 1) * geometry.Spacing - geometry.NodeSize / 2;
-            if (Math.Abs(x) > int.MaxValue / 4d || Math.Abs(y) > int.MaxValue / 4d || geometry.NodeSize > int.MaxValue / 4d)
-                return Rectangle.Empty;
+            if (Math.Abs(x) > int.MaxValue / 4d || Math.Abs(y) > int.MaxValue / 4d || geometry.NodeSize > int.MaxValue / 4d) return null;
             var frame = new RectangleF((float)x, (float)y, (float)geometry.NodeSize, (float)geometry.NodeSize);
             var area = node.Kind == DaevanionNodeKind.Stat && DaevanionNodeFitting.CanExtend(frame, geometry.Spacing)
                 ? RectangleF.Union(frame, DaevanionNodeFitting.Bounds(frame, geometry.Spacing)) : frame;
             complete = complete is { } previous ? RectangleF.Union(previous, area) : area;
         }
-        var board = complete!.Value;
+        return complete;
+    }
+
+    /// <summary>Second switch: left of the first one, or below it when both stand beside the board.</summary>
+    internal static Rectangle Beside(Rectangle toggle, RectangleF board, Size client, int dpi)
+    {
+        if (toggle.IsEmpty) return Rectangle.Empty;
+        var gap = Math.Max(1, (int)Math.Round(8 * dpi / 96d));
+        var second = toggle;
+        if (toggle.Left >= board.Right) second.Offset(0, toggle.Height + gap); else second.Offset(-toggle.Width - gap, 0);
+        return new Rectangle(Point.Empty, client).Contains(second) ? second : Rectangle.Empty;
+    }
+
+    internal static Rectangle Bounds(DaevanionBoard boardData, DaevanionBoardDetection geometry, Size clientSize, int dpi = 96)
+    {
+        if (dpi <= 0 || dpi > 960 || clientSize.Width <= 0 || clientSize.Height <= 0
+            || BoardArea(boardData, geometry) is not { } board) return Rectangle.Empty;
         var width = (int)Math.Round(DaevanionToggleRenderer.LogicalWidth * dpi / 96d);
         var height = (int)Math.Round(DaevanionToggleRenderer.LogicalHeight * dpi / 96d);
         var gap = Math.Max(1, (int)Math.Round(8 * dpi / 96d));

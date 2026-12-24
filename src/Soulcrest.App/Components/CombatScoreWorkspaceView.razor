@@ -6,7 +6,7 @@
 
 <section class="cw-workspace" data-combat-score-workspace data-workspace-section="@SelectedSection">
     <header class="cw-heading">
-        <div><span class="cw-eyebrow">SOULCREST · CHARACTER</span><h2>Combat Score Calculator</h2><p>@UiText.T("Dein Charakter. Alle Werte und Quellen an einem Ort.")</p></div>
+        <div><span class="cw-eyebrow">SOULCREST · CHARACTER</span><h2><CombatScoreIcon />Combat Score Calculator</h2><p>@UiText.T("Dein Charakter. Alle Werte und Quellen an einem Ort.")</p></div>
         <div class="cw-character-state"><span class="cw-live @(State.IsFresh ? "known" : "")"><i aria-hidden="true"></i>@UiText.T(State.IsFresh ? "Eigener Charakter erkannt" : Character.LiveProfile is { Length: > 0 } && Character.SelectedProfile is not null ? "Gespeichertes Profil" : "Warte auf Charakterdaten")</span><small>@ClassName(State.ClassId ?? Character.SelectedGearClass) · @UiText.F("Level {0}", (State.CharacterLevel ?? SavedStats?.CharacterLevel)?.ToString() ?? "—")</small></div>
     </header>
     <CharacterProfileBar Draft="Arcana" />
@@ -84,7 +84,7 @@
         }
         else if (SelectedSection == "skill-planner")
         {
-            <SkillPlannerView Draft="Arcana" DetectedClass="@PlannerClass" />
+            <SkillPlannerView Draft="Arcana" DetectedClass="@PlannerClass" OpenGear="@(() => SelectSection("gear"))" />
         }
         else if (SelectedSection == "daevanion")
         {

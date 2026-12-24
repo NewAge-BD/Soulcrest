@@ -1,0 +1,6 @@
+@* The game's own combat score icon; every combat score in the app carries it. *@
+<img class="cp-icon" src="combat-icons/combat-score.png" alt="@(Label ? "Combat Score" : "")" title="Combat Score" />
+@code {
+    /// <summary>True when the icon stands alone, so screen readers still hear the name.</summary>
+    [Parameter] public bool Label { get; set; }
+}

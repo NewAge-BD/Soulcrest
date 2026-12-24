@@ -1129,7 +1129,7 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
                     SafeEvent.Raise(Changed, "Eigene Dekorationen");
                 return;
             }
-            if (opcode is 0x3649 or 0x364A or 0x3656 or 0x8D00 or 0xE226 or 0xE22E or 0x5672 or 0x5676 or 0x5679 or 0x5683 or 0x5684 or 0x5686 or 0x9018 or 0x901A
+            if (opcode is 0x3649 or 0x364A or 0x3656 or 0x8D00 or 0xE226 or 0xE228 or 0xE22B or 0xE22E or 0xE503 or 0x5672 or 0x5676 or 0x5679 or 0x5683 or 0x5684 or 0x5686 or 0x9018 or 0x901A
                 or CharacterArcanaPresetMessage.ListOpcode or CharacterArcanaPresetMessage.UpdateOpcode or CharacterArcanaPresetMessage.SwitchOpcode)
             {
                 var genusChanged = ProcessGenusInsightDelta(stream, opcode, message, at);

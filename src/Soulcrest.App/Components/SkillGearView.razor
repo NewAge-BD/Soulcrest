@@ -7,38 +7,28 @@
 <div class="arc-title">
     <h3>Gear · @T(Active ? "Aktive Skills" : "Passive Skills")</h3>
     <small>@T("„Automatischer Skill-Slot“ gibt einen Platz für den Planner frei. Jeder Skill zählt einmal pro Teil.")</small>
+    @if (Active)
+    {
+        <label class="sg-ingame"><input type="checkbox" checked="@Draft.SoulbindOverlayEnabled" @onchange="Draft.ToggleSoulbindOverlay" data-soulbind-overlay /> @T("Im Soul-Binding-Menü anzeigen")</label>
+    }
 </div>
 <div class="sg-grid">
     @foreach (var key in Active ? SkillGear.Active : SkillGear.Passive)
     {
-        var gear = Draft.Editing.Gear.GetValueOrDefault(key) ?? GearBinding.Empty;
         var name = Label(key);
         var choices = SkillGear.For(Draft.ClassId, key).ToArray();
-        var equipped = choices.FirstOrDefault(x => x.Name == gear.Item);
         var actual = Equipped.FirstOrDefault(x => GearPresentation.Piece(x.Detail.EquipSlot) == key);
         var model = actual == null ? null : SkillGear.Identify(actual.ItemId);
         var reference = choices.FirstOrDefault(x => x == model);
         var preview = !Draft.Editing.Gear.ContainsKey(key);
-        if (actual != null && preview)
-        {
-            // An observation supplies capacity, not a set of fixed targets.
-            var observed = Observed(reference, actual.Detail);
-            gear = new(observed.Item, Enumerable.Repeat("-", observed.Lines.Length).ToArray(),
-                observed.Philosopher == null ? null : "-");
-            equipped = reference;
-        }
-        // The extra row is always visible. An unassigned row contributes no capacity.
-        gear = gear with { Philosopher = gear.Philosopher ?? "-" };
+        var gear = GearPresentation.Binding(Draft, key, actual);
+        var equipped = preview && actual != null ? reference : choices.FirstOrDefault(x => x.Name == gear.Item);
+        bool philosopher = GearTargets.PhilosopherActive(gear, GearPresentation.HasPhilosopher(actual));
         var computed = Draft.Checking ? null : Draft.Solution?.Gear.GetValueOrDefault(key);
         var type = key.TrimEnd('1', '2');
         // Slot decisions belong to this piece only. Keep automatic choices out of the saved pins.
-        var targets = gear.All.ToArray();
-        for (int i = 0; i < targets.Length; i++)
-        {
-            if (computed?.ElementAtOrDefault(i) is > 0)
-                targets[i] = computed[i].ToString();
-        }
-        var rows = GearPresentation.Compare(type, targets, actual, Skills.Count());
+        var targets = GearPresentation.Targets(gear, computed, actual);
+        var rows = GearPresentation.Compare(type, targets, actual, Skills.Count(), philosopher: gear.Lines.Length);
         var skillTargets = preview ? [] : rows.Where(row => int.TryParse(row.Target, out _)).ToArray();
         <article class="sg-card @(equipped?.Grade == "Heroic" ? "heroic" : "")" @key="key" data-gear-piece="@key">
             <GearHeading Lines="rows" Label="@name" Model="@(actual != null ? model : equipped)" Item="actual" />
@@ -52,8 +42,9 @@
                 </summary>
                 @if (actual != null)
                 {
-                    <button type="button" @onclick="() => Draft.Bind(key, Observed(reference, actual.Detail))">@T("Aktuelle übernehmen")</button>
+                    <button type="button" @onclick="() => Draft.Bind(key, GearPresentation.Observed(reference, actual.Detail))">@T("Aktuelle übernehmen")</button>
                 }
+                <button type="button" @onclick="() => Draft.Bind(key, GearTargets.Clear(gear))">@T("Ziele leeren")</button>
             <div class="sg-choice">
                 <select @key="Draft.Revision" aria-label="@name" value="@gear.Item" @onchange="e => SelectItem(key, gear, choices, e)">
                     <option value="">@T("Manuell")</option>
@@ -87,15 +78,30 @@
                     <div class="sg-actual retained"><b class="sg-marker">◆</b><span>@rest.Name</span><strong>@rest.Value</strong></div>
                     continue;
                 }
-                var line = i == gear.Lines.Length ? gear.Philosopher! : gear.Lines[i];
+                var line = i == gear.Lines.Length ? gear.Philosopher ?? "-" : gear.Lines[i];
                 bool extra = i == gear.Lines.Length;
                 int.TryParse(targets[i], out int assigned);
                 bool automatic = line == "";
                 var slotLabel = name + " · " + (extra ? "Philosopher" : (i+1).ToString());
                 var row = rows[i];
                 var skill = DaevanionCatalog.Default.GetSkill(row.Retained ? row.Current!.Skill : assigned);
-                var blocked = targets.Where((_, j) => j != i).ToHashSet();
-                @if (extra) { <div class="sg-philosopher">Philosopher</div> }
+                // A target chosen for the Philosopher slot moves there from a normal slot.
+                var blocked = extra ? [] : targets.Where((_, j) => j != i).ToHashSet();
+                @if (extra)
+                {
+                    <div class="sg-philosopher">
+                        <label title="@T("Nur ankreuzen, wenn der Slot im Spiel freigeschaltet ist oder werden soll.")">
+                            <input type="checkbox" @key="Draft.Revision" checked="@philosopher" aria-label="@($"{name}: Philosopher · {T("Slot aktiv")}")"
+                                   @onchange="e => Draft.Bind(key, GearTargets.SetPhilosopher(gear, e.Value is true ? string.Empty : NoTarget))" />
+                            Philosopher
+                        </label>
+                    </div>
+                    if (!philosopher)
+                    {
+                        <div class="sg-actual inactive" @key="i"><b class="sg-marker"></b><span>@(row.Current?.Name ?? T("Nicht aktiviert"))</span><strong>@row.Current?.Value</strong></div>
+                        continue;
+                    }
+                }
                 <div class="sg-line @(extra ? "extra" : "") @(skill != null ? "roll" : "") @row.Status" @key="i"
                      data-planned-skill="@(automatic && assigned > 0 ? row.Target : null)" data-automatic="@(automatic ? "yes" : "no")"
                      title="@(row.Current == null ? null : $"{row.Current.Name} · {row.Current.Value}")">
@@ -103,8 +109,16 @@
                     @if (skill != null) { <img src="@DaevanionCatalog.Default.GetAsset(skill.ImageAssetId)?.Path" alt="" /> }
                     <select @key="Draft.Revision" aria-label="@slotLabel" value="@line"
                             @onchange="e => SetLine(key, gear, i, e.Value?.ToString() ?? string.Empty)">
-                        <option value="">@(automatic && assigned > 0 ? SkillName(assigned) + " · " + T("Automatisch") : T("Automatischer Skill-Slot"))</option>
-                        <option value="-">@(row.Retained && !automatic ? row.Current!.Name : T("Kein Ziel"))</option>
+                        <option value="" class="sg-planner">⚙&#xFE0E; @(automatic && assigned > 0 ? SkillName(assigned) + " · " + T("Automatisch") : T("Automatischer Skill-Slot"))</option>
+                        @if (GearPresentation.Confirmable(line, row, targets.Where((_, j) => j != i).ToArray()) is { } shown)
+                        {
+                            <option value="@(Confirm + shown)" class="sg-confirm">✓ @T("Als Ziel-Soulbind bestätigen") · @(int.TryParse(shown, out int id) ? SkillName(id) : shown)</option>
+                        }
+                        @if (line == NoTarget)
+                        {
+                            @* Shows an open slot, but is no choice in the list. *@
+                            <option value="-" hidden>@(row.Retained ? row.Current!.Name : T("Kein Ziel"))</option>
+                        }
                         <optgroup label="@T("Attribut reservieren")">
                             @foreach (var stat in (equipped?.Attributes ?? SkillGear.Options(type)).Union(SkillGear.Attributes.Where(a => a == line)).Where(a => !blocked.Contains(a))) { <option value="@stat">@stat</option> }
                         </optgroup>
@@ -113,6 +127,10 @@
                         </optgroup>
                     </select>
                     <small>@(row.Missing ? GearPresentation.Percent(row.Chance) : row.Current?.Value ?? "—")</small>
+                    @if (row.Misplaced)
+                    {
+                        <span class="sg-from">@T(extra ? "Derzeit in einem normalen Slot" : "Derzeit im Philosopher-Slot")</span>
+                    }
                     @if ((row.Missing || automatic && row.Retained) && row.Current != null)
                     {
                         <span class="sg-from">@row.Current.Name · @row.Current.Value</span>
@@ -128,6 +146,9 @@
 </div>
 
 @code {
+    private const string NoTarget = "-";
+    // Keeps the entry apart from the same soulbind in the lists below, so the select never shows it as chosen.
+    private const string Confirm = "confirm:";
     [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
     [Parameter] public CharacterEquipmentItem[] Equipped { get; set; } = [];
     // Sort only the view. Planner assignments and edits use the original slot indices.
@@ -151,27 +172,10 @@
         yield return (rows.Length - 1, null); // Philosopher
     }
 
-    private static GearBinding Observed(SkillGearItem? item, CharacterEquipmentDetail detail)
-    {
-        var rolls = GearPresentation.Rolls(detail).ToArray();
-        string Target(GearPresentation.Roll roll) => roll.Skill != 0 || SkillGear.Attributes.Contains(roll.Name) ? roll.Target : "-";
-        var lines = rolls.Where(r => !r.Extra).Select(Target).ToList();
-        var philosopher = rolls.FirstOrDefault(r => r.Extra) is {} extra ? Target(extra) : null;
-        if (item == null || lines.Count > item.Slots) return new("", lines.ToArray(), philosopher);
-        while (lines.Count < item.Slots) lines.Add("-");
-        return new(item.Name, lines.ToArray(), philosopher);
-    }
     [Parameter] public bool Active { get; set; }
     private IEnumerable<DaevanionSkill> Skills => DaevanionCatalog.Default.Skills.Where(s =>
         s.ClassId == Draft.ClassId && (s.Kind == DaevanionSkillKind.Active) == Active);
-    private static string Label(string key) => key switch
-    {
-        "weapon" => T("Waffe"), "ring1" => "Ring I", "ring2" => "Ring II", "top" => T("Brust"),
-        "earrings1" => T("Ohrring") + " I", "earrings2" => T("Ohrring") + " II",
-        "necklace" => T("Halskette"), "cloak" => T("Umhang"), "gloves" => T("Handschuhe"),
-        "legs" => T("Beine"), "pauldrons" => T("Schultern"), "shoes" => T("Stiefel"),
-        "helm" => T("Helm"), _ => "Guard"
-    };
+    private static string Label(string key) => GearPresentation.PieceLabel(key);
     private Task SelectItem(string key, GearBinding gear, SkillGearItem[] choices, ChangeEventArgs args)
     {
         var selected = choices.FirstOrDefault(i => i.Name == args.Value?.ToString());
@@ -181,7 +185,8 @@
         Draft.Bind(key, gear with { Lines = Enumerable.Range(0, count).Select(i => gear.Lines.ElementAtOrDefault(i) ?? "-").ToArray() });
     private Task SetLine(string key, GearBinding gear, int i, string value)
     {
-        if (i == gear.Lines.Length) return Draft.Bind(key, gear with { Philosopher = value });
+        if (value.StartsWith(Confirm, StringComparison.Ordinal)) value = value[Confirm.Length..];
+        if (i == gear.Lines.Length) return Draft.Bind(key, GearTargets.SetPhilosopher(gear, value));
         var lines = gear.Lines.ToArray();
         lines[i] = value;
         return Draft.Bind(key, gear with { Lines = lines });

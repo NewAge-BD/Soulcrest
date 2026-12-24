@@ -537,7 +537,7 @@ public sealed class SettingsService
     private static void NormalizeDaevanionHighlights(AppSettings settings)
     {
         var selected = new HashSet<string>(settings.DaevanionHighlightedStatIds ?? [], StringComparer.Ordinal);
-        settings.DaevanionHighlightedStatIds = DaevanionCatalog.Default.Stats.Where(stat => selected.Contains(stat.Id))
+        settings.DaevanionHighlightedStatIds = DaevanionCatalog.Default.Stats.Concat(MarchutanBoard.Stats).DistinctBy(stat => stat.Id).Where(stat => selected.Contains(stat.Id))
             .Select(stat => stat.Id).ToList();
     }
 

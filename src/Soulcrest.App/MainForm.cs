@@ -30,6 +30,7 @@ public sealed class MainForm : Form
     private readonly RouteOverlayForm _routeOverlay;
     private readonly MerchantOverlayForm _merchantOverlay;
     private readonly ArcanaOverlayForm _arcanaOverlay;
+    private readonly SoulBindingOverlayForm _soulBindingOverlay;
     private readonly DaevanionOverlayForm _daevanionOverlay;
     private readonly SettingsService _settings;
     private readonly AppThemeRuntime _appThemes;
@@ -118,6 +119,13 @@ public sealed class MainForm : Form
         services.AddSingleton<CraftingScenarioStore>();
         services.AddSingleton<PantheonStateService>();
         services.AddSingleton<DaevanionBoardEditService>();
+        services.AddSingleton(new DaevanionBoardPlanner(Path.Combine(AppPaths.DataDirectory, "daevanion-board-planner.json")));
+        services.AddSingleton(sp => new DaevanionBoardMemory(sp.GetRequiredService<CharacterCombatStateService>(),
+            sp.GetRequiredService<Network.INetworkCharacterCombatSource>(), Path.Combine(AppPaths.DataDirectory, "daevanion-boards.json")));
+        services.AddSingleton(sp => new DaevanionNodeScoreService(sp.GetRequiredService<CharacterCombatStateService>(),
+            sp.GetRequiredService<Network.INetworkCharacterCombatSource>(), Path.Combine(AppPaths.DataDirectory, "daevanion-node-scores.json")));
+        services.AddSingleton(sp => new DaevanionDistributionService(sp.GetRequiredService<CharacterCombatStateService>(),
+            sp.GetRequiredService<Network.INetworkCharacterCombatSource>(), Path.Combine(AppPaths.DataDirectory, "daevanion-distribution.json")));
         services.AddSingleton<Network.INetworkAchievementSource>(sp => sp.GetRequiredService<Network.NetworkLootService>());
         services.AddSingleton(_ => new AchievementStateStore(Path.Combine(AppPaths.DataDirectory, "achievements")));
         services.AddSingleton<AchievementStateService>();
@@ -219,8 +227,16 @@ public sealed class MainForm : Form
         _arcanaOverlay = new ArcanaOverlayForm(_gameCapture, _services.GetRequiredService<Network.NetworkLootService>(),
             _services.GetRequiredService<ArcanaDraft>(), _settings,
             own => _services.GetRequiredService<ExplorationService>().TryGetBoundCharacter(own)?.ProfileId);
+        _soulBindingOverlay = new SoulBindingOverlayForm(_gameCapture, _services.GetRequiredService<Network.NetworkLootService>(),
+            _services.GetRequiredService<ArcanaDraft>(), _settings,
+            own => _services.GetRequiredService<ExplorationService>().TryGetBoundCharacter(own)?.ProfileId,
+            (profile, job) => _services.GetRequiredService<ExplorationService>().SavedGear(profile) is { Items: { } items } gear
+                && gear.ClassId == job ? items : []);
+        _services.GetRequiredService<DaevanionBoardMemory>();
+        _services.GetRequiredService<DaevanionNodeScoreService>(); // Records measured nodes; no view shows them.
         _daevanionOverlay = new DaevanionOverlayForm(_services.GetRequiredService<DaevanionService>(), _settings,
-            _services.GetRequiredService<DaevanionPlanService>(), _services.GetRequiredService<DaevanionBoardEditService>());
+            _services.GetRequiredService<DaevanionPlanService>(), _services.GetRequiredService<DaevanionBoardEditService>(),
+            _services.GetRequiredService<DaevanionDistributionService>());
         RestoreWindowBounds();
 
         var webView = new BlazorWebView
@@ -439,6 +455,7 @@ public sealed class MainForm : Form
         _ = _routeOverlay.Handle; // shown by itself while the map is tracked and targets are marked
         _merchantOverlay.Start();
         _arcanaOverlay.Start();
+        _soulBindingOverlay.Start();
         _daevanionOverlay.Start();
         SetOverlayInteractionEnabled(OverlayInteraction.IsAltHeld);
         _overlayInteractionTimer.Start();
@@ -604,6 +621,7 @@ public sealed class MainForm : Form
         _routeOverlay.SetForegroundSuppressed(suppressed);
         _merchantOverlay.SetForegroundSuppressed(suppressed);
         _arcanaOverlay.SetForegroundSuppressed(suppressed);
+        _soulBindingOverlay.SetForegroundSuppressed(suppressed);
         _daevanionOverlay.SetForegroundSuppressed(suppressed);
         UpdateOverlayAudioContext();
     }
@@ -719,6 +737,7 @@ public sealed class MainForm : Form
         _routeOverlay.SetPlacementHidden(hidden);
         _merchantOverlay.SetPlacementHidden(hidden);
         _arcanaOverlay.SetPlacementHidden(hidden);
+        _soulBindingOverlay.SetPlacementHidden(hidden);
         _daevanionOverlay.SetPlacementHidden(hidden);
     }
 
@@ -844,6 +863,7 @@ public sealed class MainForm : Form
         _routeOverlay.Close();
         _merchantOverlay.Close();
         _arcanaOverlay.Close();
+        _soulBindingOverlay.Close();
         _daevanionOverlay.Close();
     }
 
@@ -922,6 +942,7 @@ public sealed class MainForm : Form
             _routeOverlay?.Dispose();
             _merchantOverlay?.Dispose();
             _arcanaOverlay?.Dispose();
+            _soulBindingOverlay?.Dispose();
             _daevanionOverlay?.Dispose();
         }
         finally

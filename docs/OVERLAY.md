@@ -515,6 +515,12 @@ wird das aktuelle Theme angewendet, auch bei einer wirkungslosen Place-Mode-Gest
 Der Wechsel selbst speichert weder Positionen noch Skalierungen oder Breiten neu.
 
 
+## Daevanion-Punkte verteilen (2026-12-22)
+
+Schalter „Verteilen an/aus“ neben „Overlay an/aus“, nur bei gespeichertem Ziel für die Boardgruppe. Solange er an ist,
+ersetzt das klickdurchlässige Panel die Stat-Schalter. Anklickbar ist darin nur „Beenden“. Rahmen und Ablauf:
+`DAEVANION_DISTRIBUTION.md`.
+
 ## Daevanion-Board (2026-10-20)
 
 - Automatisch am geöffneten Spielbrett ausgerichtete Ergänzung mit klickdurchlässigen Node-Flächen

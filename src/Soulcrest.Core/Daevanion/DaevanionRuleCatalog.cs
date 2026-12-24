@@ -35,11 +35,7 @@ public sealed class DaevanionRuleCatalog
         _beforeBrawler = Fingerprint(catalog.Boards.Where(board => board.ClassId != "Fighter"));
         Boards = Array.AsReadOnly(catalog.Boards.Select(board =>
         {
-            var positions = board.Nodes.ToDictionary(node => (node.Row, node.Column));
-            var nodes = board.Nodes.Select(node => new DaevanionNodeRule(node, Cost(node),
-                Array.AsReadOnly(new[] { (node.Row - 1, node.Column), (node.Row, node.Column - 1),
-                    (node.Row, node.Column + 1), (node.Row + 1, node.Column) }
-                    .Where(positions.ContainsKey).Select(position => positions[position].Id).ToArray()))).ToArray();
+            var nodes = NodesOf(board);
             return new DaevanionBoardRules(board, board.FamilyId switch
             {
                 "ariel" => DaevanionBudgetPool.Ariel,
@@ -47,9 +43,19 @@ public sealed class DaevanionRuleCatalog
                 _ => DaevanionBudgetPool.Normal
             }, board.FamilyId switch { "nezekan" => 12, "zikel" => 20, "vaizel" => 30,
                 "triniel" => 40, "ariel" or "azphel" => 45, _ => throw new InvalidDataException("Unknown board family.") },
-                Array.AsReadOnly(nodes));
+                nodes);
         }).ToArray());
         _byId = Boards.ToFrozenDictionary(board => board.Board.Id);
+    }
+
+    /// <summary>Costs and neighbors of any board, also of Marchutan, whose unlock level is not qualified.</summary>
+    public static IReadOnlyList<DaevanionNodeRule> NodesOf(DaevanionBoard board)
+    {
+        var positions = board.Nodes.ToDictionary(node => (node.Row, node.Column));
+        return Array.AsReadOnly(board.Nodes.Select(node => new DaevanionNodeRule(node, Cost(node),
+            Array.AsReadOnly(new[] { (node.Row - 1, node.Column), (node.Row, node.Column - 1),
+                (node.Row, node.Column + 1), (node.Row + 1, node.Column) }
+                .Where(positions.ContainsKey).Select(position => positions[position].Id).ToArray()))).ToArray());
     }
 
     public DaevanionBoardRules? GetBoardRules(int boardId) => _byId.GetValueOrDefault(boardId);

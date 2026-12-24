@@ -60,7 +60,7 @@ internal sealed class ArcanaOverlayForm : Form
             var header = ArcanaPanelReader.Header(bounds.Size);
             header.Offset(bounds.Location);
             using var strip = _capture.TryGrabGameWindowOnly(header);
-            if (strip == null || !GameCaptureService.GrabbedGameWindowOnly || !ArcanaPanelReader.HasEquipTab(strip))
+            if (strip == null || !GameCaptureService.GrabbedGameWindowOnly || ArcanaPanelReader.ActiveTab(strip) == ArcanaTab.None)
                 return null;
         }
         using var frame = _capture.TryGrabGameWindowOnly(bounds);

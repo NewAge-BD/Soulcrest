@@ -16,6 +16,8 @@ public sealed partial class ArcanaDraft
     private readonly Dictionary<string, List<PlannerPreset>> _presets = [];
     private readonly Dictionary<string, string> _activePresets = [];
     private string _key = "";
+    /// <summary>Lets other planners keep their inputs with the same character and class.</summary>
+    public string PlanKey => _key;
 
     /// <summary>Own plans use "profile/class"; the plain class key is the older shared plan and the manual class preview.</summary>
     private string KeyFor(string job) => _owner is { } owner && owner.Job == job ? owner.Profile + "/" + job : job;

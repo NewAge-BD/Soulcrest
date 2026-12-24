@@ -930,15 +930,17 @@ public sealed class AchievementStateServiceTests
     [Fact]
     public async Task AFailedMilestoneAppendIsRetriedOnTheNextCounterCheckpoint()
     {
-        var attempts = 0;
+        // Fails until the test releases it: FlushAsync may already retry within the first checkpoint.
+        var failing = true;
         using var fixture = new Fixture(append: (path, line) =>
         {
-            if (Interlocked.Increment(ref attempts) == 1) throw new IOException("Synthetic first append failure.");
+            if (Volatile.Read(ref failing)) throw new IOException("Synthetic first append failure.");
             AppendDurably(path, line);
         });
         fixture.Source.Emit(Raw(5), NetworkAchievementObservationKind.Baseline);
         await fixture.Service.FlushAsync();
         Assert.Contains("history-write-failed", fixture.Service.View.Issues);
+        Volatile.Write(ref failing, false);
         fixture.Source.Emit(Raw(6), NetworkAchievementObservationKind.Update);
         await fixture.Service.FlushAsync();
         var read = fixture.Store.Load(fixture.Binding);

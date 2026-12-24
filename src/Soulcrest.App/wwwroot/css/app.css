@@ -1325,3 +1325,8 @@ button.route-color:hover, button.route-color.open { box-shadow: 0 0 0 2px #11192
 .pets-source-variants > strong { font-size: 12px; }
 .pets-source-upcoming { color: var(--amber, #dfb86a); }
 .pets-source-unconfirmed { color: var(--muted); }
+
+/* Combat score icon of the game, sized by the text beside it. */
+img.cp-icon.cp-icon.cp-icon { display:inline-block; width:1.5em; height:1.5em; min-width:18px; min-height:18px; object-fit:contain; vertical-align:middle; margin:0 .3em 0 0; padding:0; border:0; border-radius:0; background:none; box-shadow:none; flex:none; }
+small:has(>.cp-icon) { display:inline-flex; align-items:center; gap:5px; }
+small:has(>.cp-icon) .cp-icon.cp-icon.cp-icon { margin:0; }

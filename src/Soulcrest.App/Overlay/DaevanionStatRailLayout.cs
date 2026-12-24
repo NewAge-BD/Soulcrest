@@ -24,6 +24,7 @@ public sealed record DaevanionStatRailLayout(Rectangle Bounds, IReadOnlyList<Dae
     {
         var ids = board.Nodes.Where(node => node.Kind == DaevanionNodeKind.Stat).SelectMany(node => node.Effects)
             .Where(effect => effect.Kind == DaevanionEffectKind.StatBonus).Select(effect => effect.StatId).ToHashSet(StringComparer.Ordinal);
+        if (board.FamilyId == "marchutan") return MarchutanBoard.Stats;
         return Array.AsReadOnly(DaevanionCatalog.Default.Stats.Where(stat => ids.Contains(stat.Id)).ToArray());
     }
 

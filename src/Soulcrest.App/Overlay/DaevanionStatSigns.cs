@@ -53,6 +53,7 @@ internal static class DaevanionStatSigns
                 Figure(path, [new(5, 13), new(13, 10)]);
                 Figure(path, [new(6, 10), new(14, 7)]);
                 break;
+            case "Critical Hit":
             case "Critical":
             case "PvPCritical":
                 Diamond(path, 10, 10, 4);
@@ -61,6 +62,7 @@ internal static class DaevanionStatSigns
                 Figure(path, [new(1, 10), new(4, 10)]);
                 Figure(path, [new(16, 10), new(19, 10)]);
                 break;
+            case "Critical Hit Resist":
             case "CriticalResist":
             case "PvPCriticalResist":
                 Shield(path);
@@ -74,6 +76,8 @@ internal static class DaevanionStatSigns
                 Shield(path);
                 StatusStar(path, 10, 9, 3.4f);
                 break;
+            case "HP":
+            case "HP Increase":
             case "HPMax":
                 Heart(path);
                 break;

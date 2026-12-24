@@ -1,0 +1,255 @@
+@using Soulcrest.Core.Daevanion
+@using Soulcrest.App.Overlay
+@using Soulcrest.Core.Combat
+@using static Soulcrest.App.Services.UiText
+
+<section class="arc sp bp" data-board-planner>
+    <header>
+        <h2><img src="combat-icons/daevanion.png" alt="" /> Daevanion Board Planner</h2>
+        <small>@T("Skill-Level aus dem Skill Planner haben immer Vorrang. Danach folgen deine Skill-Nodes, dann die Stat-Nodes.")</small>
+    </header>
+    @if (Planner.StorageError)
+    {
+        <div class="sp-alert" role="alert">@T("Plan konnte nicht gespeichert werden.")</div>
+    }
+    @foreach (var id in DaevanionBoardPlanner.GroupIds)
+    {
+        var state = Planner.State(id);
+        var group = state.Group;
+        if (group.Boards.Count + group.Locked.Count == 0) { continue; }
+        var entered = Planner.EnteredPoints(id);
+        var detected = Planner.DetectedPoints(id);
+        <section class="bp-group" data-board-group="@id" @key="id">
+            <div class="bp-head">
+                <h3>
+                    @foreach (var board in group.Boards.Concat(group.Locked).OrderBy(b => b.Id))
+                    {
+                        <button type="button" data-family="@board.FamilyId" title="@T("Board anzeigen")" @onclick="() => OpenBoard.InvokeAsync(board.FamilyId)">@board.Name.For(Language)</button>
+                    }
+                </h3>
+                @if (group.Open)
+                {
+                    <div class="bp-points">
+                        <strong data-board-cost>@(state.Plan?.Cost.ToString() ?? "…") <small>/ @(state.Points?.ToString() ?? "?") @T("Punkte")</small></strong>
+                        <progress value="@Math.Min(state.Plan?.Cost ?? 0, state.Points ?? int.MaxValue)" max="@Math.Max(1, state.Points ?? Math.Min(DaevanionBoardPlanner.PointLimit(id), group.Boards.Sum(MaximumCost)))"></progress>
+                        @if (state.Plan is { } done && state.Points is int all && all >= done.Cost) { <span data-board-left>@F("{0} übrig", all - done.Cost)</span> }
+                    </div>
+                    <label>@T("Board-Punkte")
+                        <input @key="@((id, entered, _revision))" type="number" min="0" max="@DaevanionBoardPlanner.PointLimit(id)" placeholder="@(detected?.ToString() ?? "?")" value="@entered" data-board-points
+                               @onchange="e => EnterPoints(id, e)" />
+                    </label>
+                    @if (entered is not null)
+                    {
+                        <button type="button" title="@T("Eigene Eingabe entfernen")" aria-label="@T("Eigene Eingabe entfernen")" @onclick="() => Planner.SetPoints(id, null)">×</button>
+                    }
+                    <button type="button" data-board-clear disabled="@(!Planner.HasTargets(id))" @onclick="() => Planner.Clear(id)">@T("Ziele zurücksetzen")</button>
+                    @if (Distribution is { } distribution)
+                    {
+                        bool started = distribution.Started(Planner.PlanKey, id);
+                        bool ready = state is { Current: true, HasInputs: true, Plan: not null };
+                        if (!started || ready && !distribution.Matches(Planner.PlanKey, id, state.Plan!.NodeIds))
+                        {
+                            <button type="button" class="bp-start" data-distribute="@(started ? "update" : "start")" disabled="@(!ready)" @onclick="() => distribution.Start(Planner, id)">@T(started ? "Ziel aktualisieren" : "Im Spiel verteilen")</button>
+                        }
+                        if (started) { <button type="button" data-distribute="end" @onclick="() => distribution.End(Planner.PlanKey, id)">@T("Verteilen beenden")</button> }
+                    }
+                }
+            </div>
+            @if (group.Open && Distribution?.View(Planner.PlanKey, id) is { } view)
+            {
+                var step = DaevanionPanelContent.From(view, null, Language);
+                <div class="bp-step" role="status" data-distribute-state="@step.Tone.ToString().ToLowerInvariant()">
+                    <span>@step.Headline</span> <strong>@step.Step</strong> <small>@step.Detail</small>
+                    @if (view.Steps is { } steps && (steps.NextRefund ?? steps.NextPurchase) is int next && view.Node(next) is { } node && view.BoardOf(next) is { } at)
+                    {
+                        <small>@F("Reihe {0}, Spalte {1}", node.Row - at.Nodes.Min(n => n.Row) + 1, node.Column - at.Nodes.Min(n => n.Column) + 1)</small>
+                    }
+                    @if (step.Notice is { } notice) { <small class="bp-short">@notice</small> }
+                    @if (view.Remembered) { <small>@T("Boardstand vom letzten Mal, die Punkte passen. Stimmt er nicht, einmal neu einloggen.")</small> }
+                </div>
+            }
+            @if (!group.Open)
+            {
+                <small>@T("Mit dem aktuellen Charakterlevel noch gesperrt.")</small>
+            }
+            else
+            {
+            @if (state.Failed)
+            {
+                <div class="sp-alert" role="alert">@T("Berechnung unvollständig. Bitte erneut versuchen.") <button type="button" @onclick="() => Planner.Retry(id)">@T("Neu berechnen")</button></div>
+            }
+            else if (state.Plan is { SkillsReached: false })
+            {
+                <div class="sp-alert" role="alert" data-board-skills="impossible">@T("Diese Board-Level sind auf den freigeschalteten Boards nicht gemeinsam erreichbar.")</div>
+            }
+            else if (state.Missing > 0)
+            {
+                <div class="sp-alert" role="alert" data-board-skills="short">@F("Der Skill Planner braucht {0} Punkte, {1} fehlen. Für Stats bleibt nichts übrig.", state.Plan!.Cost, state.Missing)</div>
+            }
+            @if (state.Points is null)
+            {
+                <small>@(id == "marchutan" ? F("Punktestand unbekannt. Trage deine Board-Punkte ein, sonst rechnet der Planner mit dem Maximum von {0}.", MarchutanBoard.MaximumPoints)
+                    : T("Punktestand unbekannt. Trage deine Board-Punkte ein, sonst rechnet der Planner ohne Grenze."))</small>
+            }
+            <div class="sp-grid">
+                @foreach (var stat in Stats(group))
+                {
+                    var target = Planner.Target(id, stat);
+                    int? max = state.Maxima.TryGetValue((stat, null), out int most) ? most : null;
+                    int count = state.Plan?.Count(stat) ?? 0;
+                    int shown = target ?? count;
+                    var nodes = Kinds(group, stat);
+                    var name = string.Join(" + ", nodes[0].Node.Effects.Select(e => Name(id, e.StatId!)));
+                    <article @key="stat" class="@(target is null ? "" : "target")" data-board-stat="@stat" data-quality="@nodes[0].Node.Quality.ToString().ToLowerInvariant()">
+                        <div class="sp-name">
+                            <span class="bp-nodes">
+                                @foreach (var (board, node) in nodes)
+                                {
+                                    <img alt="" title="@(node.Title.For(Language) + " " + string.Join(" / ", node.Effects.Select(e => e.DisplayAmount.For(Language))))" src="@DaevanionBoardPicture.NodeIcon(board, node, Language)" data-stat-node />
+                                }
+                            </span>
+                            <strong>@name</strong>
+                            <span>@T("Max.") <b data-stat-max>@(max?.ToString() ?? "…")</b></span>
+                            @if (target is not null) { <em class="bp-goal">@GoalLabel</em> }
+                        </div>
+                        <div class="sp-target">
+                            <label for="@($"node-{id}-{stat}")">Nodes</label>
+                            <button type="button" disabled="@(shown <= 0)" aria-label="@(name + ": " + T("weniger"))" @onclick="() => Planner.SetTarget(id, stat, shown - 1)">−</button>
+                            <input @key="@((target, _revision))" id="@($"node-{id}-{stat}")" type="number" min="0" max="@max" placeholder="@count" value="@target"
+                                   @onchange="e => Enter(id, stat, e)" />
+                            <button type="button" disabled="@(shown >= (max ?? Available(group, stat, null)))" aria-label="@(name + ": " + T("mehr"))" @onclick="() => Planner.SetTarget(id, stat, shown + 1)">+</button>
+                            <button type="button" class="max" data-set-max disabled="@(max is null or 0 || target == max)" title="@T("Höchstwert als Ziel setzen")" aria-label="@(name + ": " + T("Höchstwert als Ziel setzen"))" @onclick="() => Planner.SetTarget(id, stat, max)">Max</button>
+                            <button type="button" disabled="@(target is null)" title="@T("Ziel entfernen")" aria-label="@(name + ": " + T("Ziel entfernen"))" @onclick="() => Planner.SetTarget(id, stat, null)">×</button>
+                        </div>
+                        @if (group.Boards.Count > 1)
+                        {
+                            <div class="bp-boards" title="@T("Geplant / höchstens möglich mit den übrigen Punkten")">
+                                @foreach (var board in group.Boards)
+                                {
+                                    int there = Available(group, stat, board.Id);
+                                    <span class="@(there == 0 ? "none" : "")" data-stat-board="@board.FamilyId">
+                                        <small>@board.Name.For(Language)</small>
+                                        @if (there == 0) { <b>—</b> }
+                                        else { <b>@(state.Plan?.Count(stat, board.Id) ?? 0)<i> / @(state.Maxima.TryGetValue((stat, board.Id), out int limit) ? limit : "…")</i></b> }
+                                    </span>
+                                }
+                            </div>
+                        }
+                        <div class="sp-total">
+                            <small>@T("In der Route") <b data-stat-count>@count</b></small>
+                            <small><b>@string.Join(" / ", nodes[0].Node.Effects.Select(e => "+" + DaevanionBoardPlanner.Amount(state, stat, e.StatId).ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo(Language)) + (e.DisplayAmount.En.EndsWith('%') ? " %" : "")))</b></small>
+                        </div>
+                        @if (target > count && state.Plan is not null && !(state.Busy && max is null))
+                        {
+                            <small class="bp-short" role="status">@F("Mit den Punkten sind nur {0} erreichbar.", count)</small>
+                        }
+                    </article>
+                }
+            </div>
+            @if (SkillNodes(group) is { Length: > 0 } skills)
+            {
+                <div class="bp-skills-head">
+                    <h4>Skill Nodes</h4>
+                    <small>@T("Gib an, wie viele Nodes du je Skill möchtest. Der Rechner sucht die günstigsten Boards dafür aus.")</small>
+                </div>
+                <div class="bp-skills">
+                    @foreach (var (skill, nodes) in skills)
+                    {
+                        var key = DaevanionStatPlanner.SkillKey(skill);
+                        var name = CombatScoreCalculatorPresentation.SkillName(skill);
+                        int needed = Math.Min(nodes.Length, state.Skills.GetValueOrDefault(skill));
+                        int? target = Planner.Target(id, key) is int set && set > needed ? set : null;
+                        int? max = state.Maxima.TryGetValue((key, null), out int most) ? Math.Max(most, needed) : null;
+                        int count = state.Plan?.Count(key) ?? 0;
+                        int shown = target ?? Math.Max(count, needed);
+                        <article @key="skill" class="@(target is not null ? "target" : needed > 0 ? "planned" : "")" data-board-skill="@skill">
+                            <div class="bp-skill-name">
+                                <strong>@name</strong>
+                                <span>@T("Max.") <b data-stat-max>@(max?.ToString() ?? "…")</b> / @nodes.Length</span>
+                                @if (target is not null) { <em class="bp-goal">@GoalLabel</em> }
+                            </div>
+                            <div class="sp-target">
+                                <label for="@($"skill-{id}-{skill}")">Nodes</label>
+                                <button type="button" disabled="@(target is null)" aria-label="@(name + ": " + T("weniger"))" @onclick="() => Planner.SetTarget(id, key, shown - 1)">−</button>
+                                <input @key="@((target, _revision))" id="@($"skill-{id}-{skill}")" type="number" min="@needed" max="@(max ?? nodes.Length)" placeholder="@shown" value="@target"
+                                       @onchange="e => Enter(id, key, e)" />
+                                <button type="button" disabled="@(shown >= (max ?? nodes.Length))" aria-label="@(name + ": " + T("mehr"))" @onclick="() => Planner.SetTarget(id, key, shown + 1)">+</button>
+                                <button type="button" class="max" data-set-max disabled="@(max is null || max <= needed || target == max)" title="@T("Höchstwert als Ziel setzen")" aria-label="@(name + ": " + T("Höchstwert als Ziel setzen"))" @onclick="() => Planner.SetTarget(id, key, max)">Max</button>
+                                <button type="button" disabled="@(target is null)" title="@T("Ziel entfernen")" aria-label="@(name + ": " + T("Ziel entfernen"))" @onclick="() => Planner.SetTarget(id, key, null)">×</button>
+                            </div>
+                            <div class="bp-skill-nodes">
+                                @foreach (var (board, node) in nodes)
+                                {
+                                    var mark = state.Planned(node) ? "yes" : state.Plan?.NodeIds.Contains(node.Id) == true ? "way" : null;
+                                    <span @key="node.Id" data-skill-node="@node.Id" data-planned="@mark" title="@(board.Name.For(Language) + " · " + T(mark is null ? "Nicht in der Route" : mark == "way" ? "Liegt auf dem Weg" : "In der Route"))">
+                                        <i style="background-image:url('@DaevanionCatalog.Default.GetAsset(node.FrameAssetId)?.Path')"><img alt="" src="@SkillImage(skill)" /></i>
+                                        <small>@board.Name.For(Language)</small>
+                                    </span>
+                                }
+                            </div>
+                            <div class="sp-total">
+                                <small>@T("In der Route") <b data-stat-count>@count</b></small>
+                                @if (needed > 0) { <small data-skill-needed>Skill Planner <b>@needed</b></small> }
+                                @if (LevelWith(skill, count) is int level) { <small data-skill-node-level>Level <b>@level</b></small> }
+                            </div>
+                            @if (target > count && state.Plan is not null && !(state.Busy && max is null))
+                            {
+                                <small class="bp-short" role="status">@F("Mit den Punkten sind nur {0} erreichbar.", count)</small>
+                            }
+                        </article>
+                    }
+                </div>
+            }
+            }
+        </section>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public DaevanionBoardPlanner Planner { get; set; } = null!;
+    [Parameter] public EventCallback<string> OpenBoard { get; set; }
+    [Parameter] public DaevanionDistributionService? Distribution { get; set; }
+    private int _revision;
+    // "Ziel" is already translated as "Objective" for other views.
+    private static string GoalLabel => Language == "de" ? "Ziel" : "Target";
+    internal const string EstimatedLevels = "Geschätzt: Mindestens eine Stufe stammt aus einer Community-Tabelle und ist noch nicht im Spiel gemessen.";
+
+    // The Skill Planner's total without its board part, plus every node on the route.
+    private int? LevelWith(int skill, int nodes) => Planner.Level(skill) is { } level ? level.Total - level.Board + nodes : null;
+
+    private static readonly Dictionary<DaevanionBoard, int> Costs = [];
+    private static int MaximumCost(DaevanionBoard board) => Costs.TryGetValue(board, out int cost) ? cost
+        : Costs[board] = DaevanionRuleCatalog.NodesOf(board).Sum(n => n.Cost);
+    // Single stats first, common ones leading; the combination nodes have their own cards behind them.
+    private static IEnumerable<string> Stats(BoardPlanGroup group) => group.Boards.SelectMany(b => b.Nodes).Select(DaevanionStatPlanner.KindOf)
+        .OfType<string>().GroupBy(k => k).OrderBy(g => g.Key.Contains('+')).ThenByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => g.Key);
+    // The different nodes of a stat (quality and amount), most frequent first.
+    private static (DaevanionBoard Board, DaevanionNode Node)[] Kinds(BoardPlanGroup group, string stat) => group.Boards
+        .SelectMany(b => b.Nodes.Where(n => DaevanionStatPlanner.KindOf(n) == stat).Select(n => (Board: b, Node: n)))
+        .GroupBy(x => (x.Node.FrameAssetId, string.Join("|", x.Node.Effects.Select(e => e.StatId + e.Amount))))
+        .OrderByDescending(g => g.Count()).Select(g => g.First()).ToArray();
+    // All skill nodes of the group by skill, in board order.
+    private static (int Skill, (DaevanionBoard Board, DaevanionNode Node)[] Nodes)[] SkillNodes(BoardPlanGroup group) => group.Boards
+        .SelectMany(b => b.Nodes.Select(n => (Board: b, Node: n))).Where(x => x.Node.Effects.Any(e => e.SkillId.HasValue))
+        .GroupBy(x => x.Node.Effects.First(e => e.SkillId.HasValue).SkillId!.Value)
+        .OrderBy(g => CombatScoreCalculatorPresentation.SkillName(g.Key), StringComparer.CurrentCulture)
+        .Select(g => (g.Key, g.ToArray())).ToArray();
+    private static string? SkillImage(int skill) => DaevanionCatalog.Default.GetSkill(skill) is { } found
+        ? DaevanionCatalog.Default.GetAsset(found.ImageAssetId)?.Path : null;
+    private static int Available(BoardPlanGroup group, string stat, int? board) => group.Boards.Where(b => board is null || b.Id == board)
+        .SelectMany(b => b.Nodes).Count(n => DaevanionStatPlanner.KindOf(n) == stat);
+    // Marchutan uses its own stat ids, some with the same spelling as other stats.
+    private static string Name(string group, string stat) => (group == "marchutan" ? MarchutanBoard.StatName(stat) : DaevanionCatalog.Default.GetStat(stat)?.Name ?? MarchutanBoard.StatName(stat)).For(Language);
+    private static int? Number(ChangeEventArgs args) => int.TryParse(args.Value?.ToString(), out int value) ? value : null;
+    private void EnterPoints(string group, ChangeEventArgs args)
+    {
+        _revision++;
+        Planner.SetPoints(group, Number(args));
+    }
+    private void Enter(string group, string stat, ChangeEventArgs args)
+    {
+        // A clamped entry can equal the old value; the new key replaces the typed text in the field.
+        _revision++;
+        Planner.SetTarget(group, stat, Number(args));
+    }
+}

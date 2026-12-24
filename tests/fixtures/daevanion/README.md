@@ -2,6 +2,9 @@
 
 `nezekan-board.png` ist der reine Boardausschnitt des zuerst gelieferten Kleriker-Screenshots.
 
+`marchutan-board.png` ist der reine Boardausschnitt eines eigenen Spielbilds vom 2026-12-24 (auf 1920 Pixel Breite
+verkleinert, ohne Kontostände). Es sichert kleine Nodes, deren Rahmen einen Pixel neben dem berechneten Raster liegt.
+
 Die fünf `vaizel-animation-*.png` stammen aus dem Nutzervideo `Board_animation.mov`
 vom 2026-10-21 (1920×1080, 60000/1001 fps). Die Originalaufnahme bleibt unverändert und lokal
 in `Beispieldaten`; sie gehört nicht in Git. Die Fixtures enthalten ausschließlich das Board:

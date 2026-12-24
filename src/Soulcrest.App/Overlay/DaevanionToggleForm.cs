@@ -7,6 +7,7 @@ namespace Soulcrest.App.Overlay;
 internal sealed class DaevanionToggleForm : Form
 {
     private readonly Func<bool> _canInteract;
+    private readonly DaevanionToggleKind _kind;
     private readonly ToolTip _tooltip = new() { InitialDelay = 350, ReshowDelay = 100, AutoPopDelay = 4000, ShowAlways = true };
     private bool _contentVisible = true, _hover, _pressed, _ready, _rendering, _disposing, _visibleInRecordings;
     private string _language = "en";
@@ -14,8 +15,9 @@ internal sealed class DaevanionToggleForm : Form
     private bool? _appliedCaptureVisibility;
     private long _saveErrorUntil;
 
-    internal DaevanionToggleForm(Func<bool> canInteract)
+    internal DaevanionToggleForm(Func<bool> canInteract, DaevanionToggleKind kind = DaevanionToggleKind.Content)
     {
+        _kind = kind;
         _canInteract = canInteract;
         FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false; TopMost = true; AutoScaleMode = AutoScaleMode.None;
@@ -61,7 +63,7 @@ internal sealed class DaevanionToggleForm : Form
             NativeMethods.SetCaptureVisibility(Handle, visibleInRecordings);
             _appliedCaptureVisibility = visibleInRecordings;
         }
-        SetTooltip(Stopwatch.GetTimestamp() < _saveErrorUntil ? SaveErrorText(language) : TooltipText(contentVisible, language));
+        SetTooltip(Stopwatch.GetTimestamp() < _saveErrorUntil ? SaveErrorText(language) : TooltipText(contentVisible, language, _kind));
         if (changed || !Visible)
         {
             _ready = true;
@@ -86,7 +88,17 @@ internal sealed class DaevanionToggleForm : Form
         _tooltip.Show(text, this, ClientSize.Width / 2, ClientSize.Height, 4000);
     }
 
-    internal static string TooltipText(bool contentVisible, string language) => language.StartsWith("de", StringComparison.OrdinalIgnoreCase)
+    internal static string TooltipText(bool contentVisible, string language, DaevanionToggleKind kind = DaevanionToggleKind.Content) =>
+        (kind, language.StartsWith("de", StringComparison.OrdinalIgnoreCase)) switch
+        {
+            (DaevanionToggleKind.Distribute, true) => contentVisible ? "Hilfe beim Verteilen ausblenden" : "Hilfe beim Verteilen anzeigen",
+            (DaevanionToggleKind.Distribute, false) => contentVisible ? "Hide the assignment guide" : "Show the assignment guide",
+            (DaevanionToggleKind.End, true) => "Ziel für diese Punkte entfernen",
+            (DaevanionToggleKind.End, false) => "Remove the target for these points",
+            _ => ContentTooltip(contentVisible, language)
+        };
+
+    private static string ContentTooltip(bool contentVisible, string language) => language.StartsWith("de", StringComparison.OrdinalIgnoreCase)
         ? contentVisible ? "Node-Ergänzungen ausblenden" : "Node-Ergänzungen anzeigen"
         : contentVisible ? "Hide node additions" : "Show node additions";
 
@@ -160,7 +172,7 @@ internal sealed class DaevanionToggleForm : Form
         _rendering = true;
         try
         {
-            using var image = DaevanionToggleRenderer.Render(ClientSize, _contentVisible, _language, _hover, _pressed);
+            using var image = DaevanionToggleRenderer.Render(ClientSize, _contentVisible, _language, _hover, _pressed, _kind);
             LayeredOverlayPresenter.Configure(this, true, 1);
             return LayeredOverlayPresenter.Present(this, image);
         }

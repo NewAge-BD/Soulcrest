@@ -111,6 +111,43 @@ public sealed class ArcanaPanelTests
         Assert.Equal("text", reader.Stage);
     }
 
+    [Theory]
+    [InlineData(1600, 900, 23.44f)]
+    [InlineData(1920, 1080, 28.125f)]
+    [InlineData(2000, 1125, 29.3f)]
+    [InlineData(2560, 1440, 37.5f)]
+    [InlineData(3440, 1440, 37.5f)]
+    [InlineData(2560, 1440, 42.5f)]
+    public async Task TheExtractTabShowsTheSelectedInventoryCard(int width, int height, float p)
+    {
+        int[] skills = [14750000, 14790000, 14730000, 14710000];
+        using var frame = Screen(width, height, p, 2.36f);
+        Art(frame, ArcanaCard.Bell, 24.01f * p, 7.05f * p, .366f * p);
+        Rows(frame, 17.05f * p, 12.48f * p, p, skills, 80);
+        var panel = Assert.Single(await new ArcanaPanelReader().ReadAsync(frame, "Ranger"));
+        Assert.True(panel.Inventory);
+        Assert.False(panel.Enhancement);
+        Assert.Equal(ArcanaCard.Bell, panel.Card);
+        Assert.Equal(skills, panel.Skills);
+    }
+
+    [Theory]
+    [InlineData(-9.6f, "None")]
+    [InlineData(-3.6f, "Equip")]
+    [InlineData(2.36f, "Extract")]
+    [InlineData(8.36f, "None")]
+    public void OnlyTheEquipAndExtractTabsAreRecognised(float tab, string expected)
+    {
+        foreach (var (width, height) in new[] { (1280, 720), (1920, 1080), (2560, 1440), (3440, 1440), (3840, 2160) })
+        foreach (float scale in new[] { 34f, 38.4f, 45f })
+        {
+            using var frame = Screen(width, height, height / scale, tab);
+            var header = ArcanaPanelReader.Header(new(width, height));
+            using var strip = new Mat(frame, new Rect(header.X, header.Y, header.Width, header.Height));
+            Assert.Equal(expected, ArcanaPanelReader.ActiveTab(strip).ToString());
+        }
+    }
+
     [Fact]
     public async Task AMissedIconDoesNotShortenTheCard()
     {
@@ -145,11 +182,11 @@ public sealed class ArcanaPanelTests
         Assert.Empty(await new ArcanaPanelReader().ReadAsync(frame, "Chanter"));
     }
 
-    private static Mat Screen(int width, int height, float p)
+    private static Mat Screen(int width, int height, float p, float tab = -3.5f)
     {
         var frame = new Mat(height, width, MatType.CV_8UC3, new Scalar(14, 10, 8));
-        // Glow below the active Equip tab.
-        Cv2.Rectangle(frame, new Rect((int)(width / 2f - 6 * p), (int)(3.27f * p) - 2, (int)(5 * p), 5), new Scalar(230, 170, 150), -1);
+        // Glow below the active tab, Equip unless stated otherwise.
+        Cv2.Rectangle(frame, new Rect((int)(width / 2f + (tab - 2.5f) * p), (int)(3.27f * p) - 2, (int)(5 * p), 5), new Scalar(230, 170, 150), -1);
         return frame;
     }
 

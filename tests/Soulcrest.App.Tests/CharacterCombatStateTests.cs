@@ -189,6 +189,35 @@ public sealed class CharacterCombatStateTests
     }
 
     [Theory]
+    [InlineData(45, 45, 45, 45)]
+    [InlineData(40, 45, 45, 45)]
+    [InlineData(0, 0, 45, 0)]
+    [InlineData(46, 45, 45, null)]
+    [InlineData(45, 181, 45, null)]
+    [InlineData(null, 45, 45, null)]
+    [InlineData(45, null, 45, null)]
+    [InlineData(45, 45, 46, null)]
+    public void MarchutanPointsComeFromTheirOwnTypeWithoutChangingTheThreePools(int? used, int? bonus, int level, int? expected)
+    {
+        using var fixture = new Fixture(); fixture.Publish(); PublishPointBudget(fixture, level);
+        Assert.Null(fixture.Character.Snapshot.MarchutanPoints);
+        var current = fixture.Source.CombatSnapshot;
+        var points = current.DaevanionPoints.Value!;
+        var pools = fixture.Character.Snapshot.PointPools;
+        fixture.Source.CombatSnapshot = current with { Sequence = current.Sequence + 1,
+            DaevanionPoints = current.DaevanionPoints with { Value = new(
+                used is { } u ? points.Used.SetItem(4, (ushort)u) : points.Used,
+                bonus is { } b ? points.Bonus.SetItem(4, (ushort)b) : points.Bonus) } };
+        fixture.Source.Raise();
+        Assert.Equal(expected, fixture.Character.Snapshot.MarchutanPoints);
+        Assert.Equal(pools, fixture.Character.Snapshot.PointPools);
+        fixture.Source.CombatSnapshot = fixture.Source.CombatSnapshot with { Sequence = current.Sequence + 2,
+            DaevanionPoints = fixture.Source.CombatSnapshot.DaevanionPoints with { IsFresh = false } };
+        fixture.Source.Raise();
+        Assert.Null(fixture.Character.Snapshot.MarchutanPoints);
+    }
+
+    [Theory]
     [InlineData(417, 280, 120, 120)]
     [InlineData(416, 800, 120, 120)]
     [InlineData(416, 280, 120, 233)]

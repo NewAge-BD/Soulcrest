@@ -14,6 +14,10 @@ public sealed record CharacterDaevanionPointState(ImmutableDictionary<byte, usho
     ImmutableDictionary<byte, ushort> Bonus);
 /// <summary>Absolute spent-point map; this message does not contain free points, totals or bonus points.</summary>
 public sealed record CharacterDaevanionUsedPointUpdate(ImmutableDictionary<byte, ushort> Used);
+/// <summary>One bought or refunded board node.</summary>
+public sealed record CharacterDaevanionNodeUpdate(int NodeId, bool Active);
+/// <summary>Several nodes of one board, bought in a single step.</summary>
+public sealed record CharacterDaevanionBatchUpdate(int BoardId, IReadOnlyList<int> NodeIds);
 public sealed record CharacterTitleState(ImmutableHashSet<int> OwnedTitleIds,
     ImmutableDictionary<byte, int> EquippedByCategory);
 public sealed record CharacterAchievement(int Count, long CompleteTime, byte RewardedStep);
@@ -98,6 +102,61 @@ public static class CharacterCombatMessage
             return values.Count == 5 && values.Keys.All(type => type is >= 1 and <= 5) ? new(values) : null;
         }
         catch (InvalidDataException) { return null; }
+    }
+
+    public const ushort DaevanionNodeBoughtOpcode = 0xE228, DaevanionNodeRefundedOpcode = 0xE22B;
+
+    /// <summary>
+    /// Own recordings of 2026-11-03: 10 purchases and 13 refunds, each a zero result and the native node ID, 50 to
+    /// 200 ms after the matching 0xE22E. Any other form is unsupported.
+    /// </summary>
+    public static CharacterDaevanionNodeUpdate? TryParseDaevanionNode(ReadOnlySpan<byte> message)
+    {
+        bool bought = PetProgressMessage.HasOpcode(message, DaevanionNodeBoughtOpcode);
+        if (message.Length != 8 || !bought && !PetProgressMessage.HasOpcode(message, DaevanionNodeRefundedOpcode)) return null;
+        try
+        {
+            var r = new ProgressPacketReader(message[2..]);
+            if (r.U16() != 0) return null;
+            var node = r.I32();
+            r.Exact();
+            return node > 0 ? new(node, bought) : null;
+        }
+        catch (InvalidDataException) { return null; }
+    }
+
+    public const ushort DaevanionNodesBoughtOpcode = 0xE503;
+
+    /// <summary>
+    /// Own recording of 2026-12-23: nine nodes bought at once arrive as one message 12 ms after the matching 0xE22E,
+    /// with a zero result, the native board ID and the node IDs. No single 0xE228 follows. Any other form is unsupported.
+    /// </summary>
+    public static CharacterDaevanionBatchUpdate? TryParseDaevanionBatch(ReadOnlySpan<byte> message)
+    {
+        if (message.Length > MaximumMessageBytes || !PetProgressMessage.HasOpcode(message, DaevanionNodesBoughtOpcode)) return null;
+        try
+        {
+            var r = new ProgressPacketReader(message[2..]);
+            if (r.U16() != 0) return null;
+            var board = r.I32();
+            var nodes = new int[r.Count(4, 256)];
+            for (var i = 0; i < nodes.Length; i++) nodes[i] = r.I32();
+            r.Exact();
+            return board > 0 && nodes.Length > 0 && nodes.All(id => id > 0) && nodes.Distinct().Count() == nodes.Length ? new(board, nodes) : null;
+        }
+        catch (InvalidDataException) { return null; }
+    }
+
+    /// <summary>
+    /// A purchase or refund in exactly the known form, but with a result other than zero: nothing was changed. Such a reply
+    /// has not been recorded yet; the cost check against the spent points would still reveal a wrong reading.
+    /// </summary>
+    public static bool IsRefusedDaevanionChange(ReadOnlySpan<byte> message)
+    {
+        if (message.Length < 8 || message.Length > MaximumMessageBytes || message[2] == 0 && message[3] == 0) return false;
+        var accepted = message.ToArray();
+        accepted[2] = accepted[3] = 0;
+        return TryParseDaevanionNode(accepted) is not null || TryParseDaevanionBatch(accepted) is not null;
     }
 
     public static CharacterDaevanionState? TryParseBoards(ReadOnlySpan<byte> message)

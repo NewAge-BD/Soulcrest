@@ -9,13 +9,14 @@ namespace Soulcrest.App.Overlay;
 internal sealed class DaevanionRouteForm : Form
 {
     private sealed record Selection(string Key, IReadOnlySet<int> Nodes, IReadOnlyList<(int FromNodeId, int ToNodeId)> Edges,
-        IReadOnlySet<int>? RemovedNodes = null)
+        IReadOnlySet<int>? RemovedNodes = null, DaevanionDistribution? Steps = null)
     {
-        internal bool IsEdit => RemovedNodes is not null;
+        internal bool IsEdit => RemovedNodes is not null || Steps is not null;
     }
     private readonly Func<DaevanionSnapshot?> _currentSource;
     private readonly Func<string, DaevanionSavedRoute?> _activeRoute;
     private readonly Func<DaevanionSnapshot, DaevanionBoardEditOverlay?>? _edit;
+    private readonly Func<DaevanionSnapshot, DaevanionDistributionView?>? _distribution;
     private readonly Func<Point> _pointer;
     private readonly DaevanionRouteRenderer _renderer = new();
     private readonly DaevanionRouteVisibility _visibility = new();
@@ -30,8 +31,10 @@ internal sealed class DaevanionRouteForm : Form
 
     internal DaevanionRouteForm(Func<DaevanionSnapshot?> currentSource,
         Func<string, DaevanionSavedRoute?> activeRoute, Func<Point>? pointer = null,
-        Func<DaevanionSnapshot, DaevanionBoardEditOverlay?>? edit = null)
+        Func<DaevanionSnapshot, DaevanionBoardEditOverlay?>? edit = null,
+        Func<DaevanionSnapshot, DaevanionDistributionView?>? distribution = null)
     {
+        _distribution = distribution;
         _currentSource = currentSource; _activeRoute = activeRoute; _edit = edit; _pointer = pointer ?? (() => Cursor.Position);
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
         StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None;
@@ -64,7 +67,8 @@ internal sealed class DaevanionRouteForm : Form
 
             // Always replace the complete surface. Node-only reconciliation cannot clear an edge
             // through a newly covered gap and is deliberately never used for route artwork.
-            using var image = selection.IsEdit
+            using var image = selection.Steps is { } steps ? _renderer.RenderSteps(area.Size, snapshot.Board, snapshot.Detection, steps, area.Location)
+                : selection.IsEdit
                 ? _renderer.RenderChanges(area.Size, snapshot.Board, snapshot.Detection,
                     selection.Nodes, selection.RemovedNodes!, area.Location)
                 : _renderer.Render(area.Size, snapshot.Board, snapshot.Detection,
@@ -102,6 +106,10 @@ internal sealed class DaevanionRouteForm : Form
 
     private Selection? Select(DaevanionSnapshot snapshot)
     {
+        // While points are being assigned, this layer shows nothing else, also when the state is unclear.
+        if (_distribution?.Invoke(snapshot) is { On: true } view)
+            return view.Steps is not { } steps || !snapshot.Board.Nodes.Any(n => steps.Purchases.Contains(n.Id) || steps.Refunds.Contains(n.Id) || steps.NextRefund == n.Id) ? null
+                : new($"distribute\n{snapshot.Board.Id}\n{view.Revision}", new HashSet<int>(), [], Steps: steps);
         if (_edit?.Invoke(snapshot) is { } edit)
         {
             // A matching active edit always owns this layer, including an empty or invalid edit.

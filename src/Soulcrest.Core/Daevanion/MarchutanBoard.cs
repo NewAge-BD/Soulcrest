@@ -1,10 +1,15 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 
 namespace Soulcrest.Core.Daevanion;
 
-// Display-only. All nine class layouts share the same 153 offsets. Keep these out of the route solver.
+// All nine class layouts share the same 153 offsets. The unlock level is not qualified: keep this board out of
+// the rule catalog and the CP optimizer. Only the board planner uses it.
 public static class MarchutanBoard
 {
+    /// <summary>Most points a character can own (user confirmation 2026-12-22); the whole board costs 232.</summary>
+    public const int MaximumPoints = 180;
+
     private sealed record Cell(int Row, int Column, int Offset, string Grade, string[][] Effects);
     private static readonly Cell[] Cells = Load();
     private static Cell[] Load()
@@ -13,7 +18,13 @@ public static class MarchutanBoard
         return JsonSerializer.Deserialize<Cell[]>(stream)!;
     }
 
-    public static DaevanionBoard For(DaevanionBoard first)
+    private static readonly ConcurrentDictionary<(string ClassId, int Id), Lazy<DaevanionBoard>> Boards = new();
+
+    /// <summary>One lasting board per class, like the catalog: overlays compare boards by reference between frames.</summary>
+    public static DaevanionBoard For(DaevanionBoard first) =>
+        Boards.GetOrAdd((first.ClassId, first.Id / 10), _ => new(() => Create(first))).Value;
+
+    private static DaevanionBoard Create(DaevanionBoard first)
     {
         int id = first.Id / 10 * 10 + 7;
         return new()
@@ -44,6 +55,13 @@ public static class MarchutanBoard
             }).ToArray()
         };
     }
+
+    /// <summary>Stats of this board; the catalog only lists those of the other boards.</summary>
+    public static IReadOnlyList<DaevanionStat> Stats { get; } = Array.AsReadOnly(Cells.SelectMany(cell => cell.Effects).DistinctBy(e => e[0])
+        .Select(e => new DaevanionStat { Id = e[0], Name = StatName(e[0]), ShortLabel = new(Label(e[0]).Item2, Label(e[0]).Item3) }).ToArray());
+
+    /// <summary>Full stat name for the ids used on this board only.</summary>
+    public static DaevanionText StatName(string id) => new(Label(id).Item1, id);
 
     private static (string, string, string) Label(string name) => name switch
     {

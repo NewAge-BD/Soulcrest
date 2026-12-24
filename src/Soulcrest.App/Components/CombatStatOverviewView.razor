@@ -5,7 +5,7 @@
 <section class="cw-stat-overview" data-stat-overview data-display-version="@Snapshot.DisplayStats.Version" data-display-generation="@Snapshot.Generation" data-display-status="@Snapshot.DisplayStats.Status" data-display-stats-count="@AllRows.Count">
     <div class="cw-overview-heading">
         <div><h3>Stat Overview</h3><p>@UiText.T("Alle Charakterwerte, geordnet nach ihren Kategorien.")</p></div>
-        <div class="cw-observed-cp"><span>@UiText.T("Beobachteter Ingame-CP")</span><strong data-native-combat-score>@Number(Snapshot.CurrentCombatScore)</strong></div>
+        <div class="cw-observed-cp"><span><CombatScoreIcon />@UiText.T("Beobachteter Ingame-CP")</span><strong data-native-combat-score>@Number(Snapshot.CurrentCombatScore)</strong></div>
     </div>
     <div class="cw-data-summary">
         <span class="cw-status-dot @(Snapshot.IsFresh ? "known" : Saved ? "stale" : "missing")" aria-hidden="true"></span>

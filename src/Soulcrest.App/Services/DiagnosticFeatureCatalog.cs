@@ -37,6 +37,7 @@ public static class DiagnosticFeatureCatalog
         Feature("character", "Charakter", "Charakter- und Quellenbindung", "network"),
         Feature("combat-stat-overview", "Charakter", "Stat Overview", "network"),
         Feature("combat-daevanion", "Charakter", "Daevanion Board und Planung", "network"),
+        Feature("combat-board-planner", "Charakter", "Daevanion Board Planner", "combat-skill-planner"),
         Feature("combat-wings", "Charakter", "Wings", "network"),
         Feature("combat-gear", "Charakter", "Gear", "network"),
         Feature("combat-pets", "Charakter", "Pet-Effekte", "pets"),

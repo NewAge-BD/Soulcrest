@@ -425,12 +425,23 @@ public sealed class CombatWorkspaceViewTests
         var html = await fixture.Html();
         Assert.Contains("11 points", html);
         Assert.Contains("1 missing", html);
+        Assert.Equal(22, Regex.Matches(html, "data-set-max").Count);
         html = await fixture.Choose("daevanion");
         Assert.DoesNotContain("Automatic with weight tables", html);
         Assert.Equal(7, Regex.Matches(html, "data-board-tab=").Count);
         Assert.Contains("Marchutan", html);
+        Assert.True(html.IndexOf("data-board-planner-tab", StringComparison.Ordinal) < html.IndexOf("data-board-tab=", StringComparison.Ordinal));
+        Assert.Equal(["normal", "ariel", "azphel", "marchutan"], Regex.Matches(html, "data-board-group=\"([^\"]+)\"").Select(m => m.Groups[1].Value));
+        // Every stat card and every skill card can be set to its maximum.
+        Assert.InRange(Regex.Matches(html, "data-board-skill=").Count, 1, 22);
+        Assert.Equal(Regex.Matches(html, "data-board-stat=").Count + Regex.Matches(html, "data-board-skill=").Count, Regex.Matches(html, "data-set-max").Count);
+        Assert.Contains("data-board-stat=\"Critical", html);
+        html = await fixture.OpenBoard(snapshot, "nezekan");
+        Assert.Contains("data-board-viewer=", html);
+        Assert.Contains("data-board-overlay", html);
         Assert.Equal(22, Regex.Matches(html, "data-priority=").Count);
         Assert.Equal(2, Regex.Matches(html, "data-priority=\"high\"").Count);
+        Assert.DoesNotContain("data-priority=", await fixture.OpenBoard(snapshot, "ariel"));
         foreach (var first in DaevanionCatalog.Default.Boards.Where(b => b.FamilyId == "nezekan"))
         {
             var marchutan = MarchutanBoard.For(first);
@@ -521,7 +532,12 @@ public sealed class CombatWorkspaceViewTests
         if (weaponId == 100530001) Assert.Contains("Leaping Daeva Spellbook", html);
         Assert.DoesNotContain("sg-auto", html);
         Assert.Equal(14, Regex.Matches(html, "class=\"sg-philosopher\"").Count);
-        Assert.Equal(18, Regex.Matches(html, ">Automatic Skill Slot</option>").Count);
+        Assert.Equal(4, Regex.Matches(html, "class=\"sg-planner\">[^<]*Automatic Skill Slot</option>").Count);
+        Assert.Equal(14, Regex.Matches(html, "type=\"checkbox\"( checked)? aria-label=").Count);
+        Assert.DoesNotContain("checked aria-label=", html);
+        // An open slot keeps its label, but "No target" is no choice in the list.
+        Assert.Equal(4, Regex.Matches(html, "<option value=\"-\"").Count);
+        Assert.Equal(4, Regex.Matches(html, "<option value=\"-\" hidden").Count);
         Assert.DoesNotContain("data-automatic=\"yes\"", html);
         Assert.DoesNotContain("Judgment Thunder", html);
         draft.Select("Cleric", "Sorcerer");
@@ -538,13 +554,155 @@ public sealed class CombatWorkspaceViewTests
     {
         var item = ExampleMace();
         var rows = GearPresentation.Compare("weapon",
-            ["", "Accuracy", "Might", "-", "Critical Hit", "Attack", "Damage Boost"], item, 12);
+            ["", "Damage Boost", "Might", "-", "Critical Hit", "Attack", "Accuracy"], item, 12);
         Assert.Equal(3, rows.Count(r => r.Marker == "✓"));
         Assert.Equal(2, rows.Count(r => r.Marker == "↻" && r.Current != null && r.Chance > 0));
         Assert.Single(rows, r => r.Marker == "◆" && r.Retained);
         Assert.Single(rows, r => r.Marker == "" && r.Current == null);
         Assert.Equal(6, rows.Select(r => r.Current).OfType<GearPresentation.Roll>().Distinct().Count());
     }
+
+    private static CharacterEquipmentItem PhilosopherMace(ushort extra, int skill = 0) => ExampleMace() with
+    {
+        Detail = ExampleMace().Detail with
+        {
+            SubStats = [new(317, 51), new(1, 29)], SubSkills = [new(17150000, 1)],
+            SoulAdditionalSubStats = skill > 0 ? [] : [new(extra, 12)],
+            SoulAdditionalSubSkills = skill > 0 ? [new(skill, 1)] : []
+        }
+    };
+
+    [Fact]
+    public void PhilosopherTargetCountsOnlyInItsOwnSlot()
+    {
+        var item = PhilosopherMace(318);
+        GearPresentation.Line[] Rows(params string[] targets) =>
+            GearPresentation.Compare("weapon", targets, item, 12, targets.Length - 1);
+        var rows = Rows("Attack", "Might", "17150000", "Accuracy");
+        Assert.All(rows, row => Assert.True(row.Matched));
+        // Attack is worn, but in a normal slot.
+        rows = Rows("-", "Might", "17150000", "Attack");
+        Assert.True(rows[3] is { Missing: true, Misplaced: true, Current.Name: "Accuracy", Chance: > 0 });
+        Assert.Equal("Attack", rows[0].Current!.Name);
+        // The Philosopher roll never fulfils a normal target either.
+        rows = Rows("Accuracy", "Might", "17150000", "-");
+        Assert.True(rows[0] is { Missing: true, Misplaced: true, Current.Name: "Attack" });
+        Assert.True(rows[3] is { Retained: true, Current.Name: "Accuracy" });
+    }
+
+    [Fact]
+    public async Task ShownSoulbindCanBeConfirmedAsTarget()
+    {
+        var item = PhilosopherMace(318);
+        var rows = GearPresentation.Compare("weapon", ["-", "", "17060000", "-"], item, 12, 3);
+        // Worn soulbinds become targets; a planned automatic skill is confirmed as shown.
+        Assert.Equal("Might", GearPresentation.Confirmable("", rows[1], []));
+        Assert.Equal("17060000", GearPresentation.Confirmable("", rows[2], []));
+        Assert.Equal("Accuracy", GearPresentation.Confirmable("-", rows[3], []));
+        Assert.Null(GearPresentation.Confirmable("-", rows[3], ["Accuracy"]));
+        var done = GearPresentation.Compare("weapon", ["Attack", "-"], item, 12, 1);
+        Assert.Null(GearPresentation.Confirmable("Attack", done[0], []));
+        Assert.Null(GearPresentation.Confirmable("-", GearPresentation.Compare("weapon", ["-", "-"], null, 12, 1)[0], []));
+
+        await using var fixture = new Fixture("en");
+        fixture.Arcana.Select("", "Cleric");
+        await fixture.UseGear<CapturedGear>(async view =>
+        {
+            view.Worn = [item];
+            await Fire(view.Build, "aria-label", "Weapon · Philosopher", "onchange", new ChangeEventArgs { Value = "confirm:Accuracy" });
+        });
+        Assert.Equal(["-", "-", "-", "-", "-", "Accuracy"], fixture.Arcana.Build.Gear["weapon"].All);
+    }
+
+    [Fact]
+    public void ManastonesUseTheirInGameColourAndValue()
+    {
+        (ushort Stat, byte Grade, string Colour, string Value)[] guard =
+            [(128, 2, "legend", "+10"), (199, 3, "unique", "+80"), (255, 1, "rare", "+10"), (193, 3, "unique", "+160")];
+        foreach (var (stat, grade, colour, value) in guard)
+        {
+            var stone = new CharacterMagicstone(531360004, stat, grade);
+            Assert.Equal((colour, value), (GearPresentation.StoneRarity(stone), GearPresentation.StoneValue(stone)));
+        }
+        Assert.Equal("", GearPresentation.StoneRarity(new(531360004, 128, 9)));
+    }
+
+    [Fact]
+    public void AutomaticSkillsAreShownWhereTheyAreWorn()
+    {
+        var item = PhilosopherMace(0, 17060000);
+        var gear = new GearBinding("", ["", "Might"], "");
+        Assert.Equal(["17150000", "Might", "17060000"], GearPresentation.Targets(gear, [17060000, 0, 17150000], item));
+        Assert.Equal(["17150000", "Might", ""], GearPresentation.Targets(gear, [0, 0, 17150000], item));
+        // A skill fixed by the user stays in the slot it was chosen for.
+        gear = new("", ["17060000", "Might"], "17150000");
+        Assert.Equal(gear.All, GearPresentation.Targets(gear, [17060000, 0, 17150000], item));
+    }
+
+    [Fact]
+    public async Task PhilosopherSlotFollowsTheWornItemUntilItIsSwitchedOff()
+    {
+        await using var fixture = new Fixture("en");
+        var draft = fixture.Arcana;
+        draft.Select("", "Cleric");
+        var item = PhilosopherMace(318);
+        var binding = GearPresentation.Binding(draft, "weapon", item);
+        Assert.Null(binding.Philosopher);
+        Assert.True(GearTargets.PhilosopherActive(binding, GearPresentation.HasPhilosopher(item)));
+        var snapshot = DemoSnapshot() with
+        {
+            Equipment = new(new([item]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture")
+        };
+        var html = await fixture.Render("gear", snapshot);
+        Assert.Single(Regex.Matches(html, "type=\"checkbox\" checked aria-label="));
+        await draft.Bind("weapon", GearTargets.SetPhilosopher(binding, "-"));
+        html = await fixture.Render("gear", snapshot);
+        Assert.DoesNotMatch("type=\"checkbox\" checked aria-label=", html);
+        Assert.DoesNotContain("Weapon · Philosopher\"", html);
+        Assert.Contains("Accuracy", html);
+    }
+
+    [Fact]
+    public async Task PhilosopherCheckboxAndTargetChangeThePlan()
+    {
+        await using var fixture = new Fixture("en");
+        var draft = fixture.Arcana;
+        draft.Select("", "Cleric");
+        await draft.Bind("ring1", new("", ["Critical Hit", "Might"]));
+        await fixture.UseGear<CapturedGear>(async view =>
+        {
+            await Fire(view.Build, "aria-label", "Ring I: Philosopher · Slot active", "onchange", new ChangeEventArgs { Value = true });
+            Assert.Equal("", draft.Build.Gear["ring1"].Philosopher);
+            await Fire(view.Build, "aria-label", "Ring I · Philosopher", "onchange", new ChangeEventArgs { Value = "Might" });
+            Assert.Equal(["Critical Hit", "", "Might"], draft.Build.Gear["ring1"].All);
+            await Fire(view.Build, "aria-label", "Ring I: Philosopher · Slot active", "onchange", new ChangeEventArgs { Value = false });
+            Assert.Equal("-", draft.Build.Gear["ring1"].Philosopher);
+        });
+    }
+
+    public sealed class CapturedGear : SkillGearView
+    {
+        [Parameter] public Action<object> Captured { get; set; } = null!;
+        protected override void OnInitialized() => Captured(this);
+        internal CharacterEquipmentItem[] Worn { set => Equipped = value; }
+        internal void Build(RenderTreeBuilder tree) => BuildRenderTree(tree);
+    }
+
+#pragma warning disable BL0006 // Runs the production handler of one rendered element.
+    private static async Task Fire<T>(Action<RenderTreeBuilder> build, string attribute, string? value, string name, T args)
+    {
+        using var tree = new RenderTreeBuilder();
+        build(tree);
+        var frames = tree.GetFrames();
+        var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
+            && frames.Array[i].AttributeName == attribute && (value is null || Equals(frames.Array[i].AttributeValue, value)));
+        while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
+        var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
+            .First(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == name).AttributeValue;
+        if (callback is EventCallback untyped) await untyped.InvokeAsync(args);
+        else await Assert.IsType<EventCallback<T>>(callback).InvokeAsync(args);
+    }
+#pragma warning restore BL0006
 
     [Fact]
     public async Task GearShowsStatsBeforeFixedAndAutomaticSkillsWithoutChangingSlotIndices()
@@ -620,6 +778,37 @@ public sealed class CombatWorkspaceViewTests
     }
 
     [Fact]
+    public async Task SkillPlannerAsksForAutomaticSlotsUntilOneExists()
+    {
+        await using var fixture = new Fixture("en");
+        var draft = fixture.Arcana;
+        draft.Select("", "Cleric");
+        Assert.Contains("data-planner-setup", await fixture.Render("skill-planner", DemoSnapshot()));
+        // Fixed skills and a switched-off Philosopher slot leave nothing to assign.
+        await draft.Bind("weapon", new("", ["17150000", "Attack", "-"], "-"));
+        var html = await fixture.Render("skill-planner", DemoSnapshot());
+        Assert.Contains("cannot change them", html);
+        await draft.Bind("ring1", new("", ["Might"], ""));
+        Assert.DoesNotContain("data-planner-setup", await fixture.Render("skill-planner", DemoSnapshot()));
+        await draft.Bind("ring1", new("", ["Might"], "-"));
+        int opened = 0;
+        await fixture.UseGear<CapturedPlanner>(view =>
+        {
+            view.Opened = () => opened++;
+            return Fire(view.Build, "data-open-gear", null, "onclick", new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        });
+        Assert.Equal(1, opened);
+    }
+
+    public sealed class CapturedPlanner : SkillPlannerView
+    {
+        [Parameter] public Action<object> Captured { get; set; } = null!;
+        internal Action Opened { set => OpenGear = EventCallback.Factory.Create(this, value); }
+        protected override void OnInitialized() => Captured(this);
+        internal void Build(RenderTreeBuilder tree) => BuildRenderTree(tree);
+    }
+
+    [Fact]
     public async Task SkillPlannerSharesTargetsAndGearWithTheWorkspace()
     {
         await using var fixture = new Fixture("en");
@@ -666,16 +855,22 @@ public sealed class CombatWorkspaceViewTests
         }, omitsZeroKeys: true) with { ActivatedBoards = new(new(ImmutableDictionary<int, ImmutableHashSet<int>>.Empty.Add(71,
                 ImmutableHashSet.Create(710113, 710112, 710111, 710110, 710095, 710080, 710065, 710050, 710035))),
                 NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"),
-            Equipment = new(new([SeasonTwoMace(), ExampleEarrings()]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"), PointPools = [new(DaevanionBudgetPool.Normal, Total: 376, Status: NetworkCombatSourceStatus.Complete)] },
+            Equipment = new(new([SeasonTwoMace(), ExampleEarrings()]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"), MarchutanPoints = 45, PointPools = [new(DaevanionBudgetPool.Normal, Total: 376, Status: NetworkCombatSourceStatus.Complete)] },
             faction: Factions.Asmodian);
         var wwwroot = Path.Combine(repository, "src", "Soulcrest.App", "wwwroot");
-        var css = string.Join("\n", new[] { "css/app.css", "combat-score-calculator.css", "daevanion-calculator.css", "daevanion-board.css", "pantheon.css", "css/arcana.css", "css/skill-planner.css" }
+        var css = string.Join("\n", new[] { "css/app.css", "combat-score-calculator.css", "daevanion-calculator.css", "daevanion-board.css", "pantheon.css", "css/arcana.css", "css/skill-planner.css", "css/board-planner.css" }
             .Select(file => File.ReadAllText(Path.Combine(wwwroot, file))));
         var baseUri = new Uri(wwwroot + Path.DirectorySeparatorChar).AbsoluteUri;
         Directory.CreateDirectory(folder);
+        // A new user without automatic slots sees the setup hint.
+        await fixture.Choose("skill-planner");
+        await Task.Delay(4000);
+        var setup = await fixture.Markup();
+        Assert.Contains("data-planner-setup", setup); Assert.DoesNotContain("workspace-profile", setup);
+        File.WriteAllText(Path.Combine(folder, "workspace-planner-setup-" + language + ".html"), Page(setup));
         foreach (var section in new[] { "stat-overview", "gear", "daevanion", "pantheon", "skill-planner", "arcana" })
         {
-            if (section is "skill-planner" or "gear")
+            if (section is "skill-planner" or "gear" or "daevanion")
             {
                 fixture.Arcana.Select("Cleric", null);
                 fixture.Arcana.ShowMaxima();
@@ -686,7 +881,9 @@ public sealed class CombatWorkspaceViewTests
                     demo = new(new() { [17060000] = new(Gear: 1) }, new()
                     {
                         ["weapon"] = new("Splendent Horned Dragon Lord Mace",
-                            ["Weapon Damage Boost", "", "Multi-hit Chance", "", "Combat Speed"], "Damage Boost")
+                            ["Weapon Damage Boost", "", "Multi-hit Chance", "", "Combat Speed"], "Damage Boost"),
+                        ["ring1"] = new("Splendent Ebony Dragon Lord Ring", ["Might", "Attack", "", "", "-"], "Critical Hit"),
+                        ["ring2"] = new("Splendent Ebony Dragon Lord Ring", ["Might", "Attack", "", "", "-"], "-")
                     });
                 }
                 await fixture.Arcana.Submit(demo);
@@ -694,12 +891,28 @@ public sealed class CombatWorkspaceViewTests
             await fixture.Choose(section);
             if (section == "skill-planner") await fixture.WaitForMinimum();
             var html = await fixture.Markup();
+            if (section == "daevanion")
+            {
+                foreach (var (stat, count) in new[] { ("Critical", 24), ("HPMax", 18), ("AmplifyAllDamage", 2) }) fixture.BoardPlanner.SetTarget("normal", stat, count);
+                foreach (var (stat, count) in new[] { ("BossNpcAddDamage", 8), ("BossNpcAmplifyDamage", 2), (DaevanionCatalog.Default.GetBoard("Cleric", "ariel")!.Nodes.Select(DaevanionStatPlanner.KindOf).First(k => k?.Contains((char)43) == true)!, 2) }) fixture.BoardPlanner.SetTarget("ariel", stat, count);
+                foreach (var (stat, count) in new[] { ("PvPAddDamage", 6) }) fixture.BoardPlanner.SetTarget("azphel", stat, count);
+                fixture.BoardPlanner.SetTarget("marchutan", "Attack", 4);
+                foreach (var (id, points) in new[] { ("ariel", 60), ("azphel", 45) }) fixture.BoardPlanner.SetPoints(id, points);
+                foreach (var id in DaevanionBoardPlanner.GroupIds) await DaevanionBoardPlannerTests.Settled(fixture.BoardPlanner, id);
+                await Task.Delay(300);
+                html = await fixture.Markup();
+                var state = (CharacterCombatSnapshot)fixture.View!.GetType().BaseType!.GetField("State", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(fixture.View)!;
+                Assert.Contains("data-board-viewer", await fixture.OpenBoard(state, "nezekan"));
+                await Task.Delay(1500);
+                File.WriteAllText(Path.Combine(folder, "board-" + language + ".html"), Page(await fixture.LastBoard()));
+            }
             Assert.DoesNotContain("workspace-profile", html); Assert.DoesNotContain("FixtureHiddenIdentity", html);
-            File.WriteAllText(Path.Combine(folder, "workspace-" + section + "-" + language + ".html"),
+            File.WriteAllText(Path.Combine(folder, "workspace-" + section + "-" + language + ".html"), Page(html));
+        }
+            string Page(string html) =>
                 "<!doctype html><html lang=\"" + language + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
                 + "<base href=\"" + WebUtility.HtmlEncode(baseUri) + "\"><style>" + css
-                + "\nhtml,body{height:auto}.cw-workspace,.dc-calculator{height:auto;overflow:visible}</style></head><body>" + html + "</body></html>");
-        }
+                + "\nhtml,body{height:auto}.cw-workspace,.dc-calculator{height:auto;overflow:visible}</style></head><body>" + html + "</body></html>";
     }
 
     private static string[] RowIds(string html) => Regex.Matches(html, "data-display-stat=\"([^\"]+)\"")
@@ -844,6 +1057,7 @@ public sealed class CombatWorkspaceViewTests
             services.AddSingleton<INetworkCharacterCombatSource>(Source);
             services.AddSingleton(Arcana);
             services.AddSingleton<DaevanionBoardEditService>();
+            services.AddSingleton(BoardPlanner);
             services.AddSingleton(new DaevanionPlanService(PlanPath, new NoSolve()));
             if (withPetProgress)
             {
@@ -871,6 +1085,25 @@ public sealed class CombatWorkspaceViewTests
             }));
             return WebUtility.HtmlDecode(_root.ToHtmlString());
         });
+        public Task UseGear<TView>(Func<TView, Task> use) where TView : IComponent => _renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            object? captured = null;
+            await _renderer.RenderComponentAsync<TView>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            { ["Draft"] = Arcana, ["Active"] = true, ["Captured"] = (Action<object>)(view => captured = view) }
+                .Where(p => p.Key != "Active" || typeof(SkillGearView).IsAssignableFrom(typeof(TView))).ToDictionary(p => p.Key, p => p.Value)));
+            await use((TView)captured!);
+        });
+        public DaevanionBoardPlanner BoardPlanner { get; } = new();
+        public Task<string> OpenBoard(CharacterCombatSnapshot snapshot, string? family) => _renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var root = await _renderer.RenderComponentAsync<CurrentBoards>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            { [nameof(CurrentBoards.Character)] = snapshot, [nameof(CurrentBoards.Draft)] = Arcana, [nameof(CurrentBoards.InitialFamily)] = family }));
+            _board = root;
+            return WebUtility.HtmlDecode(root.ToHtmlString());
+        });
+        private HtmlRootComponent _board;
+        public CapturedWorkspace? View => _view;
+        public Task<string> LastBoard() => _renderer.Dispatcher.InvokeAsync(_board.ToHtmlString);
         public Task<string> SetFaction(string? faction) => _renderer.Dispatcher.InvokeAsync(() =>
         { _view!.SetFaction(faction); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
         public Task Dispatch(Action action) => _renderer.Dispatcher.InvokeAsync(action);
@@ -914,6 +1147,9 @@ public sealed class CombatWorkspaceViewTests
         public NetworkSkillSnapshot SkillSnapshot { get; set; } = NetworkSkillSnapshot.Empty;
         public event Action? Changed;
         public event Action? OwnCharacterChanged { add { } remove { } }
+        public List<IReadOnlyDictionary<byte, System.Collections.Immutable.ImmutableHashSet<int>>> Offers { get; } = [];
+        public bool ResumeDaevanionBoards(OwnCharacterContext own, IReadOnlyDictionary<byte, System.Collections.Immutable.ImmutableHashSet<int>> remembered)
+        { Offers.Add(remembered); return false; }
         public void Raise() => Changed?.Invoke();
     }
 

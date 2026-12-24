@@ -236,7 +236,7 @@ public sealed class DaevanionBoardEditService : IDisposable
         var boards = DaevanionRuleCatalog.Default.ForClass(classId ?? "");
         var domain = input.Network.DaevanionBoards;
         var fresh = binding is not null && input.Coherent && domain is
-            { IsFresh: true, ObservedAt: not null, Sequence: > 0, Value: not null, Source: "own-daevanion-board-lists" }
+            { IsFresh: true, ObservedAt: not null, Sequence: > 0, Value: not null, Source: "own-daevanion-board-lists" or "own-daevanion-node-update" or Network.NetworkLootService.EmptyBoards }
             && domain.Sequence <= input.Network.Sequence
             && domain.Status is NetworkCombatSourceStatus.Complete or NetworkCombatSourceStatus.Partial;
         var rows = new List<DaevanionBoardEditBoard>();

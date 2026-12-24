@@ -241,7 +241,7 @@ public static class DaevanionBoardLocator
                 && Math.Abs(c.Bounds.Width - size) <= Math.Max(3, size * .065)
                 && Math.Abs(c.Bounds.Height - size) <= Math.Max(3, size * .065))
                 .OrderBy(c => DistanceSquared(c.Center, center)).FirstOrDefault();
-            if (contour is null && OutlineScore(nearEdges, center, size, References.Value.Border) < .75) continue;
+            if (contour is null && !HasBorder(nearEdges, center, size)) continue;
             var confidence = FrameScoreNearNativeSize(gray, center, size, red, cache);
             if (contour is not null)
                 confidence = Math.Max(confidence, FrameScoreNearNativeSize(gray, contour.Center, size, red, cache));
@@ -403,7 +403,7 @@ public static class DaevanionBoardLocator
                 foreach (var node in pattern.Cells.Where(n => !n.IsStart && !seen.Contains((n.Row, n.Column))))
                 {
                     var center = new Point2d(origin.X + (node.Column - 1) * spacing, origin.Y + (node.Row - 1) * spacing);
-                    if (OutlineScore(nearEdges, center, size, References.Value.Border) < .75) continue;
+                    if (!HasBorder(nearEdges, center, size)) continue;
                     var confidence = FrameScore(gray, center, size, red, cache);
                     if (confidence < .58) continue;
                     matched.Add(new(node.Row, node.Column, new Rect((int)Math.Round(center.X - size / 2),
@@ -431,6 +431,20 @@ public static class DaevanionBoardLocator
     private static double StartScore(Mat nearEdges, Point2d center, double size)
     {
         return OutlineScore(nearEdges, center, size, References.Value.Start);
+    }
+
+    /// <summary>
+    /// Border proof of one cell. The game draws each frame on whole pixels, so its real center may lie up to one pixel
+    /// beside the fitted grid. On small frames that alone pushed fully visible nodes below the limit.
+    /// </summary>
+    private static bool HasBorder(Mat nearEdges, Point2d center, double size)
+    {
+        var border = References.Value.Border;
+        if (OutlineScore(nearEdges, center, size, border) >= .75) return true;
+        for (var y = -1; y <= 1; y++)
+        for (var x = -1; x <= 1; x++)
+            if ((x, y) != (0, 0) && OutlineScore(nearEdges, new(center.X + x, center.Y + y), size, border) >= .75) return true;
+        return false;
     }
 
     private static double OutlineScore(Mat nearEdges, Point2d center, double size, Point2d[] points)

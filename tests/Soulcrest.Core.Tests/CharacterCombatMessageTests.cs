@@ -46,6 +46,33 @@ public sealed class CharacterCombatMessageTests
     }
 
     [Fact]
+    public void SeveralNodesBoughtAtOnceComeAsOneMessageOfOneBoard()
+    {
+        static byte[] Batch(ushort result, int board, params int[] nodes)
+        {
+            using var packet = new Packet(0xE503);
+            packet.U(result); packet.I(board); packet.V((uint)nodes.Length);
+            foreach (var id in nodes) packet.I(id);
+            return packet.Bytes;
+        }
+        var valid = Batch(0, 77, 770100, 770101, 770102);
+        var read = CharacterCombatMessage.TryParseDaevanionBatch(valid)!;
+        Assert.Equal(77, read.BoardId); Assert.Equal([770100, 770101, 770102], read.NodeIds);
+        EveryCut(valid, data => CharacterCombatMessage.TryParseDaevanionBatch(data));
+        Assert.Null(CharacterCombatMessage.TryParseDaevanionBatch(Batch(1, 77, 770100)));
+        Assert.Null(CharacterCombatMessage.TryParseDaevanionBatch(Batch(0, 77)));
+        Assert.Null(CharacterCombatMessage.TryParseDaevanionBatch(Batch(0, 77, 770100, 770100)));
+        Assert.Null(CharacterCombatMessage.TryParseDaevanionBatch(Batch(0, 0, 770100)));
+        Assert.Null(CharacterCombatMessage.TryParseDaevanionBatch([.. valid, 0]));
+        // Only the exact known form with another result counts as refused.
+        Assert.True(CharacterCombatMessage.IsRefusedDaevanionChange(Batch(1, 77, 770100)));
+        Assert.True(CharacterCombatMessage.IsRefusedDaevanionChange([0x2B, 0xE2, 0, 1, .. BitConverter.GetBytes(770100)]));
+        Assert.False(CharacterCombatMessage.IsRefusedDaevanionChange(valid));
+        Assert.False(CharacterCombatMessage.IsRefusedDaevanionChange([0x28, 0xE2, 1, 0, .. BitConverter.GetBytes(770100), 0]));
+        Assert.False(CharacterCombatMessage.IsRefusedDaevanionChange([0x28, 0xE2, 1, 0]));
+    }
+
+    [Fact]
     public void TitlesKeepOwnedAndEquippedEffectsSeparateAndPermitExplicitEmptySlot()
     {
         using var packet = new Packet(0x5679);

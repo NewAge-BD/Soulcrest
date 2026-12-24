@@ -42,8 +42,28 @@ public static class GearPresentation
     {
         (531360003, 128, 2) => "+9",
         (531360003, 193, 3) => "+130",
+        // Own guard compared with its in-game tooltip, 2026-12-23.
+        (531360004, 128, 2) => "+10",
+        (531360004, 199, 3) => "+80",
+        (531360004, 255, 1) => "+10",
+        (531360004, 193, 3) => "+160",
         _ => $"◆{stone.Grade}"
     };
+
+    /// <summary>Tooltip colour of a stone, confirmed for these grades on the same guard: green, blue, gold.</summary>
+    public static string StoneRarity(CharacterMagicstone stone) => stone.Grade switch
+    {
+        1 => "rare", 2 => "legend", 3 => "unique", _ => ""
+    };
+
+    /// <summary>The soulbind a slot shows without being its saved target yet; null when it cannot become one.</summary>
+    public static string? Confirmable(string saved, Line row, IReadOnlyCollection<string> others)
+    {
+        // A planned automatic skill is shown first, otherwise the worn soulbind.
+        var target = saved == "" && row.Target != "" ? row.Target : row.Current?.Target;
+        return target != null && target != saved && !others.Contains(target)
+            && (int.TryParse(target, out _) || SkillGear.Attributes.Contains(target)) ? target : null;
+    }
 
     public sealed record Roll(string Name, string Value, int Skill = 0, bool Extra = false)
     {
@@ -79,7 +99,46 @@ public static class GearPresentation
         foreach (var skill in detail.SoulAdditionalSubSkills) yield return Skill(skill, true);
     }
 
-    public sealed record Line(string Target, Roll? Current, bool Matched, decimal? Chance)
+    public static GearBinding Observed(SkillGearItem? item, CharacterEquipmentDetail detail)
+    {
+        var rolls = Rolls(detail).ToArray();
+        string Target(Roll roll) => roll.Skill != 0 || SkillGear.Attributes.Contains(roll.Name) ? roll.Target : "-";
+        var lines = rolls.Where(r => !r.Extra).Select(Target).ToList();
+        var philosopher = rolls.FirstOrDefault(r => r.Extra) is {} extra && Target(extra) is not "-" and var known ? known : null;
+        if (item == null || lines.Count > item.Slots) return new("", lines.ToArray(), philosopher);
+        while (lines.Count < item.Slots) lines.Add("-");
+        return new(item.Name, lines.ToArray(), philosopher);
+    }
+
+    public static string PieceLabel(string key) => key switch
+    {
+        "weapon" => Services.UiText.T("Waffe"), "ring1" => "Ring I", "ring2" => "Ring II", "top" => Services.UiText.T("Brust"),
+        "earrings1" => Services.UiText.T("Ohrring") + " I", "earrings2" => Services.UiText.T("Ohrring") + " II",
+        "necklace" => Services.UiText.T("Halskette"), "cloak" => Services.UiText.T("Umhang"), "gloves" => Services.UiText.T("Handschuhe"),
+        "legs" => Services.UiText.T("Beine"), "pauldrons" => Services.UiText.T("Schultern"), "shoes" => Services.UiText.T("Stiefel"),
+        "helm" => Services.UiText.T("Helm"), _ => "Guard"
+    };
+
+    public static bool HasPhilosopher(CharacterEquipmentItem? item) => item != null && Rolls(item.Detail).Any(r => r.Extra);
+
+    /// <summary>The saved targets of a piece. A worn item without a plan supplies capacity, not a set of fixed targets.</summary>
+    public static GearBinding Binding(Services.ArcanaDraft draft, string key, CharacterEquipmentItem? item)
+    {
+        if (draft.Editing.Gear.GetValueOrDefault(key) is { } saved) return saved;
+        if (item == null) return GearBinding.Empty;
+        var model = SkillGear.Identify(item.ItemId);
+        var observed = Observed(SkillGear.For(draft.ClassId, key).FirstOrDefault(x => x == model), item.Detail);
+        return new(observed.Item, Enumerable.Repeat("-", observed.Lines.Length).ToArray());
+    }
+
+    /// <summary>
+    /// Targets of all lines, the Philosopher slot last. Automatic skills are interchangeable, so the one
+    /// already worn in the Philosopher slot is shown there instead of counting as misplaced.
+    /// </summary>
+    public static string[] Targets(GearBinding gear, int[]? computed, CharacterEquipmentItem? item) =>
+        Targets(gear, computed).For(item == null ? [] : Rolls(item.Detail).ToArray());
+
+    public sealed record Line(string Target, Roll? Current, bool Matched, decimal? Chance, bool Misplaced = false)
     {
         public bool Missing => !Matched && Target is not ("" or "-");
         public bool Retained => !Matched && !Missing && Current != null;
@@ -87,16 +146,56 @@ public static class GearPresentation
         public string Marker => Matched ? "✓" : Missing ? "↻" : Retained ? "◆" : "";
     }
 
-    public static Line[] Compare(string type, string[] targets, CharacterEquipmentItem? item, int skillCount)
+    /// <summary>The planned bindings of one piece; the last line is the Philosopher slot. "-" and "" carry no target.</summary>
+    public static PiecePlan Targets(GearBinding gear, int[]? computed)
     {
-        var actual = item == null ? [] : Rolls(item.Detail).ToArray();
+        // Slot decisions belong to this piece only. Automatic choices are not part of the saved pins.
+        var targets = (gear with { Philosopher = gear.Philosopher ?? "-" }).All.ToArray();
+        var automatic = targets.Select(line => line == "").ToArray();
+        for (int i = 0; i < targets.Length; i++)
+            if (computed?.ElementAtOrDefault(i) is > 0) targets[i] = computed[i].ToString();
+        return new(targets, automatic) { Open = computed == null && automatic.Contains(true) };
+    }
+
+    /// <summary>The plan of one piece before it is compared with an item.</summary>
+    public sealed record PiecePlan(string[] Lines, bool[] Automatic)
+    {
+        /// <summary>Automatic slots without a calculated plan; only the chosen targets are known.</summary>
+        public bool Open { get; init; }
+
+        /// <summary>
+        /// The planner does not care which automatic slot holds a skill. A skill that the item already carries
+        /// therefore keeps its place in the normal or in the Philosopher slot. Chosen targets never move.
+        /// </summary>
+        public string[] For(IReadOnlyList<Roll> rolls)
+        {
+            var lines = Lines.ToArray();
+            int last = lines.Length - 1;
+            if (last < 1 || !Automatic[last]) return lines;
+            bool Worn(string target, bool extra) => int.TryParse(target, out _) && rolls.Any(roll => roll.Extra == extra && roll.Target == target);
+            if (Worn(lines[last], true)) return lines;
+            var open = Enumerable.Range(0, last).Where(i => Automatic[i]).ToArray();
+            int other = open.FirstOrDefault(i => Worn(lines[i], true), -1);
+            if (other < 0 && Worn(lines[last], false)) other = open.FirstOrDefault(i => !Worn(lines[i], false), -1);
+            if (other >= 0) (lines[other], lines[last]) = (lines[last], lines[other]);
+            return lines;
+        }
+    }
+
+    public static Line[] Compare(string type, string[] targets, CharacterEquipmentItem? item, int skillCount, int? philosopher = null) =>
+        CompareRolls(type, targets, item == null ? [] : Rolls(item.Detail).ToArray(), skillCount, philosopher);
+
+    /// <param name="philosopher">Index of the Philosopher target. Only the roll in that slot fulfils it, and that roll fulfils no other target.</param>
+    public static Line[] CompareRolls(string type, string[] targets, Roll[] actual, int skillCount, int? philosopher = null)
+    {
+        bool Fits(int line, int roll) => philosopher == null || line == philosopher == actual[roll].Extra;
         var available = Enumerable.Range(0, actual.Length).ToList();
         var result = new Line[targets.Length];
         // Reserve exact hits across the whole item, then allocate replacements before
         // letting free slots keep the remaining rolls. Prefer the original slot.
         for (int i = 0; i < targets.Length; i++)
         {
-            int index = available.FirstOrDefault(j => actual[j].Target == targets[i], -1);
+            int index = available.FirstOrDefault(j => Fits(i, j) && actual[j].Target == targets[i], -1);
             if (index < 0) continue;
             result[i] = new(targets[i], actual[index], true, null);
             available.Remove(index);
@@ -104,12 +203,14 @@ public static class GearPresentation
         foreach (int i in Enumerable.Range(0, targets.Length).Where(i => result[i] == null)
                      .OrderBy(i => targets[i] is "" or "-"))
         {
-            int index = available.Contains(i) ? i : available.FirstOrDefault(-1);
+            int index = available.Contains(i) && Fits(i, i) ? i : available.FirstOrDefault(j => Fits(i, j), -1);
             var current = index < 0 ? null : actual[index];
             available.Remove(index);
+            // A copy in the wrong slot has to go first; the chance applies once it is gone.
+            bool misplaced = actual.Any(x => x.Target == targets[i]);
             var chance = targets[i] is "" or "-" ? null : SkillGear.Chance(type, targets[i],
-                actual.Where((_, j) => j != index).Select(x => x.Target), skillCount);
-            result[i] = new(targets[i], current, false, chance);
+                actual.Where((x, j) => j != index && x.Target != targets[i]).Select(x => x.Target), skillCount);
+            result[i] = new(targets[i], current, false, chance, misplaced);
         }
         return result;
     }

@@ -2,6 +2,26 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.21.0 – 2026-12-24
+
+- **Neu:** Daevanion Board Planner. Du legst fest, wie viele Nodes du je Stat und Skill haben
+  willst, und Soulcrest plant die Route für alle Boards einschließlich Marchutan. Skills aus dem Skill
+  Planner haben Vorrang.
+- **Neu:** Mit „Im Spiel verteilen“ zeigt das Daevanion-Overlay Schritt für Schritt, welche Node als
+  Nächstes dran ist oder zurückgenommen werden sollte. Käufe und Rücknahmen zählen sofort mit.
+- **Neu:** Das Daevanion-Overlay unterstützt jetzt auch das Marchutan-Board.
+- **Neu:** Overlay im Soul-Binding-Menü. Es zeigt, welche Soulbinds du behalten und welche du ersetzen
+  solltest, samt Chance pro Versuch. Abschalten kannst du es im Gear-Tab.
+- **Verbessert:** Das Arcana-Overlay erscheint auch im Extract-Menü.
+- **Verbessert:** Der Philosopher-Slot lässt sich im Gear-Tab pro Teil ein- und ausschalten. Getragene
+  Soulbinds übernimmst du direkt als Ziel, „Ziele leeren“ setzt ein Teil zurück.
+- **Verbessert:** Manasteine im Gear-Tab zeigen die Farbe ihrer Stufe.
+- **Verbessert:** Der Skill Planner zeigt den Combat Score jedes Skills beim geplanten Level. Geschätzte
+  Werte sind mit ≈ markiert.
+- **Verbessert:** Boards nutzen die volle Breite und lassen sich mit der Maus verschieben und zoomen.
+- **Behoben:** Ein Ziel im Philosopher-Slot galt als erreicht, wenn derselbe Soulbind in einem normalen
+  Slot steckte.
+
 ## 0.20.0 – 2026-12-22
 
 - **Neu:** Presets pro Charakter. Skill Planner, Soulbinds, Arcana und Zubehörziele gehören jetzt zum

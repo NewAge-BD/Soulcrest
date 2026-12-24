@@ -9,6 +9,11 @@ public interface INetworkCharacterCombatSource
     NetworkCharacterCombatSnapshot CombatSnapshot { get; }
     event Action? Changed;
     event Action? OwnCharacterChanged;
+    /// <summary>
+    /// Offers the nodes last seen for this character. They only fill point pools without any known board, and only when they
+    /// cost exactly the points the game reports as spent.
+    /// </summary>
+    bool ResumeDaevanionBoards(OwnCharacterContext own, IReadOnlyDictionary<byte, ImmutableHashSet<int>> remembered) => false;
 }
 
 public enum NetworkCombatSourceStatus { Unknown, Partial, Complete, Stale, Conflict }
@@ -22,6 +27,9 @@ public sealed record NetworkCombatDomain<T>(T? Value, NetworkCombatSourceStatus 
 {
     public static NetworkCombatDomain<T> Unknown { get; } = new(null, NetworkCombatSourceStatus.Unknown, false, null, 0, "unknown");
 }
+
+/// <summary>Combat score one single node adds, whether it was bought or refunded.</summary>
+public sealed record DaevanionNodeScoreObservation(int NodeId, long Score, DateTimeOffset At);
 
 /// <summary>Immutable, transient own evidence; native identity remains inside Character and must never be persisted.</summary>
 public sealed record NetworkCharacterCombatSnapshot
@@ -53,6 +61,8 @@ public sealed record NetworkCharacterCombatSnapshot
     public NetworkCombatDomain<CharacterArcanaPresets> ArcanaPresets { get; init; } = NetworkCombatDomain<CharacterArcanaPresets>.Unknown;
     public NetworkCombatDomain<PetProgressSnapshot> Pets { get; init; } = NetworkCombatDomain<PetProgressSnapshot>.Unknown;
     public NetworkCombatDomain<CharacterDaevanionPointState> DaevanionPoints { get; init; } = NetworkCombatDomain<CharacterDaevanionPointState>.Unknown;
+    /// <summary>Last own node change whose combat score change is certain.</summary>
+    public DaevanionNodeScoreObservation? NodeScore { get; init; }
     public NetworkCombatDomain<CharacterAbnormalState> Abnormals { get; init; } = NetworkCombatDomain<CharacterAbnormalState>.Unknown;
     public static NetworkCharacterCombatSnapshot Empty { get; } = new();
     public override string ToString() => $"NetworkCharacterCombatSnapshot {{ ClassId = {ClassId}, Generation = {Generation}, Sequence = {Sequence} }}";

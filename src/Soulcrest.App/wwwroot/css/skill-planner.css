@@ -17,6 +17,8 @@
 .sp-target label { margin-right:auto; }
 .sp-target button,.sp-target input,.sp-marks button,.sp-pins input { height:30px; text-align:center; padding:0; }
 .sp-target button { width:29px; font-size:17px; }
+.sp-target button.max { width:38px; font-size:12px; color:var(--mint); }
+.sp-target button.max:disabled { color:inherit; }
 .sp input[type=number] { appearance:textfield; font-variant-numeric:tabular-nums; }
 .sp input::-webkit-inner-spin-button { appearance:none; }
 .sp-target input { width:50px; color:var(--gold); font-size:16px; }
@@ -37,6 +39,10 @@
 .sp-summary>div { padding-top:9px; }
 .sp-summary strong { min-width:220px; }
 .sp-alert { color:#eac383; border-color:#dcb67750; }
+.sp-setup { margin-top:15px; flex-wrap:nowrap; justify-content:space-between; font-size:13px; }
+.sp-setup>div { display:grid; gap:4px; }
+.sp-setup span { color:var(--text); }
+.sp-setup button { flex:none; }
 .sg-grid { grid-template-columns:repeat(4,minmax(0,1fr)); margin-bottom:24px; }
 .sg-grid { align-items:start; }
 .sg-grid .sg-count label { display:flex; align-items:center; min-width:0; }
@@ -70,6 +76,11 @@
 .sg-stones small { font-size:10px; }
 .sg-card select { width:100%; min-width:0; text-overflow:ellipsis; padding:5px; color:#f3ebdc; background:#10141d80; border-color:#ffffff20; }
 .sg-card option,.sg-card optgroup { background:#151c27; color:#e2e8ef; }
+.sg-card option.sg-planner { color:#5fe07a; }
+.sg-card option.sg-confirm { color:#40e0d0; }
+.sg-stones .rare { color:#3ddc68; }
+.sg-stones .legend { color:#4c9ff0; }
+.sg-stones .unique { color:#f5cf45; }
 .sg-count { min-height:32px; flex-wrap:wrap; }
 .sg-count label,.sg-count small { color:#bcd1dd; gap:5px; }
 .sg-count select { width:48px; }
@@ -123,3 +134,8 @@
 .sp-minimum .short { color:#ffb59b; }
 .sp-minimum button { margin-left:auto; }
 .sp-board-switch .btn[aria-pressed=true] { border-color:#518b87; background:#4dccc519; color:#8edbd2; }
+.sg-philosopher label { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+.sg-philosopher input { width:14px; height:14px; margin:0; accent-color:#b683ee; }
+.sg-actual.inactive { color:#8c97a8; font-weight:400; }
+.sg-config button { margin:0 4px 6px 0; }
+.sg-line[data-automatic="yes"]:not(.pending):not(.done) select { color:#5fe07a; }

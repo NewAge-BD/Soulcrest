@@ -55,7 +55,7 @@ public sealed class DaevanionService : IDisposable
         _presentationGameBounds = presentationGameBounds ?? gameBounds
             ?? (() => _capture.TryGetCurrentGameWindowBounds(_settings.Current.OverlayShowMode != "always"));
         _patterns = DaevanionCatalog.Default.Boards.GroupBy(b => b.ClassId).ToDictionary(
-            group => group.Key, group => group.Select(board => new DaevanionBoardPattern(board.FamilyId,
+            group => group.Key, group => group.Append(MarchutanBoard.For(group.First())).Select(board => new DaevanionBoardPattern(board.FamilyId,
                 board.Nodes.Select(n => new DaevanionPatternCell(n.Row, n.Column, n.Kind == DaevanionNodeKind.Start))
                     .ToArray())).ToArray());
         _network.OwnCharacterChanged += ContextChanged;
@@ -169,12 +169,16 @@ public sealed class DaevanionService : IDisposable
         if (found is not null) found = ScaleDetection(found, 1 / scale);
         if (!_stability.Update(key, bounds.Value, at, found))
         { Publish(null, found is null ? "Daevanion-Board nicht erkannt." : "Daevanion-Board wird erkannt …", revision); return; }
-        var board = DaevanionCatalog.Default.GetBoard(context.Identity.ClassId, found!.Family);
+        var board = BoardOf(context.Identity.ClassId, found!.Family);
         if (board is null)
         { _stability.Reset(); Publish(null, "Daevanion-Board nicht erkannt.", revision); return; }
         TryPublishObservation(new(context, board, bounds.Value, _stability.ConfirmedFrameAt,
             _stability.Confirmed!, language), revision);
     }
+
+    /// <summary>Every board the game shows, including Marchutan, which the rule catalog leaves out.</summary>
+    internal static DaevanionBoard? BoardOf(string classId, string family) => family != "marchutan" ? DaevanionCatalog.Default.GetBoard(classId, family)
+        : DaevanionCatalog.Default.Boards.FirstOrDefault(b => b.ClassId == classId) is { } first ? MarchutanBoard.For(first) : null;
 
     private void RecordRecognition(DaevanionRecognitionMetrics metrics, bool matched, bool expired)
     {

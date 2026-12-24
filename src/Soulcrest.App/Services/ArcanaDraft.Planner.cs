@@ -32,6 +32,9 @@ public sealed partial class ArcanaDraft
         return (used, capacity);
     }
 
+    /// <summary>Only automatic slots give the calculator soulbinds to assign; fixed skills just count.</summary>
+    public bool HasAutomaticSlots => Editing.Gear.Values.Any(gear => gear.All.Contains(""));
+
     public bool Checking => _pending != null;
     public IReadOnlyDictionary<int, int> Maxima => _maxima;
     public bool CanImport => _legacy.GetValueOrDefault(ClassId)?.Count > 0;
@@ -193,7 +196,7 @@ public sealed partial class ArcanaDraft
     }
 
     private (string Key, object? Build, object? Goals, ArcanaPlan Plan, IReadOnlyDictionary<int, int> Levels,
-        IReadOnlyDictionary<ArcanaCard, ArcanaLine[]>? Worn, int Timeouts, long RetryAt)? _livePlan;
+        IReadOnlyDictionary<ArcanaCard, ArcanaLine[]>? Worn, int Timeouts, long RetryAt, Dictionary<string, int[]>? Gear)? _livePlan;
     internal delegate SkillSolution? LiveSolver(string job, SkillBuild build, IReadOnlyDictionary<ArcanaCard, ArcanaLine[]>? worn);
     internal LiveSolver LiveSolve { get; init; } = (job, build, worn) => SkillPlanner.Solve(job, build, worn: worn);
     internal Func<long> LiveClock { get; init; } = () => Environment.TickCount64;
@@ -216,35 +219,56 @@ public sealed partial class ArcanaDraft
         // The same inputs as before; only the worn cards may differ.
         var last = _livePlan is { } saved && saved.Key == key && ReferenceEquals(saved.Build, build) && ReferenceEquals(saved.Goals, goals)
             ? saved : ((string, object?, object?, ArcanaPlan Plan, IReadOnlyDictionary<int, int> Levels,
-                IReadOnlyDictionary<ArcanaCard, ArcanaLine[]>? Worn, int Timeouts, long RetryAt)?)null;
+                IReadOnlyDictionary<ArcanaCard, ArcanaLine[]>? Worn, int Timeouts, long RetryAt, Dictionary<string, int[]>? Gear)?)null;
         var sameCards = last is { } previous && EquippedArcana.Same(previous.Worn, worn);
         if (sameCards && (last!.Value.Timeouts == 0 || LiveClock() < last.Value.RetryAt)) return (last.Value.Plan, last.Value.Levels);
-        var (plan, levels, timeout) = await Task.Run<(ArcanaPlan, IReadOnlyDictionary<int, int>, bool)>(() =>
+        var (plan, levels, timeout, gear) = await Task.Run<(ArcanaPlan, IReadOnlyDictionary<int, int>, bool, Dictionary<string, int[]>?)>(() =>
         {
             var calculator = new ArcanaCalculator(job);
             if (build is null)
             {
                 var basis = calculator.Calculate(goals ?? [])!;
-                return (Nearest(job, goals ?? [], worn) is { } cards ? basis with { Cards = cards } : basis, goals ?? [], false);
+                return (Nearest(job, goals ?? [], worn) is { } cards ? basis with { Cards = cards } : basis, goals ?? [], false, null);
             }
             try
             {
                 if (LiveSolve(job, build, worn) is { } solution)
-                    return (new ArcanaPlan(solution.Cards, new Dictionary<int, int[]>()), GoalsOf(build, solution), false);
+                    return (new ArcanaPlan(solution.Cards, new Dictionary<int, int[]>()), GoalsOf(build, solution), false, solution.Gear);
             }
             catch (SkillLimitException)
             {
                 // The game may load the processor. The last plan for these inputs stays valid whatever cards are worn.
-                if (last is { } valid) return (valid.Plan, valid.Levels, true);
-                return (calculator.Calculate(new Dictionary<int, int>())!, new Dictionary<int, int>(), true);
+                if (last is { } valid) return (valid.Plan, valid.Levels, true, valid.Gear);
+                return (calculator.Calculate(new Dictionary<int, int>())!, new Dictionary<int, int>(), true, null);
             }
-            return (calculator.Calculate(new Dictionary<int, int>())!, new Dictionary<int, int>(), false);
+            return (calculator.Calculate(new Dictionary<int, int>())!, new Dictionary<int, int>(), false, null);
         });
         // A timeout is never the final answer: try again after 10 s, then at growing intervals up to 5 minutes.
         var timeouts = timeout ? (sameCards ? last!.Value.Timeouts : 0) + 1 : 0;
         var retryAt = timeout ? LiveClock() + Math.Min(300_000, 10_000L << Math.Min(timeouts - 1, 5)) : 0;
-        _livePlan = (key, build, goals, plan, levels, worn, timeouts, retryAt);
+        _livePlan = (key, build, goals, plan, levels, worn, timeouts, retryAt, gear);
         return (plan, levels);
+    }
+
+    /// <summary>
+    /// Planned soulbinds by piece of the character being played, as the Gear tab shows them. Empty without a plan,
+    /// null while the character is changing. Without a solution the chosen targets stay and automatic slots are open.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, Components.GearPresentation.PiecePlan>?> SoulbindTargetsFor(string? profile, string job)
+    {
+        var key = string.IsNullOrEmpty(profile) ? job : profile + "/" + job;
+        SkillBuild? build;
+        Dictionary<string, int[]>? gear;
+        if (ClassId == job && (_key == key || string.IsNullOrEmpty(profile))) (build, gear) = (Build, Solution?.Gear);
+        else
+        {
+            await PlanFor(profile, job);
+            if (_livePlan is not { } live || live.Key != key) return null;
+            (build, gear) = (live.Build as SkillBuild, live.Gear);
+        }
+        if (build is null) return new Dictionary<string, Components.GearPresentation.PiecePlan>();
+        return build.Gear.ToDictionary(piece => piece.Key,
+            piece => Components.GearPresentation.Targets(piece.Value, gear is null ? null : gear.GetValueOrDefault(piece.Key) ?? []));
     }
 
     public async Task Submit(SkillBuild next, bool restoring = false, Action? accepted = null)

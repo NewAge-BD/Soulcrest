@@ -1,0 +1,423 @@
+using System.Globalization;
+using Soulcrest.Core.Daevanion;
+
+namespace Soulcrest.App.Services;
+
+/// <summary>Boards that share one kind of board points.</summary>
+public sealed record BoardPlanGroup(string Id, IReadOnlyList<DaevanionBoard> Boards, IReadOnlyList<DaevanionBoard> Locked)
+{
+    public bool Open => Boards.Count > 0;
+}
+
+public sealed record BoardPlanState
+{
+    public BoardPlanGroup Group { get; init; } = new("", [], []);
+    /// <summary>Null until the first route for the current inputs is ready.</summary>
+    public DaevanionStatPlan? Plan { get; init; }
+    public bool Busy { get; init; }
+    /// <summary>The route belongs to the current inputs; maxima may still be missing.</summary>
+    public bool Current { get; init; }
+    public bool Failed { get; init; }
+    /// <summary>Entered, detected or last detected points; null means unknown and therefore unlimited.</summary>
+    public int? Points { get; init; }
+    /// <summary>Most nodes of a stat, for the whole group (board null) or for one board.</summary>
+    public IReadOnlyDictionary<(string Stat, int? Board), int> Maxima { get; init; } = new Dictionary<(string, int?), int>();
+    public bool HasInputs { get; init; }
+    /// <summary>Skills the current route was calculated for, with the nodes the Skill Planner needs; 0 when only wanted here.</summary>
+    public IReadOnlyDictionary<int, int> Skills { get; init; } = new Dictionary<int, int>();
+    /// <summary>A node on the route of a skill that is wanted here or by the Skill Planner; other skill nodes only lie on the way.</summary>
+    public bool Planned(DaevanionNode node) => Plan?.NodeIds.Contains(node.Id) == true
+        && node.Effects.Any(e => e.SkillId is int id && Skills.ContainsKey(id));
+    public int Missing => Plan is { } plan && Points is { } points ? Math.Max(0, plan.Cost - points) : 0;
+}
+
+/// <summary>
+/// User request 2026-12-22: wanted stat nodes per board group, always below the Skill Planner's board levels.
+/// Inputs are stored per character and class; routes and maxima are only calculated while the planner is shown.
+/// </summary>
+public sealed class DaevanionBoardPlanner : IDisposable
+{
+    public static IReadOnlyList<string> GroupIds { get; } = ["normal", "ariel", "azphel", "marchutan"];
+    public static int PointLimit(string group) => group == "marchutan" ? MarchutanBoard.MaximumPoints : 9999;
+
+    private sealed class Inputs
+    {
+        /// <summary>Wanted nodes per <see cref="DaevanionStatPlanner.KeyOf"/>: stats and, since 2026-12-24, skills.</summary>
+        public Dictionary<string, Dictionary<string, int>> Stats { get; set; } = [];
+        /// <summary>Single skill nodes from versions before 2026-12-24; they become wanted numbers once the skill levels are known.</summary>
+        public Dictionary<string, HashSet<int>> Nodes { get; set; } = [];
+        /// <summary>Entered by hand, wins over detected points.</summary>
+        public Dictionary<string, int> Points { get; set; } = [];
+        /// <summary>Last detected own points, so that planning works without the running game.</summary>
+        public Dictionary<string, int> Seen { get; set; } = [];
+        /// <summary>Last recognized character level; keeps locked boards locked without the running game.</summary>
+        public int? Level { get; set; }
+    }
+
+    private sealed class Saved
+    {
+        public bool Overlay { get; set; } = true;
+        public Dictionary<string, Inputs> Plans { get; set; } = [];
+    }
+
+    private sealed class Work
+    {
+        public DaevanionStatPlanner? Planner;
+        public string Signature = "";
+        public string Skills = "";
+        public CancellationTokenSource? Cancel;
+        public BoardPlanState State = new();
+        public readonly Dictionary<string, IReadOnlySet<int>> Routes = [];
+    }
+
+    private readonly string? _path;
+    private readonly Saved _saved = new();
+    private readonly object _gate = new();
+    private readonly Dictionary<string, Work> _work = GroupIds.ToDictionary(id => id, _ => new Work());
+    private readonly SemaphoreSlim _solvers = new(Math.Clamp(Environment.ProcessorCount / 4, 1, 3));
+    private string _key = "", _job = "";
+    private bool _disposed;
+
+    public event Action? Changed;
+    public bool StorageError { get; private set; }
+    public bool OverlayVisible => _saved.Overlay;
+    public string ClassId => _job;
+    public string PlanKey => _key;
+
+    public DaevanionBoardPlanner(string? path = null)
+    {
+        _path = path;
+        if (path is null || !File.Exists(path)) return;
+        try
+        {
+            var saved = System.Text.Json.JsonSerializer.Deserialize<Saved>(File.ReadAllText(path));
+            if (saved?.Plans is null || saved.Plans.Values.Any(p => p?.Stats is null || p.Nodes is null || p.Points is null || p.Seen is null ||
+                p.Stats.Values.Any(s => s is null) || p.Nodes.Values.Any(n => n is null))) throw new InvalidDataException();
+            _saved = saved;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
+            or System.Text.Json.JsonException)
+        {
+            // Never replace a file we could not read.
+            _path = null;
+            StorageError = true;
+        }
+    }
+
+    public BoardPlanState State(string group) { lock (_gate) return Shown(_work[group].State); }
+
+    // While the Skill Planner checks a change, the normal route may belong to levels that are about to be replaced.
+    private BoardPlanState Shown(BoardPlanState state) =>
+        _skillsPending && state.Group.Id == "normal" ? state with { Current = false } : state;
+
+    public BoardPlanState? StateOf(DaevanionBoard board)
+    {
+        lock (_gate) return _work.Values.Select(w => Shown(w.State)).FirstOrDefault(s => s.Group.Boards.Any(b => b.Id == board.Id));
+    }
+
+    public static string GroupOf(string family) => family is "ariel" or "azphel" or "marchutan" ? family : "normal";
+
+    public int? Target(string group, string stat) { lock (_gate) return Own()?.Stats.GetValueOrDefault(group)?.TryGetValue(stat, out int n) == true ? n : null; }
+    public int? EnteredPoints(string group) { lock (_gate) return Character()?.Points.TryGetValue(group, out int n) == true ? n : null; }
+    public int? DetectedPoints(string group) { lock (_gate) return Character()?.Seen.TryGetValue(group, out int n) == true ? n : null; }
+    public int Targets { get { lock (_gate) return Own()?.Stats.Values.Sum(s => s.Keys.Count(k => DaevanionStatPlanner.SkillOf(k) is null)) ?? 0; } }
+    public int SkillTargets { get { lock (_gate) return Own()?.Stats.Values.Sum(s => s.Keys.Count(k => DaevanionStatPlanner.SkillOf(k) is not null)) ?? 0; } }
+    public bool HasTargets(string group) { lock (_gate) return Own() is { } own && (own.Stats.GetValueOrDefault(group)?.Count > 0 || own.Nodes.GetValueOrDefault(group)?.Count > 0); }
+
+    // The plain class key is the plan made before a character was recognized, as in the Skill Planner.
+    private Inputs? Own() => _saved.Plans.GetValueOrDefault(_key) ?? _saved.Plans.GetValueOrDefault(_job);
+    // Points and level belong to one character and are never taken from the shared class plan.
+    private Inputs? Character() => _saved.Plans.GetValueOrDefault(_key);
+    private Inputs Edit()
+    {
+        if (_saved.Plans.TryGetValue(_key, out var own)) return own;
+        var shared = Own();
+        return _saved.Plans[_key] = new()
+        {
+            Stats = shared?.Stats.ToDictionary(s => s.Key, s => new Dictionary<string, int>(s.Value)) ?? [],
+            Nodes = shared?.Nodes.ToDictionary(n => n.Key, n => n.Value.ToHashSet()) ?? []
+        };
+    }
+
+    /// <summary>Nodes the Skill Planner needs of a skill; a wanted number only counts above it.</summary>
+    private int Needed(string group, int skill) => group == "normal" ? _skills.GetValueOrDefault(skill)?.Level ?? 0 : 0;
+
+    /// <summary>Wants a number of nodes of a stat or, by <see cref="DaevanionStatPlanner.SkillKey"/>, of a skill in total.</summary>
+    public void SetTarget(string group, string stat, int? count)
+    {
+        lock (_gate)
+        {
+            var work = _work[group];
+            var stats = Edit().Stats;
+            if (!stats.TryGetValue(group, out var values)) stats[group] = values = [];
+            if (count is not > 0 || DaevanionStatPlanner.SkillOf(stat) is int skill && count <= Needed(group, skill)) values.Remove(stat);
+            else
+            {
+                int limit = work.State.Maxima.TryGetValue((stat, null), out int most) ? most : work.Planner?.Available(stat) ?? 0;
+                if (limit <= 0) values.Remove(stat); else values[stat] = Math.Min(count.Value, limit);
+            }
+        }
+        Commit(group);
+    }
+
+    public void SetPoints(string group, int? points)
+    {
+        lock (_gate)
+            if (points is >= 0) Edit().Points[group] = Math.Min(points.Value, PointLimit(group)); else Edit().Points.Remove(group);
+        Commit(group);
+    }
+
+    public void Clear(string group)
+    {
+        lock (_gate) { Edit().Stats.Remove(group); Edit().Nodes.Remove(group); }
+        Commit(group);
+    }
+
+    public void ToggleOverlay()
+    {
+        lock (_gate) _saved.Overlay = !_saved.Overlay;
+        Save();
+        Changed?.Invoke();
+    }
+
+    private void Commit(string group)
+    {
+        Save();
+        Refresh(group);
+        Changed?.Invoke();
+    }
+
+    private void Save()
+    {
+        if (_path is null) return;
+        try { lock (_gate) JsonFile.Save(_path, _saved); StorageError = false; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { StorageError = true; }
+    }
+
+    private Dictionary<int, DaevanionSkillDemand> _skills = [];
+    private bool _skillsPending;
+    private Dictionary<int, (int Total, int Board)> _levels = [];
+    /// <summary>Planned total level of a skill and the part of it that comes from the boards.</summary>
+    public (int Total, int Board)? Level(int skill) { lock (_gate) return _levels.TryGetValue(skill, out var level) ? level : null; }
+
+    /// <summary>Takes over class, unlocked boards, own points and the board levels of the Skill Planner.</summary>
+    public void Follow(ArcanaDraft draft, CharacterCombatSnapshot character)
+    {
+        if (_disposed || draft.ClassId.Length == 0) return;
+        bool live = character.IsFresh && character.ClassId == draft.ClassId;
+        bool save = false;
+        lock (_gate)
+        {
+            bool changedPlan = _key != draft.PlanKey || _job != draft.ClassId;
+            _key = draft.PlanKey;
+            _job = draft.ClassId;
+            if (live && character.CharacterLevel is > 0 and var seenLevel && Character()?.Level != seenLevel)
+            {
+                Edit().Level = seenLevel;
+                save = true;
+            }
+            int level = Character()?.Level ?? int.MaxValue;
+            // A pending skill change would only cause a route for levels that are about to be replaced.
+            _skillsPending = draft.Checking;
+            if (!_skillsPending) _skills = draft.Build.Skills
+                .Where(s => s.Value.Target.HasValue || s.Value.Board.HasValue)
+                .ToDictionary(s => s.Key, s => new DaevanionSkillDemand(draft.Solution?.Levels.GetValueOrDefault(s.Key)?.Board ?? s.Value.Board ?? 0, s.Value.Board.HasValue));
+            if (!_skillsPending) _levels = draft.Solution?.Levels.ToDictionary(l => l.Key, l => (l.Value.Total, l.Value.Board)) ?? [];
+            var rules = DaevanionRuleCatalog.Default.ForClass(_job);
+            foreach (var id in GroupIds)
+            {
+                var all = id == "marchutan" ? [MarchutanBoard.For(rules[0].Board)]
+                    : rules.Where(b => GroupOf(b.Board.FamilyId) == id).Select(b => b.Board).ToArray();
+                var open = all.Where(b => rules.All(r => r.Board.Id != b.Id || r.MinimumLevel <= level)).ToArray();
+                var work = _work[id];
+                if (changedPlan || open.Length != work.State.Group.Boards.Count)
+                {
+                    work.Cancel?.Cancel();
+                    work.Signature = "";
+                    work.Routes.Clear();
+                    work.Planner = open.Length > 0 ? new(open) : null;
+                    work.State = new() { Group = new(id, open, all.Except(open).ToArray()) };
+                }
+                int? Owned(DaevanionBudgetPool pool) =>
+                    DaevanionLiveInputResolver.OwnedPoints(character.PointPools.FirstOrDefault(p => p.Pool == pool));
+                int? owned = id switch
+                {
+                    "normal" => Owned(DaevanionBudgetPool.Normal), "ariel" => Owned(DaevanionBudgetPool.Ariel),
+                    "azphel" => Owned(DaevanionBudgetPool.Azphel), _ => character.MarchutanPoints
+                };
+                if (live && open.Length > 0 && owned is int points &&
+                    Character()?.Seen.GetValueOrDefault(id, -1) != points)
+                {
+                    Edit().Seen[id] = points;
+                    save = true;
+                }
+            }
+            if (!_skillsPending && (draft.Solution != null || !draft.Build.Skills.Values.Any(s => s.Target.HasValue))) save |= TakeOverPicks();
+        }
+        if (save) Save();
+        foreach (var id in GroupIds) Refresh(id);
+    }
+
+    /// <summary>Formerly chosen single nodes came on top of the Skill Planner's; the same total stays wanted, on any board.</summary>
+    private bool TakeOverPicks()
+    {
+        if (Own() is not { Nodes.Count: > 0 }) return false;
+        var own = Edit();
+        foreach (var (id, picked) in own.Nodes)
+        {
+            if (!_work.TryGetValue(id, out var work)) continue;
+            foreach (var skill in work.State.Group.Boards.Concat(work.State.Group.Locked).SelectMany(b => b.Nodes)
+                .GroupBy(n => n.Effects.FirstOrDefault(e => e.SkillId.HasValue)?.SkillId))
+            {
+                if (skill.Key is not int key || skill.Count(n => picked.Contains(n.Id)) is not (> 0 and var extra)) continue;
+                if (!own.Stats.TryGetValue(id, out var values)) own.Stats[id] = values = [];
+                values[DaevanionStatPlanner.SkillKey(key)] = Math.Min(skill.Count(), Needed(id, key) + extra);
+            }
+        }
+        own.Nodes.Clear();
+        return true;
+    }
+
+    /// <summary>Stops all calculations when nobody looks at the planner; finished routes stay.</summary>
+    public void Pause()
+    {
+        lock (_gate)
+            foreach (var work in _work.Values)
+            {
+                if (!work.State.Busy) continue;
+                work.Cancel?.Cancel();
+                work.Signature = "";
+                work.State = work.State with { Busy = false };
+            }
+    }
+
+    public void Retry(string group)
+    {
+        lock (_gate) _work[group].Signature = "";
+        Refresh(group);
+    }
+
+    private void Refresh(string group)
+    {
+        var work = _work[group];
+        CancellationTokenSource source;
+        DaevanionStatPlanner planner;
+        Dictionary<int, DaevanionSkillDemand> skills;
+        Dictionary<string, int> stats;
+        List<IReadOnlySet<int>> starts = [];
+        int budget;
+        lock (_gate)
+        {
+            if (_disposed || work.Planner is not { } current || group == "normal" && _skillsPending) return;
+            planner = current;
+            var own = Own();
+            skills = group == "normal" ? _skills : [];
+            stats = (own?.Stats.GetValueOrDefault(group) ?? []).Where(s => planner.Available(s.Key) > 0).ToDictionary();
+            int? points = Character()?.Points.TryGetValue(group, out int entered) == true ? entered
+                : Character()?.Seen.TryGetValue(group, out int seen) == true ? seen : null;
+            var signature = _key + "|" + points + "|" + string.Join(",", skills.OrderBy(s => s.Key).Select(s => $"{s.Key}={s.Value.Level}{s.Value.Exact}"))
+                + "|" + string.Join(",", stats.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Key + "=" + s.Value));
+            if (work.Signature == signature) return;
+            work.Signature = signature;
+            budget = points ?? Math.Min(planner.MaximumCost, PointLimit(group));
+            // The route behind a shown maximum guarantees that choosing this maximum works.
+            if (work.State.Plan is { } last)
+            {
+                starts.Add(last.NodeIds);
+                starts.AddRange(stats.Where(s => s.Value > last.Count(s.Key)).Select(s => work.Routes.GetValueOrDefault(s.Key)).OfType<IReadOnlySet<int>>());
+            }
+            work.Routes.Clear();
+            work.Cancel?.Cancel();
+            work.Cancel = source = new();
+            work.State = work.State with { Busy = true, Current = false, Failed = false, Points = points, Maxima = new Dictionary<(string, int?), int>(),
+                HasInputs = stats.Count > 0 || skills.Values.Any(s => s.Level > 0) };
+        }
+        _ = Task.Run(() => Calculate(work, planner, skills, stats, budget, starts, source));
+    }
+
+    private async Task Calculate(Work work, DaevanionStatPlanner planner, Dictionary<int, DaevanionSkillDemand> skills,
+        Dictionary<string, int> stats, int budget, List<IReadOnlySet<int>> starts, CancellationTokenSource source)
+    {
+        var token = source.Token;
+        bool Publish(Func<BoardPlanState, BoardPlanState> next)
+        {
+            lock (_gate)
+            {
+                if (token.IsCancellationRequested || work.Cancel != source) return false;
+                work.State = next(work.State);
+            }
+            Changed?.Invoke();
+            return true;
+        }
+        try
+        {
+            // Coalesce rapid +/- edits.
+            await Task.Delay(120, token);
+            var plan = planner.Plan(skills, stats, budget, starts, token);
+            var wanted = stats.Keys.Select(DaevanionStatPlanner.SkillOf).OfType<int>().ToDictionary(id => id, _ => 0);
+            foreach (var (id, demand) in skills) if (demand.Level > 0) wanted[id] = demand.Level;
+            if (!Publish(s => s with { Plan = plan, Current = true, Skills = wanted })) return;
+            var reached = stats.ToDictionary(s => s.Key, s => Math.Min(s.Value, plan.Count(s.Key)));
+            var questions = planner.Boards.SelectMany(b => b.Nodes).Select(DaevanionStatPlanner.KindOf).OfType<string>().Distinct()
+                .SelectMany(stat => planner.Boards.Count == 1 ? [(Stat: stat, Board: (int?)null)]
+                    : planner.Boards.Where(b => planner.Available(stat, b.Id) > 0).Select(b => (Stat: stat, Board: (int?)b.Id)).Prepend((Stat: stat, Board: (int?)null)))
+                .Concat(planner.Boards.SelectMany(b => b.Nodes).Select(DaevanionStatPlanner.KeyOf).OfType<string>().Distinct()
+                    .Where(key => DaevanionStatPlanner.SkillOf(key).HasValue).Select(key => (Stat: key, Board: (int?)null)))
+                .OrderBy(q => q.Board.HasValue).ToArray();
+            if (plan.Cost > budget)
+            {
+                // Missing board points for skills never open room for stats; only what lies on the way is there.
+                Publish(s => s with { Busy = false, Maxima = questions.ToDictionary(q => (q.Stat, q.Board), q => plan.Count(q.Stat, q.Board)) });
+                return;
+            }
+            // Most nodes of a stat in the whole group on any route found so far, whichever question found it.
+            var found = new Dictionary<string, int>();
+            await Parallel.ForEachAsync(questions, new ParallelOptions { CancellationToken = token, MaxDegreeOfParallelism = 3 }, async (question, stop) =>
+            {
+                await _solvers.WaitAsync(stop);
+                try
+                {
+                    var (stat, board) = question;
+                    var most = planner.Most(skills, reached, budget, stat, board, [plan.NodeIds], stop);
+                    Publish(s =>
+                    {
+                        var maxima = new Dictionary<(string, int?), int>(s.Maxima);
+                        maxima[question] = Math.Max(plan.Count(stat, board), most.Count(stat, board));
+                        int total = most.Count(stat);
+                        if (total > found.GetValueOrDefault(stat, plan.Count(stat)))
+                        {
+                            found[stat] = total;
+                            work.Routes[stat] = most.NodeIds;
+                        }
+                        // A route found for one board can also be the best one for the whole group.
+                        if (maxima.ContainsKey((stat, null))) maxima[(stat, null)] = found.GetValueOrDefault(stat, plan.Count(stat));
+                        return s with { Maxima = maxima };
+                    });
+                }
+                finally { _solvers.Release(); }
+            });
+            Publish(s => s with { Busy = false });
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            System.Diagnostics.Trace.TraceWarning("Daevanion board planner: {0}", error.GetType().Name);
+            Publish(s => s with { Busy = false, Failed = true });
+        }
+    }
+
+    /// <summary>What the nodes of one card (<paramref name="kind"/>) give of one stat on the route.</summary>
+    public static decimal Amount(BoardPlanState state, string kind, string? stat = null) => state.Plan is not { } plan ? 0 : state.Group.Boards
+        .SelectMany(b => b.Nodes).Where(n => plan.NodeIds.Contains(n.Id) && DaevanionStatPlanner.KindOf(n) == kind)
+        .SelectMany(n => n.Effects).Where(e => e.StatId == (stat ?? kind))
+        .Sum(e => decimal.Parse(e.Amount, CultureInfo.InvariantCulture));
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            foreach (var work in _work.Values) work.Cancel?.Cancel();
+        }
+    }
+}

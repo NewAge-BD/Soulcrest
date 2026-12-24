@@ -15,7 +15,7 @@
                 <div>◇ @T("Leer")</div>
                 continue;
             }
-            <div title="@($"{CombatScoreCalculatorPresentation.ItemName(stone.ItemId)} · {T("Stufe")} {stone.Grade}")">
+            <div class="@StoneRarity(stone)" title="@($"{CombatScoreCalculatorPresentation.ItemName(stone.ItemId)} · {T("Stufe")} {stone.Grade}")">
                 @if (MonsterLootIconCatalog.Default.ItemAsset(stone.ItemId) is {} icon)
                 {
                     <img src="@icon" alt="" />

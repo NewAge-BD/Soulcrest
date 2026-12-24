@@ -99,6 +99,24 @@ public sealed class SkillPlannerTests
         }
     }
 
+    [Fact]
+    public void PhilosopherTargetSwapsWithTheNormalSlotThatHeldIt()
+    {
+        var moved = GearTargets.SetPhilosopher(new("", ["Attack", "Might"], "HP"), "Might");
+        Assert.Equal(["Attack", "HP", "Might"], moved.All);
+        moved = GearTargets.SetPhilosopher(new("", ["Attack", "Might"]), "Might");
+        Assert.Equal(["Attack", "-", "Might"], moved.All);
+        // An empty text would be an automatic skill slot, which the solver fills again.
+        foreach (var target in new[] { moved.Philosopher, "", null })
+        {
+            var cleared = GearTargets.Clear(moved with { Philosopher = target });
+            Assert.Equal(["-", "-"], cleared.All);
+            Assert.True(GearTargets.PhilosopherActive(cleared, worn: true));
+            Assert.False(GearTargets.PhilosopherActive(cleared, worn: false));
+        }
+        Assert.Equal("-", GearTargets.Clear(moved with { Philosopher = "-" }).Philosopher);
+    }
+
     private const int Aura = 17150000, Bolt = 17060000;
     private static SkillBuild Ring() => new(new()
     {

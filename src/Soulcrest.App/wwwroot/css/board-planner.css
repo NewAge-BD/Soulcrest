@@ -1,0 +1,97 @@
+/* Daevanion Board Planner: stat cards per board group and the movable board view */
+.db-workspace.sg-boards { padding-inline:1.4rem; }
+.bp-group { --board:#cbd5e6; margin:18px 0; padding:14px 16px 4px; border:2px solid color-mix(in srgb,var(--board) 62%,transparent); border-radius:12px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--board) 7%,transparent),transparent 130px); }
+[data-board-group=ariel],[data-family=ariel] { --board:#ffac52; }
+[data-board-group=azphel],[data-family=azphel] { --board:#cd94ff; }
+[data-board-group=marchutan],[data-family=marchutan] { --board:#69e497; }
+.bp-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; }
+.bp-head h3 { display:flex; flex-wrap:wrap; gap:6px; margin-right:auto; }
+.bp .bp-head h3 button { padding:5px 10px; font-size:14px; font-weight:600; color:var(--board); background:color-mix(in srgb,var(--board) 9%,transparent); border-color:color-mix(in srgb,var(--board) 38%,transparent); }
+.bp-points { display:flex; align-items:center; gap:10px; font-variant-numeric:tabular-nums; }
+.bp .bp-points strong { font-size:17px; color:var(--board); white-space:nowrap; }
+.bp-points progress { width:150px; height:7px; accent-color:var(--board); }
+.bp-points span { color:var(--muted); font-size:12px; white-space:nowrap; }
+.bp-head input { width:64px; text-align:center; color:var(--gold); }
+.bp article { --node:#aeb4b2; border-color:color-mix(in srgb,var(--node) 34%,var(--line)); background:linear-gradient(135deg,color-mix(in srgb,var(--node) 20%,var(--panel)),var(--panel) 46%); }
+.bp article[data-quality=rare] { --node:#3fae74; }
+.bp article[data-quality=legend] { --node:#4d8fe0; }
+.bp article[data-quality=unique] { --node:#ff8a2a; }
+/* Wanted cards stand out in gold with a label; all others step back. */
+.bp .sp-grid article,.bp .bp-skills article { position:relative; }
+.bp article:not(.target) { border-color:color-mix(in srgb,var(--node) 20%,var(--line)); background:linear-gradient(135deg,color-mix(in srgb,var(--node) 9%,var(--panel)),var(--panel) 40%); }
+.bp article:not(.target) .bp-nodes img { opacity:.6; }
+.bp article:not(.target) .sp-name>strong,.bp article:not(.target) .bp-skill-name strong { color:var(--muted); }
+.bp article.target { border-color:var(--gold); box-shadow:inset 0 0 0 1px var(--gold),0 0 14px color-mix(in srgb,var(--gold) 22%,transparent);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 26%,var(--panel)),color-mix(in srgb,var(--gold) 9%,var(--panel)) 60%); }
+.bp article.target .sp-target input { color:#17130a; background:var(--gold); border-color:var(--gold); font-weight:700; }
+.bp .bp-goal { position:absolute; top:0; right:0; padding:3px 9px; font-style:normal; font-size:11px; font-weight:700; color:#17130a; background:var(--gold); border-radius:0 6px 0 8px; }
+.bp .bp-nodes { margin-left:0; display:flex; align-items:center; gap:4px; }
+.bp .bp-nodes img { width:48px; height:auto; background:none; border:0; padding:0; }
+.bp .bp-nodes img:first-child { width:76px; }
+.bp .sp-name { display:grid; grid-template-columns:auto minmax(0,1fr); gap:3px 10px; align-content:center; }
+.bp .bp-nodes { grid-row:1/3; }
+.bp .sp-name>strong { align-self:end; hyphens:auto; }
+.bp .sp-name>span:not(.bp-nodes) { margin:0; align-self:start; }
+.bp .sp-alert { margin:12px 0 0; }
+.bp-group>small { display:block; margin:10px 0; }
+.bp-boards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+.bp-boards span { display:grid; gap:2px; padding:5px 2px; text-align:center; background:var(--panel-2); border-radius:5px; min-width:0; }
+.bp .bp-boards small { font-size:10.5px; overflow:hidden; text-overflow:ellipsis; }
+.bp-boards b { font-size:13px; font-variant-numeric:tabular-nums; }
+.bp-boards i { font-style:normal; font-weight:400; color:var(--muted); }
+.bp-boards .none { opacity:.4; }
+.bp .bp-short { color:#ffb59b; }
+.sp-total[data-skill-score] { flex-wrap:wrap; gap:2px 10px; }
+.sp-total small { display:inline-flex; gap:5px; align-items:baseline; white-space:nowrap; }
+.sp-total small:has(>.cp-icon) { align-items:center; }
+.sp-total:has(.cp-icon) { align-items:center; }
+.bp .bp-start { color:#42e090; border-color:#2f8f62; background:#42e09014; }
+.bp-step { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin:12px 0 0; padding:9px 12px; border-left:4px solid #42e090; background:var(--panel-2); border-radius:0 6px 6px 0; }
+.bp-step[data-distribute-state=refund] { border-color:#ff7e42; }
+.bp-step[data-distribute-state=paused] { border-color:#d3be89; }
+.bp-step span { color:var(--muted); font-size:12px; }
+.bp-skills-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; }
+.bp-skills-head h4 { margin:6px 0; }
+.bp-skills-head small { color:var(--muted); }
+.bp-skills { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:10px; margin:6px 0 15px; }
+.bp .bp-skills article { padding:12px; --node:#aeb4b2; display:flex; flex-direction:column; gap:9px; }
+.bp .bp-skills article.planned { --node:#62b6ff; }
+.bp .bp-skills article.planned:not(.target) { border-color:#62b6ff77; }
+.bp-skill-name { display:grid; gap:2px; }
+.bp .target .bp-skill-name { padding-right:74px; }
+.bp-skill-name span { font-size:12px; color:var(--muted); }
+.bp-skill-name b,.bp-skills .sp-total b { color:var(--mint); font-variant-numeric:tabular-nums; }
+.bp-skills .sp-total { margin-top:auto; flex-wrap:wrap; gap:2px 10px; }
+.bp-skill-nodes { display:flex; flex-wrap:wrap; gap:6px; }
+.bp-skill-nodes>span { display:grid; justify-items:center; gap:3px; min-width:52px; padding:3px; }
+.bp-skill-nodes i { display:grid; place-items:center; width:46px; height:46px; background:center/100% 100% no-repeat; border-radius:6px; opacity:.4; }
+.bp .bp-skill-nodes img { width:28px; height:28px; border:0; border-radius:50%; }
+.bp .bp-skill-nodes small { font-size:10.5px; color:var(--muted); }
+.bp-skill-nodes [data-planned] i { opacity:1; }
+.bp-skill-nodes [data-planned=yes] i { box-shadow:0 0 0 2px #2d9dff,0 0 12px #2d9dff88; }
+.bp .bp-skill-nodes [data-planned=yes] small { color:#8ecbff; }
+.bp .target .bp-skill-nodes [data-planned=yes] i { box-shadow:0 0 0 2px var(--gold),0 0 12px color-mix(in srgb,var(--gold) 50%,transparent); }
+.bp .target .bp-skill-nodes [data-planned=yes] small { color:var(--gold); }
+.sg-boards .db-tabs [data-board-planner-tab] { flex:1.7; }
+.bp-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin:14px 0 10px; container-type:normal; }
+.bp-bar h3 { color:var(--board,var(--text)); font-size:17px; }
+.bp .db-actual,.bp-bar .db-actual { color:#e7d6a3; }
+.bp-bar .bp-route { color:#62b6ff; }
+.bp-bar .bp-removed { color:#ff9561; }
+.bp-bar button { margin-left:auto; }
+.bp-bar button[aria-checked=true] { border-color:#518b87; background:#4dccc519; color:var(--mint); }
+.bp-viewer { position:relative; width:100%; height:max(420px,min(78vh,100cqw)); overflow:hidden; box-sizing:border-box; border:1px solid var(--line); border-radius:10px;
+  background:radial-gradient(circle at 50% 50%,#22302f,#121a1c 62%,#0c1214); cursor:grab; touch-action:none; user-select:none; }
+.bp-viewer.dragging { cursor:grabbing; }
+.bp-viewer:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.bp-viewer>p { position:absolute; inset:0; display:grid; place-content:center; margin:0; color:var(--muted); }
+.bp-stage { position:absolute; left:0; top:0; transform-origin:0 0; }
+.bp-stage img,.bp-stage svg { position:absolute; inset:0; width:100%; height:100%; }
+.bp-stage img[hidden] { display:none; }
+.bp-stage rect { fill:transparent; }
+.bp-zoom { position:absolute; right:12px; bottom:12px; display:flex; gap:6px; cursor:default; }
+.bp-zoom button { min-width:34px; height:34px; padding:0 10px; font:inherit; font-size:13px; color:var(--text); background:#141c22e6; border:1px solid var(--line); border-radius:7px; cursor:pointer; }
+.bp-zoom button:hover,.bp-zoom button:focus-visible { border-color:#8edbd2; color:#8edbd2; }
+.bp-prios { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:2px 14px; }
+@container (max-width:1070px) { .bp-head h3 { flex-basis:100%; } }

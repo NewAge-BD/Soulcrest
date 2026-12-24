@@ -27,7 +27,7 @@ public sealed partial class ArcanaDraft
         Dictionary<string, Dictionary<string, string>>? Sets = null, bool OverlayEnabled = true, bool PanelOverlayEnabled = true,
         Dictionary<string, SkillBuild>? Builds = null, Dictionary<string, string[]>? AccessoryTargets = null,
         Dictionary<string, List<PlannerPreset>>? Presets = null, Dictionary<string, string>? ActivePresets = null,
-        bool ShowTargetBuild = false);
+        bool ShowTargetBuild = false, bool SoulbindOverlayEnabled = true);
     private Dictionary<string, string[]> _accessoryTargets = [];
     public string[]? AccessoryTargets(string key) => _accessoryTargets.GetValueOrDefault(key);
     public void SetAccessoryTargets(string key, string[] values)
@@ -77,6 +77,7 @@ public sealed partial class ArcanaDraft
                     build.Gear[piece] = SkillGear.Upgrade(KeyClass(key), piece, binding);
             OverlayEnabled = saved.OverlayEnabled;
             PanelOverlayEnabled = saved.PanelOverlayEnabled;
+            SoulbindOverlayEnabled = saved.SoulbindOverlayEnabled;
             ShowTargetBuild = saved.ShowTargetBuild;
             var classes = DaevanionCatalog.Default.Classes.Select(c => c.Id).ToHashSet();
             if (classes.Contains(saved.Selection ?? "")) Selection = saved.Selection!;
@@ -102,7 +103,7 @@ public sealed partial class ArcanaDraft
         if (_path is null) return;
         try
         {
-            JsonFile.Save(_path, new SavedDraft(Selection, _drafts, _sets, OverlayEnabled, PanelOverlayEnabled, _builds, _accessoryTargets, _presets, _activePresets, ShowTargetBuild));
+            JsonFile.Save(_path, new SavedDraft(Selection, _drafts, _sets, OverlayEnabled, PanelOverlayEnabled, _builds, _accessoryTargets, _presets, _activePresets, ShowTargetBuild, SoulbindOverlayEnabled));
             StorageError = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -178,6 +179,25 @@ public sealed partial class ArcanaDraft
     {
         PanelOverlayEnabled = !PanelOverlayEnabled;
         Save();
+    }
+
+    /// <summary>User request 2026-12-23: planned soulbinds in the game's Soul Binding menu.</summary>
+    public bool SoulbindOverlayEnabled { get; private set; } = true;
+
+    public void ToggleSoulbindOverlay()
+    {
+        SoulbindOverlayEnabled = !SoulbindOverlayEnabled;
+        Save();
+    }
+
+    public PanelSummary? SoulbindHealth => Volatile.Read(ref _soulbindHealth);
+    private PanelSummary? _soulbindHealth;
+    internal void ReportSoulbind(string stage, int width, int height, int rows)
+    {
+        bool shown = stage is "shown" or "empty";
+        var last = SoulbindHealth;
+        Volatile.Write(ref _soulbindHealth, new(stage, (last?.Reads ?? 0) + (shown ? 1 : 0),
+            (last?.Misses ?? 0) + (shown ? 0 : 1), width, height, rows));
     }
 
     /// <summary>The cards show the ideal plan instead of the worn cards. Changes the view only, never a plan.</summary>

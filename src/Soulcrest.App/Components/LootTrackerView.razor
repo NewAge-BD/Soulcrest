@@ -144,7 +144,7 @@
                             @if (session.LocationApproximate) { <span class="lt-location-approx" title="@UiText.T("Nächstgelegenes Gebietslabel; keine bestätigte Gebietsgrenze.")">≈ @UiText.T("Ortszuordnung angenähert")</span> }
                             <div class="lt-meta"><span class="lt-character-tag" data-testid="character-name">@CharacterName(session)</span><span>@session.StartedAt.ToLocalTime().ToString("g", Culture)</span><span>@UiText.T("Sessionzeit") <strong>@Duration(session.Elapsed)</strong></span></div>
                         </div>
-                        <div class="lt-scores" title="@UiText.T("Charakter und Scores zum Sessionstart")"><div class="lt-score"><span>Combat Score</span><strong data-testid="combat-score">@Number(LootTrackerPresentation.CombatScore(session))</strong></div><div class="lt-score"><span>Gear Score</span><strong data-testid="gear-score">@Number(LootTrackerPresentation.GearScore(session))</strong></div><span class="lt-score-caption">@UiText.T("Stand zum Sessionstart")</span></div>
+                        <div class="lt-scores" title="@UiText.T("Charakter und Scores zum Sessionstart")"><div class="lt-score"><span><CombatScoreIcon />Combat Score</span><strong data-testid="combat-score">@Number(LootTrackerPresentation.CombatScore(session))</strong></div><div class="lt-score"><span>Gear Score</span><strong data-testid="gear-score">@Number(LootTrackerPresentation.GearScore(session))</strong></div><span class="lt-score-caption">@UiText.T("Stand zum Sessionstart")</span></div>
                     </header>
                     <div class="lt-session-views" role="group" aria-label="@UiText.T("Sessionansicht")">
                         @foreach (var mode in Enum.GetValues<LootTrackerViewMode>())

@@ -76,6 +76,88 @@ public sealed class DaevanionRouteRenderer
         finally { graphics.Restore(state); }
     }
 
+    /// <summary>
+    /// Marks exactly what differs from the plan, like the board in Soulcrest: orange with a minus has to go, blue is
+    /// still missing. Only a node that can be bought right now has a plus; the others stay faint until then. One glowing node is the next step; nodes that are already right stay untouched.
+    /// </summary>
+    public Bitmap RenderSteps(Size size, DaevanionBoard board, DaevanionBoardDetection detection,
+        Soulcrest.Core.Daevanion.DaevanionDistribution steps, Point origin = default)
+    {
+        var image = new Bitmap(Math.Max(1, size.Width), Math.Max(1, size.Height), PixelFormat.Format32bppPArgb);
+        try
+        {
+            using var graphics = Graphics.FromImage(image);
+            graphics.Clear(Color.Transparent);
+            PaintSteps(graphics, board, detection, steps, origin);
+            return image;
+        }
+        catch { image.Dispose(); throw; }
+    }
+
+    public void PaintSteps(Graphics graphics, DaevanionBoard board, DaevanionBoardDetection detection,
+        Soulcrest.Core.Daevanion.DaevanionDistribution steps, Point origin = default)
+    {
+        if (board.FamilyId != detection.Family || !ValidGeometry(detection)) return;
+        // Only currently visible nodes: a tooltip of the game must never be painted over.
+        var anchors = detection.Nodes.GroupBy(anchor => (anchor.Row, anchor.Column)).Where(group => group.Count() == 1)
+            .Select(group => group.Single()).Where(anchor => anchor.Bounds.Width > 0 && anchor.Bounds.Height > 0)
+            .ToDictionary(anchor => (anchor.Row, anchor.Column), anchor => new RectangleF(anchor.Bounds.X - origin.X,
+                anchor.Bounds.Y - origin.Y, anchor.Bounds.Width, anchor.Bounds.Height));
+        int? next = steps.NextRefund ?? steps.NextPurchase;
+        var purchases = steps.Purchases.ToHashSet();
+        var refunds = steps.Refunds.ToHashSet();
+        if (steps.NextRefund is int now) refunds.Add(now);
+        var state = graphics.Save();
+        try
+        {
+            graphics.PageUnit = GraphicsUnit.Pixel;
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            // The glowing step comes last and stays on top of its neighbours.
+            foreach (var node in board.Nodes.OrderBy(node => node.Id == next))
+            {
+                bool refund = refunds.Contains(node.Id);
+                if (node.Kind == DaevanionNodeKind.Start || !refund && !purchases.Contains(node.Id)
+                    || !anchors.TryGetValue((node.Row, node.Column), out var frame)) continue;
+                // Only stat nodes carry a label plate below the picture.
+                var area = node.Kind == DaevanionNodeKind.Stat && DaevanionNodeFitting.CanExtend(frame, detection.Spacing)
+                    ? RectangleF.Union(frame, DaevanionNodeFitting.Bounds(frame, detection.Spacing)) : RectangleF.Inflate(frame, 2, 2);
+                bool later = !refund && node.Id != next && !steps.Buyable.Contains(node.Id);
+                var color = refund ? RemovalColor : node.Id == next ? AdditionColor : later ? Color.FromArgb(120, RouteColor) : RouteColor;
+                float width = Math.Max(1.6f, frame.Width * .03f);
+                var inside = graphics.Save();
+                // Never over a node picture, neither its own nor a neighbour's.
+                foreach (var native in anchors.Values.Where(native => native.IntersectsWith(RectangleF.Inflate(area, frame.Width * .15f, frame.Width * .15f))))
+                    graphics.SetClip(native, CombineMode.Exclude);
+                if (node.Id == next)
+                {
+                    for (int glow = 4; glow > 0; glow--)
+                    {
+                        using var halo = new Pen(Color.FromArgb(34, color), width * (1 + glow * 1.5f)) { LineJoin = LineJoin.Round };
+                        graphics.DrawRectangle(halo, area.X, area.Y, area.Width, area.Height);
+                    }
+                    width *= 1.7f;
+                }
+                using (var rim = new Pen(color, width) { LineJoin = LineJoin.Round })
+                {
+                    if (refund && node.Id != next) rim.DashPattern = [3f, 2f];
+                    graphics.DrawRectangle(rim, area.X, area.Y, area.Width, area.Height);
+                }
+                graphics.Restore(inside);
+                if (later) continue;
+                float radius = node.Id == next ? Math.Max(8, frame.Width * .15f) : Math.Max(6, frame.Width * .11f), x = area.Right - radius * .6f, y = area.Top + radius * .6f;
+                // The badge must stay inside the surface at the outermost nodes.
+                y = Math.Max(y, radius + 1);
+                using var back = new SolidBrush(color);
+                using var ring = new Pen(Color.FromArgb(255, 12, 18, 20), Math.Max(1.6f, radius * .24f)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                graphics.FillEllipse(back, x - radius, y - radius, radius * 2, radius * 2);
+                graphics.DrawEllipse(ring, x - radius, y - radius, radius * 2, radius * 2);
+                graphics.DrawLine(ring, x - radius * .5f, y, x + radius * .5f, y);
+                if (!refund) graphics.DrawLine(ring, x, y - radius * .5f, x, y + radius * .5f);
+            }
+        }
+        finally { graphics.Restore(state); }
+    }
+
     public Bitmap Render(Size size, DaevanionBoard board, DaevanionBoardDetection detection,
         IReadOnlySet<int> nodeIds, IReadOnlyList<(int FromNodeId, int ToNodeId)> edges,
         bool showConnections, Point origin = default)

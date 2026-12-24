@@ -43,6 +43,8 @@ public sealed record CharacterCombatSnapshot
     public NetworkCombatDomain<PetProgressSnapshot> Pets { get; init; } = NetworkCombatDomain<PetProgressSnapshot>.Unknown;
     public NetworkCombatDomain<CharacterAbnormalState> Abnormals { get; init; } = NetworkCombatDomain<CharacterAbnormalState>.Unknown;
     public IReadOnlyList<CharacterCombatPointPoolSnapshot> PointPools { get; init; } = [];
+    /// <summary>All own Marchutan points, spent and free. Kept out of the three pools of the CP optimizer.</summary>
+    public int? MarchutanPoints { get; init; }
     public CombatSourceGraph? Graph { get; init; }
     public CombatEvaluation? Breakdown { get; init; }
     public IReadOnlyList<string> MissingRequirements { get; init; } = [];
@@ -353,7 +355,7 @@ public sealed class CharacterCombatStateService : IDisposable
                 WingOwnership = WithFreshness(evidence.WingOwnership), EquippedWing = WithFreshness(evidence.EquippedWing),
                 Achievements = WithFreshness(evidence.Achievements), Equipment = WithFreshness(evidence.Equipment), ArcanaPresets = WithFreshness(evidence.ArcanaPresets), Pets = WithFreshness(evidence.Pets),
                 Abnormals = WithFreshness(evidence.Abnormals),
-                PointPools = ProjectPoints(evidence),
+                PointPools = ProjectPoints(evidence), MarchutanPoints = ProjectMarchutan(evidence),
                 MissingRequirements = Array.AsReadOnly(new[] { "Quellen werden ausgewertet." })
             };
         }
@@ -454,6 +456,32 @@ public sealed class CharacterCombatStateService : IDisposable
                 _ => CharacterDisplayVitalSourceKind.Unknown
             }) : null;
 
+    // Own logins of 2026-12-19/22: type 4 went from 0 to used 45 and bonus 45 with the first Marchutan nodes,
+    // matching the game's 0/45 and the cost of the 29 active nodes. Like Ariel and Azphel there is no level base.
+    private int? ProjectMarchutan(NetworkCharacterCombatSnapshot evidence)
+    {
+        var points = evidence.DaevanionPoints;
+        return points.IsFresh && points.Status is NetworkCombatSourceStatus.Complete or NetworkCombatSourceStatus.Partial
+            && SpecialPointsQualified(evidence)
+            && points.Value is { } value && value.Used.TryGetValue(4, out var used) && value.Bonus.TryGetValue(4, out var total)
+            && used <= total && total <= MarchutanBoard.MaximumPoints ? total : null;
+    }
+
+    private bool PointScopeQualified(NetworkCharacterCombatSnapshot evidence)
+    {
+        var qualification = _catalog.NativeExpPointQualification;
+        return _catalog.ClientBuild == 26262663 && qualification.ClientBuild == _catalog.ClientBuild
+            && qualification.BudgetContractStatus == CombatBudgetContractStatus.QualifiedBoundedInitialGrowth45
+            && !qualification.IsNativeFreeWallet && evidence.CharacterLevel is not null
+            && qualification.RequiredCombatLevel is { } combatLevel && evidence.CombatLevel == combatLevel
+            && qualification.RequiredConquerorLevel is { } conquerorLevel && evidence.ConquerorLevel == conquerorLevel;
+    }
+
+    private bool SpecialPointsQualified(NetworkCharacterCombatSnapshot evidence) => PointScopeQualified(evidence)
+        && _catalog.NativeExpPointQualification is { SpecialBudgetContractVersion: "special-budget-26262663-level45-v1",
+            SpecialPoolsStatus: CombatKnowledgeStatus.Complete } qualification
+        && qualification.SpecialBudgetQualifiedLevels.Contains(evidence.CharacterLevel!.Value);
+
     private IReadOnlyList<CharacterCombatPointPoolSnapshot> ProjectPoints(NetworkCharacterCombatSnapshot evidence) =>
         Array.AsReadOnly(Enum.GetValues<DaevanionBudgetPool>().Select(pool =>
         {
@@ -470,18 +498,12 @@ public sealed class CharacterCombatStateService : IDisposable
             var source = usable ? points.Source : "capacity-catalog; point-balances-unconfirmed";
             int? total = null, free = null;
             var qualification = _catalog.NativeExpPointQualification;
-            var scope = _catalog.ClientBuild == 26262663 && qualification.ClientBuild == _catalog.ClientBuild
-                && qualification.BudgetContractStatus == CombatBudgetContractStatus.QualifiedBoundedInitialGrowth45
-                && !qualification.IsNativeFreeWallet && evidence.CharacterLevel is not null
-                && qualification.RequiredCombatLevel is { } combatLevel && evidence.CombatLevel == combatLevel
-                && qualification.RequiredConquerorLevel is { } conquerorLevel && evidence.ConquerorLevel == conquerorLevel;
             var normal = pool == DaevanionBudgetPool.Normal;
-            var qualifiedPool = scope && (normal
-                ? qualification.NormalBudgetContractVersion == "normal-budget-26262663-level45-v1"
+            var qualifiedPool = normal
+                ? PointScopeQualified(evidence)
+                    && qualification.NormalBudgetContractVersion == "normal-budget-26262663-level45-v1"
                     && qualification.NormalBudgetQualifiedLevels.Contains(evidence.CharacterLevel!.Value)
-                : qualification.SpecialBudgetContractVersion == "special-budget-26262663-level45-v1"
-                    && qualification.SpecialPoolsStatus == CombatKnowledgeStatus.Complete
-                    && qualification.SpecialBudgetQualifiedLevels.Contains(evidence.CharacterLevel!.Value));
+                : SpecialPointsQualified(evidence);
             var basePoints = normal && evidence.CharacterLevel is { } currentLevel ? _catalog.NormalBasePointsAt(currentLevel) : 0;
             if (qualifiedPool && spent is { } observedSpent && bonus is { } observedBonus && basePoints is { } basis)
             {

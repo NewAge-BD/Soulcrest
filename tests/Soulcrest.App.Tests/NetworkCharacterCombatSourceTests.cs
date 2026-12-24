@@ -1,3 +1,5 @@
+using Soulcrest.Core.Daevanion;
+using System.Collections.Immutable;
 using System.Text;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -46,7 +48,8 @@ public sealed class NetworkCharacterCombatSourceTests
         Assert.Equal(12345, state.CurrentCombatScore); Assert.Equal(NetworkCombatSourceStatus.Complete, state.Stats.Status);
         Assert.Equal(9999, state.Stats.Value![193]); Assert.Equal(200, state.Stats.Value[19]);
         Assert.Equal(NetworkCombatSourceStatus.Partial, state.DaevanionBoards.Status);
-        Assert.Single(state.DaevanionBoards.Value!.Boards); Assert.False(state.DaevanionBoards.Value.Boards.ContainsKey(75));
+        // Without spent Ariel points its board is proven empty; Azphel has spent points and no list.
+        Assert.Equal([71, 75], state.DaevanionBoards.Value!.Boards.Keys.Order()); Assert.Empty(state.DaevanionBoards.Value.Boards[75]);
         Assert.Equal(5, state.DaevanionPoints.Value!.Used[1]); Assert.Equal(4, state.DaevanionPoints.Value.Bonus[1]);
         Assert.Null(state.Equipment.Value); Assert.DoesNotContain("SyntheticAlpha", state.ToString());
     }
@@ -124,6 +127,178 @@ public sealed class NetworkCharacterCombatSourceTests
         // A second map change follows the same rule.
         f.Send(Prepare(), 902); f.Send(Own(), 905);
         Assert.Equal(3, f.Network.CombatSnapshot.ArcanaPresets.Value!.Active); Assert.True(f.Network.CombatSnapshot.ArcanaPresets.IsFresh);
+    }
+
+    private static byte[] Node(int id, bool bought = true) => [(byte)(bought ? 0x28 : 0x2B), 0xE2, 0, 0, .. BitConverter.GetBytes(id)];
+
+    [Fact]
+    public void BoughtAndRefundedNodesRefineOnlyAKnownBoardOfTheCurrentLogin()
+    {
+        using var f = new Fixture();
+        f.Send(Node(710034), 0); Assert.Null(f.Network.CombatSnapshot.DaevanionBoards.Value);
+        f.Login();
+        f.Send(Node(710034), 4);
+        var boards = f.Network.CombatSnapshot.DaevanionBoards;
+        Assert.True(boards.IsFresh); Assert.Equal(NetworkCombatSourceStatus.Partial, boards.Status);
+        Assert.Equal([710001, 710034], boards.Value!.Boards[71].Order());
+        f.Send(Node(710034), 5); f.Send(Node(710034, false), 6);
+        Assert.Equal([710001], f.Network.CombatSnapshot.DaevanionBoards.Value!.Boards[71]);
+        // Another connection never changes the own boards; neither does an unproven board.
+        f.Send(Node(710035), 7, "other"); f.Send(Node(720034), 7);
+        Assert.Equal([710001], f.Network.CombatSnapshot.DaevanionBoards.Value!.Boards[71]);
+        Assert.False(f.Network.CombatSnapshot.DaevanionBoards.Value!.Boards.ContainsKey(72));
+    }
+
+    [Fact]
+    public void ZeroSpentPointsProveEmptyBoardsWithoutALoginList()
+    {
+        // Soulcrest started during the game session: a map change brings the own points, but no board list.
+        using var f = new Fixture(); f.Send(Prepare(), 1); f.Send(Own(), 2);
+        Assert.False(f.Network.CombatSnapshot.DaevanionBoards.Value?.Boards.ContainsKey(71) == true);
+        f.Send(Node(710034), 3); Assert.False(f.Network.CombatSnapshot.DaevanionBoards.Value?.Boards.ContainsKey(71) == true);
+        f.Send(UsedPoints(0), 4);
+        var boards = f.Network.CombatSnapshot.DaevanionBoards;
+        Assert.True(boards.IsFresh);
+        Assert.All(new[] { 71, 72, 73, 74 }, id => Assert.Empty(boards.Value!.Boards[id]));
+        // Azphel still has two spent points, so its nodes stay unknown.
+        Assert.DoesNotContain(DaevanionPoints.BoardsOf("Cleric", 3)[0], boards.Value!.Boards.Keys);
+        var start = DaevanionRuleCatalog.NodesOf(DaevanionCatalog.Default.GetBoard("Cleric", "nezekan")!);
+        int first = start.First(r => r.Node.Kind == DaevanionNodeKind.Start).NeighborIds[0];
+        f.Send(UsedPoints(1), 5); f.Send(Node(first), 5);
+        Assert.Equal([first], f.Network.CombatSnapshot.DaevanionBoards.Value!.Boards[71]);
+        // A complete reset only needs the point message, whatever node messages follow.
+        f.Send(UsedPoints(0), 6); Assert.Empty(f.Network.CombatSnapshot.DaevanionBoards.Value!.Boards[71]);
+        f.Send(Node(first, false), 6); Assert.Empty(f.Network.CombatSnapshot.DaevanionBoards.Value!.Boards[71]);
+    }
+
+    // Observed 2026-12-23: the points first, then one message with all nodes instead of one per node.
+    [Fact]
+    public void SeveralNodesBoughtAtOnceKeepTheBoardStateCertain()
+    {
+        using var f = new Fixture(); f.Send(Prepare(), 1); f.Send(Own(), 2); f.Send(UsedPoints(0), 3);
+        var rules = DaevanionRuleCatalog.NodesOf(DaevanionCatalog.Default.GetBoard("Cleric", "nezekan")!).ToDictionary(r => r.Node.Id);
+        int root = rules.Values.Single(r => r.Node.Kind == DaevanionNodeKind.Start).Node.Id;
+        int first = rules[root].NeighborIds[0];
+        int[] nodes = [first, .. rules[first].NeighborIds.Where(id => id != root).Take(2)];
+        ushort cost = (ushort)nodes.Sum(id => rules[id].Cost);
+        bool Certain() => f.Network.CombatSnapshot is { DaevanionBoards: { IsFresh: true, Value: { } state }, DaevanionPoints.Value: { } points }
+            && DaevanionPoints.Matches(state.Boards, points, 71);
+        f.Send(UsedPoints(cost), 4); Assert.False(Certain());
+        f.Send(Batch(71, nodes), 4); Assert.True(Certain());
+        Assert.True(f.Network.CombatSnapshot.DaevanionBoards.Value!.Boards[71].SetEquals(nodes));
+        // Single purchases and refunds continue from there.
+        f.Send(UsedPoints((ushort)(cost - rules[nodes[^1]].Cost)), 5); f.Send(Node(nodes[^1], false), 5); Assert.True(Certain());
+        // A batch that names an active node, or nodes of another board, is not a proven purchase.
+        f.Send(Batch(71, first), 6); Assert.Equal(NetworkCombatSourceStatus.Conflict, f.Network.CombatSnapshot.DaevanionBoards.Status);
+        using var other = new Fixture(); other.Login(); other.Send(Batch(72, 710034), 4);
+        Assert.Equal(NetworkCombatSourceStatus.Conflict, other.Network.CombatSnapshot.DaevanionBoards.Status);
+    }
+
+    [Theory]
+    [InlineData("fits", true)]
+    [InlineData("points", false)]
+    [InlineData("disconnected", false)]
+    [InlineData("foreign-board", false)]
+    [InlineData("known", false)]
+    public void RememberedNodesOnlyReturnWhenTheyFitTheSpentPoints(string variant, bool accepted)
+    {
+        using var f = new Fixture();
+        if (variant == "known") f.Login(); else { f.Send(Prepare(), 1); f.Send(Own(), 2); }
+        var own = f.Network.CombatSnapshot.Character!;
+        var rules = DaevanionRuleCatalog.NodesOf(DaevanionCatalog.Default.GetBoard("Cleric", "nezekan")!).ToDictionary(r => r.Node.Id);
+        int root = rules.Values.Single(r => r.Node.Kind == DaevanionNodeKind.Start).Node.Id;
+        var nodes = new List<int>(); int left = 5;
+        void Walk(int id) { foreach (int next in rules[id].NeighborIds) if (next != root && !nodes.Contains(next) && rules[next].Cost <= left) { nodes.Add(next); left -= rules[next].Cost; Walk(next); } }
+        Walk(root); Assert.Equal(0, left);
+        ushort used = (ushort)(variant == "points" ? 6 : 5);
+        f.Send(UsedPoints(used), 4);
+        IEnumerable<int> offer = variant switch
+        {
+            "disconnected" => rules.Values.Where(r => r.Cost == 1 && !rules[root].NeighborIds.Contains(r.Node.Id)).Take(5).Select(r => r.Node.Id),
+            "foreign-board" => [.. nodes, DaevanionPoints.BoardsOf("Cleric", 2)[0] * 10000 + 1], _ => nodes
+        };
+        Assert.Equal(accepted, f.Network.ResumeDaevanionBoards(own, new Dictionary<byte, ImmutableHashSet<int>> { [1] = [.. offer] }));
+        if (!accepted) { Assert.NotEqual(NetworkLootService.RememberedBoards, f.Network.CombatSnapshot.DaevanionBoards.Source); return; }
+        var boards = f.Network.CombatSnapshot.DaevanionBoards;
+        Assert.Equal(NetworkLootService.RememberedBoards, boards.Source); Assert.True(boards.Value!.Boards[71].SetEquals(nodes));
+        // Live changes continue from it and stay recognizable as based on it.
+        f.Send(UsedPoints((ushort)(5 - rules[nodes[^1]].Cost)), 5); f.Send(Node(nodes[^1], false), 5);
+        Assert.Equal(NetworkLootService.RememberedBoards, f.Network.CombatSnapshot.DaevanionBoards.Source);
+        Assert.DoesNotContain(nodes[^1], f.Network.CombatSnapshot.DaevanionBoards.Value!.Boards[71]);
+        // The last refund arrives after its points and is no contradiction.
+        f.Send(UsedPoints(0), 6); f.Send(Node(nodes[0], false), 6);
+        Assert.True(f.Network.CombatSnapshot.DaevanionBoards.IsFresh); Assert.Empty(f.Network.CombatSnapshot.DaevanionBoards.Value!.Boards[71]);
+        // Refunding a node that should not be active proves the remembered state wrong.
+        f.Send(UsedPoints(1), 7); f.Send(Node(nodes[^1], false), 7);
+        Assert.Equal(NetworkCombatSourceStatus.Conflict, f.Network.CombatSnapshot.DaevanionBoards.Status);
+    }
+
+    // Observed: spent points and score in the same millisecond, the node about 50 ms later.
+    [Theory]
+    [InlineData("buy", 19L)]
+    [InlineData("refund", 19L)]
+    [InlineData("no-score", null)]
+    [InlineData("second-score", null)]
+    [InlineData("two-nodes", null)]
+    [InlineData("late", null)]
+    public void TheScoreOfASingleNodeIsTheChangeThatArrivedWithItsPoints(string variant, long? expected)
+    {
+        using var f = new Fixture(); f.Login();
+        void At2(byte[] message, int ms) => f.Network.ProcessProgressMessage("synthetic-own", message, At.AddSeconds(10).AddMilliseconds(ms));
+        bool buy = variant != "refund";
+        f.Send(Score(20000), 5);
+        if (variant != "no-score") At2(Score(buy ? 20019 : 19981), 0);
+        At2(UsedPoints((ushort)(variant == "two-nodes" ? 7 : buy ? 6 : 4)), 0);
+        if (variant == "second-score") At2(Score(20500), 30);
+        At2(Node(710034, buy), variant == "late" ? 900 : 50);
+        Assert.Equal(expected, f.Network.CombatSnapshot.NodeScore?.Score);
+        if (expected is null) return;
+        Assert.Equal(710034, f.Network.CombatSnapshot.NodeScore!.NodeId);
+        f.Send(Prepare(), 20);
+        Assert.Null(f.Network.CombatSnapshot.NodeScore);
+    }
+
+    [Fact]
+    public void ARefusedNodeChangeLeavesTheBoardsAsTheyAre()
+    {
+        using var f = new Fixture(); f.Login();
+        var before = f.Network.CombatSnapshot.DaevanionBoards;
+        f.Send([0x28, 0xE2, 1, 0, .. BitConverter.GetBytes(710034)], 4);
+        f.Send([0x2B, 0xE2, 1, 0, .. BitConverter.GetBytes(710001)], 4);
+        Assert.Same(before, f.Network.CombatSnapshot.DaevanionBoards);
+        f.Send(Node(710034), 5);
+        Assert.Equal([710001, 710034], f.Network.CombatSnapshot.DaevanionBoards.Value!.Boards[71].Order());
+    }
+
+    [Theory]
+    [InlineData("unknown-node")]
+    [InlineData("length")]
+    [InlineData("gap")]
+    public void UnreadNodeChangesAndGapsEndTheBoardStateUntilTheNextList(string variant)
+    {
+        using var f = new Fixture(); f.Login();
+        if (variant == "gap") f.Network.ProcessProgressGap("synthetic-own", capturedAtUtc: At.AddSeconds(4));
+        else f.Send(variant switch { "unknown-node" => Node(999999), _ => [.. Node(710034), 0] }, 4);
+        Assert.False(f.Network.CombatSnapshot.DaevanionBoards.IsFresh);
+        f.Send(Node(710034), 5);
+        Assert.False(f.Network.CombatSnapshot.DaevanionBoards.IsFresh);
+    }
+
+    [Theory]
+    [InlineData("plain", true, 1)]
+    [InlineData("while-loading", true, 2)]
+    [InlineData("other-character", false, 0)]
+    [InlineData("gap", false, 0)]
+    public void AMapChangeKeepsTheBoardsOfTheSameLogin(string variant, bool fresh, int nodes)
+    {
+        using var f = new Fixture(); f.Login();
+        f.Send(Prepare(), 10); Assert.False(f.Network.CombatSnapshot.DaevanionBoards.IsFresh);
+        if (variant == "while-loading") f.Send(Node(710034), 11);
+        if (variant == "gap") f.Network.ProcessProgressGap("synthetic-own");
+        f.Send(variant == "other-character" ? Own(102, 301) : Own(), 13);
+        var boards = f.Network.CombatSnapshot.DaevanionBoards;
+        Assert.Equal(fresh, boards.IsFresh && boards.Value!.Boards.ContainsKey(71));
+        if (fresh) Assert.Equal(nodes, boards.Value!.Boards[71].Count);
     }
 
     [Fact]
@@ -822,6 +997,8 @@ public sealed class NetworkCharacterCombatSourceTests
     { V(w, 1); w.Write(71); V(w, 1); w.Write(710001); });
     private static byte[] Achievements(bool full, int count) => Packet(full ? (ushort)0x5683 : (ushort)0x5684, w =>
     { V(w, 1); w.Write(123); w.Write(count); w.Write(0L); w.Write((byte)0); if (full) V(w, 0); });
+    private static byte[] Batch(int board, params int[] nodes) => Packet(0xE503, w =>
+    { w.Write((ushort)0); w.Write(board); V(w, (uint)nodes.Length); foreach (var id in nodes) w.Write(id); });
     private static byte[] UsedPoints(ushort normal) => Packet(0xE22E, w =>
     { V(w, 5); w.Write((byte)1); w.Write(normal); w.Write((byte)2); w.Write((ushort)0); w.Write((byte)3); w.Write((ushort)2);
         w.Write((byte)4); w.Write((ushort)0); w.Write((byte)5); w.Write((ushort)0); });

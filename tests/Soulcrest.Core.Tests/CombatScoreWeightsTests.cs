@@ -63,6 +63,56 @@ public sealed class CombatScoreWeightsTests
         Assert.Null(CombatScoreWeights.SkillScore(DaevanionSkillKind.Passive, 3));
         Assert.Null(CombatScoreWeights.SkillScore(DaevanionSkillKind.Active, 1));
         Assert.Null(CombatScoreWeights.SkillScore(DaevanionSkillKind.Active, 21));
+        // User table 2026-12-22: single steps, gaps stay unknown.
+        Assert.Equal([100, 100, 900, 1000, 200], new[] { 11, 15, 16, 20, 21 }.Select(l => CombatScoreWeights.SkillStep(DaevanionSkillKind.Active, l)!.Value));
+        Assert.Equal([100, 200, 200, 200, 300], new[] { 11, 15, 16, 20, 21 }.Select(l => CombatScoreWeights.SkillStep(DaevanionSkillKind.Passive, l)!.Value));
+        Assert.All(new[] { 12, 14, 17, 19, 22 }, l => Assert.Null(CombatScoreWeights.SkillStep(DaevanionSkillKind.Passive, l)));
+    }
+
+    [Fact]
+    public void CommunityStepsOnlyFillGapsAndAgreeWithEveryKnownStep()
+    {
+        Assert.Equal((100, true), CombatScoreWeights.SkillStepOrEstimate(DaevanionSkillKind.Passive, 12));
+        Assert.Equal((200, true), CombatScoreWeights.SkillStepOrEstimate(DaevanionSkillKind.Passive, 18));
+        Assert.Equal((300, false), CombatScoreWeights.SkillStepOrEstimate(DaevanionSkillKind.Passive, 21));
+        Assert.Equal((900, false), CombatScoreWeights.SkillStepOrEstimate(DaevanionSkillKind.Active, 16));
+        Assert.Equal((1000, true), CombatScoreWeights.SkillStepOrEstimate(DaevanionSkillKind.Active, 24));
+        Assert.Null(CombatScoreWeights.SkillStepOrEstimate(DaevanionSkillKind.Passive, 1));
+        Assert.Null(CombatScoreWeights.SkillStepOrEstimate(DaevanionSkillKind.Active, 27));
+        Assert.Equal((600, false), CombatScoreWeights.SkillStepsOrEstimate(DaevanionSkillKind.Passive, 4, 10));
+        Assert.Equal((2200, true), CombatScoreWeights.SkillStepsOrEstimate(DaevanionSkillKind.Passive, 4, 20));
+        Assert.Null(CombatScoreWeights.SkillStepsOrEstimate(DaevanionSkillKind.Active, 2, 30));
+        // The total always has a value, from level 1 up to the last known step.
+        Assert.Equal((0, false, true), CombatScoreWeights.SkillTotal(DaevanionSkillKind.Passive, 1));
+        Assert.Equal((2700, true, true), CombatScoreWeights.SkillTotal(DaevanionSkillKind.Active, 16));
+        Assert.Equal((900, true, true), CombatScoreWeights.SkillTotal(DaevanionSkillKind.Passive, 10));
+        var last = CombatScoreWeights.SkillTotal(DaevanionSkillKind.Active, 26);
+        Assert.Equal((last.Score, true, false), CombatScoreWeights.SkillTotal(DaevanionSkillKind.Active, 28));
+        // The optimizer keeps using own measurements only.
+        Assert.Null(CombatScoreWeights.SkillScore(DaevanionSkillKind.Passive, 12));
+    }
+
+    [Theory]
+    [InlineData("Critical", "5", 35, 42)]
+    [InlineData("HPMax", "100", 20, 21)]
+    [InlineData("MPMax", "50", 13, 14)]
+    [InlineData("Defense", "30", 12, 27)]
+    [InlineData("AdditionalHitResistRate", "1.5", 44, 46)]
+    [InlineData("FixingDamage", "3", 68, 109)]
+    [InlineData("CombatSpeed", "1.5", 640, 640)]
+    public void BoardNodesGetTheRangeOfOwnPurchasesOrWeights(string stat, string amount, long min, long max)
+    {
+        var node = DaevanionCatalog.Default.Boards.SelectMany(b => b.Nodes).First(n => n.Effects is [var e] && e.StatId == stat && e.Amount == amount);
+        Assert.Equal((min, max), CombatScoreWeights.NodeEstimate(node));
+    }
+
+    [Fact]
+    public void NodesWithoutOwnWeightStayUnknown()
+    {
+        string[] bought = ["CriticalResist", "FixingDamage", "CombatSpeed", "CoolTimeDecrease", "AmplifyAllDamage", "DecreaseDamage", "AmplifyCriticalDamage", "AdditionalHitRate"];
+        var nodes = DaevanionCatalog.Default.Boards.SelectMany(b => b.Nodes).ToArray();
+        Assert.All(nodes.Where(n => n.Effects.Any(e => e.StatId is null || CombatScoreWeights.Get(e.StatId) is null && !bought.Contains(e.StatId))), n => Assert.Null(CombatScoreWeights.NodeEstimate(n)));
+        Assert.Null(CombatScoreWeights.NodeEstimate(nodes.First(n => n.Kind == DaevanionNodeKind.Start)));
     }
 
     [Fact]

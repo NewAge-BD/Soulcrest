@@ -1,9 +1,13 @@
 @using Soulcrest.Core.Daevanion
 @using static Soulcrest.App.Services.UiText
 @using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
+@implements IDisposable
+@inject IServiceProvider Provider
 
 <section class="db-workspace sg-boards" data-daevanion-boards>
     <nav class="db-tabs" aria-label="@T("Daevanion-Boards")">
+        <button type="button" class="@(Current is null ? "selected" : "")" data-board-planner-tab
+                aria-pressed="@((Current is null).ToString().ToLowerInvariant())" @onclick="() => _selected = null">Daevanion Board Planner</button>
         @foreach (var board in _boards)
         {
             <button type="button" class="@(board == Current ? "selected" : "")" data-family="@board.FamilyId"
@@ -11,39 +15,55 @@
                     @onclick="() => _selected = board.FamilyId">@board.Name.For(Language)</button>
         }
     </nav>
-    @if (Current is { } current)
+    @if (Current is not { } current)
+    {
+        <BoardPlannerView Planner="Planner" OpenBoard="@(family => _selected = family)" Distribution="Distribution" />
+    }
+    else
     {
         var actual = Character.ClassId == current.ClassId && CombatSourceCategoryPresentation.IsCurrent(Character, Character.ActivatedBoards)
             ? Character.ActivatedBoards.Value?.Boards.GetValueOrDefault(current.Id) : null;
-        <div class="sg-board-layout">
-            <div class="cw-daevanion">
-                <DaevanionBoardSvg Board="current" Language="@Language" EditMode="true" ActualNodeIds="actual" DesiredNodeIds="actual" />
-            </div>
-            <aside>
-                <h3>@current.Name.For(Language)</h3>
-                <p class="db-actual">@(actual == null ? T("Dieses Board wurde noch nicht aktuell erkannt.") : T("Aktuell erkannt") + " · " + current.Nodes.Count(n => actual.Contains(n.Id)))</p>
-                @if (Priorities.Length > 0)
-                {
-                    <h4>Skill Planner · @T("Priorität")</h4>
-                    @foreach (var (id, level) in Priorities)
-                    {
-                        var skill = DaevanionCatalog.Default.GetSkill(id)!;
-                        <div class="sg-prio" data-priority="@(level > 0 ? "high" : "low")">
-                            <img src="@DaevanionCatalog.Default.GetAsset(skill.ImageAssetId)?.Path" alt="" />
-                            <span>@SkillName(id)</span><b>@(level > 0 ? "+" + level : T("Niedrig"))</b>
-                        </div>
-                    }
-                }
-            </aside>
+        var state = Planner.StateOf(current);
+        var route = state is { HasInputs: true, Plan: { } plan } ? plan.NodeIds : null;
+        <div class="bp-bar arc" data-family="@current.FamilyId">
+            <h3>@current.Name.For(Language)</h3>
+            <small class="db-actual">@(actual == null ? T("Dieses Board wurde noch nicht aktuell erkannt.") : T("Aktuell erkannt") + " · " + Nodes(current, actual))</small>
+            @if (route is not null) { <small class="bp-route" data-board-route>@T("Geplante Route") · @Nodes(current, route)</small> }
+            @if (route is not null && actual is not null && actual.Any(id => !route.Contains(id))) { <small class="bp-removed">@T("Aktiviert, aber nicht in der Route")</small> }
+            @if (state?.Busy == true) { <small role="status">@T("Route wird berechnet …")</small> }
+            <button type="button" class="btn" role="switch" data-board-overlay aria-checked="@Planner.OverlayVisible.ToString().ToLowerInvariant()"
+                    @onclick="Planner.ToggleOverlay">@T(Planner.OverlayVisible ? "Overlay an" : "Overlay aus")</button>
         </div>
+        <DaevanionBoardViewer Board="current" Route="route" Actual="actual" Overlay="Planner.OverlayVisible" />
+        @if (Priorities.Length > 0 && DaevanionBoardPlanner.GroupOf(current.FamilyId) == "normal")
+        {
+            <h4>Skill Planner · @T("Priorität")</h4>
+            <div class="bp-prios">
+                @foreach (var (id, level) in Priorities)
+                {
+                    var skill = DaevanionCatalog.Default.GetSkill(id)!;
+                    <div class="sg-prio" data-priority="@(level > 0 ? "high" : "low")">
+                        <img src="@DaevanionCatalog.Default.GetAsset(skill.ImageAssetId)?.Path" alt="" />
+                        <span>@SkillName(id)</span><b>@(level > 0 ? "+" + level : T("Niedrig"))</b>
+                    </div>
+                }
+            </div>
+        }
     }
 </section>
 @code {
     [Parameter, EditorRequired] public CharacterCombatSnapshot Character { get; set; } = null!;
     [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
+    /// <summary>Board family shown first; the planner otherwise.</summary>
+    [Parameter] public string? InitialFamily { get; set; }
     private string? _selected;
+    private bool _disposed;
+    private int _waiting;
+    private DaevanionBoardPlanner? _planner;
+    private DaevanionBoardPlanner Planner => _planner ??= Provider.GetService(typeof(DaevanionBoardPlanner)) as DaevanionBoardPlanner ?? new();
+    private DaevanionDistributionService? Distribution => Provider.GetService(typeof(DaevanionDistributionService)) as DaevanionDistributionService;
     private DaevanionBoard[] _boards = [];
-    private DaevanionBoard? Current => _boards.FirstOrDefault(b => b.FamilyId == _selected) ?? _boards.FirstOrDefault();
+    private DaevanionBoard? Current => _boards.FirstOrDefault(b => b.FamilyId == _selected);
     private (int Id, int Level)[] Priorities => DaevanionCatalog.Default.Skills
         .Where(s => s.ClassId == Draft.ClassId).Select(s => s.Id)
         .Select(id => (Id: id, Level: Level(id))).OrderByDescending(x => x.Level).ToArray();
@@ -52,11 +72,39 @@
         var pin = Draft.Build.For(id);
         return pin.Board ?? (pin.Target.HasValue ? Draft.Solution?.Levels.GetValueOrDefault(id)?.Board ?? 0 : 0);
     }
+    private static int Nodes(DaevanionBoard board, IReadOnlySet<int> ids) => board.Nodes.Count(n => n.Kind != DaevanionNodeKind.Start && ids.Contains(n.Id));
+    protected override void OnInitialized()
+    {
+        _selected = InitialFamily;
+        Planner.Changed += Refresh;
+        if (Distribution is { } distribution) distribution.Changed += Refresh;
+    }
+    // Maxima arrive one by one; many of them share one repaint.
+    private void Refresh()
+    {
+        if (_disposed || Interlocked.Exchange(ref _waiting, 1) == 1) return;
+        _ = InvokeAsync(async () =>
+        {
+            await Task.Delay(60);
+            Volatile.Write(ref _waiting, 0);
+            if (!_disposed) StateHasChanged();
+        });
+    }
     protected override void OnParametersSet()
     {
         var job = Draft.ClassId;
-        if (_boards.FirstOrDefault()?.ClassId == job) return;
-        var boards = DaevanionCatalog.Default.Boards.Where(b => b.ClassId == job).OrderBy(b => b.Id).ToArray();
-        _boards = boards.Length == 0 ? [] : [.. boards, MarchutanBoard.For(boards[0])];
+        if (_boards.FirstOrDefault()?.ClassId != job)
+        {
+            var boards = DaevanionCatalog.Default.Boards.Where(b => b.ClassId == job).OrderBy(b => b.Id).ToArray();
+            _boards = boards.Length == 0 ? [] : [.. boards, MarchutanBoard.For(boards[0])];
+        }
+        Planner.Follow(Draft, Character);
+    }
+    public void Dispose()
+    {
+        _disposed = true;
+        Planner.Changed -= Refresh;
+        if (Distribution is { } distribution) distribution.Changed -= Refresh;
+        Planner.Pause();
     }
 }

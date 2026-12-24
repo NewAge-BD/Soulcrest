@@ -10,7 +10,7 @@ namespace Soulcrest.Ocr.Tests;
 public sealed class DaevanionBoardLocatorTests
 {
     private static readonly IReadOnlyList<DaevanionBoardPattern> Patterns = DaevanionCatalog.Default.Boards
-        .Where(b => b.ClassId == "Cleric")
+        .Where(b => b.ClassId == "Cleric").Append(MarchutanBoard.For(DaevanionCatalog.Default.GetBoard("Cleric", "nezekan")!))
         .Select(b => new DaevanionBoardPattern(b.FamilyId, b.Nodes.Select(n =>
             new DaevanionPatternCell(n.Row, n.Column, n.Kind == DaevanionNodeKind.Start)).ToArray())).ToArray();
 
@@ -63,6 +63,7 @@ public sealed class DaevanionBoardLocatorTests
     [InlineData("triniel")]
     [InlineData("ariel")]
     [InlineData("azphel")]
+    [InlineData("marchutan")]
     public void EveryFamilyUsesOccupiedAndEmptyCellMask(string family)
     {
         using var image = RenderReference(family);
@@ -70,6 +71,22 @@ public sealed class DaevanionBoardLocatorTests
         Assert.Equal(family, result.Family);
         Assert.Equal(Patterns.Single(p => p.Family == family).Cells.Count - 1, result.Nodes.Count);
         Assert.InRange(result.Confidence, .98, 1);
+    }
+
+    [Fact]
+    public void SmallNodesStayVisibleOnTheConfirmedRaster()
+    {
+        // Own game frame 2026-12-24: the first search found all 152 nodes, every following check lost eight of them.
+        using var image = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "daevanion", "marchutan-board.png"));
+        var first = Assert.IsType<DaevanionBoardDetection>(DaevanionBoardLocator.Find(image, Patterns));
+        Assert.Equal("marchutan", first.Family); Assert.Equal(152, first.Nodes.Count);
+        var next = Assert.IsType<DaevanionBoardDetection>(DaevanionBoardLocator.Find(image, Patterns, first, out var metrics));
+        Assert.Equal(DaevanionRecognitionPath.PreferredRaster, metrics.Path); Assert.Equal(152, next.Nodes.Count);
+        // The tolerance never replaces the artwork: a covered node still disappears.
+        var node = first.Nodes.Single(n => n.Row == 1 && n.Column == 2);
+        Cv2.Rectangle(image, node.Bounds, new Scalar(30, 33, 35), -1);
+        var covered = Assert.IsType<DaevanionBoardDetection>(DaevanionBoardLocator.Find(image, Patterns, first));
+        Assert.Equal(151, covered.Nodes.Count); Assert.DoesNotContain(covered.Nodes, n => n.Row == 1 && n.Column == 2);
     }
 
     [Fact]
@@ -401,7 +418,7 @@ public sealed class DaevanionBoardLocatorTests
 
     private static Mat RenderReference(string family, bool inactive = false)
     {
-        var board = DaevanionCatalog.Default.GetBoard("Cleric", family)!;
+        var board = family == "marchutan" ? MarchutanBoard.For(DaevanionCatalog.Default.GetBoard("Cleric", "nezekan")!) : DaevanionCatalog.Default.GetBoard("Cleric", family)!;
         var image = new Mat(1200, 1300, MatType.CV_8UC3, new Scalar(29, 33, 34));
         var assembly = typeof(DaevanionBoardLocator).Assembly;
         foreach (var node in board.Nodes)

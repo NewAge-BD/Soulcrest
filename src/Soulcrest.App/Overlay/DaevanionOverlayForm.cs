@@ -16,6 +16,10 @@ public sealed class DaevanionOverlayForm : Form
     private readonly DaevanionPlanService? _plans;
     private readonly DaevanionBoardEditService? _edits;
     private readonly DaevanionRouteForm _route;
+    private readonly DaevanionDistributionService? _distribution;
+    private readonly DaevanionToggleForm _distributeToggle, _endButton;
+    private readonly DaevanionDistributionPanelForm _panel = new();
+    private Rectangle _controls;
     private readonly System.Windows.Forms.Timer _visibility = new() { Interval = 100 };
     private bool _closed, _placementHidden, _foregroundSuppressed;
     private int _queued;
@@ -24,10 +28,18 @@ public sealed class DaevanionOverlayForm : Form
     internal DaevanionStatRailForm StatRailWindow => _statRail;
     internal DaevanionHighlightForm HighlightWindow => _highlights;
     internal DaevanionRouteForm RouteWindow => _route;
+    internal DaevanionToggleForm DistributeWindow => _distributeToggle;
+    internal DaevanionToggleForm EndWindow => _endButton;
+    internal DaevanionDistributionPanelForm PanelWindow => _panel;
 
     public DaevanionOverlayForm(DaevanionService service, SettingsService settings, DaevanionPlanService? plans = null,
-        DaevanionBoardEditService? edits = null)
+        DaevanionBoardEditService? edits = null, DaevanionDistributionService? distribution = null)
     {
+        _distribution = distribution;
+        _distributeToggle = new(CanToggleNodeContent, DaevanionToggleKind.Distribute);
+        _distributeToggle.Toggled += ToggleDistribution;
+        _endButton = new(CanToggleNodeContent, DaevanionToggleKind.End);
+        _endButton.Toggled += EndDistribution;
         _service = service; _settings = settings; _plans = plans; _edits = edits;
         _toggle = new DaevanionToggleForm(CanToggleNodeContent);
         _toggle.Toggled += ToggleNodeContent;
@@ -37,12 +49,13 @@ public sealed class DaevanionOverlayForm : Form
         _highlights = new DaevanionHighlightForm(CurrentHighlightSource, SelectedStats);
         _animationObservation = _service.RegisterAnimationDiagnostics(() => _highlights.Diagnostics);
         _route = new DaevanionRouteForm(CurrentHighlightSource, classId => _plans?.GetActiveRoute(classId),
-            edit: edits is null ? null : snapshot => edits.ForOverlay(snapshot.Context, snapshot.Board));
+            edit: edits is null ? null : snapshot => edits.ForOverlay(snapshot.Context, snapshot.Board), distribution: Distribution);
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
         _visibility.Tick += (_, _) => CheckVisibility();
         _service.Changed += SchedulePresentation;
         if (_plans is not null) _plans.Changed += SchedulePresentation;
         if (_edits is not null) _edits.Changed += SchedulePresentation;
+        if (_distribution is not null) _distribution.Changed += SchedulePresentation;
     }
     protected override bool ShowWithoutActivation => true;
     protected override CreateParams CreateParams
@@ -80,6 +93,7 @@ public sealed class DaevanionOverlayForm : Form
     private void HideAll()
     {
         HideNodes(); _controlSource = null; _toggle.Suppress(); _statRail.Suppress(); _highlights.Suppress(); _route.Suppress();
+        _distributeToggle.Suppress(); _endButton.Suppress(); _panel.Suppress();
         _service.SetHighlightPlacementStatus(null);
     }
 
@@ -136,15 +150,67 @@ public sealed class DaevanionOverlayForm : Form
     private void RefreshControls(DaevanionSnapshot snapshot)
     {
         RefreshToggle(snapshot);
-        _statRail.Present(snapshot, SelectedStats(), _toggle.Visible ? _toggle.Bounds : Rectangle.Empty,
-            _settings.Current.OverlaysInRecordings);
+        var distribution = Distribution(snapshot);
+        RefreshDistributeToggle(snapshot, distribution);
+        if (distribution is { On: true })
+        {
+            _statRail.Suppress();
+            _service.SetHighlightPlacementStatus(RefreshPanel(snapshot, distribution) ? null
+                : "Rechts neben dem Board ist zu wenig Platz für das Verteilen-Panel.");
+            return;
+        }
+        _panel.Suppress(); _endButton.Suppress();
+        _statRail.Present(snapshot, SelectedStats(), _controls, _settings.Current.OverlaysInRecordings);
         _service.SetHighlightPlacementStatus(_statRail.HasSpace ? null
             : "Rechts neben dem Board ist zu wenig Platz für die Stat-Schalter.");
     }
 
+    private DaevanionDistributionView? Distribution(DaevanionSnapshot snapshot) => _distribution?.ForOverlay(snapshot.Context, snapshot.Board);
+
+    private void RefreshDistributeToggle(DaevanionSnapshot snapshot, DaevanionDistributionView? view)
+    {
+        _controls = _toggle.Visible ? _toggle.Bounds : Rectangle.Empty;
+        if (view is null || _controls.IsEmpty || DaevanionToggleLayout.BoardArea(snapshot.Board, snapshot.Detection) is not { } board)
+        { _distributeToggle.Suppress(); return; }
+        var first = _controls;
+        first.Offset(-snapshot.GameBounds.X, -snapshot.GameBounds.Y);
+        var second = DaevanionToggleLayout.Beside(first, board, snapshot.GameBounds.Size, first.Width * 96 / DaevanionToggleRenderer.LogicalWidth);
+        if (second.IsEmpty) { _distributeToggle.Suppress(); return; }
+        second.Offset(snapshot.GameBounds.Location);
+        _distributeToggle.Present(second, view.On, snapshot.Language, _settings.Current.OverlaysInRecordings);
+        _controls = Rectangle.Union(_controls, second);
+    }
+
+    private bool RefreshPanel(DaevanionSnapshot snapshot, DaevanionDistributionView view)
+    {
+        var content = DaevanionPanelContent.From(view, snapshot.Board.Id, snapshot.Language);
+        var controls = _controls;
+        if (!controls.IsEmpty) controls.Offset(-snapshot.GameBounds.X, -snapshot.GameBounds.Y);
+        DaevanionPanelLayout Layout(int dpi) => DaevanionPanelLayout.Build(content, snapshot.Board, snapshot.Detection, snapshot.GameBounds.Size, controls, dpi);
+        var layout = Layout(96);
+        if (layout.HasSpace && DaevanionToggleLayout.DpiFor(new(snapshot.GameBounds.X + layout.Bounds.X + layout.Bounds.Width / 2,
+            snapshot.GameBounds.Y + layout.Bounds.Y + layout.Bounds.Height / 2)) is var dpi and not 96) layout = Layout(dpi);
+        if (!layout.HasSpace || !_panel.Present(content, layout, snapshot.GameBounds.Location, _settings.Current.OverlaysInRecordings))
+        { _panel.Suppress(); _endButton.Suppress(); return layout.HasSpace; }
+        var button = layout.Button;
+        button.Offset(snapshot.GameBounds.Location);
+        _endButton.Present(button, content.Tone == DaevanionPanelTone.Done, snapshot.Language, _settings.Current.OverlaysInRecordings);
+        return true;
+    }
+
+    private void ToggleDistribution() => ChangeDistribution((service, key, _) => service.Toggle(key), _distributeToggle);
+    private void EndDistribution() => ChangeDistribution((service, key, group) => service.End(key, group), _distributeToggle);
+    private void ChangeDistribution(Action<DaevanionDistributionService, string, string> change, DaevanionToggleForm button)
+    {
+        if (!CanToggleNodeContent() || _distribution is not { } service || service.OwnKey() is not { } key) return;
+        change(service, key, DaevanionBoardPlanner.GroupOf(_controlSource!.Board.FamilyId));
+        Present();
+        if (service.StorageError) button.NotifySaveFailed();
+    }
+
     private void RefreshToggle(DaevanionSnapshot snapshot)
     {
-        if (_controlSource is { } previous && !HasSameBoard(previous, snapshot)) { _toggle.Suppress(); _statRail.Suppress(); }
+        if (_controlSource is { } previous && !HasSameBoard(previous, snapshot)) { _toggle.Suppress(); _statRail.Suppress(); _distributeToggle.Suppress(); _endButton.Suppress(); _panel.Suppress(); }
         _controlSource = snapshot;
         var boardArea = SurfaceBounds(snapshot);
         var dpiPoint = new Point(snapshot.GameBounds.X + boardArea.Right, snapshot.GameBounds.Y + boardArea.Top);
@@ -400,6 +466,8 @@ public sealed class DaevanionOverlayForm : Form
             _animationObservation.Dispose();
             if (_plans is not null) _plans.Changed -= SchedulePresentation;
             if (_edits is not null) _edits.Changed -= SchedulePresentation;
+            if (_distribution is not null) _distribution.Changed -= SchedulePresentation;
+            _distributeToggle.Dispose(); _endButton.Dispose(); _panel.Dispose();
             _toggle.Toggled -= ToggleNodeContent; _controlSource = null; _toggle.Dispose();
             _statRail.StatToggled -= ToggleHighlightedStat; _statRail.ClearRequested -= ClearHighlightedStats;
             _statRail.Dispose(); _highlights.Dispose(); _route.Dispose(); _renderer.Dispose();

@@ -2,6 +2,25 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.21.0 – 2026-12-24
+
+- **New:** Daevanion Board Planner. Choose how many nodes you want for each stat and skill, and
+  Soulcrest plans the route for all boards, including Marchutan. Skills from the Skill Planner come
+  first.
+- **New:** With "Assign in game", the Daevanion overlay shows step by step which node to take next or
+  to refund. Purchases and refunds count right away.
+- **New:** The Daevanion overlay now supports the Marchutan board, too.
+- **New:** Overlay in the Soul Binding menu. It shows which soulbinds to keep and which to replace,
+  with the chance per roll. You can turn it off in the Gear tab.
+- **Improved:** The Arcana overlay also appears in the Extract menu.
+- **Improved:** The Philosopher slot can be turned on or off for each item in the Gear tab. You can
+  confirm worn soulbinds as targets directly, and "Clear targets" resets an item.
+- **Improved:** Manastones in the Gear tab show the color of their tier.
+- **Improved:** Skill Planner shows the Combat Score of each skill at its planned level. Estimated
+  values are marked with ≈.
+- **Improved:** Boards use the full width and can be moved and zoomed with the mouse.
+- **Fixed:** A Philosopher slot target counted as reached when the same soulbind was in a normal slot.
+
 ## 0.20.0 – 2026-12-22
 
 - **New:** Presets per character. Skill Planner, soulbinds, Arcana and accessory targets now belong to

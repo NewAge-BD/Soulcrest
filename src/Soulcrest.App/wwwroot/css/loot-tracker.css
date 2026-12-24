@@ -119,7 +119,7 @@
 .lt-meta { display: flex; align-items: center; gap: 1rem; color: var(--muted); font-size: .75rem; flex-wrap: wrap; }
 .lt-score { display: flex; flex-direction: column; align-items: flex-end; gap: .3rem; flex: none; color: var(--muted); font-size: .68rem; }
 .lt-score strong { color: var(--text); font-size: 1.1rem; font-weight: 550; font-variant-numeric: tabular-nums; }
-.lt-scores { display: grid; grid-template-columns: repeat(2, auto); gap: .45rem 1.4rem; align-items: start; flex: none; }
+.lt-scores { display: grid; grid-template-columns: repeat(2, auto); gap: .45rem 1.4rem; align-items: end; flex: none; }
 .lt-score-caption { grid-column: 1/-1; text-align: right; color: var(--muted); font-size: .61rem; }
 .lt-character-tag { color: #bdded7; border-left: 2px solid #527b70; padding-left: .5rem; overflow-wrap: anywhere; }
 .lt-metrics { display: grid; grid-template-columns: 1.35fr 1fr .85fr .85fr; gap: .75rem; margin-bottom: 1rem; }

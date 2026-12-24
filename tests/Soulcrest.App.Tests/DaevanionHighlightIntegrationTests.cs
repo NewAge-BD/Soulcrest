@@ -150,6 +150,41 @@ public sealed class DaevanionHighlightIntegrationTests
     });
 
     [RequiresFact(TestRequirement.InteractiveDesktop)]
+    public Task MarchutanGetsItsOwnStatListAndKeepsItsSelection() => OnSta(() =>
+    {
+        using var f = new Fixture();
+        f.Settings.Update(settings => settings.DaevanionHighlightedStatIds.AddRange(["Weapon Damage Boost", "invented"]));
+        Assert.Equal(new[] { f.InitialStat, "Weapon Damage Boost" }.Order(StringComparer.Ordinal), f.Settings.Current.DaevanionHighlightedStatIds.Order(StringComparer.Ordinal));
+        f.Publish("marchutan"); f.Form.Present();
+        Assert.True(f.Form.StatRailWindow.Visible); Assert.True(f.Form.HighlightWindow.Visible);
+        Assert.Contains(f.Form.StatRailWindow.RailLayout.Items, item => item.Id == "Weapon Damage Boost" && item.Selected);
+        Assert.DoesNotContain(f.Form.StatRailWindow.RailLayout.Items, item => item.Id == "invented");
+    });
+
+    [RequiresFact(TestRequirement.InteractiveDesktop)]
+    public Task RepeatedFramesOfOneBoardNeverHideTheOverlay() => OnSta(() =>
+    {
+        foreach (var family in new[] { "nezekan", "marchutan" })
+        {
+            using var f = new Fixture();
+            f.Settings.Update(settings => { settings.DaevanionNodeContentVisible = true; settings.DaevanionHighlightedStatIds.Add("Weapon Damage Boost"); });
+            f.Publish(family); f.Form.Present();
+            Form[] windows = [f.Form, f.Form.ToggleWindow, f.Form.StatRailWindow, f.Form.HighlightWindow];
+            var hidden = new List<string>();
+            foreach (var window in windows)
+            {
+                Assert.True(window.Visible, $"{family}: {window.GetType().Name}");
+                window.VisibleChanged += (_, _) => { if (!window.Visible) hidden.Add($"{family}: {window.GetType().Name}"); };
+            }
+            for (var frame = 0; frame < 5; frame++)
+            {
+                f.Publish(family); f.Form.CheckVisibility(); f.Form.Present();
+            }
+            Assert.Empty(hidden);
+        }
+    });
+
+    [RequiresFact(TestRequirement.InteractiveDesktop)]
     public Task BoardSwitchRebuildsTheStatListWhileKeepingGlobalPreferences() => OnSta(() =>
     {
         using var f = new Fixture();
@@ -314,7 +349,7 @@ public sealed class DaevanionHighlightIntegrationTests
         internal DaevanionSnapshot Publish(string family = "nezekan", IReadOnlyList<DaevanionNode>? visibleNodes = null,
             DaevanionNodeAppearance appearance = DaevanionNodeAppearance.Inactive)
         {
-            var board = DaevanionCatalog.Default.GetBoard("Cleric", family)!;
+            var board = DaevanionService.BoardOf("Cleric", family)!;
             const int spacing = 44, nodeSize = 32;
             var minRow = board.Nodes.Min(node => node.Row); var minColumn = board.Nodes.Min(node => node.Column);
             var anchors = (visibleNodes ?? board.Nodes).Select(node => new DaevanionNodeAnchor(node.Row, node.Column,

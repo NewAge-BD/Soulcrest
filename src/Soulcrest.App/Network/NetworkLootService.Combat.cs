@@ -52,6 +52,27 @@ public sealed partial class NetworkLootService
     private static readonly TimeSpan LoginScoreLead = TimeSpan.FromSeconds(1);
     private (string Stream, DateTimeOffset At, long? Before)? _scoreChange;
 
+    // Own recordings 2026-11-03: spent points and the new score arrive together, the node follows 50 to 200 ms later.
+    private static readonly TimeSpan NodeScoreLead = TimeSpan.FromMilliseconds(400), NodeScoreSkew = TimeSpan.FromMilliseconds(20);
+    private (string Stream, DateTimeOffset At, ImmutableDictionary<byte, ushort> Before, ImmutableDictionary<byte, ushort> After)? _pointChange;
+
+    /// <summary>
+    /// The score change of exactly one node. A second score in between, several nodes in one step or an unknown
+    /// earlier score make the share of this node unknown, so nothing is reported.
+    /// </summary>
+    private DaevanionNodeScoreObservation? NodeScore(string stream, byte[] message, DateTimeOffset at, long? current)
+    {
+        var points = _pointChange;
+        _pointChange = null;
+        if (points is not { } spent || _scoreChange is not { Before: { } before } score || current is not { } after
+            || spent.Stream != stream || score.Stream != stream || at < score.At || at < spent.At || at - score.At > NodeScoreLead
+            || (score.At - spent.At).Duration() > NodeScoreSkew
+            || CharacterCombatMessage.TryParseDaevanionNode(message) is not { } node
+            || Soulcrest.Core.Daevanion.DaevanionPoints.CostOf(node.NodeId) is not { Cost: > 0 } price
+            || spent.After.GetValueOrDefault(price.Type) - spent.Before.GetValueOrDefault(price.Type) != (node.Active ? price.Cost : -price.Cost)) return null;
+        return new(node.NodeId, node.Active ? after - before : before - after, at);
+    }
+
     private bool IsLoginScore(string? stream, DateTimeOffset at) =>
         _scoreChange is { } change && change.Stream == stream && at >= change.At && at - change.At <= LoginScoreLead;
 
@@ -61,7 +82,8 @@ public sealed partial class NetworkLootService
     // their keys (own recording 2026-12-22). A login always sends both lists with new keys. The last equipment is
     // therefore resumed only for the same character on the same uninterrupted stream when no such list has arrived.
     private sealed record GearCarry(string Stream, long CharacterId, int ServerId, long Capture, DateTimeOffset At,
-        NetworkCombatDomain<CharacterEquipmentState> Equipment, NetworkCombatDomain<CharacterArcanaPresets> Presets);
+        NetworkCombatDomain<CharacterEquipmentState> Equipment, NetworkCombatDomain<CharacterArcanaPresets> Presets,
+        NetworkCombatDomain<CharacterDaevanionState> Boards);
     private GearCarry? _gearCarry;
 
     private void CarryGear(bool softEntry, DateTimeOffset? at)
@@ -69,7 +91,8 @@ public sealed partial class NetworkLootService
         if (!softEntry) _gearCarry = null;
         else if (_combatSnapshot.Character?.Identity is { } identity)
             _gearCarry = at is { } left && _identityStream is { } stream && !HoldsGear(_loginLists?.Combat)
-                ? new(stream, identity.CharacterId, identity.ServerId, _generation, left, _combatSnapshot.Equipment, _combatSnapshot.ArcanaPresets) : null;
+                ? new(stream, identity.CharacterId, identity.ServerId, _generation, left, _combatSnapshot.Equipment, _combatSnapshot.ArcanaPresets,
+                    _combatSnapshot.DaevanionBoards) : null;
     }
 
     private static bool HoldsGear(NetworkCharacterCombatSnapshot? lists) => lists is not null
@@ -80,11 +103,13 @@ public sealed partial class NetworkLootService
     {
         if (_gearCarry is not { } carry || carry.Stream != stream) return;
         if (opcode is 0x5611 or CharacterArcanaPresetMessage.ListOpcode) _gearCarry = null;
-        else if (opcode is 0x561B or CharacterArcanaPresetMessage.UpdateOpcode or CharacterArcanaPresetMessage.SwitchOpcode)
+        else if (opcode is 0xE226) _gearCarry = carry with { Boards = NetworkCombatDomain<CharacterDaevanionState>.Unknown };
+        else if (opcode is 0x561B or 0xE228 or 0xE22B or 0xE503 or CharacterArcanaPresetMessage.UpdateOpcode or CharacterArcanaPresetMessage.SwitchOpcode)
         {
-            var next = ApplyCombatMessage(NetworkCharacterCombatSnapshot.Empty with { Equipment = carry.Equipment, ArcanaPresets = carry.Presets },
+            var next = ApplyCombatMessage(NetworkCharacterCombatSnapshot.Empty with { Equipment = carry.Equipment, ArcanaPresets = carry.Presets,
+                    DaevanionBoards = carry.Boards },
                 null, opcode, message, at, _progressSequence);
-            _gearCarry = carry with { Equipment = next.Equipment, Presets = next.ArcanaPresets };
+            _gearCarry = carry with { Equipment = next.Equipment, Presets = next.ArcanaPresets, Boards = next.DaevanionBoards };
         }
     }
 
@@ -99,7 +124,9 @@ public sealed partial class NetworkLootService
         return snapshot with
         {
             Equipment = carry.Equipment.IsFresh ? carry.Equipment with { Sequence = sequence } : snapshot.Equipment,
-            ArcanaPresets = carry.Presets.IsFresh ? carry.Presets with { Sequence = sequence } : snapshot.ArcanaPresets
+            ArcanaPresets = carry.Presets.IsFresh ? carry.Presets with { Sequence = sequence } : snapshot.ArcanaPresets,
+            DaevanionBoards = carry.Boards.IsFresh && (pending is null || pending.DaevanionBoards.Status == NetworkCombatSourceStatus.Unknown)
+                ? carry.Boards with { Sequence = sequence } : snapshot.DaevanionBoards
         };
     }
 
@@ -145,6 +172,7 @@ public sealed partial class NetworkLootService
         (OwnCharacterContext, long?)? revoked = _combatSnapshot.Character is { } leaving && at is { } entering
             && IsLoginScore(_identityStream, entering) ? (leaving, _scoreChange!.Value.Before) : null;
         _scoreChange = null;
+        _pointChange = null;
         ResetPantheonContext();
         var previousAchievementOwner = _combatSnapshot.Character ?? _achievementSnapshot?.Character;
         _combatOwnQualified = false;
@@ -161,7 +189,7 @@ public sealed partial class NetworkLootService
         else _titleOwnershipTransitionStartedAt ??= at;
         _combatSnapshot = _combatSnapshot with
         {
-            Character = null, CurrentCombatScore = null, RevokedCombatScore = revoked, CharacterLevel = null, CombatLevel = null, ConquerorLevel = null,
+            Character = null, NodeScore = null, CurrentCombatScore = null, RevokedCombatScore = revoked, CharacterLevel = null, CombatLevel = null, ConquerorLevel = null,
             Generation = _progressGeneration, Stats = Stale(_combatSnapshot.Stats),
             CraftingProficiencies = Stale(_combatSnapshot.CraftingProficiencies),
             DaevanionBoards = Stale(_combatSnapshot.DaevanionBoards), Titles = Stale(_combatSnapshot.Titles),
@@ -245,6 +273,7 @@ public sealed partial class NetworkLootService
             };
         }
         snapshot = ResumeGear(snapshot, candidate?.Combat ?? lists?.Combat, own, sequence);
+        snapshot = ProveEmptyBoards(snapshot, own.ObservedAt.Value, sequence);
         if (snapshot.Equipment is { IsFresh: true, Value: {} gear } &&
             !GearHistory.Compatible(snapshot.ClassId, gear.Items))
             snapshot = snapshot with { Equipment = NetworkCombatDomain<CharacterEquipmentState>.Unknown,
@@ -303,7 +332,7 @@ public sealed partial class NetworkLootService
     }
 
     private static bool IsCombatOpcode(ushort opcode) => opcode is
-        0x3649 or 0x364A or 0x3656 or 0x8D00 or 0xE226 or 0xE22E or 0x5672 or 0x5676 or 0x5679 or 0x5683 or 0x5684 or 0x5686 or 0x5611 or 0x561B or 0x9000 or 0x9018 or 0x901A
+        0x3649 or 0x364A or 0x3656 or 0x8D00 or 0xE226 or 0xE228 or 0xE22B or 0xE22E or 0xE503 or 0x5672 or 0x5676 or 0x5679 or 0x5683 or 0x5684 or 0x5686 or 0x5611 or 0x561B or 0x9000 or 0x9018 or 0x901A
         or CharacterArcanaPresetMessage.ListOpcode or CharacterArcanaPresetMessage.UpdateOpcode or CharacterArcanaPresetMessage.SwitchOpcode;
 
     /// <summary>Called under the shared dispatch gate; this method has no callbacks or capture of its own.</summary>
@@ -314,7 +343,7 @@ public sealed partial class NetworkLootService
         if (own is null) RefineGearCarry(stream, opcode, message, at);
         // A spent-point update never grants its own authority or supplies a provisional login
         // baseline. Only the complete current Own establishes the matching bonus map and epoch.
-        if (opcode is 0xE22E or 0x8D00 or 0x5686 or 0x5676 or 0x9018 or 0x901A
+        if (opcode is 0xE22E or 0xE228 or 0xE22B or 0xE503 or 0x8D00 or 0x5686 or 0x5676 or 0x9018 or 0x901A
             or CharacterArcanaPresetMessage.UpdateOpcode or CharacterArcanaPresetMessage.SwitchOpcode && own is null) return false;
         // Observed login order: Entry -> titles/achievements/boards/inventory -> Prepare -> pets -> Own.
         // These prefixes remain provisional, bounded and transport-bound until a matching full Own.
@@ -370,11 +399,62 @@ public sealed partial class NetworkLootService
         if (pending is not null) pending.Combat = next;
         else
         {
+            if (opcode == 0xE22E)
+                _pointChange = snapshot.DaevanionPoints is { IsFresh: true, Value: { } old } && next.DaevanionPoints is { IsFresh: true, Value: { } now }
+                    ? (stream, at, old.Used, now.Used) : null;
+            if (opcode is 0xE228 or 0xE22B && NodeScore(stream, message, at, next.CurrentCombatScore) is { } nodeScore)
+                next = next with { NodeScore = nodeScore };
             RememberTitleOwnership(snapshot.TitleOwnership, next.TitleOwnership, stream);
             _combatSnapshot = next with { Sequence = sequence, ObservedAt = snapshot.ObservedAt is { } previous && previous > at ? previous : at };
             ObserveAchievementChange(snapshot.Achievements, opcode, at);
         }
         return true;
+    }
+
+    internal const string RememberedBoards = "own-daevanion-remembered", EmptyBoards = "own-daevanion-empty-pool";
+
+    /// <summary>No spent points of a type prove that its boards hold no node, even without a board list from a login.</summary>
+    private static NetworkCharacterCombatSnapshot ProveEmptyBoards(NetworkCharacterCombatSnapshot state, DateTimeOffset at, long sequence)
+    {
+        if (state.ClassId is not { Length: > 0 } job || state.DaevanionPoints is not { IsFresh: true, Value: { } points } || IsOlder(state.DaevanionBoards, at)) return state;
+        bool fresh = state.DaevanionBoards is { IsFresh: true, Value: not null };
+        var known = fresh ? state.DaevanionBoards.Value!.Boards : ImmutableDictionary<int, ImmutableHashSet<int>>.Empty;
+        var next = known;
+        foreach (byte type in points.Used.Where(u => u.Value == 0).Select(u => u.Key))
+            foreach (int board in Soulcrest.Core.Daevanion.DaevanionPoints.BoardsOf(job, type))
+                if (!next.TryGetValue(board, out var nodes) || nodes.Count > 0) next = next.SetItem(board, []);
+        return ReferenceEquals(next, known) ? state : state with { DaevanionBoards = Observed(new CharacterDaevanionState(next), at, sequence,
+            fresh ? state.DaevanionBoards.Source : EmptyBoards, NetworkCombatSourceStatus.Partial) };
+    }
+
+    public bool ResumeDaevanionBoards(OwnCharacterContext own, IReadOnlyDictionary<byte, ImmutableHashSet<int>> remembered)
+    {
+        lock (_gate)
+        {
+            var state = _combatSnapshot;
+            if (!ReferenceEquals(state.Character, own) || !_combatOwnQualified || state.ClassId is not { Length: > 0 } job
+                || state.DaevanionPoints is not { IsFresh: true, Value: { } points, ObservedAt: { } at }) return false;
+            bool fresh = state.DaevanionBoards is { IsFresh: true, Value: not null };
+            var boards = fresh ? state.DaevanionBoards.Value!.Boards : ImmutableDictionary<int, ImmutableHashSet<int>>.Empty;
+            bool resumed = false;
+            foreach (var (type, nodes) in remembered)
+            {
+                var ids = Soulcrest.Core.Daevanion.DaevanionPoints.BoardsOf(job, type);
+                if (ids.Count == 0 || ids.Any(boards.ContainsKey) || nodes.Any(id => Soulcrest.Core.Daevanion.DaevanionPoints.BoardOf(id) is not { } board || !ids.Contains(board))) continue;
+                var pool = ids.ToImmutableDictionary(b => b, b => nodes.Where(id => Soulcrest.Core.Daevanion.DaevanionPoints.BoardOf(id) == b).ToImmutableHashSet());
+                if (!Soulcrest.Core.Daevanion.DaevanionPoints.Matches(pool, points, ids[0])
+                    || pool.Any(b => !Soulcrest.Core.Daevanion.DaevanionPoints.IsConnected(b.Key, b.Value))) continue;
+                boards = boards.SetItems(pool);
+                resumed = true;
+            }
+            if (!resumed) return false;
+            var sequence = ++_progressSequence;
+            if (fresh && state.DaevanionBoards.ObservedAt > at) at = state.DaevanionBoards.ObservedAt.Value;
+            _combatSnapshot = state with { Sequence = sequence, DaevanionBoards = Observed(new CharacterDaevanionState(boards), at, sequence,
+                RememberedBoards, NetworkCombatSourceStatus.Partial) };
+            SafeEvent.Raise(Changed, "Gemerkte Daevanion-Boards");
+            return true;
+        }
     }
 
     private static bool IsOlder<T>(NetworkCombatDomain<T> domain, DateTimeOffset at) where T : class =>
@@ -424,6 +504,36 @@ public sealed partial class NetworkLootService
                 if (boards is null) return state with { DaevanionBoards = Conflict(state.DaevanionBoards) };
                 // E226 proves each included board's node set; missing board IDs stay unknown.
                 return state with { DaevanionBoards = Observed(boards, at, sequence, "own-daevanion-board-lists", NetworkCombatSourceStatus.Partial) };
+            case 0xE228:
+            case 0xE22B:
+            case 0xE503:
+                if (IsOlder(state.DaevanionBoards, at) || state.DaevanionBoards is not { IsFresh: true, Value: { } activated }
+                    || CharacterCombatMessage.IsRefusedDaevanionChange(message)) return state;
+                bool remembered = state.DaevanionBoards.Source == RememberedBoards;
+                var node = CharacterCombatMessage.TryParseDaevanionNode(message);
+                var batch = CharacterCombatMessage.TryParseDaevanionBatch(message);
+                IReadOnlyList<int> ids = node is null ? batch?.NodeIds ?? [] : [node.NodeId];
+                bool bought = node?.Active ?? true;
+                if (ids.Count == 0 || Soulcrest.Core.Daevanion.DaevanionPoints.BoardOf(ids[0]) is not { } changedBoard
+                    || batch is not null && (batch.BoardId != changedBoard || ids.Any(id => Soulcrest.Core.Daevanion.DaevanionPoints.BoardOf(id) != changedBoard)))
+                    return state with { DaevanionBoards = Conflict(state.DaevanionBoards) };
+                if (!activated.Boards.TryGetValue(changedBoard, out var nodes))
+                {
+                    // A list omits boards that were never opened. Only an exact point balance proves such a board empty.
+                    if (!bought || !state.DaevanionPoints.IsFresh
+                        || !Soulcrest.Core.Daevanion.DaevanionPoints.Matches(activated.Boards.SetItem(changedBoard, [.. ids]), state.DaevanionPoints.Value, changedBoard)) return state;
+                    nodes = [];
+                }
+                var altered = bought ? nodes.Union(ids) : nodes.Except(ids);
+                // Only batches of purchases are proven. One that names an active node must mean something else.
+                if (batch is not null && altered.Count != nodes.Count + ids.Count) return state with { DaevanionBoards = Conflict(state.DaevanionBoards) };
+                // A remembered state may be outdated. A change that is impossible from it proves that. The refund that empties
+                // a pool follows its points, which have already emptied the boards.
+                bool emptied = !bought && nodes.Count == 0 && Soulcrest.Core.Daevanion.DaevanionPoints.Matches(activated.Boards, state.DaevanionPoints.Value, changedBoard);
+                if (remembered && !emptied && (altered.Count == nodes.Count || !Soulcrest.Core.Daevanion.DaevanionPoints.IsConnected(changedBoard, altered)))
+                    return state with { DaevanionBoards = Conflict(state.DaevanionBoards) };
+                return state with { DaevanionBoards = Observed(new CharacterDaevanionState(activated.Boards.SetItem(changedBoard, altered)),
+                    at, sequence, remembered ? RememberedBoards : "own-daevanion-node-update", state.DaevanionBoards.Status) };
             case 0xE22E:
                 if (IsOlder(state.DaevanionPoints, at)) return state;
                 var used = CharacterCombatMessage.TryParseUsedDaevanionPoints(message);
@@ -431,8 +541,8 @@ public sealed partial class NetworkLootService
                 if (!state.DaevanionPoints.IsFresh || state.DaevanionPoints.Value is not { } points) return state;
                 // Same qualified own generation only. Preserve its independently observed bonus
                 // values; spent values cannot establish Free, Total or a new bonus-point source.
-                return state with { DaevanionPoints = Observed(points with { Used = used.Used }, at, sequence,
-                    "own-used-daevanion-point-map", state.DaevanionPoints.Status) };
+                return ProveEmptyBoards(state with { DaevanionPoints = Observed(points with { Used = used.Used }, at, sequence,
+                    "own-used-daevanion-point-map", state.DaevanionPoints.Status) }, at, sequence);
             case 0x5672:
                 if (IsOlder(state.WingOwnership, at)) return state;
                 var wings = CharacterWingMessage.TryParseList(message);

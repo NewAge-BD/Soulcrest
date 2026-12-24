@@ -365,7 +365,7 @@ public static class DiagnosticContributors
             "combat-arcana" or "combat-skill-planner" => Existing<ArcanaDraft>() is not { } draft ? Missing() : draft.Health is { } health
                 ? Result(health.Valid ? DiagnosticStatus.Healthy : DiagnosticStatus.Warning,
                     ("cards", health.Cards), ("skills", health.Skills), ("goals", health.Goals), ("elapsedMs", health.ElapsedMs),
-                    ("manualClass", draft.Selection.Length > 0), ("panelOverlay", draft.PanelOverlayEnabled),
+                    ("manualClass", draft.Selection.Length > 0), ("automaticSkillSlots", draft.HasAutomaticSlots), ("panelOverlay", draft.PanelOverlayEnabled),
                     ("panelStage", draft.PanelHealth?.Stage), ("panelReads", draft.PanelHealth?.Reads),
                     ("panelRows", draft.PanelHealth?.Rows), ("panelLevelsRead", draft.PanelHealth?.Levels),
                     ("panelMisses", draft.PanelHealth?.Misses), ("panelWidth", draft.PanelHealth?.Width),
@@ -377,6 +377,7 @@ public static class DiagnosticContributors
             "character" => Character(), "combat-skills" => Skills(),
             "crafting-calculator" or "crafting-dependency-map" => Crafting(),
             "item-name-colors" => ItemNameColors(),
+            "combat-board-planner" => BoardPlanner(),
             "combat-daevanion" => Daevanion(), "combat-genus-insight" => Genus(),
             "combat-genus-favorites" => GenusInsightFavoriteDiagnostics.Capture(Existing<GenusInsightFavoriteService>(), DateTimeOffset.UtcNow),
             "combat-achievements" => Achievements(), "combat-pantheon" => Pantheon(),
@@ -870,10 +871,18 @@ public static class DiagnosticContributors
                     ("ownedWingsMissingInCatalogue", snapshot.WingOwnership.Value?.Wings.Keys.Count(id => Components.CombatWingDisplayCatalog.Default.Find(id) is null)),
                     ("equipmentStatus", EnumValue(snapshot.EquippedWing.Status)), ("equipmentFresh", snapshot.EquippedWing.IsFresh)),
                 "combat-gear" => Domain(snapshot.Equipment, ("equipmentItems", snapshot.Equipment.Value?.Items.Length),
+                    ("plannedPieces", Existing<ArcanaDraft>()?.Build.Gear.Count),
+                    ("plannedTargets", Existing<ArcanaDraft>()?.Build.Gear.Values.Sum(gear => gear.All.Count(line => line != "-"))),
+                    ("philosopherSlotsActivated", Existing<ArcanaDraft>()?.Build.Gear.Values.Count(gear => gear.Philosopher is not (null or "-"))),
+                    ("wornPhilosopherRolls", snapshot.Equipment.Value?.Items.Count(Components.GearPresentation.HasPhilosopher)),
                     ("unidentifiedItems", snapshot.Equipment.Value is { } worn
                         ? Components.GearPresentation.UnidentifiedItems(worn.Items) : null),
                     ("unknownRollStats", snapshot.Equipment.Value is { } equipment
                         ? Components.GearPresentation.UnknownStats(equipment.Items.Select(item => item.Detail)) : null),
+                    ("soulbindOverlay", Existing<ArcanaDraft>()?.SoulbindOverlayEnabled), ("soulbindStage", Existing<ArcanaDraft>()?.SoulbindHealth?.Stage),
+                    ("soulbindShown", Existing<ArcanaDraft>()?.SoulbindHealth?.Reads), ("soulbindMisses", Existing<ArcanaDraft>()?.SoulbindHealth?.Misses),
+                    ("soulbindRows", Existing<ArcanaDraft>()?.SoulbindHealth?.Rows), ("soulbindWidth", Existing<ArcanaDraft>()?.SoulbindHealth?.Width),
+                    ("soulbindHeight", Existing<ArcanaDraft>()?.SoulbindHealth?.Height),
                     ("abnormalStatus", EnumValue(snapshot.Abnormals.Status)), ("abnormalsFresh", snapshot.Abnormals.IsFresh)),
                 "combat-pets" => Domain(snapshot.Pets, ("collectionAvailable", Existing<ProgressService>() is not null)),
                 "combat-titles" => Domain(snapshot.Titles, ("ownedTitles", snapshot.TitleOwnership.Value?.Count),
@@ -891,6 +900,28 @@ public static class DiagnosticContributors
             return Result(!snapshot.IsKnown ? DiagnosticStatus.Waiting : snapshot.IsFresh ? DiagnosticStatus.Healthy : DiagnosticStatus.Warning,
                 ("known", snapshot.IsKnown), ("fresh", snapshot.IsFresh), ("skillCount", snapshot.Skills.Count),
                 ("ownProfileBound", snapshot.ProfileId is not null), ("observedAtUtc", snapshot.ObservedAt?.ToUniversalTime()));
+        }
+
+        private DiagnosticResult BoardPlanner()
+        {
+            if (Existing<DaevanionBoardPlanner>() is not { } planner) return Missing();
+            var states = DaevanionBoardPlanner.GroupIds.Select(planner.State).ToArray();
+            // Routes only exist while somebody uses the planner; a diagnosis never starts one.
+            bool calculated = states.Any(s => s.Plan is not null);
+            return Result(planner.StorageError || states.Any(s => s.Failed) ? DiagnosticStatus.Warning
+                    : !calculated || states.Any(s => s.Busy) ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy,
+                [("storageError", planner.StorageError), ("distributionTargets", Existing<DaevanionDistributionService>()?.Targets),
+                 ("distributionStorageError", Existing<DaevanionDistributionService>()?.StorageError),
+                 ("nodeScoresMeasured", Existing<DaevanionNodeScoreService>()?.Measured), ("nodeScoresStorageError", Existing<DaevanionNodeScoreService>()?.StorageError),
+                 ("ownBoardsFresh", Existing<CharacterCombatStateService>()?.Snapshot.ActivatedBoards.IsFresh), ("ownBoardsSource", Existing<CharacterCombatStateService>()?.Snapshot.ActivatedBoards.Source),
+                 ("rememberedBoardCharacters", Existing<DaevanionBoardMemory>()?.Characters), ("boardMemoryStorageError", Existing<DaevanionBoardMemory>()?.StorageError), ("overlayVisible", planner.OverlayVisible), ("statTargets", planner.Targets), ("skillNodeTargets", planner.SkillTargets),
+                 .. states.Where(s => s.Group.Id.Length > 0).SelectMany(s => new (string, object?)[]
+                 {
+                     (s.Group.Id + "Boards", s.Group.Boards.Count), (s.Group.Id + "PointsKnown", s.Points.HasValue),
+                     (s.Group.Id + "Cost", s.Plan?.Cost), (s.Group.Id + "MissingPoints", s.Missing),
+                     (s.Group.Id + "SkillsReached", s.Plan?.SkillsReached), (s.Group.Id + "Maxima", s.Maxima.Count),
+                     (s.Group.Id + "Busy", s.Busy), (s.Group.Id + "Failed", s.Failed)
+                 })]);
         }
 
         private DiagnosticResult Daevanion()

@@ -91,9 +91,7 @@
     private IEnumerable<DaevanionStat> SelectedBoardStats(DaevanionBoard board)
     {
         var selected = Settings.Current.DaevanionHighlightedStatIds.ToHashSet(StringComparer.Ordinal);
-        var present = board.Nodes.Where(node => node.Kind == DaevanionNodeKind.Stat).SelectMany(node => node.Effects)
-            .Select(effect => effect.StatId).ToHashSet(StringComparer.Ordinal);
-        return Catalog.Stats.Where(stat => present.Contains(stat.Id) && selected.Contains(stat.Id));
+        return DaevanionStatRailLayout.StatsFor(board).Where(stat => selected.Contains(stat.Id));
     }
     private void ClearHighlights()
     {
