@@ -64,6 +64,7 @@
                 <div class="sp-name">
                     <img alt="" src="@Catalog.GetAsset(skill.ImageAssetId)?.Path" />
                     <strong>@name</strong>
+                    <button type="button" class="si-open" data-skill-info-open="@id" title="@T("Skillbeschreibung")" aria-label="@(name + ": " + T("Skillbeschreibung"))" @onclick="() => _info = (skill, level)">?</button>
                     <span>@T("Max.") <b>@(max?.ToString() ?? "…")</b></span>
                 </div>
                 <div class="sp-target">
@@ -84,6 +85,16 @@
                             <button data-milestone="@mark" disabled="@(max < mark)" class="@(reached ? "met" : "")"
                                 @onclick="() => SetTarget(id, mark)">@(reached ? "✓" : "◇") @mark</button>
                         }
+                    </div>
+                }
+                @if (kind == DaevanionSkillKind.Active)
+                {
+                    var own = Draft.Cooldowns.TryGetValue(id, out var entered) ? entered : (decimal?)null;
+                    <div class="sp-target sp-cooldown" title="@CooldownHint">
+                        <label for="@($"cooldown-{id}")">@T("Abklingzeit") (s)</label>
+                        <input @key="@((own, _cooldownRevision))" id="@($"cooldown-{id}")" type="number" min="0" max="@ArcanaDraft.MaximumCooldown" step="any" data-cooldown="@id"
+                               placeholder="@Seconds(Texts.Get(id)?.Cooldown(level))" value="@Seconds(own)" @onchange="e => EnterCooldown(id, e)" />
+                        <button type="button" disabled="@(own is null)" title="@T("Eigene Abklingzeit entfernen")" aria-label="@(name + ": " + T("Eigene Abklingzeit entfernen"))" @onclick="() => Draft.SetCooldown(id, null)">×</button>
                     </div>
                 }
                 <div class="sp-pins">
@@ -112,14 +123,36 @@
         }
         </div>
     }
+    @if (_info is var (described, planned))
+    {
+        <SkillInfoDialog @key="described.Id" Skill="described" Info="Texts.Get(described.Id)" Planned="planned" CooldownPercent="CooldownPercent" Closed="() => _info = null" />
+    }
 </section>
 
 @code {
     [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
     [Parameter] public string? DetectedClass { get; set; }
     [Parameter] public EventCallback OpenGear { get; set; }
+    /// <summary>The own character's signed cooldown stat in percent, null when unknown or for another class.</summary>
+    [Parameter] public decimal? CooldownPercent { get; set; }
+    [Parameter] public SkillInfoCatalog Texts { get; set; } = SkillInfoCatalog.Default;
+    private (DaevanionSkill Skill, int Level)? _info;
     private static string Score((int Score, bool Estimated) value) => new DaevanionNodeScore(value.Score, value.Score, Estimated: value.Estimated).Text(Language);
     private static DaevanionCatalog Catalog => DaevanionCatalog.Default;
+    private int _cooldownRevision;
+    private string CooldownHint => Draft.ActivePreset is { } preset ? F("Wird sofort im Preset „{0}“ gespeichert. Leer gilt der Grundwert.", preset.Name)
+        : T("Wird mit dem Plan gespeichert. Leer gilt der Grundwert.");
+    // Number fields use the invariant form in every language.
+    private static string? Seconds(decimal? value) => value?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    private void EnterCooldown(int id, ChangeEventArgs args)
+    {
+        // A refused entry can equal the old value; the new key replaces the typed text in the field.
+        _cooldownRevision++;
+        var text = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(text)) Draft.SetCooldown(id, null);
+        else if (decimal.TryParse(text, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var seconds))
+            Draft.SetCooldown(id, seconds);
+    }
     protected override void OnInitialized() => Draft.ShowMaxima();
     private void SelectClass(ChangeEventArgs args) => Draft.Select(args.Value?.ToString() ?? "", DetectedClass);
     private static (int, string, int?, int?, int)[] Sources(SkillInput pin, SkillAllocation? row, DaevanionSkillKind kind) =>

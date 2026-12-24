@@ -8,7 +8,7 @@ function shown(value) {
     return number(amount) + (unit ? (german ? ' ' : '') + unit : '') + (share ? ` (+${number(share)}${german ? ' ' : ''}% ${T('Angriff')})` : '');
 }
 /** Values that change with the skill level are lists starting at level 1. */
-const at = (value, level) => Array.isArray(value) ? value[Math.max(level, 1) - 1] : value;
+export const at = (value, level) => Array.isArray(value) ? value[Math.min(Math.max(level, 1), value.length) - 1] : value;
 const time = seconds => shown(seconds >= 60 && seconds % 60 === 0 ? seconds / 60 + 'min' : seconds + 's');
 /** Splits a game text at its values, so that they can stand out. */
 const filled = (text, values, level) => text.split(/\{(\d+)\}/).map((part, i) => i % 2 ? html`<b>${shown(at(values[part], level))}</b>` : part);

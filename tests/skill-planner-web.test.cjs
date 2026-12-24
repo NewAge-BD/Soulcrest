@@ -101,13 +101,13 @@ test('plan links survive the round trip and foreign content is reduced to a vali
     const { cleanPlan, encodePlan, decodePlan, emptyPlan } = await load('share.js');
     const job = 'Assassin', [skill] = jobOf(job).skills;
     const plan = { build: { skills: { [skill.id]: { target: 20, board: 2 } }, gear: { weapon: { item: '', lines: ['', 'Attack', String(skill.id)], philosopher: '' } }, held: { weapon: [skill.id, 0, 0, 0] } },
-        sets: { Bell: 'vigor' }, boards: { stats: { normal: { ['skill:' + skill.id]: 2 } }, points: { normal: 90 }, manual: {} } };
+        sets: { Bell: 'vigor' }, cooldowns: { [skill.id]: 12.5 }, boards: { stats: { normal: { ['skill:' + skill.id]: 2 } }, points: { normal: 90 }, manual: {} } };
     assert.deepEqual(await decodePlan(catalog, await encodePlan(job, plan)), { job, plan });
     assert.equal(await decodePlan(catalog, 'broken'), null);
     assert.equal(await decodePlan(catalog, await encodePlan('Nobody', plan)), null);
     for (const raw of [null, 5, [], { build: 7, sets: [], boards: 'x' }]) assert.deepEqual(cleanPlan(catalog, job, raw), emptyPlan());
     const hostile = cleanPlan(catalog, job, { build: { skills: { [skill.id]: { target: '<img>' }, 1: { target: 5 } }, gear: { weapon: { item: '<b>', lines: ['<script>', 'Attack', 'Attack'] }, nowhere: { lines: [] } } },
-        sets: { Bell: 'nothing' }, boards: { stats: { normal: { x: 3 } }, points: { marchutan: 9999, ariel: -1 }, level: 1000 } });
+        sets: { Bell: 'nothing' }, cooldowns: { [skill.id]: '<b>', [jobOf(job).skills[1].id]: -1, [jobOf(job).skills[2].id]: 99999, 1: 5 }, boards: { stats: { normal: { x: 3 } }, points: { marchutan: 9999, ariel: -1 }, level: 1000 } });
     // Too many points become the most the game gives, so older plans keep working.
     assert.deepEqual(hostile, { ...emptyPlan(), boards: { stats: {}, points: { marchutan: 180 }, manual: {} }, build: { skills: {}, gear: { weapon: { item: '', lines: ['-', 'Attack', '-'] } } } });
 });

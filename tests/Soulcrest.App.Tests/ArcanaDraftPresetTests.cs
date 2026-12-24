@@ -73,6 +73,43 @@ public sealed class ArcanaDraftPresetTests
     }
 
     [Fact]
+    public async Task AnEnteredCooldownIsSavedInTheSelectedPresetAtOnceWithoutItsOtherChanges()
+    {
+        using var folder = new ArcanaDraftTests.TempFolder();
+        var path = Path.Combine(folder.FullName, "planner.json");
+        var draft = new ArcanaDraft(path);
+        draft.FollowCharacter("profile-a", 1, "Cleric");
+        await Plan(draft, 4);
+        Assert.True(draft.SetCooldown(Skill, 30));
+        Assert.True(draft.PlanUnsaved);
+        Assert.True(draft.AddPreset("PvE"));
+        Assert.True(draft.AddPreset("PvP"));
+        Assert.True(draft.SetCooldown(Skill, 12.345m));
+        Assert.False(draft.PresetChanged);
+        // Other unsaved changes stay unsaved.
+        await Plan(draft, 1);
+        Assert.True(draft.SetCooldown(Skill, 11.5m));
+        Assert.True(draft.PresetChanged);
+        Assert.Equal(4, draft.ActivePreset!.Build.For(Skill).Arcana);
+        foreach (var refused in new[] { -1m, ArcanaDraft.MaximumCooldown + 1 }) Assert.False(draft.SetCooldown(Skill, refused));
+        Assert.False(draft.SetCooldown(1, 5));
+
+        var restored = new ArcanaDraft(path);
+        restored.FollowCharacter("profile-a", 1, "Cleric");
+        Assert.Equal(11.5m, restored.Cooldowns[Skill]);
+        Assert.Equal([30m, 11.5m], restored.Presets.Select(p => p.Cooldowns![Skill]));
+        await restored.LoadPreset(restored.Presets[0].Id);
+        Assert.Equal(30, restored.Cooldowns[Skill]);
+        Assert.False(restored.PresetChanged);
+        Assert.True(restored.SetCooldown(Skill, null));
+        Assert.Empty(restored.Cooldowns); Assert.Empty(restored.ActivePreset!.Cooldowns!);
+        Assert.Equal(11.5m, restored.Presets[1].Cooldowns![Skill]);
+        // Another character has its own cooldowns.
+        restored.FollowCharacter("profile-b", 2, "Cleric");
+        Assert.Empty(restored.Cooldowns);
+    }
+
+    [Fact]
     public async Task UpdatingRenamingAndDeletingTouchOnlyTheActivePresetAndNeverThePlan()
     {
         var draft = new ArcanaDraft();

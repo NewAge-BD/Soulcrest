@@ -50,6 +50,9 @@ public static class DaevanionBoardLocator
     private static readonly Lazy<(FrameReference[] Frames, Point2d[] Start, Point2d[] Border)> References = new(LoadReferences);
     private const int SamplesPerAxis = 13;
     private const double FirstSample = .16, SampleSpan = .68;
+    // A node already proved on this raster needs a little less in the next frame. Its proof still comes only from
+    // current pixels, but noise around one single limit no longer switches a fully visible node on and off.
+    private const double ArtworkLimit = .58, KnownArtworkLimit = .50, BorderLimit = .75, KnownBorderLimit = .65;
 
     /// <summary>
     /// Accepts 8-bit BGR/BGRA/gray game-window pixels. A previous geometry is only a spatial hypothesis:
@@ -225,6 +228,7 @@ public static class DaevanionBoardLocator
         Cv2.MorphologyEx(edges, closed, MorphTypes.Close, repair);
         var contours = FindCandidates(closed);
 
+        var known = preferred.Nodes.Select(n => (n.Row, n.Column)).ToHashSet();
         // Observe the union of all family cells, including cells empty in the preferred family.
         // A board switch can therefore contradict this hypothesis instead of being painted as holes.
         var visible = new Dictionary<(int Row, int Column), DaevanionNodeAnchor>();
@@ -241,11 +245,12 @@ public static class DaevanionBoardLocator
                 && Math.Abs(c.Bounds.Width - size) <= Math.Max(3, size * .065)
                 && Math.Abs(c.Bounds.Height - size) <= Math.Max(3, size * .065))
                 .OrderBy(c => DistanceSquared(c.Center, center)).FirstOrDefault();
-            if (contour is null && !HasBorder(nearEdges, center, size)) continue;
+            var wasProved = known.Contains((cell.Row, cell.Column));
+            if (contour is null && !HasBorder(nearEdges, center, size, wasProved ? KnownBorderLimit : BorderLimit)) continue;
             var confidence = FrameScoreNearNativeSize(gray, center, size, red, cache);
             if (contour is not null)
                 confidence = Math.Max(confidence, FrameScoreNearNativeSize(gray, contour.Center, size, red, cache));
-            if (confidence < .58) continue;
+            if (confidence < (wasProved ? KnownArtworkLimit : ArtworkLimit)) continue;
             visible[(cell.Row, cell.Column)] = new(cell.Row, cell.Column,
                 new Rect((int)Math.Round(center.X - size / 2), (int)Math.Round(center.Y - size / 2),
                     (int)Math.Round(size), (int)Math.Round(size)), confidence);
@@ -437,13 +442,13 @@ public static class DaevanionBoardLocator
     /// Border proof of one cell. The game draws each frame on whole pixels, so its real center may lie up to one pixel
     /// beside the fitted grid. On small frames that alone pushed fully visible nodes below the limit.
     /// </summary>
-    private static bool HasBorder(Mat nearEdges, Point2d center, double size)
+    private static bool HasBorder(Mat nearEdges, Point2d center, double size, double limit = BorderLimit)
     {
         var border = References.Value.Border;
-        if (OutlineScore(nearEdges, center, size, border) >= .75) return true;
+        if (OutlineScore(nearEdges, center, size, border) >= limit) return true;
         for (var y = -1; y <= 1; y++)
         for (var x = -1; x <= 1; x++)
-            if ((x, y) != (0, 0) && OutlineScore(nearEdges, new(center.X + x, center.Y + y), size, border) >= .75) return true;
+            if ((x, y) != (0, 0) && OutlineScore(nearEdges, new(center.X + x, center.Y + y), size, border) >= limit) return true;
         return false;
     }
 

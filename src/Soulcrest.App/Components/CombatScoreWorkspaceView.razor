@@ -84,7 +84,7 @@
         }
         else if (SelectedSection == "skill-planner")
         {
-            <SkillPlannerView Draft="Arcana" DetectedClass="@PlannerClass" OpenGear="@(() => SelectSection("gear"))" />
+            <SkillPlannerView Draft="Arcana" DetectedClass="@PlannerClass" CooldownPercent="@CooldownPercent(SavedStats ?? State, Arcana.ClassId)" OpenGear="@(() => SelectSection("gear"))" />
         }
         else if (SelectedSection == "daevanion")
         {
@@ -178,6 +178,9 @@
             PetState = CombatPetsPresentation.Create(_petProgress.ReadCollectionSnapshot());
         }
     }
+    /// <summary>The value the Stat Overview shows; a plan for another class has nothing to do with this character.</summary>
+    internal static decimal? CooldownPercent(CharacterCombatSnapshot snapshot, string? plannedClass) => snapshot.ClassId != plannedClass ? null
+        : snapshot.DisplayStats.Rows.FirstOrDefault(row => row.Id == "Cooldown") is { Status: Soulcrest.Core.Combat.CombatKnowledgeStatus.Complete } row ? row.Value : null;
     private string? PlannerClass => State.IsFresh ? State.ClassId : Character.SelectedGearClass ?? Arcana.ClassId;
     private void FollowCharacter() => Arcana.FollowCharacter(
         State.IsFresh ? State.ProfileId : Character.SelectedProfile, State.Generation,

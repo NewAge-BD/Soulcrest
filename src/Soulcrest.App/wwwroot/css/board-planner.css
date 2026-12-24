@@ -79,7 +79,30 @@
 .bp .db-actual,.bp-bar .db-actual { color:#e7d6a3; }
 .bp-bar .bp-route { color:#62b6ff; }
 .bp-bar .bp-removed { color:#ff9561; }
-.bp-bar button { margin-left:auto; }
+.bp-bar>button { margin-left:auto; }
+.bp-hand { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.bp-hand strong { font-size:13px; color:#ffd257; }
+.bp-how { display:block; margin:0 0 8px; color:var(--muted); }
+.bp-fit { container-type:inline-size; }
+.bp-board { display:grid; grid-template-columns:minmax(0,1fr) 270px; gap:12px; align-items:start; }
+.bp-legend { box-sizing:border-box; max-height:max(420px,min(78vh,100cqw)); overflow-y:auto; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--panel); }
+.bp-legend header { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 10px; margin-bottom:6px; }
+.bp-legend header strong { font-size:13px; }
+.bp-legend header small { color:var(--muted); }
+.bp-legend ul { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:0 14px; margin:0; padding:0; list-style:none; }
+.bp-legend li { display:grid; grid-template-columns:38px minmax(0,1fr) auto; align-items:center; gap:8px; min-height:40px; font-size:12.5px; border-top:1px solid color-mix(in srgb,var(--line) 55%,transparent); }
+.bp-legend li>img { width:38px; height:auto; }
+.bp-legend li>i { display:grid; place-items:center; width:32px; height:32px; margin:auto; background:center/100% 100% no-repeat; }
+.bp-legend i img { width:20px; height:20px; border-radius:50%; }
+.bp-legend li>span { overflow-wrap:anywhere; }
+.bp-legend b { font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--accent); }
+.bp-legend b small { font-weight:400; color:var(--muted); }
+.bp-legend .none { color:var(--muted); }
+.bp-legend .none>img,.bp-legend .none>i { opacity:.5; }
+.bp-legend .none b { color:var(--muted); }
+@container (max-width:900px) { .bp-board { grid-template-columns:minmax(0,1fr); } .bp-legend { order:-1; max-height:220px; } }
+.bp-stage rect { cursor:pointer; }
+.bp-viewer.dragging rect { cursor:inherit; }
 .bp-bar button[aria-checked=true] { border-color:#518b87; background:#4dccc519; color:var(--mint); }
 .bp-viewer { position:relative; width:100%; height:max(420px,min(78vh,100cqw)); overflow:hidden; box-sizing:border-box; border:1px solid var(--line); border-radius:10px;
   background:radial-gradient(circle at 50% 50%,#22302f,#121a1c 62%,#0c1214); cursor:grab; touch-action:none; user-select:none; }

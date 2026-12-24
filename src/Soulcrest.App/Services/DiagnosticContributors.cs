@@ -364,7 +364,7 @@ public static class DiagnosticContributors
             "loot-pve" or "loot-lifeskill" or "loot-sessions" or "loot-statistics" => Loot(),
             "combat-arcana" or "combat-skill-planner" => Existing<ArcanaDraft>() is not { } draft ? Missing() : draft.Health is { } health
                 ? Result(health.Valid ? DiagnosticStatus.Healthy : DiagnosticStatus.Warning,
-                    ("cards", health.Cards), ("skills", health.Skills), ("goals", health.Goals), ("elapsedMs", health.ElapsedMs),
+                    ("cards", health.Cards), ("skills", health.Skills), ("skillTexts", Soulcrest.Core.Combat.SkillInfoCatalog.Default.Described), ("goals", health.Goals), ("elapsedMs", health.ElapsedMs),
                     ("manualClass", draft.Selection.Length > 0), ("automaticSkillSlots", draft.HasAutomaticSlots), ("panelOverlay", draft.PanelOverlayEnabled),
                     ("panelStage", draft.PanelHealth?.Stage), ("panelReads", draft.PanelHealth?.Reads),
                     ("panelRows", draft.PanelHealth?.Rows), ("panelLevelsRead", draft.PanelHealth?.Levels),
@@ -372,7 +372,7 @@ public static class DiagnosticContributors
                     ("panelHeight", draft.PanelHealth?.Height),
                     ("targetBuildShown", draft.ShowTargetBuild), ("wornSetsDetected", Enum.GetValues<Soulcrest.Core.Combat.ArcanaCard>().Count(card => draft.WornSet(card) != null)), ("arcanaSetsKnown", draft.OwnLoadouts?.Sets.Count), ("activeArcanaSet", draft.OwnLoadouts?.Active), ("shownArcanaSet", draft.ShownLoadout),
                     ("heldSoulbinds", draft.Build.Held?.Values.Sum(h => h?.Count(id => id > 0) ?? 0) ?? 0), ("wornCards", draft.Match?.Cards), ("wornSkillsKept", draft.Match?.Kept), ("wornSkillsCompared", draft.Match?.Lines),
-                    ("ownPlan", draft.PresetProfile is not null), ("presets", draft.Presets.Count), ("presetChanged", draft.PresetChanged))
+                    ("ownPlan", draft.PresetProfile is not null), ("presets", draft.Presets.Count), ("enteredCooldowns", draft.Cooldowns.Count), ("presetChanged", draft.PresetChanged))
                 : Result(DiagnosticStatus.Waiting, ("calculated", false)),
             "character" => Character(), "combat-skills" => Skills(),
             "crafting-calculator" or "crafting-dependency-map" => Crafting(),
@@ -914,7 +914,7 @@ public static class DiagnosticContributors
                  ("distributionStorageError", Existing<DaevanionDistributionService>()?.StorageError),
                  ("nodeScoresMeasured", Existing<DaevanionNodeScoreService>()?.Measured), ("nodeScoresStorageError", Existing<DaevanionNodeScoreService>()?.StorageError),
                  ("ownBoardsFresh", Existing<CharacterCombatStateService>()?.Snapshot.ActivatedBoards.IsFresh), ("ownBoardsSource", Existing<CharacterCombatStateService>()?.Snapshot.ActivatedBoards.Source),
-                 ("rememberedBoardCharacters", Existing<DaevanionBoardMemory>()?.Characters), ("boardMemoryStorageError", Existing<DaevanionBoardMemory>()?.StorageError), ("overlayVisible", planner.OverlayVisible), ("statTargets", planner.Targets), ("skillNodeTargets", planner.SkillTargets),
+                 ("rememberedBoardCharacters", Existing<DaevanionBoardMemory>()?.Characters), ("boardMemoryStorageError", Existing<DaevanionBoardMemory>()?.StorageError), ("overlayVisible", planner.OverlayVisible), ("statTargets", planner.Targets), ("skillNodeTargets", planner.SkillTargets), ("manualRoutes", planner.ManualRoutes),
                  .. states.Where(s => s.Group.Id.Length > 0).SelectMany(s => new (string, object?)[]
                  {
                      (s.Group.Id + "Boards", s.Group.Boards.Count), (s.Group.Id + "PointsKnown", s.Points.HasValue),

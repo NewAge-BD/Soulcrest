@@ -48,12 +48,12 @@
             <div class="sg-choice">
                 <select @key="Draft.Revision" aria-label="@name" value="@gear.Item" @onchange="e => SelectItem(key, gear, choices, e)">
                     <option value="">@T("Manuell")</option>
-                    @foreach (var grade in choices.GroupBy(x => x.Grade))
+                    @foreach (var grade in choices.Where(x => !x.Absent || x.Name == gear.Item).GroupBy(x => x.Grade))
                     {
                         <optgroup label="@grade.Key">
                             @foreach (var option in grade)
                             {
-                                <option value="@option.Name">@option.Name · Lv. @option.Level · @option.Slots Slots</option>
+                                <option value="@option.Name">@option.Name · Lv. @option.Level · @option.Slots Slots@(option.Absent ? " · " + T("nicht im aktuellen Spielclient") : "")</option>
                             }
                         </optgroup>
                     }

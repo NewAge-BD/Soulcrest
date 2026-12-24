@@ -1,0 +1,39 @@
+@using Soulcrest.App.Overlay
+@using Soulcrest.Core.Daevanion
+@using static Soulcrest.App.Services.UiText
+
+<aside class="bp-legend" data-board-legend="@Board.Id" aria-label="@T("Nodes auf diesem Board")">
+    <header><strong>@T("Nodes auf diesem Board")</strong><small>@T("Gewählt / vorhanden")</small></header>
+    <ul>
+        @foreach (var nodes in Kinds)
+        {
+            var node = nodes.First();
+            int? skill = DaevanionStatPlanner.SkillOf(nodes.Key);
+            int? chosen = Chosen is null ? null : nodes.Count(n => Chosen.Contains(n.Id));
+            <li @key="nodes.Key" class="@(chosen > 0 ? "" : "none")" data-legend="@nodes.Key">
+                @if (skill is int id)
+                {
+                    <i style="background-image:url('@DaevanionCatalog.Default.GetAsset(node.FrameAssetId)?.Path')"><img alt="" src="@BoardPlannerView.SkillImage(id)" /></i>
+                    <span>@CombatScoreCalculatorPresentation.SkillName(id)</span>
+                }
+                else
+                {
+                    <img alt="" src="@DaevanionBoardPicture.NodeIcon(Board, node, Language)" />
+                    <span>@string.Join(" + ", node.Effects.Where(e => e.StatId is not null).Select(e => BoardPlannerView.Name(DaevanionBoardPlanner.GroupOf(Board.FamilyId), e.StatId!)))</span>
+                }
+                <b>@(chosen?.ToString() ?? "—")<small> / @nodes.Count()</small></b>
+            </li>
+        }
+    </ul>
+</aside>
+
+@code {
+    [Parameter, EditorRequired] public DaevanionBoard Board { get; set; } = null!;
+    /// <summary>The nodes lit on the board: the planned route, else the recognized own nodes; null when neither is known.</summary>
+    [Parameter] public IReadOnlySet<int>? Chosen { get; set; }
+    // Same order as the planner: single stats, combinations, then skills; frequent ones first.
+    private IEnumerable<IGrouping<string, DaevanionNode>> Kinds => Board.Nodes.Where(n => DaevanionStatPlanner.KeyOf(n) is not null)
+        .GroupBy(n => DaevanionStatPlanner.KeyOf(n)!)
+        .OrderBy(g => DaevanionStatPlanner.SkillOf(g.Key).HasValue ? 2 : g.Key.Contains('+') ? 1 : 0)
+        .ThenByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal);
+}

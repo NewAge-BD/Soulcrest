@@ -453,6 +453,118 @@ public sealed class CombatWorkspaceViewTests
         Assert.DoesNotContain("data-daevanion-calculator", html);
     }
 
+    [Theory]
+    [InlineData("de")]
+    [InlineData("en")]
+    public async Task BoardStatCardsShowTheMaximumAndTheNodesOfTheirWholeGroup(string language)
+    {
+        await using var fixture = new Fixture(language);
+        fixture.Arcana.Select("Cleric", null);
+        await fixture.Render(snapshot: DemoSnapshot());
+        await fixture.Choose("daevanion");
+        foreach (var id in DaevanionBoardPlanner.GroupIds) await DaevanionBoardPlannerTests.Settled(fixture.BoardPlanner, id);
+        var settled = await Shown(max => max != "…");
+        // Stopped before the first result: the total does not wait for the maximum.
+        fixture.BoardPlanner.SetPoints("ariel", 1);
+        fixture.BoardPlanner.Pause();
+        var pending = await Shown(max => max == "…");
+
+        Assert.Equal(("16", 16), settled[("ariel", "BossNpcAddDamage")]);
+        Assert.True(fixture.BoardPlanner.State("normal").Group.Boards.Count > 1);
+        foreach (var id in DaevanionBoardPlanner.GroupIds)
+        {
+            var expected = fixture.BoardPlanner.State(id).Group.Boards.SelectMany(b => b.Nodes)
+                .Select(DaevanionStatPlanner.KindOf).OfType<string>().GroupBy(k => k).ToDictionary(g => g.Key, g => g.Count());
+            Assert.NotEmpty(expected);
+            foreach (var totals in new[] { settled, pending })
+                Assert.Equal(expected, totals.Where(t => t.Key.Group == id).ToDictionary(t => t.Key.Stat, t => t.Value.Total));
+        }
+
+        // The view repaints shortly after the planner has changed.
+        async Task<Dictionary<(string Group, string Stat), (string Max, int Total)>> Shown(Func<string, bool> ariel)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            while (true)
+            {
+                var totals = Totals(await fixture.Html());
+                if (totals.Where(t => t.Key.Group == "ariel").All(t => ariel(t.Value.Max))) return totals;
+                await Task.Delay(30, timeout.Token);
+            }
+        }
+        static Dictionary<(string Group, string Stat), (string Max, int Total)> Totals(string html) =>
+            Regex.Split(html, "(?=data-board-group=\")").Skip(1).SelectMany(group => Regex
+                .Matches(group, "data-board-stat=\"([^\"]+)\".*?<b data-stat-max[^>]*>([^<]+)</b> / (\\d+)</span>", RegexOptions.Singleline)
+                .Select(m => (Key: (Regex.Match(group, "\"([^\"]+)\"").Groups[1].Value, WebUtility.HtmlDecode(m.Groups[1].Value)),
+                    Value: (WebUtility.HtmlDecode(m.Groups[2].Value), int.Parse(m.Groups[3].Value)))))
+                .ToDictionary(x => x.Key, x => x.Value);
+    }
+
+    [Theory]
+    [InlineData("de", "Für den Skill Planner fehlen:", "Punkte mehr, als du hast", "Automatisch berechnen")]
+    [InlineData("en", "Missing for the Skill Planner:", "points more than you have", "Calculate automatically")]
+    public async Task ARouteByHandLocksTheTargetsAndNamesWhatIsMissing(string language, string missing, string over, string calculate)
+    {
+        await using var fixture = new Fixture(language);
+        fixture.Arcana.Select("Cleric", null);
+        await fixture.Arcana.Submit(SkillBuild.Empty.Set(17150000, new(Board: 2)));
+        var snapshot = DemoSnapshot();
+        await fixture.Render(snapshot: snapshot);
+        await fixture.Choose("daevanion");
+        var planner = fixture.BoardPlanner;
+        await DaevanionBoardPlannerTests.Settled(planner);
+        Assert.DoesNotContain("data-board-manual", await fixture.Html());
+        var aura = planner.State("normal").Group.Boards.SelectMany(b => b.Nodes)
+            .First(n => planner.State("normal").Plan!.NodeIds.Contains(n.Id) && n.Effects.Any(e => e.SkillId == 17150000));
+        planner.SetTarget("normal", "Critical", 3);
+        planner.EditNode("normal", aura.Id, false);
+        planner.SetPoints("normal", 1);
+        int critical = planner.State("normal").Plan!.Count("Critical");
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        string group;
+        while (!(group = Regex.Match(await fixture.Html(), "data-board-group=\"normal\".*?data-board-group=\"ariel\"", RegexOptions.Singleline).Value).Contains("data-board-over"))
+            await Task.Delay(30, timeout.Token);
+        Assert.Contains(missing, group); Assert.Contains(over, group); Assert.Contains(calculate, group);
+        // All fields are locked and show the route by hand; the kept target is not presented as wanted.
+        var fields = Regex.Matches(group, "<div class=\"sp-target\">.*?</div>", RegexOptions.Singleline).Select(m => m.Value).ToArray();
+        Assert.NotEmpty(fields);
+        Assert.All(fields, f => Assert.Equal(5, Regex.Matches(f, "<(button|input)[^>]* disabled").Count));
+        Assert.Contains($"value=\"{critical}\"", fields.Single(f => f.Contains("id=\"node-normal-Critical\"")));
+        Assert.DoesNotContain("bp-goal", group);
+
+        var board = planner.State("normal").Group.Boards.First(b => b.Nodes.Contains(aura));
+        var html = await fixture.OpenBoard(snapshot, board.FamilyId);
+        Assert.Contains("data-board-manual=\"normal\"", html); Assert.Contains(missing, html); Assert.Contains(over, html);
+        Assert.Contains("data-board-undo", html); Assert.Contains("bp-how", html);
+        // The legend names every kind of node once, with the selected and all nodes of this board.
+        var route = planner.State("normal").Plan!.NodeIds;
+        var legend = Regex.Matches(html, "data-legend=\"([^\"]+)\".*?<b>([^<]+)<small> / (\\d+)</small>", RegexOptions.Singleline)
+            .ToDictionary(m => WebUtility.HtmlDecode(m.Groups[1].Value), m => (m.Groups[2].Value, m.Groups[3].Value));
+        var kinds = board.Nodes.Where(n => n.Kind != DaevanionNodeKind.Start).GroupBy(n => DaevanionStatPlanner.KeyOf(n)!).ToArray();
+        Assert.Equal(kinds.Length, legend.Count);
+        Assert.All(kinds, k => Assert.Equal((k.Count(n => route.Contains(n.Id)).ToString(), k.Count().ToString()), legend[k.Key]));
+        Assert.DoesNotContain("data-board-manual", await fixture.OpenBoard(snapshot, "ariel"));
+    }
+
+    [Fact]
+    public async Task ItemsTheClientDoesNotContainAreOnlyOfferedWhereAPlanStillUsesThem()
+    {
+        await using var fixture = new Fixture("en");
+        fixture.Arcana.Select("Cleric", null);
+        var absent = SkillGear.For("Cleric", "cloak").First(i => i.Absent);
+        await fixture.Arcana.Submit(SkillBuild.Empty.Bind("cloak", new(absent.Name, [.. Enumerable.Repeat("-", absent.Slots)])));
+        await fixture.Render(snapshot: DemoSnapshot());
+        var html = await fixture.Choose("gear");
+        foreach (var piece in SkillGear.Active.Concat(SkillGear.Passive))
+        {
+            var card = Regex.Match(html, "data-gear-piece=\"" + piece + "\".*?<select.*?</select>", RegexOptions.Singleline).Value;
+            var offered = Regex.Matches(card, "<option[^>]* value=\"([^\"]+)\"").Select(m => WebUtility.HtmlDecode(m.Groups[1].Value)).Order().ToArray();
+            Assert.Equal(SkillGear.For("Cleric", piece).Where(i => !i.Absent || piece == "cloak" && i == absent).Select(i => i.Name).Order(), offered);
+            Assert.Equal(piece == "cloak", card.Contains("not in the current game client"));
+        }
+        Assert.Equal(absent.Name, fixture.Arcana.Build.Gear["cloak"].Item);
+    }
+
     private static CharacterEquipmentItem ExampleMace() => new(110730105,
         new(20, 0, 0, 0, 0, 153, false, 1,
             [new(531360003, 128, 2), new(531360003, 104, 3), new(531360003, 193, 3), new(531360003, 193, 3)],
@@ -905,6 +1017,15 @@ public sealed class CombatWorkspaceViewTests
                 Assert.Contains("data-board-viewer", await fixture.OpenBoard(state, "nezekan"));
                 await Task.Delay(1500);
                 File.WriteAllText(Path.Combine(folder, "board-" + language + ".html"), Page(await fixture.LastBoard()));
+                // One removed and one added branch by hand.
+                var nezekan = fixture.BoardPlanner.State("normal").Group.Boards[0];
+                var planned = fixture.BoardPlanner.State("normal").Plan!.NodeIds;
+                fixture.BoardPlanner.EditNode("normal", nezekan.Nodes.Last(n => planned.Contains(n.Id) && n.Kind != DaevanionNodeKind.Start).Id, false);
+                fixture.BoardPlanner.EditNode("normal", nezekan.Nodes.First(n => !planned.Contains(n.Id)).Id, true);
+                await fixture.OpenBoard(state, "nezekan");
+                await Task.Delay(1500);
+                File.WriteAllText(Path.Combine(folder, "board-hand-" + language + ".html"), Page(await fixture.LastBoard()));
+                File.WriteAllText(Path.Combine(folder, "workspace-hand-" + language + ".html"), Page(await fixture.Markup()));
             }
             Assert.DoesNotContain("workspace-profile", html); Assert.DoesNotContain("FixtureHiddenIdentity", html);
             File.WriteAllText(Path.Combine(folder, "workspace-" + section + "-" + language + ".html"), Page(html));

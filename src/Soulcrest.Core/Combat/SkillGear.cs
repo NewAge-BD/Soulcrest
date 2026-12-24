@@ -2,8 +2,10 @@ using System.Text.Json;
 
 namespace Soulcrest.Core.Combat;
 
+/// <param name="Absent">The Global client does not contain this item. Saved plans keep it, but it is not offered any more.</param>
 public sealed record SkillGearItem(string Type, string Job, string Name, string Grade, int Slots,
-    int Level, string Icon, int[] Ids, int Pool, string[]? Former = null)
+    int Level, string Icon, int[] Ids, int Pool, string[]? Former = null,
+    bool Absent = false)
 {
     public string Image => $"skill-gear/{Icon}.png";
     public string[] Attributes => SkillGear.Options(Type, Pool);

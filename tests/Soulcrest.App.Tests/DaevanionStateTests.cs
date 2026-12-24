@@ -180,6 +180,18 @@ public sealed class DaevanionLayoutStabilityTests
 public sealed class DaevanionStateTests
 {
     private static readonly OwnCharacterIdentity Own = new(101, 501, 300, "SyntheticBoard") { ClassId = "Cleric" };
+
+    [Theory]
+    [InlineData(1920, 1080, 1)]
+    [InlineData(1280, 720, 1)]
+    [InlineData(2560, 1080, 1)] // Ultrawide: the board is as large as at 1920x1080 and must not shrink.
+    [InlineData(2560, 1440, .75)]
+    [InlineData(3440, 1440, .75)]
+    [InlineData(3840, 2160, .5)]
+    [InlineData(2560, 1600, .75)]
+    public void CaptureKeepsTheBoardAtFullHdSizeForEveryAspectRatio(int width, int height, double scale) =>
+        Assert.Equal(scale, DaevanionService.CaptureScale(new Size(width, height)), 6);
+
     private sealed class Fixture : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), "soulcrest-board-state-" + Guid.NewGuid().ToString("N"));

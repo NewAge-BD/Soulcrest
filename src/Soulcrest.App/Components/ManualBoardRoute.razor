@@ -1,0 +1,30 @@
+@using static Soulcrest.App.Services.UiText
+
+@if (!State.Manual) { return; }
+@if (!Notice)
+{
+    <div class="bp-hand" data-board-manual="@State.Group.Id">
+        <strong>@T("Von Hand angepasst")</strong>
+        <button type="button" class="btn" data-board-undo disabled="@(State.UndoSteps == 0)" @onclick="() => Planner.UndoNode(State.Group.Id)">@T("Rückgängig")</button>
+        <button type="button" class="btn" data-board-calculate @onclick="() => Planner.CalculateAgain(State.Group.Id)">@T("Automatisch berechnen")</button>
+    </div>
+    return;
+}
+@if (MissingSkills is { Length: > 0 } missing)
+{
+    <div class="sp-alert" role="alert" data-board-skills="removed">@(T("Für den Skill Planner fehlen:") + " " + string.Join(", ", missing.Select(m => CombatScoreCalculatorPresentation.SkillName(m.Skill) + " (" + m.Count + ")")))</div>
+}
+@if (State.Missing > 0)
+{
+    <div class="sp-alert" role="alert" data-board-over>@F("Die Route kostet {0} Punkte mehr, als du hast.", State.Missing)</div>
+}
+
+@code {
+    [Parameter, EditorRequired] public DaevanionBoardPlanner Planner { get; set; } = null!;
+    [Parameter, EditorRequired] public BoardPlanState State { get; set; } = null!;
+    /// <summary>What the route lacks instead of the ways back.</summary>
+    [Parameter] public bool Notice { get; set; }
+    private (int Skill, int Count)[] MissingSkills => State.Skills
+        .Select(s => (Skill: s.Key, Count: s.Value - (State.Plan?.Count(Soulcrest.Core.Daevanion.DaevanionStatPlanner.SkillKey(s.Key)) ?? 0)))
+        .Where(m => m.Count > 0).ToArray();
+}

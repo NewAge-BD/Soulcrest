@@ -1,4 +1,4 @@
-// Pan with the held left button, zoom with the wheel. The view never changes the plan.
+// Pan with the held left button, zoom with the wheel. A click on a node is reported to its owner; dragging never is.
 const views = new WeakMap();
 
 export function fit(width, height, naturalWidth, naturalHeight, whole) {
@@ -19,10 +19,13 @@ export function clamp(view, width, height, naturalWidth, naturalHeight) {
     return { scale: view.scale, x: axis(view.x, width, naturalWidth * view.scale), y: axis(view.y, height, naturalHeight * view.scale) };
 }
 
-export function attach(element) {
+/** Two points of one press that still count as a click. */
+export const still = (from, to) => Math.hypot(to.clientX - from.x, to.clientY - from.y) <= 5;
+
+export function attach(element, owner) {
     detach(element);
     const size = () => [element.clientWidth, element.clientHeight, +element.dataset.width, +element.dataset.height];
-    const state = { view: null, drag: null, width: 0, key: "", whole: true };
+    const state = { view: null, drag: null, press: null, width: 0, key: "", whole: true };
     const show = view => {
         const [w, h, nw, nh] = size();
         const stage = element.querySelector('[data-board-stage]');
@@ -45,6 +48,14 @@ export function attach(element) {
         show(zoomAt(state.view, factor, x ?? w / 2, y ?? h / 2, min, Math.max(2.5, min * 6)));
         state.whole = state.view.scale <= min;
     };
+    const edit = (event, add) => {
+        const press = state.press;
+        state.press = null;
+        if (!owner || !press || !still(press, event)) return;
+        // The pointer is captured by the viewer, so the node is looked up by its place.
+        const node = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-node-id]');
+        if (node && element.contains(node)) owner.invokeMethodAsync('EditNode', +node.dataset.nodeId, add).catch(() => { });
+    };
     const handlers = {
         wheel: event => {
             event.preventDefault();
@@ -53,6 +64,7 @@ export function attach(element) {
             zoom(Math.exp(-pixels * .0015), event.clientX - box.left, event.clientY - box.top);
         },
         pointerdown: event => {
+            state.press = event.target.closest('button') ? null : { x: event.clientX, y: event.clientY };
             if (event.button !== 0 || !state.view || event.target.closest('button')) return;
             state.drag = { id: event.pointerId, x: event.clientX - state.view.x, y: event.clientY - state.view.y };
             element.setPointerCapture(event.pointerId);
@@ -75,9 +87,14 @@ export function attach(element) {
         },
         click: event => {
             const action = event.target.closest('[data-board-zoom]')?.dataset.boardZoom;
+            if (!action) return edit(event, true);
             if (action === 'in') zoom(1.25);
             else if (action === 'out') zoom(.8);
-            else if (action) reset(action === 'whole');
+            else reset(action === 'whole');
+        },
+        contextmenu: event => {
+            event.preventDefault();
+            edit(event, false);
         }
     };
     for (const [name, handler] of Object.entries(handlers)) element.addEventListener(name, handler, { passive: false });

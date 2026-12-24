@@ -151,7 +151,7 @@ public sealed class DaevanionService : IDisposable
             return;
         }
         var key = LayoutIdentity(revision, context, language);
-        var scale = Math.Min(1d, 1920d / bounds.Value.Width);
+        var scale = CaptureScale(bounds.Value.Size);
         using var image = _capture.TryGrabGameWindowOnly(bounds.Value, scale);
         var at = GameCaptureService.GrabbedFrameAt;
         if (image is null) { ObserveMissingCapture(revision); return; }
@@ -175,6 +175,12 @@ public sealed class DaevanionService : IDisposable
         TryPublishObservation(new(context, board, bounds.Value, _stability.ConfirmedFrameAt,
             _stability.Confirmed!, language), revision);
     }
+
+    /// <summary>
+    /// Reads the board at 1080p size. The width alone shrank ultrawide windows further (2560x1080 to 810 lines);
+    /// small nodes then passed the proof in one frame and failed it in the next (user report 2026-12-24).
+    /// </summary>
+    internal static double CaptureScale(Size window) => Math.Min(1d, Math.Max(1920d / window.Width, 1080d / window.Height));
 
     /// <summary>Every board the game shows, including Marchutan, which the rule catalog leaves out.</summary>
     internal static DaevanionBoard? BoardOf(string classId, string family) => family != "marchutan" ? DaevanionCatalog.Default.GetBoard(classId, family)

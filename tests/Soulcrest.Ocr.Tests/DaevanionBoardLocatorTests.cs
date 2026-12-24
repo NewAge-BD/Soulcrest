@@ -90,6 +90,35 @@ public sealed class DaevanionBoardLocatorTests
     }
 
     [Fact]
+    public void SlightNoiseDoesNotSwitchProvedSmallNodesOnAndOff()
+    {
+        // User report 2026-12-24: at 2560x1080 the capture was reduced to 810 lines and labels of visible nodes blinked.
+        using var board = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "daevanion", "marchutan-board.png"));
+        using var image = new Mat(); Cv2.Resize(board, image, new Size(), .75, .75, InterpolationFlags.Area);
+        var first = Assert.IsType<DaevanionBoardDetection>(DaevanionBoardLocator.Find(image, Patterns));
+        Assert.Equal(152, first.Nodes.Count);
+        var random = new Random(7);
+        for (var frame = 0; frame < 8; frame++)
+        {
+            using var noisy = image.Clone();
+            for (int y = 0, height = noisy.Height; y < height; y++)
+            for (int x = 0, width = noisy.Width; x < width; x++)
+            {
+                var pixel = noisy.At<Vec3b>(y, x);
+                byte Shift(byte value) => (byte)Math.Clamp(value + random.Next(-1, 2), 0, 255);
+                noisy.Set(y, x, new Vec3b(Shift(pixel.Item0), Shift(pixel.Item1), Shift(pixel.Item2)));
+            }
+            var next = Assert.IsType<DaevanionBoardDetection>(DaevanionBoardLocator.Find(noisy, Patterns, first, out var metrics));
+            Assert.Equal(DaevanionRecognitionPath.PreferredRaster, metrics.Path);
+            Assert.Equal(first.Nodes.Select(n => (n.Row, n.Column)), next.Nodes.Select(n => (n.Row, n.Column)));
+        }
+        // A tooltip over only half of a proved node still removes it.
+        var covered = first.Nodes.Single(n => n.Row == 1 && n.Column == 2);
+        Cv2.Rectangle(image, new Rect(covered.Bounds.X - 2, covered.Bounds.Y - 2, covered.Bounds.Width / 2 + 2, covered.Bounds.Height + 4), new Scalar(30, 33, 35), -1);
+        Assert.DoesNotContain(DaevanionBoardLocator.Find(image, Patterns, first)!.Nodes, n => n.Row == 1 && n.Column == 2);
+    }
+
+    [Fact]
     public void CoveredNodeIsOmittedButUncoveredNeighborsRemain()
     {
         using var image = ReadFixture();

@@ -1,0 +1,119 @@
+@using System.Globalization
+@using System.Text.RegularExpressions
+@using Soulcrest.Core.Combat
+@using Soulcrest.Core.Daevanion
+@using static Soulcrest.App.Services.UiText
+@inject IJSRuntime JS
+
+<dialog id="@DialogId" class="si-dialog" aria-labelledby="skill-info-title" data-managed-cancel data-backdrop-close data-skill-info="@Skill.Id">
+    <div class="si">
+        <header>
+            <img src="@DaevanionCatalog.Default.GetAsset(Skill.ImageAssetId)?.Path" alt="" />
+            <div>
+                <h2 id="skill-info-title">@Skill.Name.For(Language) <small title="@T("Ziellevel")">(+@Planned)</small></h2>
+                <p>@foreach (var tag in Info?.Tags ?? []) { <span>@tag.For(Language)</span> }</p>
+            </div>
+            <button type="button" class="btn" data-dialog-close title="@T("Schließen")" aria-label="@T("Schließen")" @onclick="Close">×</button>
+        </header>
+        @if (Info?.Chain.Count > 0)
+        {
+            <div class="si-chain"><small>@T("Folgeskill")</small>
+                @foreach (var next in Info.Chain) { <span>@if (next.Icon is { } icon) { <img src="@icon" alt="" /> }@next.Name.For(Language)</span> }
+            </div>
+        }
+        @if (Info?.Text is null)
+        {
+            <p data-skill-info-missing>@T("Für diesen Skill liegt noch kein Spieltext vor.")</p>
+        }
+        else
+        {
+            <p class="si-text">@Filled(Info, Info.Text)</p>
+            @if (Info.Note is { } note) { <p class="si-note">@note.For(Language)</p> }
+            @if (Info.Specialties.Count > 0)
+            {
+                <h3>@T("Spezialisierungen")</h3>
+                <ol class="si-special">
+                    @foreach (var slot in Info.Specialties)
+                    {
+                        bool open = Planned >= slot.Level;
+                        <li class="@(open ? "open" : "")"><i></i><span>@Filled(Info, slot.Text)</span>
+                            <small>@((open ? "✓ " : "") + F("ab Level {0}", slot.Level))</small></li>
+                    }
+                </ol>
+                <p class="si-hint">@T("Bis zu drei lassen sich ausrüsten. Die Plätze öffnen sich bei Level 8, 12 und 20.")</p>
+            }
+        }
+        @if (Info is not null)
+        {
+            <dl>
+                @foreach (var (label, value) in Facts(Info, Level, Change)) { <div><dt>@label</dt><dd>@value</dd></div> }
+            </dl>
+            @if (Info.EstimatedCooldown(Change, Level) is not null)
+            {
+                <p class="si-hint" data-cooldown-estimate>@T("Geschätzt aus Grundwert und dem Abklingzeit-Wert deines Charakters, ohne Spezialisierungen.")</p>
+            }
+            <p class="si-hint">@(F("Zahlen gelten für Skill-Level {0}. Schaden: fester Wert plus Anteil deines Angriffs, ohne weitere Boni.", Level) + (Info.HasUnknown(Level) ? " " + T("Mit „?“ markierte Werte sind noch nicht bekannt.") : ""))</p>
+        }
+    </div>
+</dialog>
+
+@code {
+    private const string DialogId = "skill-info-dialog";
+    [Parameter, EditorRequired] public DaevanionSkill Skill { get; set; } = null!;
+    [Parameter] public SkillInfo? Info { get; set; }
+    [Parameter] public int Planned { get; set; } = 1;
+    /// <summary>The character's signed cooldown stat in percent, null when it is unknown.</summary>
+    [Parameter] public decimal? CooldownPercent { get; set; }
+    [Parameter] public EventCallback Closed { get; set; }
+    private int Level => Math.Max(1, Planned);
+    // The cooldown of a passive is the internal one of its text, nothing says that the stat changes it.
+    private decimal? Change => Skill.Kind == DaevanionSkillKind.Active ? CooldownPercent : null;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("soulcrestOverlayDialogs.showDialog", DialogId);
+    }
+
+    private async Task Close()
+    {
+        // Closing before the removal gives the focus back to the "?" button.
+        await JS.InvokeVoidAsync("soulcrestOverlayDialogs.closeDialog", DialogId);
+        await Closed.InvokeAsync();
+    }
+
+    private static string Number(decimal value) => value.ToString("#,0.##", CultureInfo.GetCultureInfo(Language == "de" ? "de-DE" : "en-US"));
+    private static string With(decimal value, string unit) => Number(value) + (Language == "de" ? " " : "") + unit;
+    private static string Time(decimal seconds) => seconds >= 60 && seconds % 60 == 0 ? With(seconds / 60, "min") : With(seconds, "s");
+
+    /// <summary>The text cut at its values, so that they can stand out.</summary>
+    internal static IEnumerable<(string Text, bool Value)> Parts(SkillInfo info, DaevanionText? text, int level) =>
+        Regex.Split(text?.For(Language) ?? "", @"\{(\d+)\}").Select((part, i) => i % 2 == 0 ? (part, false)
+            : (Shown(info.Value(int.Parse(part, CultureInfo.InvariantCulture), level)), true));
+
+    private RenderFragment Filled(SkillInfo info, DaevanionText shown) =>
+        @<text>@foreach (var (text, value) in Parts(info, shown, Level)) { if (value) { <b>@text</b> } else { @text } }</text>;
+
+    internal const string ValueForm = @"^(-?\d+(?:\.\d+)?(?:~\d+(?:\.\d+)?)?)(min|s)?(?:\+(\d+(?:\.\d+)?(?:~\d+(?:\.\d+)?)?)%)?$";
+    /// <summary>The data writes numbers the English way ("7.5", "3s", "85~102", damage "828+131.67%" of Attack); unknown ones stay "?".</summary>
+    private static string Shown(string? value)
+    {
+        if (value is null || Regex.Match(value, ValueForm) is not { Success: true } match) return "?";
+        var space = Language == "de" ? " " : "";
+        return Range(match.Groups[1].Value) + (match.Groups[2].Success ? space + match.Groups[2].Value : "")
+            + (match.Groups[3].Success ? $" (+{Range(match.Groups[3].Value)}{space}% {T("Angriff")})" : "");
+        static string Range(string numbers) => string.Join("–", numbers.Split('~').Select(n => Number(decimal.Parse(n, CultureInfo.InvariantCulture))));
+    }
+
+    internal static List<(string Label, string Value)> Facts(SkillInfo info, int level, decimal? cooldownPercent = null)
+    {
+        var facts = new List<(string, string)> { (T("Abklingzeit"), info.Cooldown(level) > 0 ? Time(info.Cooldown(level)) : T("Keine")) };
+        if (info.EstimatedCooldown(cooldownPercent, level) is { } estimate)
+            facts.Add((F("Mit deiner Abklingzeitreduktion ({0} %)", (cooldownPercent < 0 ? "−" : "+") + Number(Math.Abs(cooldownPercent!.Value))), "≈ " + Time(estimate)));
+        if (info.Mp > 0) facts.Add((T("MP-Kosten"), Number(info.Mp)));
+        // "Ziel" is already translated as "Objective" for other views.
+        if (info.Self) facts.Add((Language == "de" ? "Ziel" : "Target", T("Wirker")));
+        else if (info.Range is { } range) facts.Add((T("Reichweite"), With(range, "m")));
+        if (info.Weapon is { } weapon) facts.Add((T("Benötigte Waffen"), weapon.For(Language)));
+        return facts;
+    }
+}

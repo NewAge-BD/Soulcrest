@@ -50,6 +50,19 @@ public sealed class DaevanionDistributionServiceTests
     }
 
     [Fact]
+    public async Task ARouteByHandCanBeDistributedAndLaterStepsAskForAnUpdate()
+    {
+        using var f = new Fixture();
+        await f.Plan(17150000);
+        int far = f.Planner.State("normal").Group.Boards[0].Nodes[^1].Id;
+        f.Planner.EditNode("normal", far, true);
+        Assert.True(f.Service.Start(f.Planner, "normal"));
+        Assert.True(f.Service.Matches(Fixture.Key, "normal", f.Planner.State("normal").Plan!.NodeIds));
+        f.Planner.EditNode("normal", far, false);
+        Assert.False(f.Service.Matches(Fixture.Key, "normal", f.Planner.State("normal").Plan!.NodeIds));
+    }
+
+    [Fact]
     public async Task AStartedRouteStaysFrozenAndFollowsLiveNodes()
     {
         using var f = new Fixture();

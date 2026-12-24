@@ -35,6 +35,43 @@ public sealed class DaevanionStatPlannerTests
         .OfType<string>().GroupBy(k => k).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key;
 
     [Fact]
+    public void ARouteByHandStaysConnectedAndUsesTheCheapestWay()
+    {
+        var planner = Normal;
+        var rules = planner.Boards.SelectMany(DaevanionRuleCatalog.NodesOf).ToDictionary(n => n.Node.Id);
+        var empty = planner.Manual(new HashSet<int>());
+        Assert.Equal((0, planner.Boards.Count), (empty.Cost, empty.NodeIds.Count));
+        foreach (int far in planner.Boards.Select(b => b.Nodes[^1].Id))
+        {
+            var route = planner.Manual(planner.With(empty.NodeIds, far));
+            Valid(planner, route);
+            Assert.Contains(far, route.NodeIds);
+            // Independent check of the price: repeated relaxation over all nodes.
+            var price = rules.ToDictionary(r => r.Key, r => empty.NodeIds.Contains(r.Key) ? 0 : 1_000_000);
+            for (bool changed = true; changed;)
+            {
+                changed = false;
+                foreach (var (id, rule) in rules)
+                    foreach (int next in rule.NeighborIds)
+                        if (price[id] + rules[next].Cost < price[next]) { price[next] = price[id] + rules[next].Cost; changed = true; }
+            }
+            Assert.Equal(price[far], route.Cost);
+            // Every node of the way is needed: without any of them the far one is cut off.
+            foreach (int id in route.NodeIds.Except(empty.NodeIds))
+            {
+                var cut = planner.Manual(route.NodeIds.Where(own => own != id).ToHashSet());
+                Valid(planner, cut);
+                Assert.DoesNotContain(far, cut.NodeIds);
+            }
+            Assert.True(route.NodeIds.SetEquals(planner.With(route.NodeIds, far)));
+        }
+        // Start fields cannot be removed, and unknown nodes change nothing.
+        Assert.True(empty.NodeIds.SetEquals(planner.Manual(new HashSet<int> { -1 }).NodeIds));
+        Assert.True(empty.NodeIds.SetEquals(planner.With(empty.NodeIds, -1)));
+        Assert.False(planner.Manual(empty.NodeIds, new Dictionary<int, DaevanionSkillDemand> { [Aura] = new(1) }).SkillsReached);
+    }
+
+    [Fact]
     public void NothingWantedCostsNothing()
     {
         var plan = Normal.Plan(NoSkills, NoStats, 100);

@@ -173,6 +173,111 @@ public sealed class DaevanionBoardPlannerTests(ITestOutputHelper output) : IDisp
     }
 
     [Fact]
+    public async Task ARouteByHandReplacesTheCalculationUntilItIsDiscarded()
+    {
+        var draft = Draft();
+        await draft.Submit(SkillBuild.Empty.Set(17150000, new(Board: 2)));
+        int[] byHand;
+        using (var planner = new DaevanionBoardPlanner(FilePath))
+        {
+            planner.Follow(draft, Character(120));
+            planner.SetTarget("normal", "Critical", 4);
+            await Settled(planner);
+            var calculated = planner.State("normal").Plan!.NodeIds;
+            var auras = planner.State("normal").Group.Boards.SelectMany(b => b.Nodes)
+                .Where(n => calculated.Contains(n.Id) && n.Effects.Any(e => e.SkillId == 17150000)).ToArray();
+
+            // The first step takes over the shown route and stops the calculation at once.
+            planner.EditNode("normal", auras[0].Id, false);
+            var state = planner.State("normal");
+            Assert.Equal((true, true, false, 1), (state.Manual, state.Current, state.Busy, state.UndoSteps));
+            Assert.DoesNotContain(auras[0].Id, state.Plan!.NodeIds);
+            Assert.True(state.Plan.NodeIds.IsProperSubsetOf(calculated));
+            Assert.False(state.Plan.SkillsReached);
+            Assert.Equal(2, state.Skills[17150000]);
+            Assert.Empty(state.Maxima);
+            Assert.False(planner.State("ariel").Manual);
+
+            // Start fields stay, and a step without effect cannot be taken back.
+            planner.EditNode("normal", state.Group.Boards[0].Nodes.Single(n => n.Kind == DaevanionNodeKind.Start).Id, false);
+            planner.EditNode("normal", auras[0].Id, false);
+            Assert.Equal(1, planner.State("normal").UndoSteps);
+            planner.EditNode("normal", auras[0].Id, true);
+            Assert.True(planner.State("normal").Plan!.SkillsReached);
+            planner.UndoNode("normal");
+            Assert.True(state.Plan.NodeIds.SetEquals(planner.State("normal").Plan!.NodeIds));
+
+            // Too few points are shown but block nothing; targets stay saved.
+            planner.SetPoints("normal", 1);
+            Assert.Equal(state.Plan.Cost - 1, planner.State("normal").Missing);
+            Assert.Equal((4, 1), (planner.Target("normal", "Critical"), planner.ManualRoutes));
+            planner.SetPoints("normal", null);
+            byHand = [.. state.Plan.NodeIds];
+        }
+        using var again = new DaevanionBoardPlanner(FilePath);
+        again.Follow(draft, Character(120));
+        Assert.Equal((true, 0), (again.State("normal").Manual, again.State("normal").UndoSteps));
+        Assert.True(again.State("normal").Plan!.NodeIds.SetEquals(byHand));
+        again.CalculateAgain("normal");
+        Assert.True(again.State("normal").Busy);
+        await Settled(again);
+        var route = again.State("normal");
+        Assert.Equal((false, true, true, 0), (route.Manual, route.Plan!.SkillsReached, route.Plan.Count("Critical") >= 4, again.ManualRoutes));
+    }
+
+    [Fact]
+    public async Task UndoingTheFirstStepByHandReturnsToTheCalculation()
+    {
+        using var planner = new DaevanionBoardPlanner(FilePath);
+        planner.Follow(Draft(), Character(60));
+        await Settled(planner, "ariel");
+        // Nothing is wanted here, so the first added node starts from an empty board.
+        int far = planner.State("ariel").Group.Boards[0].Nodes[^1].Id;
+        planner.EditNode("ariel", far, true);
+        Assert.Contains(far, planner.State("ariel").Plan!.NodeIds);
+        planner.UndoNode("ariel");
+        Assert.True(planner.State("ariel").Busy);
+        await Settled(planner, "ariel");
+        Assert.Equal((false, false, 0), (planner.State("ariel").Manual, planner.State("ariel").HasInputs, planner.State("ariel").Plan!.Cost));
+        planner.UndoNode("ariel");
+        Assert.False(planner.State("ariel").Manual);
+        // Another class has its own routes and steps.
+        planner.EditNode("ariel", far, true);
+        planner.Follow(Draft("Templar"), Character(null));
+        Assert.Equal((false, 0), (planner.State("ariel").Manual, planner.State("ariel").UndoSteps));
+        planner.Follow(Draft(), Character(null));
+        Assert.Contains(far, planner.State("ariel").Plan!.NodeIds);
+    }
+
+    [Fact]
+    public async Task ABrawlerRouteFromBeforeTheReworkKeepsOnlyConnectedNodesThatStillExist()
+    {
+        var boards = DaevanionCatalog.Default.Boards.Where(b => b.ClassId == "Fighter" && DaevanionBoardPlanner.GroupOf(b.FamilyId) == "normal").ToArray();
+        var kept = new DaevanionStatPlanner(boards).With(new HashSet<int>(), boards[0].Nodes[^1].Id);
+        // The old boards had 153 places; many of their ids do not exist any more.
+        int[] old = [.. kept, 910003, 910008, 910153, 919999];
+        int alone = boards[0].Nodes.First(n => n.Kind != DaevanionNodeKind.Start && !kept.Contains(n.Id)
+            && !DaevanionRuleCatalog.NodesOf(boards[0]).First(r => r.Node.Id == n.Id).NeighborIds.Any(id => kept.Contains(id) || old.Contains(id))).Id;
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(FilePath, System.Text.Json.JsonSerializer.Serialize(new { Overlay = true, Plans = new Dictionary<string, object>
+        {
+            ["Fighter"] = new { Stats = new { normal = new { NoSuchStat = 3 } }, Nodes = new { }, Points = new { }, Seen = new { }, Manual = new { normal = old.Append(alone).Distinct() } }
+        } }));
+        using var planner = new DaevanionBoardPlanner(FilePath);
+        planner.Follow(Draft("Fighter"), CharacterCombatSnapshot.Empty);
+        var state = planner.State("normal");
+        Assert.False(planner.StorageError);
+        Assert.True(state.Manual);
+        var valid = new DaevanionStatPlanner(boards).Manual(old.ToHashSet()).NodeIds;
+        Assert.True(state.Plan!.NodeIds.SetEquals(valid));
+        Assert.True(state.Plan.NodeIds.IsSupersetOf(kept));
+        Assert.DoesNotContain(alone, state.Plan.NodeIds); Assert.DoesNotContain(919999, state.Plan.NodeIds);
+        planner.CalculateAgain("normal");
+        await Settled(planner, onlyRoute: true);
+        Assert.False(planner.State("normal").Failed);
+    }
+
+    [Fact]
     public void InputsSurviveARestartAndADamagedFileIsKept()
     {
         using (var planner = new DaevanionBoardPlanner(FilePath))

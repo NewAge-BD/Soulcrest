@@ -27,7 +27,8 @@ public sealed partial class ArcanaDraft
         Dictionary<string, Dictionary<string, string>>? Sets = null, bool OverlayEnabled = true, bool PanelOverlayEnabled = true,
         Dictionary<string, SkillBuild>? Builds = null, Dictionary<string, string[]>? AccessoryTargets = null,
         Dictionary<string, List<PlannerPreset>>? Presets = null, Dictionary<string, string>? ActivePresets = null,
-        bool ShowTargetBuild = false, bool SoulbindOverlayEnabled = true);
+        bool ShowTargetBuild = false, bool SoulbindOverlayEnabled = true,
+        Dictionary<string, Dictionary<int, decimal>>? Cooldowns = null);
     private Dictionary<string, string[]> _accessoryTargets = [];
     public string[]? AccessoryTargets(string key) => _accessoryTargets.GetValueOrDefault(key);
     public void SetAccessoryTargets(string key, string[] values)
@@ -83,6 +84,8 @@ public sealed partial class ArcanaDraft
             if (classes.Contains(saved.Selection ?? "")) Selection = saved.Selection!;
             foreach (var (key, choices) in saved.Sets ?? [])
                 if (classes.Contains(KeyClass(key)) && choices != null) _sets[key] = choices;
+            foreach (var (key, seconds) in saved.Cooldowns ?? [])
+                if (classes.Contains(KeyClass(key)) && seconds != null) _cooldowns[key] = seconds;
             foreach (var (key, goals) in saved.Drafts)
                 if (classes.Contains(KeyClass(key)) && goals != null &&
                     new ArcanaCalculator(KeyClass(key)).Calculate(goals) != null)
@@ -103,7 +106,7 @@ public sealed partial class ArcanaDraft
         if (_path is null) return;
         try
         {
-            JsonFile.Save(_path, new SavedDraft(Selection, _drafts, _sets, OverlayEnabled, PanelOverlayEnabled, _builds, _accessoryTargets, _presets, _activePresets, ShowTargetBuild, SoulbindOverlayEnabled));
+            JsonFile.Save(_path, new SavedDraft(Selection, _drafts, _sets, OverlayEnabled, PanelOverlayEnabled, _builds, _accessoryTargets, _presets, _activePresets, ShowTargetBuild, SoulbindOverlayEnabled, _cooldowns));
             StorageError = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

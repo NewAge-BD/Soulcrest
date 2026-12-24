@@ -68,6 +68,14 @@ export class Planner {
         return this.submit(this.solution ? hold(next, this.solution.gear) : next);
     }
     selectSet(card, id) { this.plan.sets[card] = id; this.save(); this.changed(); }
+    /** A cooldown entered on a skill card; nothing is calculated with it. */
+    setCooldown(id, seconds) {
+        const own = { ...this.plan.cooldowns };
+        if (has(seconds)) own[id] = seconds; else delete own[id];
+        this.plan.cooldowns = own;
+        this.save();
+        this.changed();
+    }
     show(section) {
         this.section = section;
         this.maxima();

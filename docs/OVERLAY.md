@@ -538,6 +538,8 @@ ersetzt das klickdurchlässige Panel die Stat-Schalter. Anklickbar ist darin nur
 - Gemeinsame WGC-Fensteraufnahme ohne Monitor-Fallback. Sechs unterschiedliche Rastermasken,
   originale Rahmen und Startkontur bestätigen das Board. Zwei verschiedene frische Frames müssen
   die Geometrie bestätigen; unklare Ansichten und verdeckte Nodes werden nicht überzeichnet.
+  Die Analyse verkleinert das Fenster höchstens auf 1080 Zeilen (Ultrawide behält damit die volle Höhe). Bereits
+  bestätigte Nodes brauchen auf demselben Raster etwas weniger Übereinstimmung, aber immer in den aktuellen Pixeln.
 - Der Overlay-Tab enthält Schalter, Erkennungsstatus, Kürzellegende und eine reine Vorschau aller
   Klassen/Boards. Vorschauwahl ist keine manuelle Live-Zuordnung. Kein freies Layout und kein
   Entsperren; der optionale Ein-/Ausblend-Hotkey ist zunächst unbelegt.

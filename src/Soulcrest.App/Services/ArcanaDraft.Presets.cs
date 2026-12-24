@@ -6,7 +6,8 @@ namespace Soulcrest.App.Services;
 
 /// <summary>A named copy of one character's own plan: skills, soulbinds, Arcana sets and accessory targets.</summary>
 public sealed record PlannerPreset(string Id, string Name, string ClassId, SkillBuild Build,
-    Dictionary<string, string> Sets, Dictionary<string, string[]> AccessoryTargets, DateTimeOffset SavedAt);
+    Dictionary<string, string> Sets, Dictionary<string, string[]> AccessoryTargets, DateTimeOffset SavedAt,
+    Dictionary<int, decimal>? Cooldowns = null);
 
 /// <summary>User request 2026-12-22: the plan and any number of presets belong to one character profile.</summary>
 public sealed partial class ArcanaDraft
@@ -27,6 +28,29 @@ public sealed partial class ArcanaDraft
         values.GetValueOrDefault(_key) ?? values.GetValueOrDefault(ClassId);
     private Dictionary<string, string>? Sets => Own(_sets);
 
+    public const decimal MaximumCooldown = 3600;
+    private readonly Dictionary<string, Dictionary<int, decimal>> _cooldowns = [];
+    /// <summary>User request 2026-12-24: cooldowns in seconds the player entered on the skill cards. Nothing is calculated with them.</summary>
+    public IReadOnlyDictionary<int, decimal> Cooldowns => Own(_cooldowns) ?? [];
+
+    /// <summary>
+    /// Saves the cooldown of a skill with the plan and at once in the selected preset, whose other values stay as they are.
+    /// Null removes it; false leaves everything unchanged.
+    /// </summary>
+    public bool SetCooldown(int skill, decimal? seconds)
+    {
+        if (!DaevanionCatalog.Default.Skills.Any(s => s.Id == skill && s.ClassId == ClassId) || seconds is < 0 or > MaximumCooldown) return false;
+        Dictionary<int, decimal> With(IReadOnlyDictionary<int, decimal>? old)
+        {
+            var next = new Dictionary<int, decimal>(old ?? new Dictionary<int, decimal>());
+            if (seconds is { } value) next[skill] = Math.Round(value, 2); else next.Remove(skill);
+            return next;
+        }
+        _cooldowns[_key] = With(Cooldowns);
+        if (PresetProfile is { } profile && ActivePreset is { } active) Replace(profile, active with { Cooldowns = With(active.Cooldowns) });
+        return Commit();
+    }
+
     /// <summary>Null while another class is only previewed; presets always belong to a character.</summary>
     public string? PresetProfile => _owner is { } owner && owner.Job == ClassId ? owner.Profile : null;
     public IReadOnlyList<PlannerPreset> Presets => PresetProfile is { } profile && _presets.TryGetValue(profile, out var list)
@@ -34,7 +58,7 @@ public sealed partial class ArcanaDraft
     public PlannerPreset? ActivePreset => PresetProfile is { } profile && _activePresets.TryGetValue(profile, out var id)
         ? Presets.FirstOrDefault(preset => preset.Id == id) : null;
     public bool PresetChanged => ActivePreset is { } preset && PresetProfile is { } profile &&
-        Fingerprint(preset.Build, preset.Sets, preset.AccessoryTargets) != Fingerprint(Build, Sets ?? [], AccessoriesOf(profile));
+        Fingerprint(preset) != Current(profile);
 
     /// <summary>The current plan holds inputs that no preset of this character contains; loading a preset would lose them.</summary>
     public bool PlanUnsaved
@@ -42,9 +66,9 @@ public sealed partial class ArcanaDraft
         get
         {
             if (PresetProfile is not { } profile) return false;
-            var current = Fingerprint(Build, Sets ?? [], AccessoriesOf(profile));
-            return current != Fingerprint(new([], []), [], []) &&
-                Presets.All(preset => Fingerprint(preset.Build, preset.Sets, preset.AccessoryTargets) != current);
+            var current = Current(profile);
+            return current != Fingerprint(new([], []), [], [], new Dictionary<int, decimal>()) &&
+                Presets.All(preset => Fingerprint(preset) != current);
         }
     }
 
@@ -102,6 +126,7 @@ public sealed partial class ArcanaDraft
         return Submit(Copy(preset.Build), accepted: () =>
         {
             _sets[key] = new(preset.Sets);
+            _cooldowns[key] = new(preset.Cooldowns ?? []);
             foreach (var old in AccessoriesOf(profile).Keys) _accessoryTargets.Remove(old);
             foreach (var (piece, values) in preset.AccessoryTargets) _accessoryTargets[piece] = [.. values];
             _activePresets[profile] = preset.Id;
@@ -109,7 +134,7 @@ public sealed partial class ArcanaDraft
     }
 
     private PlannerPreset Capture(string profile, string id, string name) => new(id, name, ClassId, Copy(Build),
-        new(Sets ?? []), AccessoriesOf(profile), DateTimeOffset.UtcNow);
+        new(Sets ?? []), AccessoriesOf(profile), DateTimeOffset.UtcNow, new(Cooldowns));
 
     private void Replace(string profile, PlannerPreset preset)
     {
@@ -130,7 +155,11 @@ public sealed partial class ArcanaDraft
 
     private static SkillBuild Copy(SkillBuild build) => build with { Skills = new(build.Skills), Gear = new(build.Gear) };
 
-    private static string Fingerprint(SkillBuild build, Dictionary<string, string> sets, Dictionary<string, string[]> accessories) =>
+    private string Current(string profile) => Fingerprint(Build, Sets ?? [], AccessoriesOf(profile), Cooldowns);
+    private static string Fingerprint(PlannerPreset preset) =>
+        Fingerprint(preset.Build, preset.Sets, preset.AccessoryTargets, preset.Cooldowns ?? []);
+    private static string Fingerprint(SkillBuild build, Dictionary<string, string> sets, Dictionary<string, string[]> accessories,
+        IReadOnlyDictionary<int, decimal> cooldowns) =>
         JsonSerializer.Serialize(new
         {
             Skills = build.Skills.Where(pair => pair.Value != new SkillInput()).OrderBy(pair => pair.Key).Select(pair => new { pair.Key, pair.Value }),
@@ -138,6 +167,8 @@ public sealed partial class ArcanaDraft
             // Kept automatic soulbinds are part of the saved plan as well.
             Held = (build.Held ?? []).Where(pair => pair.Value?.Any(id => id > 0) == true).OrderBy(pair => pair.Key, StringComparer.Ordinal),
             Sets = sets.OrderBy(pair => pair.Key, StringComparer.Ordinal),
+            // 30 and 30.0 are the same cooldown.
+            Cooldowns = cooldowns.OrderBy(pair => pair.Key).Select(pair => new { pair.Key, Value = pair.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) }),
             Accessories = accessories.Where(pair => pair.Value.Any(value => value.Length > 0)).OrderBy(pair => pair.Key, StringComparer.Ordinal),
         });
 

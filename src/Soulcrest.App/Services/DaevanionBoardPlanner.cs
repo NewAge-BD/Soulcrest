@@ -28,7 +28,11 @@ public sealed record BoardPlanState
     /// <summary>A node on the route of a skill that is wanted here or by the Skill Planner; other skill nodes only lie on the way.</summary>
     public bool Planned(DaevanionNode node) => Plan?.NodeIds.Contains(node.Id) == true
         && node.Effects.Any(e => e.SkillId is int id && Skills.ContainsKey(id));
-    public int Missing => Plan is { } plan && Points is { } points ? Math.Max(0, plan.Cost - points) : 0;
+    public int Missing => Plan is { } plan ? Math.Max(0, plan.Cost - (Points ?? DaevanionBoardPlanner.PointLimit(Group.Id))) : 0;
+    /// <summary>The player changed the route by hand; targets are kept but do not count until it is calculated again.</summary>
+    public bool Manual { get; init; }
+    /// <summary>Steps by hand that can be taken back.</summary>
+    public int UndoSteps { get; init; }
 }
 
 /// <summary>
@@ -50,6 +54,8 @@ public sealed class DaevanionBoardPlanner : IDisposable
         public Dictionary<string, int> Points { get; set; } = [];
         /// <summary>Last detected own points, so that planning works without the running game.</summary>
         public Dictionary<string, int> Seen { get; set; } = [];
+        /// <summary>Routes changed by hand since 2026-12-24; such a group is not calculated any more.</summary>
+        public Dictionary<string, HashSet<int>> Manual { get; set; } = [];
         /// <summary>Last recognized character level; keeps locked boards locked without the running game.</summary>
         public int? Level { get; set; }
     }
@@ -68,6 +74,10 @@ public sealed class DaevanionBoardPlanner : IDisposable
         public CancellationTokenSource? Cancel;
         public BoardPlanState State = new();
         public readonly Dictionary<string, IReadOnlySet<int>> Routes = [];
+        /// <summary>The last calculated route, also while a route by hand is shown.</summary>
+        public DaevanionStatPlan? Calculated;
+        /// <summary>Earlier routes by hand; null stands for the calculated one.</summary>
+        public readonly Stack<HashSet<int>?> Undo = [];
     }
 
     private readonly string? _path;
@@ -91,8 +101,8 @@ public sealed class DaevanionBoardPlanner : IDisposable
         try
         {
             var saved = System.Text.Json.JsonSerializer.Deserialize<Saved>(File.ReadAllText(path));
-            if (saved?.Plans is null || saved.Plans.Values.Any(p => p?.Stats is null || p.Nodes is null || p.Points is null || p.Seen is null ||
-                p.Stats.Values.Any(s => s is null) || p.Nodes.Values.Any(n => n is null))) throw new InvalidDataException();
+            if (saved?.Plans is null || saved.Plans.Values.Any(p => p?.Stats is null || p.Nodes is null || p.Points is null || p.Seen is null || p.Manual is null ||
+                p.Stats.Values.Any(s => s is null) || p.Manual.Values.Any(m => m is null) || p.Nodes.Values.Any(n => n is null))) throw new InvalidDataException();
             _saved = saved;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
@@ -108,7 +118,7 @@ public sealed class DaevanionBoardPlanner : IDisposable
 
     // While the Skill Planner checks a change, the normal route may belong to levels that are about to be replaced.
     private BoardPlanState Shown(BoardPlanState state) =>
-        _skillsPending && state.Group.Id == "normal" ? state with { Current = false } : state;
+        _skillsPending && !state.Manual && state.Group.Id == "normal" ? state with { Current = false } : state;
 
     public BoardPlanState? StateOf(DaevanionBoard board)
     {
@@ -135,7 +145,8 @@ public sealed class DaevanionBoardPlanner : IDisposable
         return _saved.Plans[_key] = new()
         {
             Stats = shared?.Stats.ToDictionary(s => s.Key, s => new Dictionary<string, int>(s.Value)) ?? [],
-            Nodes = shared?.Nodes.ToDictionary(n => n.Key, n => n.Value.ToHashSet()) ?? []
+            Nodes = shared?.Nodes.ToDictionary(n => n.Key, n => n.Value.ToHashSet()) ?? [],
+            Manual = shared?.Manual.ToDictionary(m => m.Key, m => m.Value.ToHashSet()) ?? []
         };
     }
 
@@ -170,6 +181,51 @@ public sealed class DaevanionBoardPlanner : IDisposable
     public void Clear(string group)
     {
         lock (_gate) { Edit().Stats.Remove(group); Edit().Nodes.Remove(group); }
+        Commit(group);
+    }
+
+    public int ManualRoutes { get { lock (_gate) return Own()?.Manual.Count ?? 0; } }
+
+    /// <summary>
+    /// Adds a node with the cheapest way to it, or removes it with everything that loses its connection. The first step takes
+    /// over the shown route; from then on the group keeps the route by hand until <see cref="CalculateAgain"/>.
+    /// </summary>
+    public void EditNode(string group, int node, bool add)
+    {
+        lock (_gate)
+        {
+            var work = _work[group];
+            // Nothing is shown yet while the first route is calculated.
+            if (work.Planner is not { } planner || work.State is { HasInputs: true, Plan: null }) return;
+            var before = planner.Manual(work.State is { HasInputs: true, Plan: { } shown } ? shown.NodeIds : new HashSet<int>()).NodeIds;
+            var after = planner.Manual(add ? planner.With(before, node) : before.Where(id => id != node).ToHashSet()).NodeIds;
+            if (after.Count == before.Count) return;
+            var manual = Edit().Manual;
+            work.Undo.Push(manual.GetValueOrDefault(group));
+            manual[group] = after.ToHashSet();
+        }
+        Commit(group);
+    }
+
+    /// <summary>Takes back the last step by hand; before the first one the group was calculated.</summary>
+    public void UndoNode(string group)
+    {
+        lock (_gate)
+        {
+            if (!_work[group].Undo.TryPop(out var before)) return;
+            if (before is null) Edit().Manual.Remove(group); else Edit().Manual[group] = before;
+        }
+        Commit(group);
+    }
+
+    /// <summary>Discards the route by hand; the kept targets count again.</summary>
+    public void CalculateAgain(string group)
+    {
+        lock (_gate)
+        {
+            _work[group].Undo.Clear();
+            Edit().Manual.Remove(group);
+        }
         Commit(group);
     }
 
@@ -235,6 +291,8 @@ public sealed class DaevanionBoardPlanner : IDisposable
                     work.Cancel?.Cancel();
                     work.Signature = "";
                     work.Routes.Clear();
+                    work.Undo.Clear();
+                    work.Calculated = null;
                     work.Planner = open.Length > 0 ? new(open) : null;
                     work.State = new() { Group = new(id, open, all.Except(open).ToArray()) };
                 }
@@ -308,20 +366,33 @@ public sealed class DaevanionBoardPlanner : IDisposable
         int budget;
         lock (_gate)
         {
-            if (_disposed || work.Planner is not { } current || group == "normal" && _skillsPending) return;
+            if (_disposed || work.Planner is not { } current) return;
             planner = current;
             var own = Own();
+            var manual = own?.Manual.GetValueOrDefault(group);
+            if (manual is null && group == "normal" && _skillsPending) return;
             skills = group == "normal" ? _skills : [];
             stats = (own?.Stats.GetValueOrDefault(group) ?? []).Where(s => planner.Available(s.Key) > 0).ToDictionary();
             int? points = Character()?.Points.TryGetValue(group, out int entered) == true ? entered
                 : Character()?.Seen.TryGetValue(group, out int seen) == true ? seen : null;
             var signature = _key + "|" + points + "|" + string.Join(",", skills.OrderBy(s => s.Key).Select(s => $"{s.Key}={s.Value.Level}{s.Value.Exact}"))
-                + "|" + string.Join(",", stats.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Key + "=" + s.Value));
+                + "|" + string.Join(",", stats.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Key + "=" + s.Value))
+                + (manual is null ? "" : "|" + string.Join(",", manual.Order()));
             if (work.Signature == signature) return;
             work.Signature = signature;
+            if (manual is not null)
+            {
+                work.Cancel?.Cancel();
+                work.State = new()
+                {
+                    Group = work.State.Group, Plan = planner.Manual(manual, skills), Current = true, Points = points, HasInputs = true, Manual = true,
+                    UndoSteps = work.Undo.Count, Skills = skills.Where(s => s.Value.Level > 0).ToDictionary(s => s.Key, s => s.Value.Level)
+                };
+                return;
+            }
             budget = points ?? Math.Min(planner.MaximumCost, PointLimit(group));
             // The route behind a shown maximum guarantees that choosing this maximum works.
-            if (work.State.Plan is { } last)
+            if (work.Calculated is { } last)
             {
                 starts.Add(last.NodeIds);
                 starts.AddRange(stats.Where(s => s.Value > last.Count(s.Key)).Select(s => work.Routes.GetValueOrDefault(s.Key)).OfType<IReadOnlySet<int>>());
@@ -329,7 +400,7 @@ public sealed class DaevanionBoardPlanner : IDisposable
             work.Routes.Clear();
             work.Cancel?.Cancel();
             work.Cancel = source = new();
-            work.State = work.State with { Busy = true, Current = false, Failed = false, Points = points, Maxima = new Dictionary<(string, int?), int>(),
+            work.State = work.State with { Busy = true, Current = false, Failed = false, Manual = false, UndoSteps = 0, Points = points, Maxima = new Dictionary<(string, int?), int>(),
                 HasInputs = stats.Count > 0 || skills.Values.Any(s => s.Level > 0) };
         }
         _ = Task.Run(() => Calculate(work, planner, skills, stats, budget, starts, source));
@@ -345,6 +416,7 @@ public sealed class DaevanionBoardPlanner : IDisposable
             {
                 if (token.IsCancellationRequested || work.Cancel != source) return false;
                 work.State = next(work.State);
+                if (work.State.Current) work.Calculated = work.State.Plan;
             }
             Changed?.Invoke();
             return true;

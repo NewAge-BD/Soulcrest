@@ -42,7 +42,8 @@
                     {
                         <button type="button" title="@T("Eigene Eingabe entfernen")" aria-label="@T("Eigene Eingabe entfernen")" @onclick="() => Planner.SetPoints(id, null)">×</button>
                     }
-                    <button type="button" data-board-clear disabled="@(!Planner.HasTargets(id))" @onclick="() => Planner.Clear(id)">@T("Ziele zurücksetzen")</button>
+                    <button type="button" data-board-clear disabled="@(state.Manual || !Planner.HasTargets(id))" @onclick="() => Planner.Clear(id)">@T("Ziele zurücksetzen")</button>
+                    <ManualBoardRoute Planner="Planner" State="state" />
                     @if (Distribution is { } distribution)
                     {
                         bool started = distribution.Started(Planner.PlanKey, id);
@@ -74,7 +75,12 @@
             }
             else
             {
-            @if (state.Failed)
+            @if (state.Manual)
+            {
+                <ManualBoardRoute Planner="Planner" State="state" Notice="true" />
+                <small>@T("Ziele gelten erst wieder, wenn du automatisch berechnen lässt.")</small>
+            }
+            else if (state.Failed)
             {
                 <div class="sp-alert" role="alert">@T("Berechnung unvollständig. Bitte erneut versuchen.") <button type="button" @onclick="() => Planner.Retry(id)">@T("Neu berechnen")</button></div>
             }
@@ -94,7 +100,8 @@
             <div class="sp-grid">
                 @foreach (var stat in Stats(group))
                 {
-                    var target = Planner.Target(id, stat);
+                    // Kept targets do not count for a route by hand.
+                    var target = state.Manual ? null : Planner.Target(id, stat);
                     int? max = state.Maxima.TryGetValue((stat, null), out int most) ? most : null;
                     int count = state.Plan?.Count(stat) ?? 0;
                     int shown = target ?? count;
@@ -109,28 +116,29 @@
                                 }
                             </span>
                             <strong>@name</strong>
-                            <span>@T("Max.") <b data-stat-max>@(max?.ToString() ?? "…")</b></span>
+                            @if (state.Manual) { <span><b data-stat-max>@count</b> / @Available(group, stat, null)</span> }
+                            else { <span>@T("Max.") <b data-stat-max>@(max?.ToString() ?? "…")</b> / @Available(group, stat, null)</span> }
                             @if (target is not null) { <em class="bp-goal">@GoalLabel</em> }
                         </div>
                         <div class="sp-target">
                             <label for="@($"node-{id}-{stat}")">Nodes</label>
-                            <button type="button" disabled="@(shown <= 0)" aria-label="@(name + ": " + T("weniger"))" @onclick="() => Planner.SetTarget(id, stat, shown - 1)">−</button>
-                            <input @key="@((target, _revision))" id="@($"node-{id}-{stat}")" type="number" min="0" max="@max" placeholder="@count" value="@target"
+                            <button type="button" disabled="@(state.Manual || shown <= 0)" aria-label="@(name + ": " + T("weniger"))" @onclick="() => Planner.SetTarget(id, stat, shown - 1)">−</button>
+                            <input @key="@((target, _revision, state.Manual ? count : -1))" id="@($"node-{id}-{stat}")" type="number" min="0" max="@max" placeholder="@count" value="@(state.Manual ? count : target)" disabled="@state.Manual"
                                    @onchange="e => Enter(id, stat, e)" />
-                            <button type="button" disabled="@(shown >= (max ?? Available(group, stat, null)))" aria-label="@(name + ": " + T("mehr"))" @onclick="() => Planner.SetTarget(id, stat, shown + 1)">+</button>
+                            <button type="button" disabled="@(state.Manual || shown >= (max ?? Available(group, stat, null)))" aria-label="@(name + ": " + T("mehr"))" @onclick="() => Planner.SetTarget(id, stat, shown + 1)">+</button>
                             <button type="button" class="max" data-set-max disabled="@(max is null or 0 || target == max)" title="@T("Höchstwert als Ziel setzen")" aria-label="@(name + ": " + T("Höchstwert als Ziel setzen"))" @onclick="() => Planner.SetTarget(id, stat, max)">Max</button>
                             <button type="button" disabled="@(target is null)" title="@T("Ziel entfernen")" aria-label="@(name + ": " + T("Ziel entfernen"))" @onclick="() => Planner.SetTarget(id, stat, null)">×</button>
                         </div>
                         @if (group.Boards.Count > 1)
                         {
-                            <div class="bp-boards" title="@T("Geplant / höchstens möglich mit den übrigen Punkten")">
+                            <div class="bp-boards" title="@T(state.Manual ? "Geplant / vorhanden" : "Geplant / höchstens möglich mit den übrigen Punkten")">
                                 @foreach (var board in group.Boards)
                                 {
                                     int there = Available(group, stat, board.Id);
                                     <span class="@(there == 0 ? "none" : "")" data-stat-board="@board.FamilyId">
                                         <small>@board.Name.For(Language)</small>
                                         @if (there == 0) { <b>—</b> }
-                                        else { <b>@(state.Plan?.Count(stat, board.Id) ?? 0)<i> / @(state.Maxima.TryGetValue((stat, board.Id), out int limit) ? limit : "…")</i></b> }
+                                        else { <b>@(state.Plan?.Count(stat, board.Id) ?? 0)<i> / @(state.Manual ? there : state.Maxima.TryGetValue((stat, board.Id), out int limit) ? limit : "…")</i></b> }
                                     </span>
                                 }
                             </div>
@@ -158,22 +166,23 @@
                         var key = DaevanionStatPlanner.SkillKey(skill);
                         var name = CombatScoreCalculatorPresentation.SkillName(skill);
                         int needed = Math.Min(nodes.Length, state.Skills.GetValueOrDefault(skill));
-                        int? target = Planner.Target(id, key) is int set && set > needed ? set : null;
+                        int? target = !state.Manual && Planner.Target(id, key) is int set && set > needed ? set : null;
                         int? max = state.Maxima.TryGetValue((key, null), out int most) ? Math.Max(most, needed) : null;
                         int count = state.Plan?.Count(key) ?? 0;
-                        int shown = target ?? Math.Max(count, needed);
+                        int shown = state.Manual ? count : target ?? Math.Max(count, needed);
                         <article @key="skill" class="@(target is not null ? "target" : needed > 0 ? "planned" : "")" data-board-skill="@skill">
                             <div class="bp-skill-name">
                                 <strong>@name</strong>
-                                <span>@T("Max.") <b data-stat-max>@(max?.ToString() ?? "…")</b> / @nodes.Length</span>
+                                @if (state.Manual) { <span><b data-stat-max>@count</b> / @nodes.Length</span> }
+                                else { <span>@T("Max.") <b data-stat-max>@(max?.ToString() ?? "…")</b> / @nodes.Length</span> }
                                 @if (target is not null) { <em class="bp-goal">@GoalLabel</em> }
                             </div>
                             <div class="sp-target">
                                 <label for="@($"skill-{id}-{skill}")">Nodes</label>
                                 <button type="button" disabled="@(target is null)" aria-label="@(name + ": " + T("weniger"))" @onclick="() => Planner.SetTarget(id, key, shown - 1)">−</button>
-                                <input @key="@((target, _revision))" id="@($"skill-{id}-{skill}")" type="number" min="@needed" max="@(max ?? nodes.Length)" placeholder="@shown" value="@target"
+                                <input @key="@((target, _revision, state.Manual ? count : -1))" id="@($"skill-{id}-{skill}")" type="number" min="@needed" max="@(max ?? nodes.Length)" placeholder="@shown" value="@(state.Manual ? count : target)" disabled="@state.Manual"
                                        @onchange="e => Enter(id, key, e)" />
-                                <button type="button" disabled="@(shown >= (max ?? nodes.Length))" aria-label="@(name + ": " + T("mehr"))" @onclick="() => Planner.SetTarget(id, key, shown + 1)">+</button>
+                                <button type="button" disabled="@(state.Manual || shown >= (max ?? nodes.Length))" aria-label="@(name + ": " + T("mehr"))" @onclick="() => Planner.SetTarget(id, key, shown + 1)">+</button>
                                 <button type="button" class="max" data-set-max disabled="@(max is null || max <= needed || target == max)" title="@T("Höchstwert als Ziel setzen")" aria-label="@(name + ": " + T("Höchstwert als Ziel setzen"))" @onclick="() => Planner.SetTarget(id, key, max)">Max</button>
                                 <button type="button" disabled="@(target is null)" title="@T("Ziel entfernen")" aria-label="@(name + ": " + T("Ziel entfernen"))" @onclick="() => Planner.SetTarget(id, key, null)">×</button>
                             </div>
@@ -234,12 +243,12 @@
         .GroupBy(x => x.Node.Effects.First(e => e.SkillId.HasValue).SkillId!.Value)
         .OrderBy(g => CombatScoreCalculatorPresentation.SkillName(g.Key), StringComparer.CurrentCulture)
         .Select(g => (g.Key, g.ToArray())).ToArray();
-    private static string? SkillImage(int skill) => DaevanionCatalog.Default.GetSkill(skill) is { } found
+    internal static string? SkillImage(int skill) => DaevanionCatalog.Default.GetSkill(skill) is { } found
         ? DaevanionCatalog.Default.GetAsset(found.ImageAssetId)?.Path : null;
     private static int Available(BoardPlanGroup group, string stat, int? board) => group.Boards.Where(b => board is null || b.Id == board)
         .SelectMany(b => b.Nodes).Count(n => DaevanionStatPlanner.KindOf(n) == stat);
     // Marchutan uses its own stat ids, some with the same spelling as other stats.
-    private static string Name(string group, string stat) => (group == "marchutan" ? MarchutanBoard.StatName(stat) : DaevanionCatalog.Default.GetStat(stat)?.Name ?? MarchutanBoard.StatName(stat)).For(Language);
+    internal static string Name(string group, string stat) => (group == "marchutan" ? MarchutanBoard.StatName(stat) : DaevanionCatalog.Default.GetStat(stat)?.Name ?? MarchutanBoard.StatName(stat)).For(Language);
     private static int? Number(ChangeEventArgs args) => int.TryParse(args.Value?.ToString(), out int value) ? value : null;
     private void EnterPoints(string group, ChangeEventArgs args)
     {

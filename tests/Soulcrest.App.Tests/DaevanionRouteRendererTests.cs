@@ -321,9 +321,8 @@ public sealed class DaevanionRouteVisibilityTests
     [InlineData("board")]
     [InlineData("geometry")]
     [InlineData("start")]
-    [InlineData("frame")]
     [InlineData("appearance")]
-    public void AnyChangedFrameIdentityRequiresACompleteReplacementSurface(string changed)
+    public void AnyChangedArtworkRequiresACompleteReplacementSurface(string changed)
     {
         var source = DaevanionRouteRendererTests.Picture();
         var current = changed switch
@@ -332,11 +331,11 @@ public sealed class DaevanionRouteVisibilityTests
             "board" => source with { Board = source.Board with { Id = source.Board.Id + 1 } },
             "geometry" => source with { Detection = source.Detection with { Spacing = 77 } },
             "start" => source with { Detection = source.Detection with { StartVisible = false } },
-            "frame" => source with { FrameAt = source.FrameAt + 1 },
             _ => source with { Detection = source.Detection with { Nodes = source.Detection.Nodes.Select(node =>
                 node with { Appearance = DaevanionNodeAppearance.Active }).ToArray() } }
         };
-        Assert.False(DaevanionRouteForm.SameFrame(source, current));
-        Assert.True(DaevanionRouteForm.SameFrame(source, source with { }));
+        Assert.False(DaevanionRouteForm.SameArtwork(source, current));
+        // A newer frame of the unchanged board keeps the drawing.
+        Assert.True(DaevanionRouteForm.SameArtwork(source, source with { FrameAt = source.FrameAt + 1 }));
     }
 }

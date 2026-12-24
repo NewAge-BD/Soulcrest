@@ -17,6 +17,7 @@
     <EmbeddedResource Include="..\..\data\daevanion\marchutan.json" LogicalName="Soulcrest.Marchutan.json" />
     <EmbeddedResource Include="..\..\data\daevanion\catalog.json" LogicalName="Soulcrest.DaevanionCatalog.json" />
     <EmbeddedResource Include="..\..\data\combat\skill-gear.json" LogicalName="Soulcrest.SkillGear.json" />
+    <EmbeddedResource Include="..\..\web\skill-planner\data\skill-info.json" LogicalName="Soulcrest.SkillInfo.json" />
     <EmbeddedResource Include="..\..\data\combat\combat-catalog.json" LogicalName="Soulcrest.CombatCatalog.json" />
     <EmbeddedResource Include="..\..\data\combat\genus-insight-catalog.json" LogicalName="Soulcrest.GenusInsightCatalog.json" />
     <EmbeddedResource Include="..\..\data\combat\pantheon.json" LogicalName="Soulcrest.PantheonCatalog.json" />

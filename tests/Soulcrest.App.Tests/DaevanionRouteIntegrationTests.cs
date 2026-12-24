@@ -83,16 +83,13 @@ public sealed class DaevanionRouteIntegrationTests
     });
 
     [RequiresFact(TestRequirement.InteractiveDesktop)]
-    public Task SourceChangeDuringRenderingDropsTheEntireOldSurfaceAndNeverReconcilesItsLines() => OnSta(() =>
+    public Task SourceChangeDuringRenderingRedrawsTheNewSourceAndNeverReconcilesOldLines() => OnSta(() =>
     {
         var original = DaevanionRouteRendererTests.Picture();
         var masked = original with { FrameAt = original.FrameAt + 1,
             Detection = original.Detection with { StartVisible = false } };
         var reads = 0; var route = Fixture.RouteFor(original);
         using var form = new DaevanionRouteForm(() => ++reads == 1 ? original : masked, _ => route, () => Point.Empty);
-        form.RefreshRoute(false);
-        Assert.False(form.Visible);
-        Assert.Null(form.ShownSource);
         form.RefreshRoute(false);
         Assert.True(form.Visible);
         Assert.Same(masked, form.ShownSource);
@@ -151,15 +148,14 @@ public sealed class DaevanionRouteIntegrationTests
     [RequiresTheory(TestRequirement.InteractiveDesktop)]
     [InlineData(2)]
     [InlineData(3)]
-    public Task EditRevisionChangesDuringRenderingOrHandlePlacementDiscardTheEntireOldSurface(int changeOnRead) => OnSta(() =>
+    public Task EditRevisionChangesDuringRenderingOrHandlePlacementAreRedrawnAtOnce(int changeOnRead) => OnSta(() =>
     {
         var source = DaevanionRouteRendererTests.Picture(); var reads = 0;
         using var form = new DaevanionRouteForm(() => source, _ => Fixture.RouteFor(source), () => Point.Empty,
             _ => Changes(++reads >= changeOnRead ? 2 : 1));
         form.RefreshRoute(false);
-        Assert.False(form.Visible); Assert.Null(form.ShownSource);
-        form.RefreshRoute(false);
         Assert.True(form.Visible); Assert.False(form.ConnectionsVisible);
+        Assert.True(reads >= changeOnRead + 3); // The outdated drawing was discarded and the new revision drawn completely.
     });
 
     [RequiresFact(TestRequirement.InteractiveDesktop)]
@@ -171,7 +167,31 @@ public sealed class DaevanionRouteIntegrationTests
         form.RefreshRoute(false); Assert.True(form.Visible);
         changing = true;
         form.RefreshRoute(false);
+        Assert.True(form.Visible); Assert.True(reads >= 5);
+    });
+
+    [RequiresFact(TestRequirement.InteractiveDesktop)]
+    public Task ASourceThatNeverSettlesIsHiddenInsteadOfShowingOutdatedArtwork() => OnSta(() =>
+    {
+        var source = DaevanionRouteRendererTests.Picture(); var reads = 0;
+        using var form = new DaevanionRouteForm(() => source, _ => null, () => Point.Empty, _ => Changes(++reads));
+        form.RefreshRoute(false);
         Assert.False(form.Visible); Assert.Null(form.ShownSource);
+    });
+
+    [RequiresFact(TestRequirement.InteractiveDesktop)]
+    public Task NewFramesOfAnUnchangedBoardNeverHideTheLayer() => OnSta(() =>
+    {
+        // User report 2026-12-24: every frame that arrived during drawing hid the layer until the next tick.
+        var source = DaevanionRouteRendererTests.Picture();
+        using var form = new DaevanionRouteForm(() => source = source with { FrameAt = source.FrameAt + 1 },
+            _ => null, () => Point.Empty, _ => Changes(1));
+        form.RefreshRoute(false);
+        Assert.True(form.Visible);
+        var hidden = 0; form.VisibleChanged += (_, _) => { if (!form.Visible) hidden++; };
+        for (var i = 0; i < 20; i++) form.RefreshRoute(false);
+        Assert.True(form.Visible); Assert.Equal(0, hidden);
+        Assert.Equal(source.FrameAt, form.ShownSource!.FrameAt);
     });
 
     [RequiresFact(TestRequirement.InteractiveDesktop)]

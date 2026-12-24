@@ -28,13 +28,22 @@
         <div class="bp-bar arc" data-family="@current.FamilyId">
             <h3>@current.Name.For(Language)</h3>
             <small class="db-actual">@(actual == null ? T("Dieses Board wurde noch nicht aktuell erkannt.") : T("Aktuell erkannt") + " · " + Nodes(current, actual))</small>
-            @if (route is not null) { <small class="bp-route" data-board-route>@T("Geplante Route") · @Nodes(current, route)</small> }
+            @if (route is not null) { <small class="bp-route" data-board-route>@T("Geplante Route") · @Nodes(current, route)@(state!.Manual ? $" · {state.Plan!.Cost} / {state.Points?.ToString() ?? "?"} " + T("Punkte") : "")</small> }
             @if (route is not null && actual is not null && actual.Any(id => !route.Contains(id))) { <small class="bp-removed">@T("Aktiviert, aber nicht in der Route")</small> }
             @if (state?.Busy == true) { <small role="status">@T("Route wird berechnet …")</small> }
+            @if (state is not null) { <ManualBoardRoute Planner="Planner" State="state" /> }
             <button type="button" class="btn" role="switch" data-board-overlay aria-checked="@Planner.OverlayVisible.ToString().ToLowerInvariant()"
                     @onclick="Planner.ToggleOverlay">@T(Planner.OverlayVisible ? "Overlay an" : "Overlay aus")</button>
         </div>
-        <DaevanionBoardViewer Board="current" Route="route" Actual="actual" Overlay="Planner.OverlayVisible" />
+        @if (state is not null)
+        {
+            <ManualBoardRoute Planner="Planner" State="state" Notice="true" />
+            <small class="bp-how">@T("Linksklick fügt eine Node mit dem günstigsten Weg hinzu, Rechtsklick entfernt sie.")</small>
+        }
+        <div class="bp-fit"><div class="bp-board">
+            <DaevanionBoardViewer Board="current" Route="route" Actual="actual" Overlay="Planner.OverlayVisible" NodeEdited="Edit" />
+            <BoardNodeLegend Board="current" Chosen="route ?? actual" />
+        </div></div>
         @if (Priorities.Length > 0 && DaevanionBoardPlanner.GroupOf(current.FamilyId) == "normal")
         {
             <h4>Skill Planner · @T("Priorität")</h4>
@@ -73,6 +82,11 @@
         return pin.Board ?? (pin.Target.HasValue ? Draft.Solution?.Levels.GetValueOrDefault(id)?.Board ?? 0 : 0);
     }
     private static int Nodes(DaevanionBoard board, IReadOnlySet<int> ids) => board.Nodes.Count(n => n.Kind != DaevanionNodeKind.Start && ids.Contains(n.Id));
+    // The boards of a locked level have no planner and stay as they are.
+    private void Edit((int Node, bool Add) step)
+    {
+        if (Current is { } board && Planner.StateOf(board) is { } state) Planner.EditNode(state.Group.Id, step.Node, step.Add);
+    }
     protected override void OnInitialized()
     {
         _selected = InitialFamily;

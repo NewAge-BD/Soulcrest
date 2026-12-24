@@ -2,7 +2,7 @@ import { html, render, watchTyping } from './dom.js';
 import { T, F, L, getLanguage, setLanguage, useTexts, missing } from './i18n.js';
 import { Pool } from './pool.js';
 import { Planner } from './planner.js';
-import { cleanPlan, encodePlan, decodePlan, emptyPlan } from './share.js';
+import { cleanPlan, encodePlan, decodePlan, emptyPlan, cooldownOf } from './share.js';
 import { EMPTY, bind, clear, itemsFor, preset, resize, setPhilosopher } from './gear.js';
 import { skillsView } from './view-skills.js';
 import { totalOf } from './skills.js';
@@ -28,6 +28,21 @@ function write(name, value) {
     return !ui.storageError;
 }
 const presets = () => { const saved = read('builds', []); return Array.isArray(saved) ? saved.filter(b => b && typeof b.name === 'string') : []; };
+
+/** The saved build this class was last loaded from or saved as; its cooldowns follow the skill cards. */
+const selected = (job = planner.job) => { const name = read(`build:${job}`, null); return presets().some(b => b.job === job && b.name === name) ? name : null; };
+const select = (job, name) => write(`build:${job}`, name);
+function setCooldown(id, seconds) {
+    planner.setCooldown(id, seconds);
+    const name = selected();
+    if (!name) return;
+    write('builds', presets().map(b => {
+        if (b.name !== name) return b;
+        const cooldowns = { ...b.plan?.cooldowns };
+        if (has(seconds)) cooldowns[id] = seconds; else delete cooldowns[id];
+        return { ...b, plan: { ...b.plan, cooldowns } };
+    }));
+}
 
 const load = async file => {
     const response = await fetch(new URL(file, import.meta.url));
@@ -62,7 +77,7 @@ function paint() {
             ${ui.link && html`<div class="sp-alert web-message"><label>${T('Kopieren nicht möglich. Markiere den Link und kopiere ihn selbst:')} <input id="share-link" type="text" readonly value="${ui.link}"></label><button type="button" class="btn small" data-act="dismiss" aria-label="${T('Schließen')}">×</button></div>`}
             ${ui.builds && builds()}
             <nav class="cw-tabs" aria-label="${T('Bereiche')}">${TABS.map(([id, label, image]) => html`<button type="button" class="${id === section ? 'selected' : ''}" aria-pressed="${id === section}" data-act="tab" data-tab="${id}"><img src="combat-icons/${image}" alt="">${label}</button>`)}</nav>
-            <div data-key="view-${section}" class="web-view">${section === 'skill-planner' ? skillsView(planner) : section === 'gear' ? gearView(planner, usage, ui.confirm === 'top-preset') : section === 'arcana' ? arcanaView(planner, ui.arcanaError) : boardsView(planner, ui.family)}</div>
+            <div data-key="view-${section}" class="web-view">${section === 'skill-planner' ? skillsView(planner, infos, selected()) : section === 'gear' ? gearView(planner, usage, ui.confirm === 'top-preset') : section === 'arcana' ? arcanaView(planner, ui.arcanaError) : boardsView(planner, ui.family)}</div>
         </main>
         <footer class="web-footer"><p>${T('Alles wird in deinem Browser berechnet und gespeichert. Es werden keine Eingaben übertragen.')}</p>
             <p>${T('Soulcrest nutzt Daten von')} <a href="https://aion2.gaming.tools/" target="_blank" rel="noopener noreferrer">aion2.gaming.tools</a> · ${T('Ausrüstung und Soulbind-Tabellen:')} GameWith · ${T('Ranglisten:')} <a href="https://aion2data.com/" target="_blank" rel="noopener noreferrer">aion2data.com</a></p>
@@ -76,11 +91,11 @@ function paint() {
 }
 
 function builds() {
-    const saved = presets();
+    const saved = presets(), chosen = Object.fromEntries(catalog.classes.map(c => [c.id, selected(c.id)]));
     return html`<section class="web-builds" aria-label="${T('Gespeicherte Builds')}">
         <form data-submit="save-build"><label>${F('Aktuellen Plan ({0}) speichern als', L(planner.owner.name))} <input id="build-name" type="text" maxlength="60" required placeholder="${T('Name')}" value="${ui.name}" data-change="build-name"></label>
             <button type="submit" class="btn primary">${T(ui.confirm === 'save' ? 'Vorhandenen Build ersetzen' : 'Speichern')}</button></form>
-        ${saved.length === 0 ? html`<small>${T('Noch keine Builds gespeichert.')}</small>` : html`<ul>${saved.map((build, i) => html`<li data-key="build-${build.name}"><img src="class-icons/${catalog.classes.some(c => c.id === build.job) ? build.job : 'Gladiator'}.png" alt=""><span>${build.name}</span>
+        ${saved.length === 0 ? html`<small>${T('Noch keine Builds gespeichert.')}</small>` : html`<ul>${saved.map((build, i) => html`<li data-key="build-${build.name}"><img src="class-icons/${catalog.classes.some(c => c.id === build.job) ? build.job : 'Gladiator'}.png" alt=""><span>${build.name} ${build.job in chosen && chosen[build.job] === build.name && html`<small>${T('Ausgewählt')}</small>`}</span>
             <button type="button" class="btn small" data-act="load-build" data-index="${i}">${T(ui.confirm === 'load-' + i ? 'Aktuellen Plan ersetzen?' : 'Laden')}</button>
             <button type="button" class="btn small ${ui.confirm === 'delete-' + i ? 'danger' : ''}" data-act="delete-build" data-index="${i}">${T(ui.confirm === 'delete-' + i ? 'Wirklich löschen?' : 'Löschen')}</button></li>`)}</ul>`}
     </section>`;
@@ -128,6 +143,7 @@ const actions = {
     reset: () => planner.submit({ skills: {}, gear: planner.editing.gear }),
     target: ({ id, level }) => planner.edit(+id, 'target', level === '' ? null : +level),
     unpin: ({ id, field }) => planner.edit(+id, field, null),
+    'clear-cooldown': ({ id }) => setCooldown(+id, null),
     arcana: ({ id, level }) => setArcana(+id, level),
     'clear-arcana': () => { ui.arcanaError = null; planner.clearArcana(); },
     'clear-gear': () => planner.submit({ skills: planner.editing.skills, gear: {} }),
@@ -163,7 +179,7 @@ const actions = {
         const current = build.job === planner.job ? planner.plan : cleanPlan(catalog, build.job, read(`plan:${build.job}`, {}));
         // Only a plan that is not saved anywhere else needs a second click.
         const safe = isEmpty(current) || presets().some(b => b.job === build.job && JSON.stringify(cleanPlan(catalog, b.job, b.plan)) === JSON.stringify(cleanPlan(catalog, b.job, current)));
-        if (safe || confirmed('load-' + index)) { ui.confirm = null; ui.builds = false; write(`plan:${build.job}`, plan); openClass(build.job, plan); }
+        if (safe || confirmed('load-' + index)) { ui.confirm = null; ui.builds = false; write(`plan:${build.job}`, plan); select(build.job, build.name); openClass(build.job, plan); }
         changed();
     },
     'delete-build': ({ index }) => { if (confirmed('delete-' + index)) write('builds', presets().filter((_, i) => i !== +index)); changed(); }
@@ -172,6 +188,7 @@ const skillOf = key => key.startsWith('skill:') ? +key.slice(6) : null;
 
 const changes = {
     pin: (value, { skill, field }) => { const level = value.trim() === '' ? null : number(value); planner.edit(+skill, field, value.trim() === '' ? null : level ?? -1); },
+    cooldown: (value, { skill }) => { const seconds = value.trim() === '' ? null : cooldownOf(Number(value)); if (value.trim() === '' || seconds !== null) setCooldown(+skill, seconds); },
     arcana: (value, { skill }) => setArcana(+skill, value),
     set: (value, { card }) => planner.selectSet(card, value),
     item: (value, { piece }) => editGear(piece, gear => {
@@ -222,7 +239,7 @@ page.addEventListener('submit', async event => {
     await planner.settled();
     const others = presets().filter(b => b.name !== name);
     if (others.length < presets().length && !confirmed('save')) { changed(); return; }
-    if (write('builds', [...others, { name, job: planner.job, plan: planner.plan }].sort((a, b) => a.name.localeCompare(b.name)))) { ui.name = ''; ui.message = 'Build gespeichert.'; }
+    if (write('builds', [...others, { name, job: planner.job, plan: planner.plan }].sort((a, b) => a.name.localeCompare(b.name)))) { select(planner.job, name); ui.name = ''; ui.message = 'Build gespeichert.'; }
     ui.confirm = null;
     changed();
 });
@@ -244,6 +261,8 @@ async function openLink() {
         ui.message = kept ? 'Geteilter Plan geöffnet. Dein bisheriger Plan liegt unter „Gespeicherte Builds“.'
             : 'Geteilter Plan geöffnet. Dein bisheriger Plan konnte nicht als Build gesichert werden und wird bei der nächsten Änderung ersetzt.';
     } else ui.message = 'Geteilter Plan geöffnet.';
+    // The shared plan belongs to none of the saved builds.
+    select(shared.job, null);
     if (kept) write(`plan:${shared.job}`, shared.plan);
     openClass(shared.job, shared.plan);
     return true;

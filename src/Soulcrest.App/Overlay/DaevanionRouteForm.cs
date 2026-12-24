@@ -51,57 +51,66 @@ internal sealed class DaevanionRouteForm : Form
         _pointerTimer.Start();
         try
         {
-            var area = DaevanionOverlayForm.SurfaceBounds(snapshot);
-            if (area.IsEmpty) { Suppress(); return; }
-            var connections = ConnectionsFor(snapshot, selection);
-            if (Visible && _shown is { } shown && _selection == selection.Key && _shownConnections == connections
-                && SameFrame(shown, snapshot))
+            // The capture publishes a new frame several times a second, often while this one is being drawn. Only a
+            // change of the artwork needs a new drawing, and it is redrawn at once instead of leaving an empty interval.
+            for (var attempt = 0; attempt < 3; attempt++)
             {
-                ApplyRecordingVisibility(visibleInRecordings);
-                var current = _currentSource(); var currentSelection = current is null ? null : Select(current);
-                if (current is null || currentSelection is null || currentSelection.Key != selection.Key
-                    || !SameFrame(snapshot, current) || connections != ConnectionsFor(current, currentSelection))
-                { HideArtwork(); return; }
-                BringForward(); return;
+                if (TryPresent(snapshot, selection, visibleInRecordings)) return;
+                snapshot = _currentSource();
+                selection = snapshot is null ? null : Select(snapshot);
+                if (snapshot is null || selection is null) { Suppress(); return; }
             }
-
-            // Always replace the complete surface. Node-only reconciliation cannot clear an edge
-            // through a newly covered gap and is deliberately never used for route artwork.
-            using var image = selection.Steps is { } steps ? _renderer.RenderSteps(area.Size, snapshot.Board, snapshot.Detection, steps, area.Location)
-                : selection.IsEdit
-                ? _renderer.RenderChanges(area.Size, snapshot.Board, snapshot.Detection,
-                    selection.Nodes, selection.RemovedNodes!, area.Location)
-                : _renderer.Render(area.Size, snapshot.Board, snapshot.Detection,
-                    selection.Nodes, selection.Edges, connections, area.Location);
-            var latest = _currentSource();
-            if (latest is null) { Suppress(); return; }
-            var latestSelection = Select(latest);
-            if (latestSelection is null || selection.Key != latestSelection.Key || !SameFrame(snapshot, latest))
-            { HideArtwork(); return; }
-            if (connections != ConnectionsFor(latest, latestSelection))
-            { HideArtwork(); return; }
-            var target = new Rectangle(latest.GameBounds.X + area.X, latest.GameBounds.Y + area.Y, area.Width, area.Height);
-            if (Bounds != target) Bounds = target;
-            _ = Handle;
-            ApplyRecordingVisibility(visibleInRecordings);
-            LayeredOverlayPresenter.Configure(this, true, 1);
-
-            // Recheck source, route and pointer after all handle/placement callbacks as well.
-            var final = _currentSource();
-            var finalSelection = final is null ? null : Select(final);
-            if (final is null || finalSelection is null || finalSelection.Key != selection.Key || !SameFrame(snapshot, final)
-                || connections != ConnectionsFor(final, finalSelection))
-            { HideArtwork(); return; }
-            if (!LayeredOverlayPresenter.Present(this, image)) { HideArtwork(); return; }
-            _shown = final; _selection = selection.Key; _shownConnections = connections;
-            if (!Visible) Show();
-            BringForward();
+            HideArtwork();
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or ExternalException)
         {
             Suppress();
             Trace.TraceWarning("Daevanion route presentation: {0}", error.GetType().Name);
         }
+    }
+
+    /// <summary>False when source, route or pointer changed meanwhile; nothing outdated has been shown then.</summary>
+    private bool TryPresent(DaevanionSnapshot snapshot, Selection selection, bool visibleInRecordings)
+    {
+        var area = DaevanionOverlayForm.SurfaceBounds(snapshot);
+        if (area.IsEmpty) { Suppress(); return true; }
+        var connections = ConnectionsFor(snapshot, selection);
+        // The newest source while it still shows exactly this artwork.
+        DaevanionSnapshot? Unchanged() => _currentSource() is { } current && Select(current) is { } next && next.Key == selection.Key
+            && SameArtwork(snapshot, current) && connections == ConnectionsFor(current, next) ? current : null;
+
+        if (Visible && _shown is { } shown && _selection == selection.Key && _shownConnections == connections
+            && SameArtwork(shown, snapshot))
+        {
+            ApplyRecordingVisibility(visibleInRecordings);
+            if (Unchanged() is not { } current) return false;
+            _shown = current;
+            BringForward();
+            return true;
+        }
+
+        // Always replace the complete surface. Node-only reconciliation cannot clear an edge
+        // through a newly covered gap and is deliberately never used for route artwork.
+        using var image = selection.Steps is { } steps ? _renderer.RenderSteps(area.Size, snapshot.Board, snapshot.Detection, steps, area.Location)
+            : selection.IsEdit
+            ? _renderer.RenderChanges(area.Size, snapshot.Board, snapshot.Detection,
+                selection.Nodes, selection.RemovedNodes!, area.Location)
+            : _renderer.Render(area.Size, snapshot.Board, snapshot.Detection,
+                selection.Nodes, selection.Edges, connections, area.Location);
+        if (Unchanged() is not { } latest) return false;
+        var target = new Rectangle(latest.GameBounds.X + area.X, latest.GameBounds.Y + area.Y, area.Width, area.Height);
+        if (Bounds != target) Bounds = target;
+        _ = Handle;
+        ApplyRecordingVisibility(visibleInRecordings);
+        LayeredOverlayPresenter.Configure(this, true, 1);
+
+        // Recheck source, route and pointer after all handle/placement callbacks as well.
+        if (Unchanged() is not { } final) return false;
+        if (!LayeredOverlayPresenter.Present(this, image)) { HideArtwork(); return true; }
+        _shown = final; _selection = selection.Key; _shownConnections = connections;
+        if (!Visible) Show();
+        BringForward();
+        return true;
     }
 
     private Selection? Select(DaevanionSnapshot snapshot)
@@ -146,8 +155,9 @@ internal sealed class DaevanionRouteForm : Form
         return board.Contains(_pointer());
     }
 
-    internal static bool SameFrame(DaevanionSnapshot previous, DaevanionSnapshot current) =>
-        previous.FrameAt == current.FrameAt && previous.Detection.StartVisible == current.Detection.StartVisible
+    /// <summary>The frame time is no part of the picture: an unchanged board keeps its drawing.</summary>
+    internal static bool SameArtwork(DaevanionSnapshot previous, DaevanionSnapshot current) =>
+        previous.Detection.StartVisible == current.Detection.StartVisible
         && DaevanionOverlayForm.HasSameContent(previous, current);
 
     internal void Suppress()

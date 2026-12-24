@@ -125,10 +125,51 @@ public sealed class DaevanionStatPlanner
         }
         var best = runs.MinBy(r => r.Loss).On;
         var chosen = Enumerable.Range(0, _nodes.Length).Where(i => best[i]).ToArray();
-        return new(chosen.Select(i => _nodes[i].Node.Id).ToHashSet(), chosen.Sum(i => _cost[i]),
-            Enumerable.Range(0, skillDemands).All(d => chosen.Count(i => gives[i].Contains(d)) >= demands[d].Level),
-            chosen.Where(i => KeyOf(_nodes[i].Node) != null)
-                .Select(i => (_boards[_boardOf[i]].Id, KeyOf(_nodes[i].Node)!)).GroupBy(k => k).ToDictionary(g => g.Key, g => g.Count()));
+        return Describe(chosen, Enumerable.Range(0, skillDemands).All(d => chosen.Count(i => gives[i].Contains(d)) >= demands[d].Level));
+    }
+
+    private DaevanionStatPlan Describe(int[] chosen, bool skillsReached) => new(chosen.Select(i => _nodes[i].Node.Id).ToHashSet(),
+        chosen.Sum(i => _cost[i]), skillsReached, chosen.Where(i => KeyOf(_nodes[i].Node) != null)
+            .Select(i => (_boards[_boardOf[i]].Id, KeyOf(_nodes[i].Node)!)).GroupBy(k => k).ToDictionary(g => g.Key, g => g.Count()));
+
+    /// <summary>A route chosen by hand: the start fields and every given node that is still connected to one.</summary>
+    public DaevanionStatPlan Manual(IReadOnlySet<int> nodes, IReadOnlyDictionary<int, DaevanionSkillDemand>? skills = null)
+    {
+        var on = new bool[_nodes.Length];
+        var open = new Stack<int>(_roots);
+        foreach (int root in _roots) on[root] = true;
+        while (open.TryPop(out int at))
+            foreach (int to in _next[at])
+                if (!on[to] && nodes.Contains(_nodes[to].Node.Id)) { on[to] = true; open.Push(to); }
+        var plan = Describe(Enumerable.Range(0, _nodes.Length).Where(i => on[i]).ToArray(), true);
+        return plan with { SkillsReached = skills is null || skills.All(s => plan.Count(SkillKey(s.Key)) >= s.Value.Level) };
+    }
+
+    /// <summary>The route with one more node and the cheapest way to it; of equally cheap ways the shortest.</summary>
+    public IReadOnlySet<int> With(IReadOnlySet<int> nodes, int node)
+    {
+        var route = Manual(nodes).NodeIds.ToHashSet();
+        var price = _nodes.Select(n => route.Contains(n.Node.Id) ? 0 : int.MaxValue).ToArray();
+        var from = Enumerable.Repeat(-1, _nodes.Length).ToArray();
+        var open = new PriorityQueue<int, int>(Enumerable.Range(0, _nodes.Length).Where(i => price[i] == 0).Select(i => (i, 0)));
+        while (open.TryDequeue(out int at, out int spent))
+        {
+            if (spent > price[at]) continue;
+            if (_nodes[at].Node.Id == node)
+            {
+                for (int i = at; i >= 0; i = from[i]) route.Add(_nodes[i].Node.Id);
+                break;
+            }
+            foreach (int to in _next[at])
+            {
+                int next = spent + _cost[to] * 1000 + 1;
+                if (next >= price[to]) continue;
+                price[to] = next;
+                from[to] = at;
+                open.Enqueue(to, next);
+            }
+        }
+        return route;
     }
 
     /// <summary>Repeatedly tears a part out of the route and grows it back along the most useful paths.</summary>
