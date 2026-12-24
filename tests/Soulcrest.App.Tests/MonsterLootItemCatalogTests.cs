@@ -33,7 +33,7 @@ public sealed class MonsterLootItemCatalogTests
         using var document = JsonDocument.Parse(stream);
         Assert.Equal(["schemaVersion", "items"], document.RootElement.EnumerateObject().Select(property => property.Name).ToArray());
         var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
-        Assert.Equal(10443, items.Length);
+        Assert.Equal(10483, items.Length);
         Assert.Equal(items.Length, MonsterLootItemCatalog.Default.Count);
         string[] allowed = ["id", "nameDe", "nameEn", "automaticallyConsumedSoul", "currency", "rarity", "exchangeType", "hasTradeCategory", "gear"];
         foreach (var item in items)
@@ -45,7 +45,7 @@ public sealed class MonsterLootItemCatalogTests
         var ids = items.Select(item => item.GetProperty("id").GetInt32()).ToArray();
         Assert.Equal(207, ids.Count(MonsterLootItemCatalog.Default.IsAutomaticallyConsumedSoul));
         Assert.Equal(56, ids.Count(MonsterLootItemCatalog.Default.IsCurrency));
-        Assert.Equal(4001, ids.Count(MonsterLootItemCatalog.Default.IsGear));
+        Assert.Equal(4041, ids.Count(MonsterLootItemCatalog.Default.IsGear));
         Assert.Equal(454, ids.Count(id => MonsterLootItemCatalog.Default.IsGear(id)
             && MonsterLootItemCatalog.Default.Rarity(id) == LootItemRarity.Common));
     }
@@ -53,6 +53,7 @@ public sealed class MonsterLootItemCatalogTests
     [Theory]
     [InlineData(110120002, "Großschwert des Horndrachenkönigs", "Horned Dragon Lord Greatsword", LootItemExchangeType.SoulBind)]
     [InlineData(110120024, "Strahlendes Großschwert des Horndrachenkönigs", "Splendent Horned Dragon Lord Greatsword", LootItemExchangeType.SoulBindOnAcquire)]
+    [InlineData(110130107, "Großschwert des Dämonischen Drachenkönigs", "Demonic Dragon Lord Greatsword", LootItemExchangeType.SoulBindOnAcquire)]
     public void SeasonTwoGearHasLabelsIconAndColour(int id, string german, string english, LootItemExchangeType exchange)
     {
         var catalog = MonsterLootItemCatalog.Default;
