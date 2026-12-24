@@ -18,9 +18,9 @@ public sealed class DaevanionCatalogTests
         Assert.Equal(198, catalog.Skills.Count);
         Assert.Equal(36, catalog.Stats.Count);
         var nodes = catalog.Boards.SelectMany(board => board.Nodes).ToArray();
-        Assert.Equal(6438, nodes.Length);
-        Assert.Equal(5592, nodes.Count(node => node.Kind == DaevanionNodeKind.Stat));
-        Assert.Equal(6024, nodes.SelectMany(node => node.Effects).Count(effect => effect.Kind == DaevanionEffectKind.StatBonus));
+        Assert.Equal(6210, nodes.Length);
+        Assert.Equal(5364, nodes.Count(node => node.Kind == DaevanionNodeKind.Stat));
+        Assert.Equal(5796, nodes.SelectMany(node => node.Effects).Count(effect => effect.Kind == DaevanionEffectKind.StatBonus));
         Assert.Equal(792, nodes.Count(node => node.Kind == DaevanionNodeKind.Skill));
         Assert.Equal(54, nodes.Count(node => node.Kind == DaevanionNodeKind.Start));
         Assert.Equal(432, nodes.Count(node => node.Effects.Count == 2));
@@ -149,7 +149,7 @@ public sealed class DaevanionCatalogTests
     }
 
     [Fact]
-    public void RecognitionMasksDistinguishAllFamiliesAndBrawlerLayouts()
+    public void RecognitionMasksDistinguishAllFamiliesAndAreSharedByEveryClass()
     {
         var catalog = DaevanionCatalog.Default;
         var masks = new List<string>();
@@ -157,15 +157,11 @@ public sealed class DaevanionCatalogTests
         {
             var first = catalog.GetBoard(catalog.Classes[0].Id, family)!;
             var mask = Mask(first);
-            Assert.All(catalog.Boards.Where(board => board.FamilyId == family && board.ClassId != "Fighter"), board => Assert.Equal(mask, Mask(board)));
-            var brawler = catalog.GetBoard("Fighter", family)!;
-            if (family is "ariel" or "azphel") Assert.Equal(mask, Mask(brawler));
-            else Assert.NotEqual(mask, Mask(brawler));
-            foreach (var layout in new[] { first, brawler })
-                masks.Add(string.Join(";", layout.Nodes.OrderBy(node => node.Row).ThenBy(node => node.Column)
-                    .Select(node => $"{node.Row},{node.Column}")));
+            Assert.All(catalog.Boards.Where(board => board.FamilyId == family), board => Assert.Equal(mask, Mask(board)));
+            masks.Add(string.Join(";", first.Nodes.OrderBy(node => node.Row).ThenBy(node => node.Column)
+                .Select(node => $"{node.Row},{node.Column}")));
         }
-        Assert.Equal(10, masks.Distinct().Count());
+        Assert.Equal(6, masks.Distinct().Count());
         foreach (var family in new[] { "ariel", "azphel" })
         {
             Assert.Equal(1, catalog.Boards.Where(board => board.FamilyId == family).Min(board => board.Nodes.Min(node => node.Row)));

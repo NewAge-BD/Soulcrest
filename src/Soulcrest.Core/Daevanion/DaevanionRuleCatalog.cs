@@ -19,9 +19,12 @@ public sealed class DaevanionRuleCatalog
     public string Version => "2026-11-02-v4";
     public string CatalogFingerprint { get; }
     private readonly string _beforeBrawler;
+    // The game rebuilt the four normal Brawler boards; the other eight classes kept every node.
+    private const string BeforeBrawlerRework = "fff78688823b3ecc0bb15bec86b0e455f7de44da22382345d41b7a842e3e41e5";
 
     public bool MatchesCatalog(string classId, string fingerprint) =>
-        fingerprint == CatalogFingerprint || (classId != "Fighter" && fingerprint == _beforeBrawler);
+        fingerprint == CatalogFingerprint
+        || (classId != "Fighter" && (fingerprint == _beforeBrawler || fingerprint == BeforeBrawlerRework));
 
     private static string Fingerprint(IEnumerable<DaevanionBoard> boards) =>
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(boards)));

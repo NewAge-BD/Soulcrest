@@ -55,6 +55,7 @@ static object Catalog()
         };
     }).ToArray();
     object Score((int Score, bool Estimated)? step) => step is { } known ? new object[] { known.Score, known.Estimated } : null!;
+    var absent = Absent();
     var types = SkillGear.Items.Select(i => i.Type).Distinct().Order(StringComparer.Ordinal).ToArray();
     return new
     {
@@ -76,9 +77,17 @@ static object Catalog()
         }),
         active = SkillGear.Active, passive = SkillGear.Passive, attributes = SkillGear.Attributes, pools = SkillGear.Pools,
         weights = types.ToDictionary(t => t, t => Weights(t)),
-        items = SkillGear.Items.Select(i => new object[] { i.Type, i.Job, i.Name, i.Grade, i.Slots, i.Level, i.Icon }),
+        items = SkillGear.Items.Where(i => !absent.Contains(i.Ids[0])).Select(i => new object[] { i.Type, i.Job, i.Name, i.Grade, i.Slots, i.Level, i.Icon }),
         kinds, classes
     };
+}
+
+// Items the current Global client does not contain cannot be worn, so the website does not offer them.
+static HashSet<int> Absent()
+{
+    using var stream = typeof(SkillGear).Assembly.GetManifestResourceStream("Soulcrest.SkillGear.json")!;
+    using var document = JsonDocument.Parse(stream);
+    return [.. document.RootElement.GetProperty("Items").EnumerateArray().Where(i => i.TryGetProperty("Absent", out _)).Select(i => i.GetProperty("Ids")[0].GetInt32())];
 }
 
 // The catalog keeps the attribute weights private, so they are read from the same embedded file.

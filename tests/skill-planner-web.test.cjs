@@ -193,6 +193,13 @@ test('skill descriptions show the game text, its specializations and no invented
     assert.match(text(skill(17040000), 12), /<li class="open">[^]*20% MP consumed/);
     assert.match(text(skill(11790000), 1), /Status Effect Resist by <b>17<\/b>%/);
     assert.match(text(skill(11790000), 1), /Damage Tolerance Increase Cooldown: <b>1min<\/b>/);
+    // The user's in-game tooltips: Survival Willpower on level 4 and Judgment Thunder, whose damage range depends on the character's Attack.
+    assert.match(text(skill(17790000), 4), /Resist by <b>23<\/b>%[^]*Tolerance by <b>18<\/b>%[^]*Tolerance by <b>9<\/b>% for <b>5s<\/b>/);
+    assert.match(text(skill(17040000), 10), /deals <b>828 \(\+131\.67% Attack\)<\/b> Wind damage[^]*<b>2<\/b> Stagger[^]*10% chance to inflict Root for 2s/);
+    assert.match(text(skill(17240000), 2), /Cooldown<\/dt><dd>59s/);
+    const { values } = infos[17090000];
+    assert.ok(Object.values(infos).flatMap(i => i.values).every(v => !Array.isArray(v) || v.length === 40 && !v.includes(null)), 'every level has a value');
+    assert.equal(values[0][0], '616~739');
 });
 
 test('a route edited by hand stays connected and survives links', async () => {

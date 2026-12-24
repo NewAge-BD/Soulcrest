@@ -60,5 +60,6 @@
   "Für den Skill Planner fehlen:": "Missing for the Skill Planner:",
   "Die Route kostet {0} Punkte mehr, als du hast.": "The route costs {0} points more than you have.",
   "Ziele gelten erst wieder, wenn du automatisch berechnen lässt.": "Targets apply again once you let the planner calculate automatically.",
-  "Zahlen gelten für Skill-Level 1, hervorgehobene stammen aus dem Spielstand vom Oktober.": "Numbers are for skill level 1, highlighted ones are from the October game version."
+  "Zahlen gelten für Skill-Level {0}. Schaden: fester Wert plus Anteil deines Angriffs, ohne weitere Boni.": "Numbers are for skill level {0}. Damage: fixed value plus a share of your Attack, without other bonuses.",
+  "Angriff": "Attack"
 }

@@ -88,6 +88,14 @@ public sealed class DaevanionPlanServiceTests : IDisposable
     }
 
     [Fact]
+    public void RoutesFromBeforeTheBrawlerReworkStayValidForTheOtherClasses()
+    {
+        const string previous = "fff78688823b3ecc0bb15bec86b0e455f7de44da22382345d41b7a842e3e41e5";
+        Assert.True(DaevanionRuleCatalog.Default.MatchesCatalog("Cleric", previous));
+        Assert.False(DaevanionRuleCatalog.Default.MatchesCatalog("Fighter", previous));
+    }
+
+    [Fact]
     public async Task OriginalEightClassRoutesRemainActiveAfterAddingBrawler()
     {
         using (var service = new DaevanionPlanService(StorePath, new EmptyOptimizer()))

@@ -26,7 +26,7 @@ public sealed class DaevanionStatRailTests
         foreach (var board in DaevanionCatalog.Default.Boards.Where(board => board.FamilyId == family))
         {
             var stats = DaevanionStatRailLayout.StatsFor(board);
-            Assert.Equal(family == "zikel" && board.ClassId == "Fighter" ? 10 : expected, stats.Count);
+            Assert.Equal(expected, stats.Count);
             var ids = board.Nodes.Where(node => node.Kind == DaevanionNodeKind.Stat).SelectMany(node => node.Effects)
                 .Select(effect => effect.StatId).ToHashSet(StringComparer.Ordinal);
             Assert.Equal(DaevanionCatalog.Default.Stats.Where(stat => ids.Contains(stat.Id)).Select(stat => stat.Id), stats.Select(stat => stat.Id));

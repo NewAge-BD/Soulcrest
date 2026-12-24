@@ -28,10 +28,7 @@ public sealed class DaevanionHighlightRendererTests
         Assert.Equal(expected, reference.Length);
         foreach (var board in boards)
         {
-            if (family == "zikel" && board.ClassId == "Fighter")
-                Assert.Equal(reference.Concat(["Accuracy", "Evasion"]).Order(), Stats(board).Order());
-            else
-                Assert.Equal(reference, Stats(board));
+            Assert.Equal(reference, Stats(board));
             Assert.All(Stats(board), stat => Assert.NotNull(catalog.GetStat(stat)));
         }
         if (family == "ariel")
