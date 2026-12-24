@@ -28,6 +28,6 @@ export function skillInfo(skill, info, planned) {
                     <small>${(planned >= needed ? '✓ ' : '') + F('ab Level {0}', needed)}</small></li>`)}</ol>
                 <p class="si-hint">${T('Bis zu drei lassen sich ausrüsten. Die Plätze öffnen sich bei Level 8, 12 und 20.')}</p>`}`}
         <dl>${facts.map(([label, value]) => html`<div><dt>${T(label)}</dt><dd>${value}</dd></div>`)}</dl>
-        ${info.text && html`<p class="si-hint">${T('Zahlen gelten für Skill-Level 1.')}${(open || info.values.includes(null)) && ' ' + T('Mit „?“ markierte Werte sind noch nicht bekannt.')}</p>`}
+        ${info.text && html`<p class="si-hint">${T('Zahlen gelten für Skill-Level 1, hervorgehobene stammen aus dem Spielstand vom Oktober.')}${(open || info.values.includes(null)) && ' ' + T('Mit „?“ markierte Werte sind noch nicht bekannt.')}</p>`}
     </div>`;
 }

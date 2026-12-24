@@ -1,9 +1,9 @@
 // Plans in links and in the browser's storage. Everything read from outside is checked field by field.
 import { typeOf } from './gear.js';
-import { skillOfKey, pointLimit } from './boards.js';
+import { skillOfKey, pointLimit, groupOf, createMap, manualRoute } from './boards.js';
 
 export const GROUPS = ['normal', 'ariel', 'azphel', 'marchutan'];
-export const emptyPlan = () => ({ build: { skills: {}, gear: {} }, sets: {}, boards: { stats: {}, points: {} } });
+export const emptyPlan = () => ({ build: { skills: {}, gear: {} }, sets: {}, boards: { stats: {}, points: {}, manual: {} } });
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const whole = (value, low, high) => Number.isInteger(value) && value >= low && value <= high;
@@ -46,6 +46,8 @@ export function cleanPlan(catalog, job, raw) {
         const wanted = Object.entries(object(object(object(boards).stats)[group])).filter(([key, count]) => keys.has(key) && whole(count, 1, 200)
             && (group === 'normal' || skillOfKey(key) === null));
         if (wanted.length > 0) plan.boards.stats[group] = Object.fromEntries(wanted);
+        const ids = object(object(boards).manual)[group], own = owner.boards.filter(b => groupOf(b.family) === group);
+        if (Array.isArray(ids) && ids.length <= 2000 && own.length > 0) plan.boards.manual[group] = manualRoute(createMap(catalog, own), ids).ids;
         const points = object(object(boards).points)[group];
         if (whole(points, 0, 9999)) plan.boards.points[group] = Math.min(points, pointLimit(catalog, group));
     }

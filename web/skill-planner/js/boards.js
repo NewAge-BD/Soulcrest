@@ -77,20 +77,50 @@ function searchRoute(map, { skills, stats, budget }, key, board, starts, rounds,
     // Every start is judged, but each search continues from only one of the best ones.
     const first = key !== null ? starts : starts.map(s => run(1, s, 0)).sort((a, b) => a.loss - b.loss).slice(0, SEEDS.length).map(r => idsOf(map, r.on));
     const best = run(seed, first[(seed - 1) % first.length], demands.length > 0 ? rounds : 0);
+    const have = demands.map(() => 0);
+    map.nodes.forEach((_, i) => { if (best.on[i]) for (const d of gives[i]) have[d]++; });
+    return { ...describe(map, best.on), loss: best.loss, skillsReached: have.slice(0, skillDemands).every((n, d) => n >= demands[d].level) };
+}
+
+/** Cost and node counts of the switched on nodes. */
+function describe(map, on) {
     const counts = {};
     let cost = 0;
-    const have = demands.map(() => 0);
     map.nodes.forEach((node, i) => {
-        if (!best.on[i]) return;
+        if (!on[i]) return;
         cost += node.kind.cost;
-        for (const d of gives[i]) have[d]++;
         if (node.kind.key) {
             const own = counts[node.kind.key] ??= { all: 0 };
             own.all++;
             own[map.boards[node.board]] = (own[map.boards[node.board]] ?? 0) + 1;
         }
     });
-    return { ids: idsOf(map, best.on), cost, loss: best.loss, counts, skillsReached: have.slice(0, skillDemands).every((n, d) => n >= demands[d].level) };
+    return { ids: idsOf(map, on), cost, counts };
+}
+
+/** A route chosen by hand: the starts and every given node that is still connected to one. */
+export function manualRoute(map, ids) {
+    const given = new Set(ids), on = new Uint8Array(map.nodes.length), stack = [...map.roots];
+    for (const root of stack) on[root] = 1;
+    while (stack.length > 0) for (const to of map.next[stack.pop()]) if (!on[to] && given.has(map.nodes[to].id)) { on[to] = 1; stack.push(to); }
+    return describe(map, on);
+}
+
+/** The route with one more node and the cheapest way to it; of equally cheap ways the shortest. */
+export function withNode(map, ids, id) {
+    const given = new Set(manualRoute(map, ids).ids), price = map.nodes.map(n => given.has(n.id) ? 0 : Infinity), from = new Map();
+    const open = new Set([...map.nodes.keys()].filter(i => price[i] === 0));
+    while (open.size > 0) {
+        let at = -1;
+        for (const i of open) if (at < 0 || price[i] < price[at]) at = i;
+        open.delete(at);
+        if (map.nodes[at].id === id) {
+            for (let i = at; i !== undefined; i = from.get(i)) given.add(map.nodes[i].id);
+            break;
+        }
+        for (const to of map.next[at]) if (price[at] + map.cost[to] + .001 < price[to]) { price[to] = price[at] + map.cost[to] + .001; from.set(to, at); open.add(to); }
+    }
+    return [...given];
 }
 
 const idsOf = (map, on) => map.nodes.flatMap((n, i) => on[i] ? [n.id] : []);

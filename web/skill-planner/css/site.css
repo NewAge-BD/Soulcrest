@@ -127,3 +127,10 @@ main .cw-tabs>button { font-size:13px; }
     .web-points input[type=range] { flex:1 1 100%; order:1; }
 }
 @media (prefers-reduced-motion:reduce) { .web-busy i { animation-duration:3s; } }
+.bp-hand { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.bp-hand strong { font-size:13px; color:#ffd257; }
+.bp-bar .bp-hand { margin-left:auto; }
+.bp-bar .bp-hand button { margin-left:0; }
+.bp-how { display:block; margin:0 0 8px; color:var(--muted); }
+.web-board g[data-node] { cursor:pointer; }
+.bp-bar { min-height:38px; }

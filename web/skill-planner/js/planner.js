@@ -1,6 +1,6 @@
 // The plan of one class and everything calculated from it. No page access; views read this object and listen to "changed".
 import { hold, release } from './gear.js';
-import { groupOf, countOf, better, pointLimit, SEEDS, QUICK_ROUNDS } from './boards.js';
+import { createMap, groupOf, countOf, better, pointLimit, manualRoute, withNode, SEEDS, QUICK_ROUNDS } from './boards.js';
 import { Aborted } from './pool.js';
 import { GROUPS, emptyPlan } from './share.js';
 
@@ -158,6 +158,28 @@ export class Planner {
         this.boardsEdited();
     }
     clearBoards(group) { delete this.boardPlan.stats[group]; this.boardsEdited(); }
+    /** The route on the board: chosen by hand, or calculated when something is wanted. */
+    shownRoute(group) {
+        const wanted = this.boardPlan.manual[group] || Object.keys(this.boardPlan.stats[group] ?? {}).length > 0
+            || group === 'normal' && Object.values(this.demands()).some(d => d.level > 0);
+        return wanted ? this.groups[group].route : null;
+    }
+    /** Adds or removes one node by hand. From then on the group keeps this route until it is calculated again. */
+    editNode(group, id, add) {
+        const state = this.groups[group], ids = this.shownRoute(group)?.ids ?? [], map = this.mapOf(state);
+        const next = manualRoute(map, add ? withNode(map, ids, id) : ids.filter(own => own !== id)).ids;
+        if (next.length === manualRoute(map, ids).ids.length) return;
+        state.undo.push(this.boardPlan.manual[group]);
+        this.boardPlan.manual[group] = next;
+        this.boardsEdited();
+    }
+    undoNode(group) { this.setManual(group, this.groups[group].undo.pop()); }
+    calculateAgain(group) { this.groups[group].undo = []; this.setManual(group); }
+    setManual(group, ids) {
+        if (ids) this.boardPlan.manual[group] = ids; else delete this.boardPlan.manual[group];
+        this.boardsEdited();
+    }
+    mapOf(state) { return state.map ??= createMap(this.catalog, state.boards); }
     boardsEdited() { this.save(); this.followBoards(); this.changed(); }
     nodesOf(group, key, board = null) {
         return this.groups[group].boards.filter(b => board === null || b.id === board)
@@ -168,7 +190,7 @@ export class Planner {
         for (const id of GROUPS) {
             if (!this.groups[id]) {
                 const boards = this.owner.boards.filter(b => groupOf(b.family) === id);
-                this.groups[id] = { id, boards, route: null, current: false, busy: false, failed: false, maxima: {}, routes: {}, skills: {}, signature: '' };
+                this.groups[id] = { id, boards, route: null, current: false, busy: false, failed: false, maxima: {}, routes: {}, skills: {}, undo: [], signature: '' };
             }
         }
         if (this.section === 'daevanion') for (const id of GROUPS) this.refresh(id);
@@ -183,15 +205,20 @@ export class Planner {
         const points = this.boardPlan.points[id], key = [];
         const skills = id === 'normal' ? this.demands() : {};
         const stats = Object.fromEntries(Object.entries(this.boardPlan.stats[id] ?? {}).filter(([stat]) => this.nodesOf(id, stat) > 0));
-        const signature = JSON.stringify([points, skills, Object.entries(stats).sort()]);
+        const manual = this.boardPlan.manual[id], signature = JSON.stringify([points, skills, Object.entries(stats).sort(), manual]);
         if (state.signature === signature) return;
         state.work?.abort();
+        if (manual) {
+            Object.assign(state, { signature, manual: true, route: manualRoute(this.mapOf(state), manual), current: true, busy: false, failed: false, maxima: {}, routes: {},
+                skills: Object.fromEntries(Object.entries(skills).filter(([, d]) => d.level > 0).map(([skill, d]) => [skill, d.level])) });
+            return;
+        }
         const work = state.work = new AbortController(), { signal } = work;
         const inputs = { skills, stats, budget: points ?? this.limit(id) };
         // The route behind a shown maximum guarantees that choosing this maximum works.
         const starts = !state.route ? [] : [state.route.ids, ...Object.entries(stats)
             .filter(([stat, count]) => count > countOf(state.route, stat) && state.routes[stat]).map(([stat]) => state.routes[stat])];
-        Object.assign(state, { signature, busy: true, current: false, failed: false, maxima: {}, routes: {} });
+        Object.assign(state, { signature, manual: false, busy: true, current: false, failed: false, maxima: {}, routes: {} });
         const task = { job: this.job, boards: state.boards.map(b => b.id) };
         try {
             await new Promise(done => setTimeout(done, 120));

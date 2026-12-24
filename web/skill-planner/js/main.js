@@ -9,6 +9,7 @@ import { totalOf } from './skills.js';
 import { gearView } from './view-gear.js';
 import { arcanaView } from './view-arcana.js';
 import { boardsView } from './view-boards.js';
+import { groupOf } from './boards.js';
 import { skillInfo } from './view-info.js';
 import { has, number } from './view-common.js';
 import * as boardView from '../daevanion-board-view.js';
@@ -142,6 +143,8 @@ const actions = {
     nodes: ({ group, stat, count }) => planner.setNodes(group, stat, has(skillOf(stat)) ? skillOf(stat) : null, count === '' ? null : +count),
     points: ({ group, points }) => planner.setPoints(group, points === undefined ? null : +points),
     'clear-boards': ({ group }) => planner.clearBoards(group),
+    'undo-node': ({ group }) => planner.undoNode(group),
+    'calculate-again': ({ group }) => planner.calculateAgain(group),
     retry: ({ group }) => planner.retry(group),
     builds: () => { ui.builds = !ui.builds; ui.confirm = null; changed(); },
     async share() {
@@ -186,6 +189,22 @@ page.addEventListener('click', ({ target }) => {
     if (!button.dataset.act.endsWith('-build') && button.dataset.act !== 'top-preset') ui.confirm = null;
     actions[button.dataset.act](button.dataset);
 });
+// Nodes on a board: the left button removes, the right one adds, a tap switches. Moving the board changes nothing.
+let press = null;
+page.addEventListener('pointerdown', ({ pointerType, clientX: x, clientY: y }) => { press = { touch: pointerType !== 'mouse', x, y }; }, true);
+function editNode(event, add) {
+    if (!event.target.closest('[data-board-viewer]') || event.target.closest('button')) return;
+    if (add) event.preventDefault();
+    if (!press || add && press.touch || Math.hypot(event.clientX - press.x, event.clientY - press.y) > 5) return;
+    // The viewer captures the pointer, so the node is looked up by its place.
+    const id = +document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-node]')?.dataset.node;
+    const board = id && planner.owner.boards.find(b => b.nodes.some(n => n[0] === id));
+    if (!board) return;
+    const group = groupOf(board.family);
+    planner.editNode(group, id, press.touch ? !planner.shownRoute(group)?.ids.includes(id) : add);
+}
+page.addEventListener('click', event => editNode(event, false));
+page.addEventListener('contextmenu', event => editNode(event, true));
 watchTyping(page);
 // A slider shows its number while it moves; the plan follows when it is released.
 page.addEventListener('input', ({ target }) => { if (target.dataset.shows) document.getElementById(target.dataset.shows).value = target.value; });

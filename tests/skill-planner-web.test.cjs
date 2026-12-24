@@ -101,7 +101,7 @@ test('plan links survive the round trip and foreign content is reduced to a vali
     const { cleanPlan, encodePlan, decodePlan, emptyPlan } = await load('share.js');
     const job = 'Assassin', [skill] = jobOf(job).skills;
     const plan = { build: { skills: { [skill.id]: { target: 20, board: 2 } }, gear: { weapon: { item: '', lines: ['', 'Attack', String(skill.id)], philosopher: '' } }, held: { weapon: [skill.id, 0, 0, 0] } },
-        sets: { Bell: 'vigor' }, boards: { stats: { normal: { ['skill:' + skill.id]: 2 } }, points: { normal: 90 } } };
+        sets: { Bell: 'vigor' }, boards: { stats: { normal: { ['skill:' + skill.id]: 2 } }, points: { normal: 90 }, manual: {} } };
     assert.deepEqual(await decodePlan(catalog, await encodePlan(job, plan)), { job, plan });
     assert.equal(await decodePlan(catalog, 'broken'), null);
     assert.equal(await decodePlan(catalog, await encodePlan('Nobody', plan)), null);
@@ -109,7 +109,7 @@ test('plan links survive the round trip and foreign content is reduced to a vali
     const hostile = cleanPlan(catalog, job, { build: { skills: { [skill.id]: { target: '<img>' }, 1: { target: 5 } }, gear: { weapon: { item: '<b>', lines: ['<script>', 'Attack', 'Attack'] }, nowhere: { lines: [] } } },
         sets: { Bell: 'nothing' }, boards: { stats: { normal: { x: 3 } }, points: { marchutan: 9999, ariel: -1 }, level: 1000 } });
     // Too many points become the most the game gives, so older plans keep working.
-    assert.deepEqual(hostile, { ...emptyPlan(), boards: { stats: {}, points: { marchutan: 180 } }, build: { skills: {}, gear: { weapon: { item: '', lines: ['-', 'Attack', '-'] } } } });
+    assert.deepEqual(hostile, { ...emptyPlan(), boards: { stats: {}, points: { marchutan: 180 }, manual: {} }, build: { skills: {}, gear: { weapon: { item: '', lines: ['-', 'Attack', '-'] } } } });
 });
 
 test('the pool drops outdated work and survives a broken worker', async () => {
@@ -180,7 +180,7 @@ test('skill descriptions show the game text, its specializations and no invented
     const text = (skill, level) => skillInfo(skill, infos[skill.id], level).text;
     for (const { id: job, skills } of catalog.classes) for (const skill of skills) {
         const info = infos[skill.id];
-        assert.equal(!!info.text, job !== 'Fighter', `${job} ${skill.id}: only the Brawler has no text`);
+        assert.ok(info.text, `${job} ${skill.id}: text`);
         if (skill.active && info.text) assert.deepEqual(info.specialties.map(s => s[0]), [8, 8, 8, 12, 16]);
         for (const language of ['de', 'en']) {
             setLanguage(language);
@@ -193,4 +193,20 @@ test('skill descriptions show the game text, its specializations and no invented
     assert.match(text(skill(17040000), 12), /<li class="open">[^]*20% MP consumed/);
     assert.match(text(skill(11790000), 1), /Status Effect Resist by <b>17<\/b>%/);
     assert.match(text(skill(11790000), 1), /Damage Tolerance Increase Cooldown: <b>1min<\/b>/);
+});
+
+test('a route edited by hand stays connected and survives links', async () => {
+    const [{ createMap, manualRoute, withNode, groupOf }, { cleanPlan, encodePlan, decodePlan, emptyPlan }] = await Promise.all(['boards.js', 'share.js'].map(load));
+    const boards = catalog.classes[2].boards.filter(b => groupOf(b.family) === 'normal'), map = createMap(catalog, boards);
+    const empty = manualRoute(map, []), at = new Map(map.nodes.map((n, i) => [n.id, i]));
+    assert.equal(empty.cost, 0);
+    const far = map.nodes.at(-1).id, route = manualRoute(map, withNode(map, empty.ids, far));
+    assert.ok(route.ids.includes(far) && route.cost > 0);
+    // Every node of the way is needed: without any of them the far one is cut off.
+    for (const id of route.ids.filter(id => map.cost[at.get(id)] > 0)) assert.ok(!manualRoute(map, route.ids.filter(own => own !== id)).ids.includes(far));
+    assert.deepEqual(manualRoute(map, withNode(map, route.ids, far)).ids, route.ids);
+    const plan = { ...emptyPlan(), boards: { stats: {}, points: {}, manual: { normal: route.ids } } };
+    assert.deepEqual((await decodePlan(catalog, await encodePlan('Cleric', plan)))?.plan, cleanPlan(catalog, 'Cleric', plan));
+    assert.deepEqual(cleanPlan(catalog, 'Cleric', plan).boards.manual.normal, route.ids);
+    assert.deepEqual(cleanPlan(catalog, 'Cleric', { boards: { manual: { normal: [far, 'x', 5] } } }).boards.manual.normal, empty.ids);
 });

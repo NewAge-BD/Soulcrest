@@ -51,6 +51,14 @@
   "Keine": "None",
   "Folgeskill": "Chain Skill",
   "Bis zu drei lassen sich ausrüsten. Die Plätze öffnen sich bei Level 8, 12 und 20.": "Up to three can be equipped. The slots open at level 8, 12 and 20.",
-  "Zahlen gelten für Skill-Level 1.": "Numbers are for skill level 1.",
-  "Mit „?“ markierte Werte sind noch nicht bekannt.": "Values marked \"?\" are not known yet."
+  "Mit „?“ markierte Werte sind noch nicht bekannt.": "Values marked \"?\" are not known yet.",
+  "Von Hand angepasst": "Edited by hand",
+  "Rückgängig": "Undo",
+  "Automatisch berechnen": "Calculate automatically",
+  "Geplant / vorhanden": "Planned / available",
+  "Linksklick entfernt eine Node, Rechtsklick fügt sie mit dem günstigsten Weg hinzu. Auf Touchscreens wechselt Antippen.": "Left-click removes a node, right-click adds it with the cheapest path. On touchscreens, tap to switch.",
+  "Für den Skill Planner fehlen:": "Missing for the Skill Planner:",
+  "Die Route kostet {0} Punkte mehr, als du hast.": "The route costs {0} points more than you have.",
+  "Ziele gelten erst wieder, wenn du automatisch berechnen lässt.": "Targets apply again once you let the planner calculate automatically.",
+  "Zahlen gelten für Skill-Level 1, hervorgehobene stammen aus dem Spielstand vom Oktober.": "Numbers are for skill level 1, highlighted ones are from the October game version."
 }
