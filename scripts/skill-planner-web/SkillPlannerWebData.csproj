@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Soulcrest.SkillPlannerWeb</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Soulcrest.Core\Soulcrest.Core.csproj" />
+    <Compile Include="..\..\src\Soulcrest.App\Services\ArcanaSet.cs" Link="ArcanaSet.cs" />
+  </ItemGroup>
+</Project>

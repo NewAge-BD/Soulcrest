@@ -23,6 +23,11 @@
 
 The interface is in English and German.
 
+## Skill Planner in the browser
+
+The Skill Planner with gear, Arcana and Daevanion boards also runs without installation: [newage-bd.github.io/Soulcrest](https://newage-bd.github.io/Soulcrest/).
+It works entirely in your browser; its source is in [`web/skill-planner`](web/skill-planner).
+
 ## Safety: what Soulcrest does and does not do
 
 Soulcrest is **passive**. It reads pixels of the game window (Windows Graphics Capture) and draws
@@ -109,6 +114,9 @@ Nur Windows, läuft lokal.
 - **Marktwerte der Beute**: optionale Preise von [aion2.exchange](https://aion2.exchange/),
   mit ausdrücklich gewähltem Markt je Charakterprofil. Netto-Richtwerte verwenden
   einstellbare Gebühren und bleiben je neuer Beute eingefroren; fehlende Preise bleiben unbekannt.
+
+Den **Skill Planner** mit Gear, Arcana und Daevanion Boards gibt es auch ohne Installation im Browser:
+[newage-bd.github.io/Soulcrest](https://newage-bd.github.io/Soulcrest/).
 
 Soulcrest ist **passiv**: nur Bildpunkte des Spielfensters und eigene Overlay-Fenster, kein
 Spielspeicher, keine Injektion, keine Eingaben ans Spiel. Der Netzwerkverkehr wird nur gelesen, nichts

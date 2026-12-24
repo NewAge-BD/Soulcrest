@@ -126,6 +126,10 @@ abgeglichen mit [AION2 Hub](https://aion2hub.com/) und [MetaBot](https://metabot
 Flügelbilder stammen von MetaBot. Zuordnung und Effekte der fünf neuen Pantheon-Dekorationen: Aion DPS
 Meter. Auch diese Quellen fragt Soulcrest zur Laufzeit nicht ab.
 
+Skill Planner im Browser (`web/skill-planner`): Skillwerte je Level, englische Brawler-Skilltexte und Ranglisten von
+[Aion2Data](https://aion2data.com/), je Skill verlinkt. Häufigkeiten von Ausrüstung und Soulbinds aus öffentlichen
+Charakterprofilen von NCSOFT, ohne Namen. Ausrüstung und Soulbind-Tabellen gleichen denen der App (GameWith).
+
 Aion DPS Meter steht unter der MIT License, Copyright (c) 2026 SkeeveTV:
 
 > Permission is hereby granted, free of charge, to any person obtaining a copy of this software and

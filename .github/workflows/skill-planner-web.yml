@@ -1,0 +1,36 @@
+# Publishes the Skill Planner for the browser on GitHub Pages: https://newage-bd.github.io/Soulcrest/
+name: Skill Planner (Web)
+
+on:
+  push:
+    branches: ['main']
+    paths: ['web/**', 'src/Soulcrest.App/wwwroot/**', 'src/Soulcrest.App/Localization/**', 'scripts/build_skill_planner_web.py', '.github/workflows/skill-planner-web.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'NewAge-BD/Soulcrest'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test tests/skill-planner-web.test.cjs
+      - run: python3 -m unittest tests.test_skill_planner_web
+      - run: python3 scripts/build_skill_planner_web.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: artifacts/skill-planner-web
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,194 @@
+// The web planner's own calculations against answers of the app's solvers (tests/fixtures/skill-planner-web).
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const root = path.join(__dirname, '..'), web = path.join(root, 'web/skill-planner');
+const json = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+const load = name => import(pathToFileURL(path.join(web, 'js', name)));
+const catalog = json('web/skill-planner/data/catalog.json'), reference = json('tests/fixtures/skill-planner-web/reference.json');
+const jobOf = id => catalog.classes.find(c => c.id === id);
+const sum = values => values.reduce((a, b) => a + b, 0);
+
+test('skill plans match the app and obey every rule', async () => {
+    const { solveSkills, totalOf, costOf } = await load('skills.js');
+    for (const [i, c] of reference.skills.entries()) {
+        const plan = solveSkills(catalog, c.job, c.build);
+        if (c.gear === null) { assert.equal(plan, null, `case ${i} must be impossible`); continue; }
+        const levels = Object.values(plan.levels);
+        assert.equal(sum(levels.map(l => l.gear)), c.gear, `case ${i}: soulbinds`);
+        assert.equal(sum(Object.entries(plan.gear).map(([piece, ids]) => (c.build.held?.[piece] ?? []).filter(id => id > 0 && ids.includes(id)).length)), c.kept, `case ${i}: held soulbinds`);
+        assert.ok(sum(levels.map(costOf)) <= catalog.budget, `case ${i}: budget`);
+        assert.equal(sum(plan.cards.flat().map(l => l.level)), 54, `case ${i}: Arcana`);
+        for (const [id, pin] of Object.entries(c.build.skills)) {
+            if (pin.target !== undefined) assert.ok(totalOf(plan.levels[id]) >= pin.target, `case ${i}: target of ${id}`);
+            for (const field of ['ranks', 'board', 'arcana', 'gear']) if (pin[field] !== undefined) assert.equal(plan.levels[id][field], pin[field], `case ${i}: ${field} of ${id}`);
+        }
+        for (const ids of Object.values(plan.gear)) { const used = ids.filter(id => id > 0); assert.equal(new Set(used).size, used.length, `case ${i}: one skill per piece`); }
+    }
+});
+
+test('highest levels match the app', async () => {
+    const { solveSkills } = await load('skills.js');
+    const cases = reference.skills.filter(c => c.maxima);
+    assert.ok(cases.length > 10);
+    for (const c of cases) for (const { id } of jobOf(c.job).skills) {
+        assert.equal(solveSkills(catalog, c.job, c.build, { total: id }), c.maxima[id]);
+        assert.equal(solveSkills(catalog, c.job, c.build, { arcana: id }), c.cards[id]);
+    }
+});
+
+test('allowed Arcana levels match the app', async () => {
+    const { allowedLevels } = await load('arcana.js');
+    for (const c of reference.arcana) assert.deepEqual(allowedLevels(catalog, c.job, c.goals), c.allowed);
+});
+
+test('board routes are connected, reach the levels and stay within one point of the proven minimum', async () => {
+    const { createMap, plan, groupOf } = await load('boards.js');
+    let above = 0;
+    // The first nine cover every class; SKILL_PLANNER_FULL=1 checks all of them (about 30 s).
+    for (const c of process.env.SKILL_PLANNER_FULL ? reference.boards : reference.boards.slice(0, 9)) {
+        const map = createMap(catalog, jobOf(c.job).boards.filter(b => groupOf(b.family) === 'normal' && b.level <= c.level));
+        const route = plan(map, { skills: Object.fromEntries(Object.entries(c.levels).map(([id, level]) => [id, { level }])), stats: {}, budget: 9999 });
+        check(map, route);
+        for (const [id, level] of Object.entries(c.levels)) assert.ok(route.counts['skill:' + id].all >= level);
+        assert.ok(route.cost >= c.points && route.cost <= c.points + 1, `${route.cost} instead of ${c.points}`);
+        above += route.cost - c.points;
+    }
+    assert.ok(above <= 3, `${above} points above the minimum in all cases together`);
+});
+
+test('board maxima respect the points and the other targets on every board group', async () => {
+    const { createMap, plan, most, groupOf, countOf, available } = await load('boards.js');
+    for (const group of ['ariel', 'marchutan']) {
+        const map = createMap(catalog, catalog.classes[2].boards.filter(b => groupOf(b.family) === group));
+        const keys = [...new Set(map.nodes.map(n => n.kind.key).filter(Boolean))], inputs = { skills: {}, stats: { [keys[0]]: 3 }, budget: 60 };
+        const route = plan(map, inputs);
+        check(map, route);
+        assert.ok(countOf(route, keys[0]) >= 3 && route.cost <= 60);
+        for (const key of keys.slice(1, 6)) {
+            const best = most(map, inputs, key, null, [route.ids]);
+            check(map, best);
+            assert.ok(best.cost <= 60 && countOf(best, keys[0]) >= 3);
+            assert.ok(countOf(best, key) >= countOf(route, key) && countOf(best, key) <= available(map, key));
+        }
+    }
+});
+
+function check(map, route) {
+    const chosen = new Set(route.ids), index = new Map(map.nodes.map((n, i) => [n.id, i]));
+    const seen = new Set(map.roots), queue = [...map.roots];
+    for (let i = queue.pop(); i !== undefined; i = queue.pop())
+        for (const n of map.next[i]) if (!seen.has(n) && chosen.has(map.nodes[n].id)) { seen.add(n); queue.push(n); }
+    for (const id of chosen) assert.ok(seen.has(index.get(id)), `node ${id} is not connected to a start`);
+    assert.equal(sum([...chosen].map(id => map.cost[index.get(id)])), route.cost);
+}
+
+test('gear targets: chances, the Philosopher slot and held soulbinds', async () => {
+    const gear = await load('gear.js');
+    assert.equal(gear.chance(catalog, 'weapon', '13010000', 12), 20 / 12);
+    assert.ok(Math.abs(sum(Object.keys(catalog.weights.weapon).map(stat => gear.chance(catalog, 'weapon', stat, 12))) - 80) < 1e-9);
+    assert.equal(gear.chance(catalog, 'weapon', 'Nothing', 12), null);
+    assert.deepEqual(gear.setPhilosopher({ item: '', lines: ['Attack', ''], philosopher: '-' }, 'Attack'), { item: '', lines: ['-', ''], philosopher: 'Attack' });
+    const build = { skills: {}, gear: { helm: { item: '', lines: ['', '-'] } }, held: { helm: [5, 0] } };
+    assert.deepEqual(gear.bind(build, 'helm', { item: '', lines: ['Attack', ''] }).held.helm, [0, 0]);
+    assert.deepEqual(gear.release(build, 5).held.helm, [0, 0]);
+});
+
+test('plan links survive the round trip and foreign content is reduced to a valid plan', async () => {
+    const { cleanPlan, encodePlan, decodePlan, emptyPlan } = await load('share.js');
+    const job = 'Assassin', [skill] = jobOf(job).skills;
+    const plan = { build: { skills: { [skill.id]: { target: 20, board: 2 } }, gear: { weapon: { item: '', lines: ['', 'Attack', String(skill.id)], philosopher: '' } }, held: { weapon: [skill.id, 0, 0, 0] } },
+        sets: { Bell: 'vigor' }, boards: { stats: { normal: { ['skill:' + skill.id]: 2 } }, points: { normal: 90 } } };
+    assert.deepEqual(await decodePlan(catalog, await encodePlan(job, plan)), { job, plan });
+    assert.equal(await decodePlan(catalog, 'broken'), null);
+    assert.equal(await decodePlan(catalog, await encodePlan('Nobody', plan)), null);
+    for (const raw of [null, 5, [], { build: 7, sets: [], boards: 'x' }]) assert.deepEqual(cleanPlan(catalog, job, raw), emptyPlan());
+    const hostile = cleanPlan(catalog, job, { build: { skills: { [skill.id]: { target: '<img>' }, 1: { target: 5 } }, gear: { weapon: { item: '<b>', lines: ['<script>', 'Attack', 'Attack'] }, nowhere: { lines: [] } } },
+        sets: { Bell: 'nothing' }, boards: { stats: { normal: { x: 3 } }, points: { marchutan: 9999, ariel: -1 }, level: 1000 } });
+    // Too many points become the most the game gives, so older plans keep working.
+    assert.deepEqual(hostile, { ...emptyPlan(), boards: { stats: {}, points: { marchutan: 180 } }, build: { skills: {}, gear: { weapon: { item: '', lines: ['-', 'Attack', '-'] } } } });
+});
+
+test('the pool drops outdated work and survives a broken worker', async () => {
+    const { Pool, Aborted } = await load('pool.js');
+    const workers = [];
+    const pool = new Pool(() => { const w = { sent: [], postMessage(m) { this.sent.push(m); }, terminate() { this.ended = true; } }; workers.push(w); return w; }, 1);
+    const stop = new AbortController();
+    const old = pool.run('a', 1, { signal: stop.signal }), late = pool.run('b', 2, { priority: 3 }), soon = pool.run('c', 3, { priority: 0 });
+    stop.abort();
+    await assert.rejects(old, Aborted);
+    const last = pool.run('d', 4, { priority: 5 });
+    assert.equal(workers[0].ended, true);
+    assert.equal(workers[1].sent[0].task, 'c');
+    workers[1].onmessage({ data: { id: workers[1].sent[0].id, result: 'C' } });
+    assert.equal(await soon, 'C');
+    workers[1].onerror({});
+    await assert.rejects(late, /worker/);
+    workers[2].onmessage({ data: { id: workers[2].sent[0].id, error: 'limit' } });
+    await assert.rejects(last, /limit/);
+});
+
+test('every text has an English version', async () => {
+    const english = { ...json('src/Soulcrest.App/Localization/en.json'), ...json('web/skill-planner/texts.en.json') };
+    const missing = [];
+    for (const file of fs.readdirSync(path.join(web, 'js'))) {
+        const code = fs.readFileSync(path.join(web, 'js', file), 'utf8').replace(/^\s*(\/\/|\/\*\*|\*).*$/gm, '');
+        for (const [, call] of code.matchAll(/\b[TF]\(((?:[^()`]|\([^()`]*\))*)\)/g))
+            for (const [, text] of call.matchAll(/(?:^|\? |: )'([^']+)'/g)) if (!(text in english)) missing.push(text);
+        // Messages and labels that are translated where they are shown.
+        for (const [, text] of code.matchAll(/'([^'\n]*[äöüßÄÖÜ„][^'\n]*)'/g)) if (!(text in english) && !text.includes(' / Der ')) missing.push(text);
+    }
+    assert.deepEqual(missing, []);
+});
+
+test('markup escapes inserted values', async () => {
+    const { html, flag } = await load('dom.js');
+    assert.equal(html`<b title="${'"<'}" aria-pressed="${false}" ${flag('disabled', true)}>${['<i>', html`<u></u>`, null, false]}</b>`.text,
+        '<b title="&quot;&lt;" aria-pressed="false" disabled>&lt;i&gt;<u></u></b>');
+});
+
+test('the Top 100 preset gives every ranked class a valid plan with automatic slots', async () => {
+    const usage = json('web/skill-planner/data/top-players.json');
+    const [{ bind, itemsByUse, preset }, { cleanPlan }, { linesOf, solveSkills }] = await Promise.all(['gear.js', 'share.js', 'skills.js'].map(load));
+    const pieces = [...catalog.active, ...catalog.passive];
+    for (const { id: job } of catalog.classes) {
+        let build = { skills: {}, gear: {} };
+        for (const piece of pieces) {
+            const { worn, others } = itemsByUse(catalog, usage, job, piece);
+            assert.ok(worn.every((item, i) => i === 0 || worn[i - 1].share >= item.share), `${job} ${piece}: order`);
+            assert.ok(others.every(item => !worn.some(w => w.name === item.name)));
+            build = bind(build, piece, preset(catalog, usage, job, piece, build.gear[piece]));
+            if (usage.classes[job] && build.gear[piece].item) assert.equal(build.gear[piece].item, worn[0].name);
+        }
+        if (!usage.classes[job]) { assert.ok(Object.values(build.gear).every(g => !g.item), `${job} has no ranking`); continue; }
+        const lines = Object.values(build.gear).flatMap(linesOf);
+        assert.ok(lines.filter(line => line === '').length >= 10, `${job}: automatic slots`);
+        assert.ok(lines.some(line => line && line !== '-'), `${job}: attributes`);
+        const plan = { ...JSON.parse(JSON.stringify(cleanPlan(catalog, job, {}))), build };
+        assert.deepEqual(cleanPlan(catalog, job, plan).build.gear, build.gear, `${job}: survives saving`);
+        assert.ok(solveSkills(catalog, job, build), `${job}: solvable`);
+    }
+});
+
+test('every skill has its game text with values for all levels', async () => {
+    const infos = json('web/skill-planner/data/skill-info.json');
+    const [{ skillInfo }, { setLanguage, useTexts }] = await Promise.all(['view-info.js', 'i18n.js'].map(load));
+    useTexts(json('web/skill-planner/texts.en.json'));
+    const text = (skill, level) => skillInfo(skill, infos[skill.id], level, 1).text;
+    for (const { id: job, skills } of catalog.classes) for (const skill of skills) {
+        const info = infos[skill.id];
+        assert.ok(info?.text[0] && info.text[1], `${job} ${skill.id}: text`);
+        if (skill.active) assert.deepEqual(info.specialties.map(s => s[0]), [8, 8, 8, 12, 16], `${job} ${skill.id}: specializations`);
+        for (const language of ['de', 'en']) {
+            setLanguage(language);
+            for (const level of [1, 12, 40]) assert.doesNotMatch(text(skill, level), /undefined|NaN|\{|null|\[object|<b>\?/, `${job} ${skill.id} ${language} ${level}`);
+        }
+    }
+    setLanguage('en');
+    const thunder = catalog.classes.flatMap(c => c.skills).find(s => s.id === 17040000);
+    assert.match(text(thunder, 12), /<li class="open">[^]*20% MP consumed/);
+    assert.notEqual(text(thunder, 5).match(/<b>[^<]+/)[0], text(thunder, 10).match(/<b>[^<]+/)[0]);
+});
