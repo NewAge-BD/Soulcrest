@@ -49,6 +49,45 @@ public sealed class GenusMenuDetectorTests
     }
 
     [Theory]
+    [InlineData(2560, 1080)] [InlineData(3440, 1440)] [InlineData(3840, 1600)] [InlineData(5120, 1440)]
+    [InlineData(1920, 1200)] [InlineData(1920, 1080)] [InlineData(2560, 1440)]
+    public void WheelAndPresetsAreFoundAtTheirScreenAnchorsForEveryAspectRatio(int width, int height)
+    {
+        for (byte preset = 1; preset <= 5; preset++) AssertAnchored(width, height, preset, 1);
+    }
+
+    [Theory]
+    [InlineData(.8)] [InlineData(.85)] [InlineData(.9)] [InlineData(.9375)] [InlineData(.95)] [InlineData(1.05)]
+    [InlineData(1.0625)] [InlineData(1.1)] [InlineData(1.125)] [InlineData(1.2)] [InlineData(1.25)]
+    public void WheelAndPresetsFollowTheirAnchorsForEveryUiScale(double uiScale)
+    {
+        // User images from 2026-12-25 use about 94 %: the parts shrink towards their own anchors, not towards the glyphs.
+        AssertAnchored(2560, 1440, 1, uiScale);
+        AssertAnchored(1920, 1080, 5, uiScale);
+        AssertAnchored(2560, 1080, 4, uiScale);
+    }
+
+    private static void AssertAnchored(int width, int height, byte preset, double uiScale)
+    {
+        using var frame = AnchoredMenu("special", width, height, preset, uiScale: uiScale);
+        var detector = new GenusMenuDetector();
+        var found = detector.Detect(frame);
+        Assert.NotNull(found);
+        Assert.Equal("special", found.Genus);
+        Assert.Equal(preset, found.ViewedPreset);
+        Assert.Equal("complete", detector.LastStage);
+    }
+
+    [Fact]
+    public void AnUltrawideGlyphRailWithoutTheWheelStaysUnrecognizedAndNamesTheMissingPart()
+    {
+        using var frame = AnchoredMenu("special", 2560, 1080, 1, wheel: false);
+        var detector = new GenusMenuDetector();
+        Assert.Null(detector.Detect(frame));
+        Assert.Equal("wheel", detector.LastStage);
+    }
+
+    [Theory]
     [InlineData(false, true)] [InlineData(true, false)]
     public void AGenusRailOrWheelAloneDoesNotProveAnInsightMenu(bool symbols, bool wheel)
     {
@@ -92,11 +131,24 @@ public sealed class GenusMenuDetectorTests
         }
     }
 
-    private static Mat Menu(string selected, double scale = 1, bool symbols = true, bool wheel = true, string? secondSelected = null,
-        byte? preset = 1, byte? secondPreset = null, int presetCount = 3, bool dimWheel = false)
+    private static Mat AnchoredMenu(string selected, int width, int height, byte preset, bool wheel = true, double uiScale = 1)
     {
-        var frame = new Mat(1440, Math.Max(2560, (int)Math.Ceiling(450 + 1910 * scale)), MatType.CV_8UC3, Scalar.All(4));
-        var origin = new Point2d(450, 720);
+        // Drawn at 1440 lines, where one native unit is one pixel, then resized like a real window.
+        var units = (int)Math.Round(width * 1440d / height);
+        using var native = Menu(selected, uiScale, preset: preset, presetCount: 5, wheel: wheel, anchoredWidth: units);
+        var frame = new Mat();
+        Cv2.Resize(native, frame, new OpenCvSharp.Size(width, height), 0, 0, InterpolationFlags.Area);
+        return frame;
+    }
+
+    private static Mat Menu(string selected, double scale = 1, bool symbols = true, bool wheel = true, string? secondSelected = null,
+        byte? preset = 1, byte? secondPreset = null, int presetCount = 3, bool dimWheel = false, int? anchoredWidth = null)
+    {
+        var frame = new Mat(1440, anchoredWidth ?? Math.Max(2560, (int)Math.Ceiling(450 + 1910 * scale)), MatType.CV_8UC3, Scalar.All(4));
+        var origin = anchoredWidth is null ? new Point2d(450, 720) : new Point2d(335 * scale, 720 + 65 * scale);
+        // Rail left, preset row top right, wheel centered between two side areas of fixed width.
+        var extra = anchoredWidth is { } units ? units - 2560 * scale : 0;
+        var presetY = anchoredWidth is null ? origin.Y - 616 * scale : 169 * scale;
         if (symbols)
         {
             using var strip = GenusMenuDetector.ReadSymbols();
@@ -116,7 +168,7 @@ public sealed class GenusMenuDetectorTests
         if (wheel)
             foreach (var offset in Wheel)
             {
-                var center = new OpenCvSharp.Point((int)Math.Round(origin.X + offset.X * scale), (int)Math.Round(origin.Y + offset.Y * scale));
+                var center = new OpenCvSharp.Point((int)Math.Round(origin.X + extra / 2d + offset.X * scale), (int)Math.Round(origin.Y + offset.Y * scale));
                 var radius = (int)Math.Round(38 * scale);
                 var color = new Scalar(180, 210, 230);
                 var thickness = Math.Max(3, (int)Math.Round(8 * scale));
@@ -126,8 +178,8 @@ public sealed class GenusMenuDetectorTests
         for (byte index = 1; index <= presetCount; index++)
         {
             if (index != preset && index != secondPreset) continue;
-            var x = (int)Math.Round(origin.X + (1689 + (index - 1) * (presetCount == 3 ? 56 : 48)) * scale);
-            var y = (int)Math.Round(origin.Y - 616 * scale); var half = (int)Math.Round(20 * scale);
+            var x = (int)Math.Round(origin.X + extra + (1689 + (index - 1) * (presetCount == 3 ? 56 : 48)) * scale);
+            var y = (int)Math.Round(presetY); var half = (int)Math.Round(20 * scale);
             if (x + half < frame.Width && y - half >= 0)
                 Cv2.Rectangle(frame, new Rect(x - half, y - half, half * 2, half * 2), new Scalar(225, 235, 245), Math.Max(2, (int)Math.Round(3 * scale)));
         }
@@ -137,6 +189,17 @@ public sealed class GenusMenuDetectorTests
 
 public sealed class GenusMenuObservationTests
 {
+    [Fact]
+    public void CheckCountersSurviveAClosedMenuWithoutBecomingEvidence()
+    {
+        using var source = new GenusMenuObservationService(() => null, () => null);
+        source.RecordCheck(false, "wheel", new(2560, 1080));
+        source.RecordCheck(true, "complete", new(2560, 1080));
+        source.RecordCheck(false, "glyphs", new(2560, 1080));
+        Assert.Equal(new GenusMenuCheckHealth(3, 1, 1, "complete", 2560, 1080), source.Health);
+        Assert.Null(source.Snapshot.MenuVisible);
+    }
+
     [Fact]
     public void ChangingViewedPresetRequiresFreshConfirmationAndNeverKeepsTheFormerBoardAuthority()
     {

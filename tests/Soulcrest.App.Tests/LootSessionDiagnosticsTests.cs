@@ -105,4 +105,12 @@ public sealed class LootSessionDiagnosticsTests
         Assert.Equal(fresh, result.Facts["snapshotFresh"]);
         Assert.Equal(-observedSeconds * 1_000L, result.Facts["snapshotAgeMilliseconds"]);
     }
+
+    [Fact]
+    public void TheItemTotalIsOnlyHealthyWithACompleteHistory()
+    {
+        Assert.Equal(DiagnosticStatus.Waiting, DiagnosticContributors.LootTotalsStatus(LootTrackerSnapshot.Empty, false));
+        Assert.Equal(DiagnosticStatus.Error, DiagnosticContributors.LootTotalsStatus(new([], At), true));
+        Assert.Equal(DiagnosticStatus.Healthy, DiagnosticContributors.LootTotalsStatus(new([], At), false));
+    }
 }

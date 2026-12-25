@@ -9,7 +9,15 @@ using Soulcrest.App.Overlay;
 namespace Soulcrest.App.Services;
 
 /// <summary>Original frame time and a local source epoch; no character identity, text or pixels are retained.</summary>
-public sealed record GenusMenuSnapshot(bool? MenuVisible, string? Genus, long FrameAt, long SourceGeneration, byte? ViewedPreset = null);
+public sealed record GenusMenuSnapshot(bool? MenuVisible, string? Genus, long FrameAt, long SourceGeneration, byte? ViewedPreset = null,
+    GenusMenuPlacement? Placement = null);
+
+/// <summary>Where the game draws its roll list: window in physical pixels, in-game UI scale and whether the list is open.</summary>
+public sealed record GenusMenuPlacement(Rectangle Window, double UiScale, bool RollListShown);
+
+/// <summary>Anonymous counters since start. They stay readable after the menu closed, because a report is saved outside the game.</summary>
+internal sealed record GenusMenuCheckHealth(long Checks, long Found, long GlyphsWithoutWheel, string? LastFoundStage, int Width, int Height,
+    double? UiScale = null);
 
 internal sealed record GenusMenuCapturedFrame(Mat Image, Rectangle Bounds, long FrameAt, long SessionId, long FrameId);
 
@@ -32,6 +40,7 @@ public sealed class GenusMenuObservationService : IDisposable
     private string? _candidate;
     private byte? _candidatePreset;
     private int _confirmations, _consumers;
+    private GenusMenuCheckHealth _health = new(0, 0, 0, null, 0, 0);
     private bool _disposed;
 
     public GenusMenuObservationService(GameCaptureService capture, SettingsService settings)
@@ -72,6 +81,7 @@ public sealed class GenusMenuObservationService : IDisposable
                 ? _snapshot : Unknown();
         }
     }
+    internal GenusMenuCheckHealth Health => Volatile.Read(ref _health);
     internal long Revision { get { lock (_gate) return _revision; } }
     private GenusMenuSnapshot Unknown() => new(null, null, 0, _generation);
     private bool Fresh(long at) => at > 0 && at <= _clock() && Stopwatch.GetElapsedTime(at, _clock()) <= ObservationLifetime;
@@ -110,7 +120,12 @@ public sealed class GenusMenuObservationService : IDisposable
                     {
                         using (frame.Image)
                         {
-                            if (Fresh(frame.FrameAt)) Observe(_detector.Detect(frame.Image), frame.Bounds, frame.FrameAt, frame.SessionId, frame.FrameId, revision);
+                            if (Fresh(frame.FrameAt))
+                            {
+                                var detection = _detector.Detect(frame.Image);
+                                RecordCheck(detection is not null, _detector.LastStage, frame.Bounds.Size, detection?.UiScale);
+                                Observe(detection, frame.Bounds, frame.FrameAt, frame.SessionId, frame.FrameId, revision);
+                            }
                         }
                     }
                 }
@@ -123,6 +138,13 @@ public sealed class GenusMenuObservationService : IDisposable
         }
         catch (OperationCanceledException) { }
         finally { if (entered) _runGate.Release(); }
+    }
+
+    internal void RecordCheck(bool found, string? stage, System.Drawing.Size window, double? uiScale = null)
+    {
+        var last = Health;
+        Volatile.Write(ref _health, new(last.Checks + 1, last.Found + (found ? 1 : 0),
+            last.GlyphsWithoutWheel + (stage == "wheel" ? 1 : 0), found ? stage : last.LastFoundStage, window.Width, window.Height, uiScale ?? last.UiScale));
     }
 
     internal bool Observe(GenusMenuDetection? detection, Rectangle bounds, long at, long session, long frame, long expectedRevision)
@@ -149,8 +171,10 @@ public sealed class GenusMenuObservationService : IDisposable
                 if (_confirmations >= 2) { genus = selected; preset = detection.ViewedPreset is >= 1 and <= CharacterGenusMessage.MaximumPreset ? detection.ViewedPreset : null; }
             }
             else { _candidate = null; _confirmations = 0; _candidateAt = 0; }
-            var next = new GenusMenuSnapshot(detection is not null, genus, at, _generation, preset);
-            changed = _snapshot.MenuVisible != next.MenuVisible || _snapshot.Genus != next.Genus || _snapshot.ViewedPreset != next.ViewedPreset || _snapshot.SourceGeneration != next.SourceGeneration;
+            var next = new GenusMenuSnapshot(detection is not null, genus, at, _generation, preset,
+                detection is { UiScale: > 0 } ? new(bounds, detection.UiScale, detection.RollListShown != false) : null);
+            changed = _snapshot.MenuVisible != next.MenuVisible || _snapshot.Genus != next.Genus || _snapshot.ViewedPreset != next.ViewedPreset || _snapshot.SourceGeneration != next.SourceGeneration
+                || _snapshot.Placement != next.Placement;
             _snapshot = next;
         }
         if (changed) SafeEvent.Raise(Changed, "Genus-Menü");

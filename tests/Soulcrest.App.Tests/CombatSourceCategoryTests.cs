@@ -50,13 +50,6 @@ public sealed class CombatSourceCategoryTests
             Assert.Contains("type=\"search\"", search);
             Assert.Contains("data-achievement-search", search);
         }
-        else if (section == "genus-insight")
-        {
-            // The existing favorite-stat picker has its own search, not an editable stat source.
-            var search = Assert.Single(inputs);
-            Assert.Contains("type=\"search\"", search);
-            Assert.Contains("data-genus-favorite-search", search);
-        }
         else Assert.Empty(inputs);
         if (section == "titles")
         {
@@ -77,7 +70,7 @@ public sealed class CombatSourceCategoryTests
         }
         else if (section == "genus-insight")
         {
-            Assert.Contains("data-combat-genus", html); Assert.Contains("data-genus-options", html);
+            Assert.Contains("data-combat-genus", html); Assert.Contains("data-genus-choose", html);
             Assert.DoesNotContain("data-source-model-section", html); Assert.DoesNotContain("cw-source-technical", html);
         }
         else if (section == "achievements")

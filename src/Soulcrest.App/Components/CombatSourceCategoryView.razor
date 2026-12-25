@@ -58,8 +58,7 @@
     }
     else if (Key == "genus-insight")
     {
-        <CombatGenusInsightView State="GenusState" Favorites="GenusFavorites" ToggleFavorite="ToggleGenusFavorite" FavoriteError="@GenusFavoriteError"
-            GlobalFavoriteStats="GenusGlobalFavoriteStats" ToggleGlobalFavorite="ToggleGlobalGenusFavorite" />
+        <CombatGenusInsightView State="GenusState" Favorites="GenusFavorites" ToggleFavorite="ToggleGenusFavorite" FavoriteError="@GenusFavoriteError" />
     }
     else if (Key == "titles")
     {
@@ -128,8 +127,6 @@
     [Parameter] public GenusInsightSnapshot GenusState { get; set; } = GenusInsightSnapshot.Empty;
     [Parameter] public IReadOnlySet<GenusInsightFavoriteKey>? GenusFavorites { get; set; }
     [Parameter] public EventCallback<GenusInsightFavoriteKey> ToggleGenusFavorite { get; set; }
-    [Parameter] public IReadOnlySet<string>? GenusGlobalFavoriteStats { get; set; }
-    [Parameter] public EventCallback<string> ToggleGlobalGenusFavorite { get; set; }
     [Parameter] public string? GenusFavoriteError { get; set; }
     [Parameter] public EventCallback OpenPets { get; set; }
     [Parameter] public EventCallback<string> OpenPetCategory { get; set; }

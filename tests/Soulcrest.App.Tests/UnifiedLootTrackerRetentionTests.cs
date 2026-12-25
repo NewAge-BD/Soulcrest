@@ -51,13 +51,12 @@ public sealed partial class UnifiedLootTrackerServiceTests
     [InlineData(LootTrackerSessionKind.Grind)]
     [InlineData(LootTrackerSessionKind.Dungeon)]
     [InlineData(LootTrackerSessionKind.Lifeskill)]
-    public async Task ExistingLegacySessionsUseTheirOriginalDeleteDelegateRegardlessOfView(LootTrackerSessionKind kind)
+    public async Task ExistingLegacySessionsUseTheirOriginalDeleteDelegate(LootTrackerSessionKind kind)
     {
         var row = RetentionSession(19) with { UnifiedVersion = 0, TimelineVersion = 0, Kind = kind, TimelineEvents = [] };
         var deleted = new List<string>();
         await using var f = new RetentionFixture(legacy: [row], deleteLegacy: session =>
         { deleted.Add(session.Id); return false; });
-        f.Settings.Current.LootTrackerViewMode = LootTrackerViewMode.Abyss;
         await f.Ready();
         Assert.Equal(new[] { row.Id }, deleted);
         Assert.Empty(f.Service.Snapshot.Sessions);
@@ -329,16 +328,13 @@ public sealed partial class UnifiedLootTrackerServiceTests
 
     [Fact]
     [Trait("Category", "AutomaticRetention")]
-    public async Task AutoDeletionStopsReplayWriterAndDeletesSessionSidecarsBeforeNotifying()
+    public async Task AutoDeletionAlsoRemovesPositionFilesOfFormerReplays()
     {
         var row = RetentionSession(1);
-        await using var f = new RetentionFixture(replaySession: row, seed: (store, root) =>
-        { store.Append(row); File.WriteAllText(Path.Combine(root, row.Id, "synthetic-sidecar.json"), "{}"); });
+        await using var f = new RetentionFixture(seed: (store, root) =>
+        { store.Append(row); File.WriteAllText(Path.Combine(root, row.Id, "positions-v1.bin"), "{}"); });
         await f.Ready();
         Assert.Empty(f.Service.Snapshot.Sessions);
-        Assert.False(Directory.Exists(Path.Combine(f.SessionRoot, row.Id)));
-        f.PositionRecorder!.Observe([new("synthetic-map", 10, 20, RetentionAt.AddSeconds(1),
-            TimeSpan.FromSeconds(1).Ticks, 1, 1, 1, 1, 1, ReplayPositionProvenance.Matched, 1)]);
         Assert.False(Directory.Exists(Path.Combine(f.SessionRoot, row.Id)));
     }
 
@@ -372,12 +368,11 @@ public sealed partial class UnifiedLootTrackerServiceTests
         internal FakeSource Source { get; }
         internal UnifiedLootSessionStore Store { get; }
         internal UnifiedLootTrackerService Service { get; }
-        internal ReplayPositionRecorder? PositionRecorder { get; }
 
         internal RetentionFixture(long threshold = 20, bool abyss = false,
             IEnumerable<LootTrackerSession>? legacy = null, Func<LootTrackerSession, bool>? deleteLegacy = null,
             Action<UnifiedLootSessionStore, string>? seed = null, Func<string, UnifiedLootSessionStore>? storeFactory = null,
-            LootTrackerSession? replaySession = null, Action<string>? seedLegacy = null)
+            Action<string>? seedLegacy = null)
         {
             Directory.CreateDirectory(Root); Source = new(Clock) { InInstance = abyss };
             Settings.Current.LootTrackingEnabled = Settings.Current.MonsterLootTrackingEnabled = true;
@@ -385,11 +380,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
             Settings.Current.LootTrackerSmallSessionItemThreshold = threshold;
             Store = storeFactory?.Invoke(SessionRoot) ?? new(SessionRoot);
             seed?.Invoke(Store, SessionRoot);
-            if (replaySession is not null)
-            {
-                PositionRecorder = new(null, root: SessionRoot, time: Clock);
-                PositionRecorder.Start(replaySession.Id, Clock.GetTimestamp(), 1, 1);
-            }
             Func<UnifiedLootLegacyRead>? readLegacy = null;
             if (seedLegacy is not null)
             {
@@ -405,7 +395,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
                     1, null, abyss ? "Abyss" : null, null, "Synthetic map", "Synthetic map", 1, Clock.GetUtcNow(), "synthetic")
                     { BindingGeneration = Source.OwnCharacter?.Generation },
                 Store, Clock, legacyHistory: legacy, deleteLegacy: deleteLegacy, readLegacyHistory: readLegacy,
-                dailyStore: new(Path.Combine(Root, "daily.json")), replayPositionRecorder: PositionRecorder);
+                dailyStore: new(Path.Combine(Root, "daily.json")));
         }
 
         internal Task Ready() => Service.FlushAsync();

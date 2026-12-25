@@ -23,6 +23,27 @@ public sealed partial class UnifiedLootTrackerServiceTests
     }
 
     [Fact]
+    public async Task ClosingDuringTheHistoryReadStillSavesReceivedLootAndKeepsOldSessions()
+    {
+        var at = new DateTimeOffset(2026, 10, 27, 10, 0, 0, TimeSpan.Zero);
+        var old = new LootTrackerSession
+        {
+            Id = Guid.NewGuid().ToString("N"), UnifiedVersion = 1, TimelineVersion = 1,
+            Kind = LootTrackerSessionKind.Mixed, Status = LootTrackerSessionStatus.Completed,
+            Character = new(new string('a', 32), "Synthetic character"), StartedAt = at, LastLootAt = at, EndedAt = at,
+            KinaUnbound = 0, ItemCount = 0, SoulCount = 0
+        };
+        await using var f = new Fixture(storedHistory: [old]);
+        f.Service.StopReadingHistory();
+        f.Source.Drop(7, 1, 1); await f.Ready();
+        await f.Service.DisposeAsync();
+        var saved = new UnifiedLootSessionStore(f.SessionRoot).Read();
+        Assert.Empty(saved.Issues); Assert.Equal(2, saved.Sessions.Count);
+        Assert.Contains(saved.Sessions, row => row.Id == old.Id);
+        Assert.Equal(1, Assert.Single(saved.Sessions, row => row.Id != old.Id).ItemCount);
+    }
+
+    [Fact]
     public async Task AReceiptChecksTheSharedDeadlineWithoutDependingOnATimerCallback()
     {
         await using var f = new Fixture(); await f.Ready();

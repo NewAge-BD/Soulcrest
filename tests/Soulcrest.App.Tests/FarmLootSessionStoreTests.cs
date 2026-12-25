@@ -82,8 +82,6 @@ public sealed class FarmLootSessionStoreTests
         var recovered = Assert.Single(new FarmLootSessionStore(fixture.Root).Read().Sessions);
         Assert.Equal(2, recovered.RouteSegments.Length);
         Assert.Equal(2, recovered.RouteSegments[0].Points.Length); Assert.Single(recovered.RouteSegments[1].Points);
-        var export = Assert.Single(LootTrackerRouteSaveService.Preview(recovered));
-        Assert.Equal([1d, 2d], export.Stops.Select(point => point.X).ToArray());
         Assert.Throws<InvalidDataException>(() => fixture.Store.Append(session with
         { Status = LootTrackerSessionStatus.Completed, EndedAt = session.LastLootAt }));
         var finished = session with { Status = LootTrackerSessionStatus.Completed, EndedAt = session.LastLootAt,

@@ -83,7 +83,7 @@ public sealed partial class ArcanaDraft
         {
             if (PresetProfile is not { } profile) return false;
             var current = Current(profile);
-            return current != Fingerprint(new([], []), [], [], new Dictionary<int, decimal>(), null, new Dictionary<int, int>()) &&
+            return current != Fingerprint(new([], []), [], [], null, new Dictionary<int, int>()) &&
                 Presets.All(preset => Fingerprint(preset) != current);
         }
     }
@@ -173,11 +173,12 @@ public sealed partial class ArcanaDraft
 
     private static SkillBuild Copy(SkillBuild build) => build with { Skills = new(build.Skills), Gear = new(build.Gear) };
 
-    private string Current(string profile) => Fingerprint(Build, Sets ?? [], AccessoriesOf(profile), Cooldowns, CooldownReduction, StigmaTargets);
+    private string Current(string profile) => Fingerprint(Build, Sets ?? [], AccessoriesOf(profile), CooldownReduction, StigmaTargets);
+    // The entered cooldowns of single skills stay out: no page shows them any more, so a difference would be a warning nobody can clear.
     private static string Fingerprint(PlannerPreset preset) =>
-        Fingerprint(preset.Build, preset.Sets, preset.AccessoryTargets, preset.Cooldowns ?? [], preset.CooldownReduction, preset.Stigma ?? []);
+        Fingerprint(preset.Build, preset.Sets, preset.AccessoryTargets, preset.CooldownReduction, preset.Stigma ?? []);
     private static string Fingerprint(SkillBuild build, Dictionary<string, string> sets, Dictionary<string, string[]> accessories,
-        IReadOnlyDictionary<int, decimal> cooldowns, decimal? reduction, IReadOnlyDictionary<int, int> stigma) =>
+        decimal? reduction, IReadOnlyDictionary<int, int> stigma) =>
         JsonSerializer.Serialize(new
         {
             Skills = build.Skills.Where(pair => pair.Value != new SkillInput()).OrderBy(pair => pair.Key).Select(pair => new { pair.Key, pair.Value }),
@@ -185,8 +186,7 @@ public sealed partial class ArcanaDraft
             // Kept automatic soulbinds are part of the saved plan as well.
             Held = (build.Held ?? []).Where(pair => pair.Value?.Any(id => id > 0) == true).OrderBy(pair => pair.Key, StringComparer.Ordinal),
             Sets = sets.OrderBy(pair => pair.Key, StringComparer.Ordinal),
-            // 30 and 30.0 are the same cooldown.
-            Cooldowns = cooldowns.OrderBy(pair => pair.Key).Select(pair => new { pair.Key, Value = pair.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) }),
+            // 30 and 30.0 are the same reduction.
             Reduction = reduction?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
             Stigma = stigma.OrderBy(pair => pair.Key),
             Accessories = accessories.Where(pair => pair.Value.Any(value => value.Length > 0)).OrderBy(pair => pair.Key, StringComparer.Ordinal),

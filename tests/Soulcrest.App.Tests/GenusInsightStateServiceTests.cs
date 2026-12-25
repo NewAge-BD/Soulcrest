@@ -428,8 +428,8 @@ public sealed class GenusInsightStateServiceTests
     {
         var gold = OverlayThemeDefinition.Aion2.Gold;
         var pixels = 0;
-        for (var y = 75; y < 94; y++)
-        for (var x = 305; x < 321; x++)
+        for (var y = 98; y < 113; y++)
+        for (var x = 44; x < 64; x++)
         {
             var actual = image.GetPixel(x, y);
             if (actual.A > 200 && Math.Abs(actual.R - gold.R) <= 5 && Math.Abs(actual.G - gold.G) <= 5

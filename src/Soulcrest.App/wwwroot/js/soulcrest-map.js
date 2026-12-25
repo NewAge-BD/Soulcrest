@@ -39,14 +39,6 @@ window.soulcrestMap = (() => {
     let markerByPos = new Map(); // "x,y" -> marker index (marked targets find their symbol)
     let regionLayer = null, focusLayer = null;
     // Session inspection is a separate ephemeral layer, never part of marked navigation targets.
-    let lootRouteLayer = null, lootRouteVisible = false;
-    const LOOT_MARKER_STYLES = {
-        kill: { color: '#fbbf24', glyph: '⚔' },
-        death: { color: '#fb7185', glyph: '×' },
-        assist: { color: '#82b4ff', glyph: '+', dashed: true },
-        odyle: { color: '#a78bfa', glyph: '◆' },
-        gathering: { color: '#86d6a5', glyph: '✦' }
-    };
     let doneSet = new Set();
     let hiddenSet = new Set();
     let lang = 'en';
@@ -254,8 +246,6 @@ window.soulcrestMap = (() => {
         // fitBounds/setView emit move/zoom events synchronously. Their drawing callbacks must
         // never combine the new payload with the previous map's marker indexes or layers.
         targetLayer = null;
-        lootRouteLayer = null;
-        lootRouteVisible = false;
         targetScene = null;
         spawnLayer = null;
         progressionTarget = null;
@@ -1388,69 +1378,6 @@ window.soulcrestMap = (() => {
 
     function clearFocus() { cancelMarkerPopup(); if (focusLayer) focusLayer.clearLayers(); if (map) map.closePopup(); }
 
-    function clearLootRoute() {
-        if (lootRouteLayer) lootRouteLayer.clearLayers();
-        lootRouteVisible = false;
-    }
-
-    // Each array is an already recorded continuous segment. Never draw an edge across segments,
-    // invalid positions, map boundaries or unobserved gaps. Coordinates stay in native map pixels.
-    function setLootRoute(mapId, segmentsJson, label, fit = true, markersJson = '[]') {
-        if (!current || !map || current.id !== mapId) return 0;
-        let segments;
-        try { segments = JSON.parse(segmentsJson); } catch { return 0; }
-        if (!Array.isArray(segments)) return 0;
-        if (!lootRouteLayer) lootRouteLayer = L.layerGroup().addTo(map);
-        clearLootRoute();
-        const all = [];
-        const valid = point => point && Number.isFinite(point.x) && Number.isFinite(point.y)
-            && point.x >= 0 && point.y >= 0
-            && (!Number.isFinite(current.def?.size) || point.x <= current.def.size && point.y <= current.def.size);
-        for (const segment of segments) {
-            if (!Array.isArray(segment)) continue;
-            let points = [];
-            const draw = () => {
-                if (!points.length) return;
-                const latlngs = points.map(point => toLatLng(point.x, point.y));
-                for (const point of latlngs) all.push(point);
-                if (latlngs.length > 1) {
-                    L.polyline(latlngs, { color: '#07151f', weight: 7, opacity: 0.9, interactive: false }).addTo(lootRouteLayer);
-                    L.polyline(latlngs, { color: '#67e8f9', weight: 3, opacity: 0.95, interactive: false }).addTo(lootRouteLayer);
-                }
-                for (const index of latlngs.length > 1 ? [0, latlngs.length - 1] : [0])
-                    L.circleMarker(latlngs[index], { radius: 5, color: '#07151f', weight: 2,
-                        fillColor: '#67e8f9', fillOpacity: 1 })
-                        .bindTooltip(esc(label || ui('Routenvorschau', 'Route preview')), { direction: 'top' }).addTo(lootRouteLayer);
-                points = [];
-            };
-            for (const point of segment) {
-                if (valid(point)) points.push(point);
-                else draw();
-            }
-            draw();
-        }
-        let markers;
-        try { markers = JSON.parse(markersJson); } catch { markers = []; }
-        if (Array.isArray(markers)) for (const marker of markers) {
-            if (!valid(marker) || !Object.prototype.hasOwnProperty.call(LOOT_MARKER_STYLES, marker.kind)) continue;
-            const style = LOOT_MARKER_STYLES[marker.kind], point = toLatLng(marker.x, marker.y);
-            const icon = L.divIcon({ className: `loot-session-marker loot-session-marker-${marker.kind}`,
-                html: `<span aria-hidden="true" style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;box-sizing:border-box;border:2px ${style.dashed ? 'dashed' : 'solid'} ${style.color};border-radius:50%;background:#101827;color:${style.color};font:700 19px/1 'Segoe UI Symbol',sans-serif;box-shadow:0 1px 4px #000">${style.glyph}</span>`,
-                iconSize: [24, 24], iconAnchor: [12, 12] });
-            L.marker(point, { icon, keyboard: false, zIndexOffset: 1100 })
-                .bindTooltip(esc(marker.tooltip || label || ui('Routenvorschau', 'Route preview')), { direction: 'top' })
-                .addTo(lootRouteLayer);
-            all.push(point);
-        }
-        lootRouteVisible = all.length > 0;
-        if (fit && lootRouteVisible) {
-            followPausedUntil = Date.now() + 6000;
-            map.fitBounds(L.latLngBounds(all).pad(0.15), { padding: [28, 28], maxZoom: current.def?.maxNativeZoom, animate: false });
-        }
-        return all.length;
-    }
-
-
     // Player position from the in-game map (MapTrackingService). follow: keep the player in view.
     function setPlayer(mapId, x, y, follow, found, contextGeneration = null) {
         if (!current || navigationContext.generation !== contextGeneration) return;
@@ -1473,7 +1400,7 @@ window.soulcrestMap = (() => {
         updateProgression();
         // Follow: the player stays in the centre and the map moves along, like the in-game map; the
         // zoom is kept. Paused for a moment after the user dragged the map.
-        if (follow && found && !lootRouteVisible && Date.now() > followPausedUntil) {
+        if (follow && found && Date.now() > followPausedUntil) {
             const animate = document.visibilityState === 'visible';
             // Leaflet 1.9.4 truncates this projected offset before panBy. A zero offset only emits
             // moveend; avoid that redraw, while retaining panTo's stop semantics during animation.
@@ -1500,5 +1427,5 @@ window.soulcrestMap = (() => {
 
     const debugState = () => ({ center: map.getCenter(), zoom: map.getZoom(), focus: focusLayer ? focusLayer.getLayers().length : 0, map });
 
-    return { debugState, init, show, setNavigationContext, setBossTimers, setLanguage, setPlayer, centerOnPlayer, elementSize, setTargets, flyToTarget, setExploration, setProgression, flyToProgression, setCategoryVisible, setKindVisible, setDone, search, focusMonster, focusResource, flyToMarker, focusPet, toggleKibelisk, clearFocus, setLootRoute, clearLootRoute, invalidate, keptZoom };
+    return { debugState, init, show, setNavigationContext, setBossTimers, setLanguage, setPlayer, centerOnPlayer, elementSize, setTargets, flyToTarget, setExploration, setProgression, flyToProgression, setCategoryVisible, setKindVisible, setDone, search, focusMonster, focusResource, flyToMarker, focusPet, toggleKibelisk, clearFocus, invalidate, keptZoom };
 })();

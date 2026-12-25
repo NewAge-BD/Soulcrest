@@ -30,6 +30,7 @@ public sealed class MainForm : Form
     private readonly RouteOverlayForm _routeOverlay;
     private readonly MerchantOverlayForm _merchantOverlay;
     private readonly ArcanaOverlayForm _arcanaOverlay;
+    private StigmaLevelRecorder? _stigmaLevels;
     private readonly SoulBindingOverlayForm _soulBindingOverlay;
     private readonly DaevanionOverlayForm _daevanionOverlay;
     private readonly SettingsService _settings;
@@ -139,8 +140,6 @@ public sealed class MainForm : Form
         services.AddSingleton<ExplorationService>();
         services.AddSingleton<MapTrackingService>();
         services.AddSingleton<MapTargetsService>();
-        services.AddSingleton<LootTrackerRouteSaveService>();
-        services.AddSingleton<LootTrackerReplayService>();
         services.AddSingleton(_ => new UnifiedLootLegacyHistory(Path.Combine(AppPaths.DataDirectory, "loot-tracker")));
         services.AddSingleton(sp => new UnifiedLootTrackerService(sp.GetRequiredService<SettingsService>(),
             sp.GetRequiredService<Network.INetworkFarmSource>(), sp.GetRequiredService<Network.INetworkKinaSource>(),
@@ -456,6 +455,8 @@ public sealed class MainForm : Form
         _merchantOverlay.Start();
         _arcanaOverlay.Start();
         _soulBindingOverlay.Start();
+        // Saves own Stigma levels with every tab open.
+        _stigmaLevels = new(_services.GetRequiredService<OwnSkillStateService>(), _services.GetRequiredService<ArcanaDraft>(), PostStigmaLevels);
         _daevanionOverlay.Start();
         SetOverlayInteractionEnabled(OverlayInteraction.IsAltHeld);
         _overlayInteractionTimer.Start();
@@ -644,6 +645,13 @@ public sealed class MainForm : Form
         {
             Interlocked.Exchange(ref _contextUpdatePending, 0);
         }
+    }
+
+    private void PostStigmaLevels(Action work)
+    {
+        if (_closing || _cleanupStarted || IsDisposed) return;
+        try { BeginInvoke(work); }
+        catch (InvalidOperationException) when (_closing || _cleanupStarted || IsDisposed || !IsHandleCreated) { }
     }
 
     private void ScheduleOverlayInteraction()
@@ -884,6 +892,7 @@ public sealed class MainForm : Form
     {
         if (_trackingStopped) return;
         _trackingStopped = true;
+        _lootSessions.StopReadingHistory(); // long histories must not delay closing (and the update installer)
         _tracker?.Dispose();
         _achievementSource.WaitForAchievementNotificationsAsync().GetAwaiter().GetResult();
         _achievementState.FlushAsync().GetAwaiter().GetResult();
@@ -925,6 +934,7 @@ public sealed class MainForm : Form
         _settings.Changed -= _overlayAudio.ApplySettings;
         _map.Changed -= ScheduleOverlayContext;
         _worldContext.Changed -= ScheduleOverlayContext;
+        _stigmaLevels?.Dispose();
         _hotkeys.Invoked -= ExecuteOverlayHotkey;
         _hotkeys.Detach();
         _closing = true;

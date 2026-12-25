@@ -28,6 +28,9 @@ Version gebaut wurde (`/DMapManifestSha256`); sonst verweist er auf den vollstä
 Update-Suche in Soulcrest wählt ihn, wenn `mapManifestSha256` in `BUILD-INFO.json` des Releases zur
 installierten Datei passt, und startet ihn mit `/SILENT /RESTARTAPP` (Fortschrittsfenster, danach
 öffnet sich Soulcrest wieder). Ändern sich die Kartendaten, lädt sie den vollständigen Installer.
+Mit `/RESTARTAPP` wartet das Setup vor dem Kopieren bis zu fünf Minuten auf das Ende der laufenden
+Soulcrest-Instanz (Mutex `Local\Soulcrest-<Benutzer>`) und zeigt das im Fortschrittsfenster an. Es beendet nichts;
+danach gilt wieder der Restart Manager von Windows, der nach rund 30 Sekunden aufgibt.
 Releases baut GitHub Actions (`.github/workflows/release.yml`) bei jedem Tag `v<Version>`.
 
 Geprüft mit Inno Setup 7.1.0, offiziell von

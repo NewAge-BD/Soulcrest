@@ -26,16 +26,17 @@ public sealed class LootTrackerPresentationTests
                 new("unknown-z", "Alpha", LootTrackerLootKind.Item, 8)],
         };
         var before = session.Loot.ToArray();
-        var ordered = LootTrackerPresentation.OrderedLoot(session);
+        var ordered = Ordered(session.Loot);
         Assert.Equal(new[] { "Item:310900001", "Item:514310110", "Item:210230006", "Item:610530008",
             "Item:610530005", "Item:110150004", "Item:110150003", "Item:610530001", "unknown-z", "unknown-a", "unknown-b", "SoulCrystal:2" },
             ordered.Select(row => row.Id));
         Assert.Equal(before, session.Loot.ToArray());
         Assert.Equal(session.Loot.Length, ordered.Length);
         Assert.Equal(before.OrderBy(row => row.Id), ordered.OrderBy(row => row.Id));
-        Assert.Equal(ordered.ToArray(), LootTrackerPresentation.OrderedLoot(session with { Loot = Enumerable.Reverse(ordered).ToImmutableArray() }).ToArray());
-        Assert.Empty(LootTrackerPresentation.OrderedLoot(new LootTrackerSession()));
-        Assert.Empty(LootTrackerPresentation.OrderedLoot(session with { Loot = default }));
+        Assert.Equal(ordered.ToArray(), Ordered(Enumerable.Reverse(ordered)));
+
+        static LootTrackerLoot[] Ordered(IEnumerable<LootTrackerLoot> rows) => LootTrackerPresentation.OrderDrops(rows,
+            row => MonsterLootItemCatalog.Default.DropRarity(row.Id), row => row.Quantity, row => row.Name, row => row.Id).ToArray();
     }
 
     [Fact]
@@ -75,13 +76,22 @@ public sealed class LootTrackerPresentationTests
     }
 
     [Fact]
-    public void MissingComponentAndZeroElapsedNeverBecomeZeroIncomeOrRate()
+    public void LifeskillUsesLocationWithoutTurningMonsterCountsIntoResourceNames()
     {
-        var session = new LootTrackerSession { KinaBound = 0, KinaUnbound = 120 };
-        Assert.Equal(120, LootTrackerPresentation.TotalKina(session));
+        var session = new LootTrackerSession
+        {
+            Kind = LootTrackerSessionKind.Lifeskill,
+            Location = "Immortal Isles",
+            Mobs = [new("worker", "Kuru Worker", 11)],
+        };
+        Assert.Equal("Immortal Isles", LootTrackerPresentation.SessionName(session));
+        Assert.Null(LootTrackerPresentation.SessionName(session with { Location = "" }));
+    }
+
+    [Fact]
+    public void MissingAmountAndZeroElapsedNeverBecomeAZeroRate()
+    {
         Assert.Equal(240, LootTrackerPresentation.PerHour(120, TimeSpan.FromMinutes(30)));
-        Assert.Null(LootTrackerPresentation.TotalKina(session with { KinaBound = null }));
-        Assert.Null(LootTrackerPresentation.TotalKina(session with { KinaBound = long.MaxValue }));
         Assert.Null(LootTrackerPresentation.PerHour(null, TimeSpan.FromMinutes(30)));
         Assert.Null(LootTrackerPresentation.PerHour(120, TimeSpan.Zero));
         Assert.Null(LootTrackerPresentation.PerHour(-1, TimeSpan.FromMinutes(30)));
@@ -131,13 +141,13 @@ public sealed class LootTrackerPresentationTests
         Assert.Equal(firstProfileId, LootTrackerPresentation.CharacterProfileId(firstSession));
         Assert.Equal(firstProfileId, LootTrackerPresentation.CharacterProfileId(renamedSession));
         Assert.NotEqual(firstProfileId, LootTrackerPresentation.CharacterProfileId(secondSession));
-        Assert.Equal("Example Ranger", LootTrackerPresentation.CharacterName(firstSession));
-        Assert.Equal("Renamed Ranger", LootTrackerPresentation.CharacterName(renamedSession));
-        Assert.Equal("Example Cleric", LootTrackerPresentation.CharacterName(secondSession));
-        Assert.Equal(1840, LootTrackerPresentation.CombatScore(firstSession));
-        Assert.Equal(1260, LootTrackerPresentation.GearScore(firstSession));
-        Assert.Equal(2000, LootTrackerPresentation.CombatScore(renamedSession));
-        Assert.Equal(1300, LootTrackerPresentation.GearScore(renamedSession));
+        Assert.Equal("Example Ranger", firstSession.Character!.Name);
+        Assert.Equal("Renamed Ranger", renamedSession.Character!.Name);
+        Assert.Equal("Example Cleric", secondSession.Character!.Name);
+        Assert.Equal(1840, firstSession.Character!.CombatScore);
+        Assert.Equal(1260, firstSession.Character!.GearScore);
+        Assert.Equal(2000, renamedSession.Character!.CombatScore);
+        Assert.Equal(1300, renamedSession.Character!.GearScore);
     }
 
     [Fact]
@@ -150,29 +160,8 @@ public sealed class LootTrackerPresentationTests
         var restored = JsonSerializer.Deserialize<LootTrackerSession>(JsonSerializer.Serialize(session))!;
         Assert.Equal(session.Character, restored.Character);
         Assert.Equal(LootTrackerPresentation.CharacterProfileId(session), LootTrackerPresentation.CharacterProfileId(restored));
-        Assert.Equal(1840, LootTrackerPresentation.CombatScore(restored));
-        Assert.Equal(1260, LootTrackerPresentation.GearScore(restored));
-    }
-
-    [Fact]
-    public void LegacyScoreIsUsedOnlyWithoutCharacterSnapshotAndZeroIsARealScore()
-    {
-        var legacy = JsonSerializer.Deserialize<LootTrackerSession>("{\"CombatScore\":1840}")!;
-        Assert.Null(legacy.Character);
-        Assert.Null(LootTrackerPresentation.CharacterName(legacy));
-        Assert.Null(LootTrackerPresentation.CharacterProfileId(legacy));
-        Assert.Equal(1840, LootTrackerPresentation.CombatScore(legacy));
-        Assert.Null(LootTrackerPresentation.GearScore(legacy));
-
-        var unknown = legacy with { Character = new(null, null) };
-        Assert.Null(LootTrackerPresentation.CombatScore(unknown));
-        Assert.Null(LootTrackerPresentation.GearScore(unknown));
-        var zero = unknown with { Character = new(null, null, 0, 0) };
-        Assert.Equal(0, LootTrackerPresentation.CombatScore(zero));
-        Assert.Equal(0, LootTrackerPresentation.GearScore(zero));
-        var negative = unknown with { Character = new(null, null, -1, -1) };
-        Assert.Null(LootTrackerPresentation.CombatScore(negative));
-        Assert.Null(LootTrackerPresentation.GearScore(negative));
+        Assert.Equal(1840, restored.Character!.CombatScore);
+        Assert.Equal(1260, restored.Character!.GearScore);
     }
 
     [Fact]
@@ -194,85 +183,4 @@ public sealed class LootTrackerPresentationTests
         Assert.Null(captured.GearScore);
     }
 
-    [Fact]
-    public void LifeskillUsesLocationWithoutTurningMonsterCountsIntoResourceNames()
-    {
-        var session = new LootTrackerSession
-        {
-            Kind = LootTrackerSessionKind.Lifeskill,
-            Location = "Immortal Isles",
-            Mobs = [new("worker", "Kuru Worker", 11)],
-        };
-        Assert.Equal("Immortal Isles", LootTrackerPresentation.SessionName(session));
-        Assert.Null(LootTrackerPresentation.SessionName(session with { Location = "" }));
-    }
-
-    [Fact]
-    public void ResourceVisitsKeepEncounterOrderAndTheirOwnSegmentAcrossGaps()
-    {
-        var started = DateTimeOffset.Parse("2026-10-25T10:00:00Z");
-        var session = new LootTrackerSession
-        {
-            Kind = LootTrackerSessionKind.Lifeskill,
-            RouteSegments =
-            [
-                new("map-a", "Example area", [new(100, 200), new(150, 250)]),
-                new("map-a", "Example area", [new(300, 400)]),
-                new("map-b", "Other area", [new(100, 200)]),
-            ],
-            ResourceNodes =
-            [
-                new("node-a", "Example resource", "map-a", "Example area", 105, 205, 0, 0, started),
-                new("node-b", "Other resource", "map-a", "Example area", 300, 400, 1, 0, started.AddMinutes(1)),
-                new("node-a", "Example resource", "map-b", "Other area", 100, 200, 2, 0, started.AddMinutes(2)),
-            ],
-        };
-        var visits = LootTrackerPresentation.GetValidatedResourceVisits(session);
-        Assert.Equal(session.ResourceNodes.ToArray(), visits.ToArray());
-        Assert.Equal(new[] { 0, 1, 2 }, visits.Select(visit => visit.SegmentIndex));
-        var restored = JsonSerializer.Deserialize<LootTrackerSession>(JsonSerializer.Serialize(session))!;
-        Assert.Equal(visits.ToArray(), LootTrackerPresentation.GetValidatedResourceVisits(restored).ToArray());
-    }
-
-    [Fact]
-    public void ResourceVisitsRejectUnknownNodeMapInvalidReferencesAndInvalidCoordinates()
-    {
-        var valid = new LootTrackerResourceVisit("node-a", "Example resource", "map-a", "Example area", 100, 200, 0, 0);
-        var session = new LootTrackerSession
-        {
-            Kind = LootTrackerSessionKind.Lifeskill,
-            RouteSegments = [new("map-a", "Example area", [new(100, 200)])],
-            ResourceNodes =
-            [
-                valid with { NodeId = "" },
-                valid with { MapId = "map-b" },
-                valid with { SegmentIndex = -1 },
-                valid with { SegmentIndex = 1 },
-                valid with { PointIndex = -1 },
-                valid with { PointIndex = 1 },
-                valid with { X = -1 },
-                valid with { X = double.NaN },
-                valid with { Y = double.PositiveInfinity },
-                valid,
-            ],
-        };
-        Assert.Equal(new[] { valid }, LootTrackerPresentation.GetValidatedResourceVisits(session).ToArray());
-        Assert.Empty(LootTrackerPresentation.GetValidatedResourceVisits(session with
-        {
-            RouteSegments = [new("map-a", "Example area", [new(-100, 200)])],
-            ResourceNodes = [valid],
-        }));
-        Assert.Empty(LootTrackerPresentation.GetValidatedResourceVisits(session with
-        {
-            RouteSegments = [new("map-a", "Example area", [new(100, -200)])],
-            ResourceNodes = [valid],
-        }));
-        Assert.Empty(LootTrackerPresentation.GetValidatedResourceVisits(session with
-        {
-            RouteSegments = [new("map-a", "Example area", [new(double.PositiveInfinity, 200)])],
-            ResourceNodes = [valid],
-        }));
-        Assert.Empty(LootTrackerPresentation.GetValidatedResourceVisits(session with { RouteSegments = [] }));
-        Assert.Empty(LootTrackerPresentation.GetValidatedResourceVisits(new LootTrackerSession()));
-    }
 }

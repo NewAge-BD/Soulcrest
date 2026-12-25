@@ -185,16 +185,12 @@ public sealed partial class UnifiedLootTrackerServiceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task FailedPauseOrResumeWritesPreserveOnlyCommittedLootAndReplay(bool failOnResume)
+    public async Task FailedPauseOrResumeWritesPreserveOnlyCommittedLoot(bool failOnResume)
     {
-        await using var f = new Fixture(replayPositions: true); await f.Ready();
+        await using var f = new Fixture(); await f.Ready();
         var facts = 0; f.Service.LootFactCommitted += _ => facts++;
         f.Source.Drop(7, 2, 1); await f.Ready();
-        f.Clock.Advance(TimeSpan.FromSeconds(1));
-        f.PositionRecorder!.Observe([new("sample-map", 1, 2, f.Clock.GetUtcNow(), f.Clock.GetTimestamp(),
-            1, 1, 1, f.WorldGeneration, f.Source.OwnCharacter!.Generation, ReplayPositionProvenance.Matched, 1)]);
-        f.Clock.Advance(TimeSpan.FromSeconds(4)); f.Source.Drop(7, 3, 2); await f.Ready();
-        var id = Assert.Single(f.Service.Snapshot.Sessions).Id;
+        f.Clock.Advance(TimeSpan.FromSeconds(5)); f.Source.Drop(7, 3, 2); await f.Ready();
         f.FailAppend = !failOnResume;
         f.Clock.Advance(TimeSpan.FromSeconds(20)); await f.Ready();
         if (failOnResume)
@@ -209,9 +205,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.Equal(TimeSpan.FromSeconds(5), interrupted.Elapsed); Assert.Equal(2, f.Accepted.Count); Assert.Equal(2, facts);
         Assert.Equal(2, interrupted.TimelineEvents.Count(row => row.Kind == LootTrackerTimelineEventKind.Drop));
         Assert.Null(f.Service.OverlayState.Session);
-        await ReplayPositionStore.FlushAsync(f.SessionRoot, id);
-        var replay = ReplayPositionStore.Read(f.SessionRoot, id, interrupted.Elapsed);
-        Assert.False(replay.Truncated); Assert.Equal(1, Assert.Single(replay.Samples).FrameId);
         var restored = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
         Assert.Equal(5, restored.ItemCount); Assert.Equal(TimeSpan.FromSeconds(5), restored.Elapsed);
     }

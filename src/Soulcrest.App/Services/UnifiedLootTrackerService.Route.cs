@@ -105,7 +105,7 @@ public sealed partial class UnifiedLootTrackerService
 
     private static LifeskillGatherPointResolver CreateResolver(ProgressService progress)
     {
-        var maps = LootTrackerRouteMapPreview.Load(progress.MapDataDirectory);
+        var maps = MapTileManifest.Load(progress.MapDataDirectory);
         return new(ResourceNodeCatalog.Load(progress.MapDataDirectory),
             id => progress.Maps.FirstOrDefault(map => map.Id == id)?.MetersPerPixel,
             id => maps.TryGetValue(id, out var map) ? map.Size : null);

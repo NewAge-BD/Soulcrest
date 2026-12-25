@@ -202,6 +202,9 @@ Wallet-/Totaldifferenzen und Nähe zu einem Tod bleiben unabhängig und unbekann
 
 ### Anonyme Sessionstatistik und synchroner Replay (Nutzerentscheidung 2026-10-27)
 
+**Seit dem 25.12.2026** gibt es Statistikansicht, Replay und Positionsspur nicht mehr (Git-Tag `archiv/loot-tracker-tab`). Die Regeln zu anonymen
+Sessionfakten gelten für die weiterlaufende Aufzeichnung unverändert.
+
 Bestätigte eigene Kills und Tode dürfen ihre beim Ereignis eingefrorene validierte
 Gegnerklasse und den expliziten tatsächlichen Ranggrad im lokalen Sessionjournal tragen.
 Das sind anonyme Kategorien: keine Gegnernamen, Entity-/Server-/Verbindungskennungen

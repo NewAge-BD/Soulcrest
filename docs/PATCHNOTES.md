@@ -2,6 +2,25 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.24.0 – 2026-12-25
+
+- **Neu:** Stigma-Skills im Skill Planner. Alle 13 Stigma-Skills deiner Klasse mit Beschreibung, Werten je Level und
+  Combat Score. Du planst Ziellevel und siehst die Splitterkosten. Deine eigenen Level übernimmt Soulcrest beim
+  Login über die Charakterauswahl. Auch im Skill Planner im Browser, dort ohne eigene Level.
+- **Neu:** Das Genus-Insight-Overlay zeigt die Güte jedes Rolls direkt in der Statliste des Spiels, dazu die Werte der
+  nächsten Seltenheit und deine Wunschstats. Das freie Fenster bleibt wählbar.
+- **Neu:** Genus-Insight-Tab neu aufgebaut. Du siehst alle neun Slots mit deinen aktuellen Rolls und zu jedem Slot eine
+  Tabelle aller möglichen Stats mit ihren Werten je Seltenheit.
+- **Geändert:** Der Loot-Tab ist einfacher. Er zeigt deine gefarmten Items und Kina insgesamt, deine Beute mit Icons und
+  die letzten Sessions zum Aufklappen.
+- **Entfernt:** Replay, Timeline, Laufweg, Statistik und Tagesansicht im Loot-Tab. Deine gespeicherten Sessions und das
+  Loot-Overlay bleiben.
+- **Geändert:** Bei aktiven und passiven Skills steht die Abklingzeit nur noch im Skillfenster hinter dem „?“. Eine
+  eigene Abklingzeit je Skill lässt sich nicht mehr eintragen, deine Abklingzeitreduktion schon.
+- **Behoben:** Das Genus-Insight-Overlay erschien auf Ultrawide-Bildschirmen und bei anderer UI-Größe im Spiel nicht.
+- **Behoben:** Updates blieben bei „Anwendungen werden geschlossen“ hängen. Soulcrest beendet sich jetzt schneller, und
+  der Installer wartet darauf. Das Update auf 0.24.0 kann einmalig noch einige Minuten dauern.
+
 ## 0.23.0 – 2026-12-25
 
 - **Neu:** Top-100-Vorlage im Gear-Tab. Ein Klick setzt für alle 14 Teile die häufigsten Soulbinds der rund

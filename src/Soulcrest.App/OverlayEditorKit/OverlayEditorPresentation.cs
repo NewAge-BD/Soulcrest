@@ -233,9 +233,9 @@ internal static class OverlayEditorPresentation
         if (session is null || session.Loot.IsDefaultOrEmpty) return [];
         return Array.AsReadOnly(LootTrackerPresentation.OrderDrops(session.Loot.Where(item => item.Quantity > 0),
             item => MonsterLootItemCatalog.Default.DropRarity(item.Id), item => item.Quantity,
-            item => Name(item.Id, item.Name, language), item => item.Id).Select(item =>
+            item => LootName(item.Id, item.Name, language), item => item.Id).Select(item =>
             {
-                var name = Name(item.Id, item.Name, language);
+                var name = LootName(item.Id, item.Name, language);
                 var rarity = MonsterLootItemCatalog.Default.DropRarity(item.Id);
                 var quantity = item.Quantity.ToString("N0", culture);
                 return new OverlayLootItem(item.Id, name, quantity, MonsterLootIconCatalog.Default.DropAsset(item.Id),
@@ -261,7 +261,7 @@ internal static class OverlayEditorPresentation
         return Array.AsReadOnly(items.ToArray());
     });
 
-    private static string Name(string key, string fallback, string language)
+    internal static string LootName(string key, string fallback, string language)
     {
         if (MonsterLootItemCatalog.TryItemId(key, out var id) && ItemIds.Value.Contains(id)) return MonsterLootItemCatalog.Default.Name(id, language);
         var parts = key.Split(':', 2);

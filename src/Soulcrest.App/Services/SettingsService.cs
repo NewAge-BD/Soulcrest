@@ -34,18 +34,6 @@ public sealed class AppSettings
 
     /// <summary>Legacy persisted timeout; shared sessions now use the fixed pause/finish policy from 2026-11-09.</summary>
     public int LootTrackerIdleTimeoutMinutes { get; set; } = LootTrackerPresentation.DefaultIdleTimeoutMinutes;
-    public AbyssCombatGrouping AbyssCombatGrouping { get; set; } = AbyssCombatGrouping.Class;
-    public AbyssCombatSort AbyssCombatSort { get; set; } = AbyssCombatSort.KillsDescending;
-    public LootResourceSort LifeskillResourceSort { get; set; } = LootResourceSort.SuccessesDescending;
-    public LootQuantitySort PveLootSort { get; set; } = LootQuantitySort.QuantityDescending;
-    public LootQuantitySort PveMobSort { get; set; } = LootQuantitySort.QuantityDescending;
-    public LootTimelineValueMode LootTimelineValueMode { get; set; } = LootTimelineValueMode.Cumulative;
-    public LootTrackerReplayKillIconMode LootReplayKillIconMode { get; set; } = LootTrackerReplayKillIconMode.Rank;
-    public LootTrackerViewMode LootTrackerViewMode { get; set; } = LootTrackerViewMode.Mixed;
-    public Dictionary<LootTrackerViewMode, string[]> LootTimelineLayersByView { get; set; } = [];
-    /// <summary>Legacy activity-filter preferences retained for settings compatibility; the item cleanup policy is independent.</summary>
-    public bool LootTrackerHideSmallSessions { get; set; } = true;
-    public int LootTrackerSmallSessionMaxActivities { get; set; } = LootTrackerSessionSize.DefaultMaxActivities;
     /// <summary>User request 2026-11-09: delete finished non-Abyss sessions below this known item quantity; zero disables cleanup.</summary>
     public long LootTrackerSmallSessionItemThreshold { get; set; } = LootTrackerSessionSize.DefaultItemThreshold;
 
@@ -104,6 +92,10 @@ public sealed class AppSettings
     public bool CraftingProgressOverlayReducedMotion { get; set; }
     /// <summary>User request 2026-11-12: the freely placed Genus Insight sidebar starts enabled.</summary>
     public bool GenusInsightOverlayEnabled { get; set; } = true;
+    /// <summary>User request 2026-12-25: draw the rolls into the game's own list; off restores the freely placed panel.</summary>
+    public bool GenusInsightOverlayDocked { get; set; } = true;
+    /// <summary>User request 2026-12-25: desired stats of every slot beside the game's list.</summary>
+    public bool GenusInsightOverlayWishes { get; set; } = true;
     public int? GenusInsightOverlayX { get; set; }
     public int? GenusInsightOverlayY { get; set; }
     public double GenusInsightOverlayScale { get; set; } = 1;
@@ -665,56 +657,6 @@ public sealed class SettingsService
 
     public void SetLootDropAlertsEnabled(bool enabled) => SetDropOption(
         () => Current.LootDropAlertsEnabled, value => Current.LootDropAlertsEnabled = value, enabled);
-    public void SetAbyssCombatGrouping(AbyssCombatGrouping grouping) => SetDropOption(
-        () => Current.AbyssCombatGrouping, value => Current.AbyssCombatGrouping = value,
-        DefinedOr(grouping, AbyssCombatGrouping.Class));
-    public void SetAbyssCombatSort(AbyssCombatSort sort) => SetDropOption(
-        () => Current.AbyssCombatSort, value => Current.AbyssCombatSort = value,
-        DefinedOr(sort, AbyssCombatSort.KillsDescending));
-    public void SetLifeskillResourceSort(LootResourceSort sort) => SetDropOption(
-        () => Current.LifeskillResourceSort, value => Current.LifeskillResourceSort = value,
-        DefinedOr(sort, LootResourceSort.SuccessesDescending));
-    public void SetPveLootSort(LootQuantitySort sort) => SetDropOption(
-        () => Current.PveLootSort, value => Current.PveLootSort = value,
-        DefinedOr(sort, LootQuantitySort.QuantityDescending));
-    public void SetPveMobSort(LootQuantitySort sort) => SetDropOption(
-        () => Current.PveMobSort, value => Current.PveMobSort = value,
-        DefinedOr(sort, LootQuantitySort.QuantityDescending));
-    public void SetLootTrackerViewMode(LootTrackerViewMode mode) => SetDropOption(
-        () => Current.LootTrackerViewMode, value => Current.LootTrackerViewMode = value,
-        DefinedOr(mode, LootTrackerViewMode.Mixed));
-    public string[] GetLootTimelineLayers(LootTrackerViewMode view)
-    {
-        lock (_gate)
-            return LootTrackerTimelineLayers.Normalize(Current.LootTimelineLayersByView.GetValueOrDefault(
-                DefinedOr(view, LootTrackerViewMode.Mixed)));
-    }
-
-    public void SetLootTimelineLayers(LootTrackerViewMode view, IEnumerable<string> layers)
-    {
-        view = DefinedOr(view, LootTrackerViewMode.Mixed);
-        var selected = LootTrackerTimelineLayers.Normalize(layers);
-        lock (_gate)
-        {
-            if (GetLootTimelineLayers(view).SequenceEqual(selected, StringComparer.Ordinal)) return;
-            var previous = Current.LootTimelineLayersByView;
-            Current.LootTimelineLayersByView = new(previous) { [view] = selected };
-            try { JsonFile.Save(AppPaths.SettingsFile, Current); }
-            catch { Current.LootTimelineLayersByView = previous; throw; }
-        }
-        Changed?.Invoke();
-    }
-
-    public void SetLootTrackerHideSmallSessions(bool enabled) => SetDropOption(
-        () => Current.LootTrackerHideSmallSessions, value => Current.LootTrackerHideSmallSessions = value, enabled);
-    public void SetLootTrackerSmallSessionMaxActivities(int activities) => SetDropOption(
-        () => Current.LootTrackerSmallSessionMaxActivities, value => Current.LootTrackerSmallSessionMaxActivities = value,
-        LootTrackerSessionSize.NormalizeMaxActivities(activities));
-
-    public void SetLootTimelineValueMode(LootTimelineValueMode mode) => SetDropOption(
-        () => Current.LootTimelineValueMode, value => Current.LootTimelineValueMode = value,
-        DefinedOr(mode, LootTimelineValueMode.Cumulative));
-
     public void SetLootTrackerSmallSessionItemThreshold(long threshold) => SetDropOption(
         () => Current.LootTrackerSmallSessionItemThreshold, value => Current.LootTrackerSmallSessionItemThreshold = value,
         LootTrackerSessionSize.NormalizeItemThreshold(threshold));
@@ -725,9 +667,6 @@ public sealed class SettingsService
         lock (_gate) return LootTrackerSessionSize.NormalizeItemThreshold(Current.LootTrackerSmallSessionItemThreshold);
     }
 
-    public void SetLootReplayKillIconMode(LootTrackerReplayKillIconMode mode) => SetDropOption(
-        () => Current.LootReplayKillIconMode, value => Current.LootReplayKillIconMode = value,
-        DefinedOr(mode, LootTrackerReplayKillIconMode.Rank));
 
     public void SetAbyssTrackingEnabled(bool enabled) => SetDropOption(
         () => Current.AbyssTrackingEnabled, value => Current.AbyssTrackingEnabled = value, enabled);
@@ -803,19 +742,7 @@ public sealed class SettingsService
     private static T DefinedOr<T>(T value, T fallback) where T : struct, Enum => Enum.IsDefined(value) ? value : fallback;
     private static void NormalizeSessionPresentation(AppSettings settings)
     {
-        settings.AbyssCombatGrouping = DefinedOr(settings.AbyssCombatGrouping, AbyssCombatGrouping.Class);
-        settings.AbyssCombatSort = DefinedOr(settings.AbyssCombatSort, AbyssCombatSort.KillsDescending);
-        settings.LifeskillResourceSort = DefinedOr(settings.LifeskillResourceSort, LootResourceSort.SuccessesDescending);
-        settings.PveLootSort = DefinedOr(settings.PveLootSort, LootQuantitySort.QuantityDescending);
-        settings.PveMobSort = DefinedOr(settings.PveMobSort, LootQuantitySort.QuantityDescending);
-        settings.LootTimelineValueMode = DefinedOr(settings.LootTimelineValueMode, LootTimelineValueMode.Cumulative);
-        settings.LootReplayKillIconMode = DefinedOr(settings.LootReplayKillIconMode, LootTrackerReplayKillIconMode.Rank);
-        settings.LootTrackerViewMode = DefinedOr(settings.LootTrackerViewMode, LootTrackerViewMode.Mixed);
-        settings.LootTrackerSmallSessionMaxActivities = LootTrackerSessionSize.NormalizeMaxActivities(settings.LootTrackerSmallSessionMaxActivities);
         settings.LootTrackerSmallSessionItemThreshold = LootTrackerSessionSize.NormalizeItemThreshold(settings.LootTrackerSmallSessionItemThreshold);
-        settings.LootTimelineLayersByView = (settings.LootTimelineLayersByView ?? [])
-            .Where(pair => Enum.IsDefined(pair.Key)).ToDictionary(pair => pair.Key,
-                pair => LootTrackerTimelineLayers.Normalize(pair.Value));
     }
 
     private static double NormalizeLootBackgroundOpacity(double opacity) => double.IsFinite(opacity) ? Math.Clamp(opacity, 0, 1) : 1;

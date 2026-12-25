@@ -370,6 +370,8 @@ Abstandsgleichstände unterschiedlicher Ortslabels.
 
 ## Gemeinsame Minimapspur für Session-Replays (2026-10-27)
 
+**Entfernt am 25.12.2026** (Nutzerauftrag, siehe `INTERVIEW.md`): Die hochfrequente Positionsspur wird nicht mehr aufgezeichnet. Der Stand steht im Git-Tag `archiv/loot-tracker-tab`. Der folgende Text ist historisch.
+
 Die Replayaufzeichnung nutzt dieselbe Capture-/SIFT-/Optical-Flow-Pipeline wie das
 Minimap-Overlay. Ein vollständiger Bildabgleich liefert bei Bewegung nominell alle
 250 ms einen Positionsanker, bei Stillstand seltener. Die schnelle Schleife liefert

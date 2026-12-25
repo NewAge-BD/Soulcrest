@@ -134,6 +134,7 @@ public sealed partial class NetworkLootService
     {
         if (stream == "*" || _gearCarry?.Stream == stream) _gearCarry = null;
         if (stream == "*" || _loginLists?.Stream == stream) _loginLists = null;
+        if (stream == "*" || _unprefixedSkillEntry?.Stream == stream) _unprefixedSkillEntry = null;
     }
 
     /// <summary>

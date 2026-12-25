@@ -4,24 +4,35 @@ using Soulcrest.Core.Network;
 
 namespace Soulcrest.App.Services;
 
-public sealed record GenusMenuDetection(string? Genus, double MatchScore, byte? ViewedPreset = null);
+public sealed record GenusMenuDetection(string? Genus, double MatchScore, byte? ViewedPreset = null,
+    double UiScale = 0, bool? RollListShown = null);
 
 /// <summary>Five native glyphs, their menu geometry, nine wheel gems and one selected outer ring. No text or game input.</summary>
 public sealed class GenusMenuDetector
 {
     private sealed record Pattern(double Scale, Mat[] Symbols);
-    private static readonly double[] Scales = [.5, .45, .55, .4, .6, .35, .65, .3, .7, .25, .8, 1];
+    private static readonly double[] Scales = [.5, .48, .46, .52, .44, .54, .42, .56, .4, .58, .625, .6, .38, .36, .33, .65, .3, .7, .25, .8, 1];
     private static readonly Point2d[] Symbols = [new(94, -343), new(31, -172), new(0, 0), new(31, 172), new(94, 344)];
     private static readonly Point2d[] Wheel = [new(823, -362), new(657, -268), new(560, -104), new(560, 88),
         new(657, 250), new(823, 348), new(1011, 348), new(1175, 250), new(1270, 88)];
     private static readonly string[] Genera = ["cogni", "fera", "natura", "varian", "special"];
     private static readonly Lazy<Pattern[]> Patterns = new(LoadPatterns);
+    // The game anchors the glyph rail left, the preset row top right and centers the wheel between them. The offsets
+    // above only hold for a 16:9 window at 100 % UI scale; every other window needs the distances to the anchors.
+    private const double FirstPreset = 1689, PresetsAbove = 616, PresetsFromRight = 536, PresetsFromTop = 169;
+    // The game offers five UI sizes. Measured on the user's merchant, pet and genus images.
+    internal static IReadOnlyList<double> UiScales { get; } = [.9375, 1, 1.0625, 1.125, 1.25];
     private double _lastScale = .5;
     private long _lastBroadSearch;
 
+    /// <summary>Anonymous result of the last frame for diagnosis: "image", "glyphs", "wheel", "category", "preset" or "complete".</summary>
+    internal string? LastStage { get; private set; }
+
     public GenusMenuDetection? Detect(Mat frame)
     {
+        LastStage = "image";
         if (frame.Empty() || frame.Width < 320 || frame.Height < 200 || frame.Channels() is not (1 or 3 or 4)) return null;
+        LastStage = "glyphs";
         using var image = Prepare(frame);
         using var gray = new Mat();
         Cv2.CvtColor(image, gray, ColorConversionCodes.BGR2GRAY);
@@ -53,7 +64,7 @@ public sealed class GenusMenuDetector
         return image;
     }
 
-    private static GenusMenuDetection? Find(Mat image, Mat gray, Mat search, Pattern pattern)
+    private GenusMenuDetection? Find(Mat image, Mat gray, Mat search, Pattern pattern)
     {
         var anchor = pattern.Symbols[2];
         if (anchor.Width >= search.Width || anchor.Height >= search.Height) return null;
@@ -72,7 +83,8 @@ public sealed class GenusMenuDetector
                 var symbol = pattern.Symbols[index];
                 var x = (int)Math.Round(origin.X + Symbols[index].X * pattern.Scale - symbol.Width / 2d);
                 var y = (int)Math.Round(origin.Y + Symbols[index].Y * pattern.Scale - symbol.Height / 2d);
-                var tolerance = Math.Max(2, (int)Math.Round(5 * pattern.Scale));
+                // Wide enough for a UI scale between two patterns: 3 % of the rail's half height.
+                var tolerance = Math.Max(2, (int)Math.Round(12 * pattern.Scale));
                 var left = Math.Max(0, x - tolerance); var top = Math.Max(0, y - tolerance);
                 var right = Math.Min(gray.Width, x + symbol.Width + tolerance);
                 var bottom = Math.Min(gray.Height, y + symbol.Height + tolerance);
@@ -87,19 +99,23 @@ public sealed class GenusMenuDetector
             }
             if (matched)
             {
-                var wheelScores = Wheel.Select(offset => CircleScore(image,
-                    new(origin.X + offset.X * pattern.Scale, origin.Y + offset.Y * pattern.Scale), pattern.Scale, selected: false)).ToArray();
-                var preset = SelectedPreset(image, origin, pattern.Scale);
-                // Unanalyzed slots have dimmer outlines. Accept them only with stronger glyphs
-                // and an independently recognized preset border.
-                if (wheelScores.Count(value => value >= .65) >= 7
-                    || minimumMatch >= .90 && preset is not null && wheelScores.Count(value => value >= .50) >= 7)
+                var layout = ReadLayout(image, origin, new(origin.X + FirstPreset * pattern.Scale, origin.Y - PresetsAbove * pattern.Scale),
+                    pattern.Scale, minimumMatch);
+                // The far anchors need the real UI scale, not that of the nearest glyph pattern.
+                var scale = (centers[4].Y - centers[0].Y) / (Symbols[4].Y - Symbols[0].Y);
+                var firstPreset = new Point2d(image.Width - PresetsFromRight * scale, PresetsFromTop * scale);
+                var wheel = new Point2d(centers[2].X + (firstPreset.X - centers[2].X - FirstPreset * scale) / 2, centers[2].Y);
+                if (ReadLayout(image, wheel, firstPreset, scale, minimumMatch) is { } anchored
+                    && (layout is null || anchored.Wheel > layout.Value.Wheel)) layout = anchored;
+                if (layout is { } read)
                 {
                     var rings = centers.Select(center => CircleScore(image, center, pattern.Scale, selected: true)).ToArray();
                     var ranking = Enumerable.Range(0, 5).OrderByDescending(index => rings[index]).ToArray();
                     var selected = rings[ranking[0]] >= .55 && rings[ranking[0]] - rings[ranking[1]] >= .30 ? Genera[ranking[0]] : null;
-                    return new(selected, minimumMatch, preset);
+                    LastStage = selected is null ? "category" : read.Preset is null ? "preset" : "complete";
+                    return new(selected, minimumMatch, read.Preset, UiScale(scale * 1440 / image.Height), RollListShown(gray, scale));
                 }
+                LastStage = "wheel";
             }
             var excludeLeft = Math.Max(0, at.X - anchor.Width); var excludeTop = Math.Max(0, at.Y - anchor.Height);
             var excludeRight = Math.Min(scores.Width, at.X + anchor.Width); var excludeBottom = Math.Min(scores.Height, at.Y + anchor.Height);
@@ -109,17 +125,65 @@ public sealed class GenusMenuDetector
         return null;
     }
 
-    private static byte? SelectedPreset(Mat image, Point2d origin, double scale)
+    /// <summary>The next supported size within half a step; anything else stays the rounded measurement.</summary>
+    internal static double UiScale(double measured)
+    {
+        var nearest = UiScales.MinBy(scale => Math.Abs(scale - measured));
+        return Math.Abs(nearest - measured) <= .031 ? nearest : Math.Round(measured, 2);
+    }
+
+    /// <summary>"Insight Info" and "All Applied Effects" share one place; the open tab has the clearly brighter label.</summary>
+    private static bool? RollListShown(Mat gray, double scale)
+    {
+        var info = Brightness(425);
+        var effects = Brightness(161);
+        return info > effects * 1.4 && info > 110 ? true : effects > info * 1.4 && effects > 110 ? false : null;
+
+        double Brightness(double fromRight)
+        {
+            var left = Math.Clamp((int)(gray.Width - (fromRight + 80) * scale), 0, gray.Width - 1);
+            var right = Math.Clamp((int)(gray.Width - (fromRight - 80) * scale), left + 1, gray.Width);
+            var top = Math.Clamp((int)(219 * scale), 0, gray.Height - 1);
+            var bottom = Math.Clamp((int)(240 * scale), top + 1, gray.Height);
+            var values = new List<byte>((right - left) * (bottom - top));
+            for (var y = top; y < bottom; y++) for (var x = left; x < right; x++) values.Add(gray.At<byte>(y, x));
+            values.Sort();
+            return values[(int)(values.Count * .95)];
+        }
+    }
+
+    private static (double Wheel, byte? Preset)? ReadLayout(Mat image, Point2d wheel, Point2d firstPreset, double scale, double minimumMatch)
+    {
+        var scores = Wheel.Select(offset => CircleScore(image,
+            new(wheel.X + offset.X * scale, wheel.Y + offset.Y * scale), scale, selected: false)).ToArray();
+        var preset = SelectedPreset(image, firstPreset, scale);
+        // Unanalyzed slots have dimmer outlines. Accept them only with stronger glyphs
+        // and an independently recognized preset border.
+        return scores.Count(value => value >= .65) >= 7
+            || minimumMatch >= .90 && preset is not null && scores.Count(value => value >= .50) >= 7 ? (scores.Sum(), preset) : null;
+    }
+
+    private static byte? SelectedPreset(Mat image, Point2d first, double scale)
     {
         const int legacyPresetCount = 3;
-        var scores = Enumerable.Range(0, CharacterGenusMessage.MaximumPreset).Select(index =>
-            Math.Max(Score(index, 48), index < legacyPresetCount ? Score(index, 56) : 0)).ToArray();
-        var order = Enumerable.Range(0, scores.Length).OrderByDescending(index => scores[index]).ToArray();
-        return scores[order[0]] >= .65 && scores[order[0]] - scores[order[1]] >= .35 ? (byte)(order[0] + 1) : null;
+        // The frame is only a few pixels thick, so rounding of the measured UI scale needs a small search.
+        // One offset applies to the whole row; two bright frames stay ambiguous at every offset.
+        var best = Array.Empty<double>();
+        for (var dy = -2; dy <= 2; dy++)
+            for (var dx = -2; dx <= 2; dx++)
+            {
+                var row = Row(new(first.X + dx, first.Y + dy));
+                if (best.Length == 0 || row.Max() > best.Max()) best = row;
+            }
+        var order = Enumerable.Range(0, best.Length).OrderByDescending(index => best[index]).ToArray();
+        return best[order[0]] >= .65 && best[order[0]] - best[order[1]] >= .35 ? (byte)(order[0] + 1) : null;
 
-        double Score(int index, int spacing)
+        double[] Row(Point2d start) => Enumerable.Range(0, CharacterGenusMessage.MaximumPreset).Select(index =>
+            Math.Max(Score(start, index, 48), index < legacyPresetCount ? Score(start, index, 56) : 0)).ToArray();
+
+        double Score(Point2d start, int index, int spacing)
         {
-            var center = new Point2d(origin.X + (1689 + index * spacing) * scale, origin.Y - 616 * scale);
+            var center = new Point2d(start.X + index * spacing * scale, start.Y);
             var hits = 0;
             // Selected native preset has a bright square perimeter. The digits are never sampled.
             for (var side = 0; side < 4; side++)

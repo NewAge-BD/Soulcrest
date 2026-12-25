@@ -195,6 +195,69 @@ public sealed partial class UnifiedLootSessionStoreTests
     }
 
     [Fact]
+    public void ARecordContradictingItsFactsKeepsOnlyTheValidPrefix()
+    {
+        using var fixture = new Fixture();
+        var first = Session(fixture.Id); fixture.Store.Append(first);
+        var second = Kina(first, 1, 12); fixture.Store.Append(second);
+        fixture.Store.Append(Kina(second, 2, 5));
+        var lines = File.ReadAllLines(fixture.Journal);
+        Assert.Contains("\"KinaUnbound\":17", lines[2]);
+        lines[2] = lines[2].Replace("\"KinaUnbound\":17", "\"KinaUnbound\":18", StringComparison.Ordinal);
+        File.WriteAllText(fixture.Journal, string.Join('\n', lines) + "\n");
+        var read = new UnifiedLootSessionStore(fixture.Root).Read();
+        Assert.Contains("invalid-unified-journal-record", read.Issues);
+        var recovered = Assert.Single(read.Sessions);
+        Assert.True(recovered.CoverageLimited); Assert.Equal(12, recovered.KinaUnbound); Assert.Single(recovered.TimelineEvents);
+    }
+
+    [Fact]
+    public void JoinedRecordsKeepEveryFactAndTheGrowingAndShortenedRoute()
+    {
+        using var fixture = new Fixture();
+        var session = Session(fixture.Id); fixture.Store.Append(session);
+        for (var i = 1; i <= 40; i++)
+        {
+            var point = new LootTrackerRoutePoint(i, i, Start.AddSeconds(i), TimeSpan.FromSeconds(i));
+            var route = i % 10 == 1
+                ? session.RouteSegments.Add(new("map-" + i, "Map", [point]))
+                : session.RouteSegments.SetItem(session.RouteSegments.Length - 1,
+                    session.RouteSegments[^1] with { Points = session.RouteSegments[^1].Points.Add(point) });
+            session = Kina(session, i, i) with { RouteSegments = route };
+            fixture.Store.Append(session);
+        }
+        var walked = session with { Elapsed = TimeSpan.FromSeconds(45), RouteSegments = session.RouteSegments.SetItem(3,
+            session.RouteSegments[3] with { Points = session.RouteSegments[3].Points.Add(new(41, 41, Start.AddSeconds(44), TimeSpan.FromSeconds(44))) }) };
+        fixture.Store.Append(walked);
+        fixture.Store.Append(walked with { Status = LootTrackerSessionStatus.Completed, EndedAt = session.LastLootAt,
+            RouteSegments = session.RouteSegments });
+        var read = new UnifiedLootSessionStore(fixture.Root).Read();
+        Assert.Empty(read.Issues); var recovered = Assert.Single(read.Sessions);
+        Assert.Equal(LootTrackerSessionStatus.Completed, recovered.Status); Assert.Equal(820, recovered.KinaUnbound);
+        Assert.Equal(session.TimelineEvents.Select(row => (row.Id, row.Amount)), recovered.TimelineEvents.Select(row => (row.Id, row.Amount)));
+        Assert.Equal(session.RouteSegments.Select(row => row.MapId), recovered.RouteSegments.Select(row => row.MapId));
+        Assert.Equal(session.RouteSegments.SelectMany(row => row.Points), recovered.RouteSegments.SelectMany(row => row.Points));
+    }
+
+    [Fact]
+    public void ClosingCancelsTheHistoryReadWithoutTouchingTheJournal()
+    {
+        using var fixture = new Fixture();
+        fixture.Store.Append(Session(fixture.Id)); var before = File.ReadAllBytes(fixture.Journal);
+        using var closing = new CancellationTokenSource(); closing.Cancel();
+        Assert.Throws<OperationCanceledException>(() => new UnifiedLootSessionStore(fixture.Root).Read(closing.Token));
+        Assert.Equal(before, File.ReadAllBytes(fixture.Journal));
+        Assert.Single(new UnifiedLootSessionStore(fixture.Root).Read().Sessions);
+    }
+
+    private static LootTrackerSession Kina(LootTrackerSession session, int second, long amount) => session with
+    {
+        KinaUnbound = session.KinaUnbound + amount, Elapsed = TimeSpan.FromSeconds(second), LastLootAt = Start.AddSeconds(second),
+        TimelineEvents = session.TimelineEvents.Add(
+            Fact(LootTrackerTimelineEventKind.KinaUnbound, LootTrackerActivityOrigin.Pve, second) with { Amount = amount })
+    };
+
+    [Fact]
     public void CheckpointFailureNeverAddsCheckpointTotalsDuringRecovery()
     {
         using var fixture = new Fixture();
@@ -245,8 +308,6 @@ public sealed partial class UnifiedLootSessionStoreTests
         var recovered = Assert.Single(new UnifiedLootSessionStore(fixture.Root).Read().Sessions);
         Assert.Equal(elapsed, recovered.Elapsed); Assert.Single(recovered.TimelineEvents);
         Assert.Equal(4, Assert.Single(recovered.Loot).Quantity);
-        Assert.Equal(4, Assert.Single(LootTrackerSessionProjection.Project(recovered,
-            abyss ? LootTrackerViewMode.Abyss : LootTrackerViewMode.Pve).Loot).Quantity);
     }
 
     [Fact]

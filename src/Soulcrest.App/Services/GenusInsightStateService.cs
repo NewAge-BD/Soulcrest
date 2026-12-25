@@ -120,7 +120,8 @@ public sealed class GenusInsightStateService : IDisposable
             viewed = GenusInsightProjection.Create(viewedState, favorites).Boards.FirstOrDefault(board => board.Genus == menu.Genus);
         }
         return result with { MenuVisible = menu.MenuVisible, SelectedGenus = menu.Genus,
-            ViewedPreset = menu.ViewedPreset, ViewedBoard = viewed, MenuSourceGeneration = menu.SourceGeneration };
+            ViewedPreset = menu.ViewedPreset, ViewedBoard = viewed, MenuSourceGeneration = menu.SourceGeneration, MenuPlacement = menu.Placement,
+            OverlayWishes = favorites };
     }
     public IDisposable ObserveMenu() => _menu.Acquire();
     private void FreshMenuFrame()

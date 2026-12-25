@@ -68,6 +68,7 @@ Filename: "{app}\Soulcrest.exe"; Flags: nowait; Check: RestartRequested
 [CustomMessages]
 german.UpdateNeedsInstall=Dieses Update setzt eine installierte Soulcrest-Version voraus. Bitte den vollständigen Installer (Soulcrest-{#AppVersion}-Setup-win-x64.exe) verwenden.
 german.UpdateNeedsMapData=Dieses Update enthält keine Kartendaten, und die installierten passen nicht dazu. Bitte den vollständigen Installer (Soulcrest-{#AppVersion}-Setup-win-x64.exe) verwenden.
+german.WaitingForExit=Soulcrest wird beendet und speichert noch …
 german.PrereqCaption=Voraussetzungen
 german.PrereqDescription=Npcap für passiven Netzwerkfortschritt
 german.PrereqSub=Npcap wird für Pet-, Erkundungs- und Loot-Fortschritt aus dem Netzwerk benötigt. Wenn es fehlt und ausgewählt ist, wird der offizielle Installer gestartet; Windows fragt dafür nach Administratorrechten.
@@ -80,6 +81,7 @@ german.PrereqNpcapOk=Npcap: installiert
 german.PrereqNpcapMissing=Npcap: fehlt noch (https://npcap.com); ohne Npcap kein Netzwerk-Tracking
 english.UpdateNeedsInstall=This update needs an installed Soulcrest. Please use the full installer (Soulcrest-{#AppVersion}-Setup-win-x64.exe).
 english.UpdateNeedsMapData=This update contains no map data, and the installed map data does not match. Please use the full installer (Soulcrest-{#AppVersion}-Setup-win-x64.exe).
+english.WaitingForExit=Soulcrest is closing and still saving …
 english.PrereqCaption=Requirements
 english.PrereqDescription=Npcap for passive network progress
 english.PrereqSub=Npcap is needed to read pet, exploration and loot progress from the network. If it is missing and selected, the official installer starts; Windows asks for administrator rights.
@@ -110,6 +112,56 @@ var
 function RestartRequested: Boolean;
 begin
   Result := Pos('/RESTARTAPP', Uppercase(GetCmdTail)) > 0;
+end;
+
+// The update search closes Soulcrest itself. Versions up to 0.23.0 first finish reading the loot history, which can
+// take minutes, while the Restart Manager gives up after about 30 seconds (user report 2026-12-25). So wait for the
+// app's own instance mutex; nothing is killed, and after the limit the Restart Manager takes over as before.
+const
+  ExitWaitLimitMs = 300000;
+  PM_REMOVE = 1;
+
+type
+  TWaitMessage = record
+    Window: HWND;
+    Message: UINT;
+    WParam: UINT_PTR;
+    LParam: INT_PTR;
+    Time: DWORD;
+    Point: TPoint;
+  end;
+
+function PeekMessage(var Msg: TWaitMessage; Window: HWND; FilterMin, FilterMax, Remove: UINT): BOOL;
+  external 'PeekMessageW@user32.dll stdcall';
+function TranslateMessage(var Msg: TWaitMessage): BOOL;
+  external 'TranslateMessage@user32.dll stdcall';
+function DispatchMessage(var Msg: TWaitMessage): INT_PTR;
+  external 'DispatchMessageW@user32.dll stdcall';
+
+procedure WaitForSoulcrestExit;
+var
+  Instance: String;
+  Waited: Integer;
+  Msg: TWaitMessage;
+begin
+  Instance := 'Local\Soulcrest-' + GetUserNameString;
+  if not RestartRequested or not CheckForMutexes(Instance) then
+    Exit;
+  Log('Waiting for Soulcrest to exit.');
+  WizardForm.StatusLabel.Caption := CustomMessage('WaitingForExit');
+  Waited := 0;
+  while (Waited < ExitWaitLimitMs) and CheckForMutexes(Instance) do
+  begin
+    // Keep the progress window alive while waiting.
+    while PeekMessage(Msg, 0, 0, 0, PM_REMOVE) do
+    begin
+      TranslateMessage(Msg);
+      DispatchMessage(Msg);
+    end;
+    Sleep(100);
+    Waited := Waited + 100;
+  end;
+  Log(Format('Waited about %d ms for Soulcrest to exit.', [Waited]));
 end;
 
 #ifdef UpdateOnly
@@ -189,6 +241,8 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   ErrorCode: Integer;
 begin
+  if CurStep = ssInstall then
+    WaitForSoulcrestExit;
   if CurStep <> ssPostInstall then
     Exit;
   if NpcapDownloaded then

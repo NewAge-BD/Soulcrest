@@ -58,25 +58,6 @@
         {
             <div class="status error">@UiText.T(_error)</div>
         }
-        @if (_lootRouteFocus is { } routeFocus)
-        {
-            <div class="focusbox" data-loot-route-session="@routeFocus.SessionId">
-                <div class="box-head">
-                    <span class="box-title" title="@routeFocus.Name">@(string.IsNullOrWhiteSpace(routeFocus.Name) ? UiText.T("Routenvorschau") : routeFocus.Name)</span>
-                    <button type="button" class="btn small" title="@UiText.T("Routenvorschau aufheben")" @onclick="ClearLootRouteFocus">@UiText.T("Aufheben")</button>
-                </div>
-                <div class="note">@UiText.F("Aufgezeichnete Sessionroute · {0} Abschnitte", routeFocus.Segments.Length)</div>
-                @if (routeFocus.Markers.Count > 0)
-                {
-                    <div class="pet-level-options">
-                        <label class="chip"><input type="checkbox" checked="@_lootShowKills" @onchange="@(e => SetLootMarkerVisible("kill", (bool)e.Value!))" /> @UiText.T("Spielerkills")</label>
-                        <label class="chip"><input type="checkbox" checked="@_lootShowDeaths" @onchange="@(e => SetLootMarkerVisible("death", (bool)e.Value!))" /> @UiText.T("Eigene Tode")</label>
-                        <label class="chip"><input type="checkbox" checked="@_lootShowAssists" @onchange="@(e => SetLootMarkerVisible("assist", (bool)e.Value!))" /> @UiText.T("Assists")</label>
-                        <label class="chip"><input type="checkbox" checked="@_lootShowOdyle" @onchange="@(e => SetLootMarkerVisible("gathering", (bool)e.Value!))" /> @UiText.T("Sammelstellen")</label>
-                    </div>
-                }
-            </div>
-        }
 
         <h3 class="layers-head"><span>@UiText.T("Ebenen")</span> <small>@_markerCount Marker</small>
             <InfoTip>@UiText.T("Monster-Ebenen sind anfangs ausgeblendet. Ein Pet aus der Pet-Liste („Karte“) hebt seine Spawns und Quellmonster hervor.")</InfoTip></h3>
@@ -595,8 +576,6 @@
     private bool _ready, _wasActive;
     private bool _sideCollapsed, _rightCollapsed, _relayout; // view-only: sidebars hidden for small windows
     private string? _error;
-    private LootTrackerMapFocus? _lootRouteFocus;
-    private bool _lootShowKills = true, _lootShowDeaths = true, _lootShowAssists = true, _lootShowOdyle = true;
 
     private string MapLabel => UiText.T(_maps.FirstOrDefault(m => m.Id == _mapId)?.Label ?? _mapId);
 
@@ -1239,66 +1218,7 @@
         }
         if (Active && _ready && Ui.TakePendingExplorationFocus() is { } place)
             await FocusExploration(place);
-        if (Active && _ready && Ui.TakePendingLootRouteFocus() is { } route)
-            await FocusLootRoute(route);
         _wasActive = Active;
-    }
-
-    internal async Task FocusLootRoute(LootTrackerMapFocus requested)
-    {
-        if (!_maps.Any(map => map.Id == requested.MapId))
-        {
-            _error = "Keine passende Offlinekarte für diese Route verfügbar.";
-            StateHasChanged();
-            return;
-        }
-        // A missing historical map must not block a later valid route on the current map.
-        if (_error == "Keine passende Offlinekarte für diese Route verfügbar.") _error = null;
-        // As with explicit catalogue focus, a known player location must not immediately undo
-        // the user's selected historical map. Actual subsequent map changes retain their policy.
-        _trackedMap = Tracking.Position?.MapId ?? _trackedMap;
-        if (_mapId != requested.MapId) await SwitchMap(requested.MapId);
-        if (_mapId != requested.MapId || _error is not null) return;
-        _lootRouteFocus = requested;
-        await PushLootRouteFocus(fit: true);
-        StateHasChanged();
-    }
-
-    private Task PushLootRouteFocus(bool fit = false) => _lootRouteFocus is { } route && route.MapId == _mapId
-        ? JS.InvokeVoidAsync("soulcrestMap.setLootRoute", route.MapId,
-            JsonSerializer.Serialize(route.Segments.Select(segment => segment.Points.Select(point => new { x = point.X, y = point.Y }))),
-            route.Name, fit,
-            JsonSerializer.Serialize(route.Markers.Where(marker => marker.MapId == route.MapId && LootMarkerVisible(marker.KindKey))
-                .Select(marker => new { x = marker.X, y = marker.Y, kind = marker.KindKey, tooltip = marker.Tooltip }))).AsTask()
-        : Task.CompletedTask;
-
-    private bool LootMarkerVisible(string kind) => kind switch
-    {
-        "kill" => _lootShowKills,
-        "death" => _lootShowDeaths,
-        "assist" => _lootShowAssists,
-        "odyle" or "gathering" => _lootShowOdyle,
-        _ => false
-    };
-
-    private async Task SetLootMarkerVisible(string kind, bool visible)
-    {
-        switch (kind)
-        {
-            case "kill": _lootShowKills = visible; break;
-            case "death": _lootShowDeaths = visible; break;
-            case "assist": _lootShowAssists = visible; break;
-            case "odyle":
-            case "gathering": _lootShowOdyle = visible; break;
-            default: return;
-        }
-        await PushLootRouteFocus();
-    }
-
-    private async Task ClearLootRouteFocus()
-    {
-        _lootRouteFocus = null;
-        await JS.InvokeVoidAsync("soulcrestMap.clearLootRoute");
     }
 
     /// <summary>Uses the catalogue marker on its own map; no boss preview, target or completion is changed.</summary>
@@ -1371,8 +1291,6 @@
             await PushProgression();
             if (!Current()) return;
             await PushPlayer(force: true);
-            if (!Current()) return;
-            await PushLootRouteFocus();
         }
         catch (JSException exception)
         {
@@ -1392,7 +1310,6 @@
         _monsterResults.Clear();
         ++_searchRevision;
         _mapId = id;
-        _lootRouteFocus = null;
         Settings.Update(s => s.LastMap = id);
         await ShowMap(keepAt);
     }

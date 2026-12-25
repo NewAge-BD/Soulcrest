@@ -81,31 +81,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.Equal(22, Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions).AbyssPoints);
     }
 
-    [Theory]
-    [InlineData(WorldContextKind.Instance)]
-    [InlineData(WorldContextKind.Unknown)]
-    public async Task ApOnlyWorldCannotStartAPositionSidecarOrCommitMatchingVisualSamples(WorldContextKind kind)
-    {
-        await using var f = new Fixture(replayPositions: true);
-        f.WorldKind = kind; f.MapDataId = 27;
-        f.Category = kind == WorldContextKind.Instance ? "Party" : null;
-        f.Source.InInstance = true;
-        f.Source.Notify(); await f.Ready();
-        f.Source.Points(14, 1); await f.Ready();
-        var id = Assert.Single(f.Service.Snapshot.Sessions).Id;
-        f.Clock.Advance(TimeSpan.FromSeconds(1)); await f.Ready();
-        f.PositionRecorder!.Observe([new("sample-map", 1, 2, f.Clock.GetUtcNow(), f.Clock.GetTimestamp(),
-            1, 1, 1, f.WorldGeneration, f.Source.OwnCharacter!.Generation, ReplayPositionProvenance.Matched, 1)]);
-        f.Clock.Advance(TimeSpan.FromSeconds(1)); f.Source.Points(3, 2); await f.Ready();
-        var session = Assert.Single(f.Service.Snapshot.Sessions);
-        Assert.Equal(id, session.Id); Assert.Equal(17, session.AbyssPoints);
-        Assert.Single(f.Starts); Assert.Empty(session.RouteSegments);
-        Assert.Equal(0, f.PositionRecorder.PendingSampleCount);
-        await ReplayPositionStore.FlushAsync(f.SessionRoot, id);
-        var replay = ReplayPositionStore.Read(f.SessionRoot, id, session.Elapsed);
-        Assert.False(replay.Exists); Assert.Empty(replay.Samples); Assert.Empty(replay.Gaps);
-    }
-
     [Fact]
     public async Task ApRequiresAnOwnConfirmedPositiveMapIdAndCannotRecoverEarlierUnboundIncome()
     {

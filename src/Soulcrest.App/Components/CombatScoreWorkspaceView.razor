@@ -103,8 +103,8 @@
         {
             <CombatSourceCategoryView Section="@SelectedSection" Snapshot="State" SavedTitles="SavedTitles" SavedWings="SavedWings" AchievementState="AchievementState" Faction="@Faction" Favorites="Favorites" ToggleFavorite="ToggleFavorite"
                 ToggleTitleFavorite="ToggleTitleFavorite" SelectedTitleId="_selectedTitleId" ShowTitle="ShowTitle" ShowAchievement="ShowAchievement" AchievementNavigation="_achievementNavigation" PetCollection="PetState" GenusState="GenusState"
-                GenusFavorites="_genusFavoriteState?.Favorites" GenusGlobalFavoriteStats="_genusFavoriteState?.GlobalStats"
-                ToggleGenusFavorite="GenusFavoriteToggle" ToggleGlobalGenusFavorite="GlobalGenusFavoriteToggle"
+                GenusFavorites="_genusFavoriteState?.Favorites"
+                ToggleGenusFavorite="GenusFavoriteToggle"
                 GenusFavoriteError="@_genusFavoriteError" OpenPets="OpenPets" OpenPetCategory="OpenPetCategory" />
         }
     </div>
@@ -253,10 +253,7 @@
     }
     private EventCallback<GenusInsightFavoriteKey> GenusFavoriteToggle => _genusFavorites is null ? default
         : EventCallback.Factory.Create<GenusInsightFavoriteKey>(this, ToggleGenusFavorite);
-    private EventCallback<string> GlobalGenusFavoriteToggle => _genusFavorites is null ? default
-        : EventCallback.Factory.Create<string>(this, ToggleGlobalGenusFavorite);
     private void ToggleGenusFavorite(GenusInsightFavoriteKey key) => ChangeGenusFavorite(service => service.Toggle(key));
-    private void ToggleGlobalGenusFavorite(string statId) => ChangeGenusFavorite(service => service.ToggleGlobal(statId));
     private void ChangeGenusFavorite(Action<GenusInsightFavoriteService> change)
     {
         if (_genusFavorites is null) return;

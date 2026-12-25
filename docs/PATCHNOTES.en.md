@@ -2,6 +2,25 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.24.0 – 2026-12-25
+
+- **New:** Stigma skills in the Skill Planner. All 13 Stigma skills of your class with description, values per level and
+  Combat Score. Plan target levels and see the shard cost. Soulcrest reads your own levels when you log in from
+  character selection. Also in the browser version, without your own levels.
+- **New:** The Genus Insight overlay shows how good each roll is directly in the game's stat list, along with the values
+  of the next rarity and your favorite stats. You can still use the free window.
+- **New:** Rebuilt Genus Insight tab. See all nine slots with your current rolls, and for each slot a table of every
+  possible stat with its values per rarity.
+- **Changed:** The Loot tab is simpler. It shows your total farmed items and Kina, your loot with icons, and your recent
+  sessions, which you can expand.
+- **Removed:** Replay, timeline, walked route, statistics and day view in the Loot tab. Your saved sessions and the loot
+  overlay stay.
+- **Changed:** For active and passive skills, the cooldown is now only in the skill window behind the "?". You can no
+  longer enter a cooldown for a single skill, but you can still enter your cooldown reduction.
+- **Fixed:** The Genus Insight overlay did not appear on ultrawide screens or with a different in-game UI size.
+- **Fixed:** Updates got stuck while closing applications. Soulcrest now closes faster, and the installer waits for it.
+  This one update to 0.24.0 can still take a few minutes.
+
 ## 0.23.0 – 2026-12-25
 
 - **New:** Top 100 preset in the Gear tab. One click sets the most used soulbinds of your class's roughly 100

@@ -225,7 +225,6 @@ public sealed partial class UnifiedLootTrackerService
             && QualifiedDaily(_daily, activity.Own, activity.At) && _daily.Total is { } total && total >= Overlay.LootOverlaySnapshot.DailyLimit)
             next = next with { Mode = LootTrackerSessionMode.LimitedKina };
         Save(next);
-        if (productive) _replayPositions?.Commit(activity.Stamp, elapsed);
         if (activity.Channel is GainChannel.Drop or GainChannel.Harvest && !rewards.IsDefaultOrEmpty)
         {
             var fact = next.TimelineEvents.Last();

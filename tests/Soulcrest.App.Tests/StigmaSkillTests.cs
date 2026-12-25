@@ -244,6 +244,32 @@ public sealed class StigmaSkillTests
         Assert.Equal(enabled, html.Contains("data-skill-observation"));
     }
 
+    [Fact]
+    public async Task EnteringALevelReplacesOnlyTheFieldOfThatSkill()
+    {
+        await using var services = new ServiceCollection().AddLogging().AddSingleton<IJSRuntime, NoJs>().BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        var draft = Draft();
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            Page? page = null;
+            await renderer.RenderComponentAsync<Page>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(Page.Draft)] = draft, [nameof(Page.Captured)] = (Action<Page>)(value => page = value)
+            }));
+            // Also a refused text and the same level again need a new field; the others keep focus and typed text.
+            foreach (var (text, level) in new[] { ("10", 10), ("10", 10), ("x", 10), ("", 0) })
+            {
+                var before = page!.FieldKeys();
+                await page.Type(Earth, text);
+                var after = page.FieldKeys();
+                Assert.Equal(level, draft.StigmaLevel(Earth));
+                Assert.Equal(13, after.Count);
+                Assert.Equal(["stigma-" + Earth], after.Where(field => !Equals(field.Value, before[field.Key])).Select(field => field.Key));
+            }
+        });
+    }
+
     /// <summary>The production markup for looking at it in a browser.</summary>
     private static void WritePreview(string html, string name)
     {
@@ -273,6 +299,25 @@ public sealed class StigmaSkillTests
                 .Single(frame => frame.FrameType == Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrameType.Attribute && frame.AttributeName == "onclick").AttributeValue;
             await Assert.IsType<EventCallback>(callback).InvokeAsync();
         }
+
+        private List<(string Id, object Key, object Change)> Fields()
+        {
+            using var tree = new Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder();
+            BuildRenderTree(tree);
+            var frames = tree.GetFrames();
+            var fields = new List<(string, object, object)>();
+            for (var i = 0; i < frames.Count; i++)
+            {
+                var element = frames.Array[i];
+                if (element.FrameType != Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrameType.Element || element.ElementName != "input") continue;
+                var attributes = frames.Array.Skip(i + 1).Take(element.ElementSubtreeLength - 1).ToDictionary(frame => frame.AttributeName, frame => frame.AttributeValue);
+                fields.Add(((string)attributes["id"], element.ElementKey, attributes["onchange"]));
+            }
+            return fields;
+        }
+        public Dictionary<string, object> FieldKeys() => Fields().ToDictionary(field => field.Id, field => field.Key);
+        public Task Type(int skill, string text) =>
+            Assert.IsType<EventCallback>(Fields().Single(field => field.Id == "stigma-" + skill).Change).InvokeAsync(new ChangeEventArgs { Value = text });
 #pragma warning restore BL0006
     }
 

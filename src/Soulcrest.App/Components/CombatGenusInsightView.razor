@@ -1,4 +1,5 @@
 @using System.Globalization
+@using Soulcrest.App.Overlay
 @using Soulcrest.App.Services
 @using Soulcrest.Core.Combat
 @using Soulcrest.Core.GenusInsight
@@ -16,6 +17,77 @@
             </div>
         </aside>
     }
+    <nav class="cgi-categories" aria-label="@UiText.T("Genus-Kategorien")">
+        @foreach (var genus in GenusInsightPresentation.Genera)
+        {
+            var board = State.Boards.FirstOrDefault(board => board.Genus == genus);
+            <button type="button" class="@(_genus == genus ? "selected" : "")" aria-pressed="@(_genus == genus ? "true" : "false")" data-genus-category="@genus" @onclick="@(() => SelectGenus(genus))">
+                <img src="@GenusInsightPresentation.IconPath(genus)" alt="" />
+                <span class="cgi-genus-name">@GenusInsightPresentation.GenusLabel(genus)<small>@UiText.F("Level {0}", board?.Level?.ToString(Culture) ?? "—")</small></span>
+                <span class="cgi-genus-ranks" aria-hidden="true">@for (byte index = 1; index <= 9; index++) { var rank = board?.Slots.FirstOrDefault(row => row.Slot == index)?.Rank; <i style="@(rank is null ? "" : "background:" + GenusInsightPresentation.RankColor(rank))"></i> }</span>
+            </button>
+        }
+    </nav>
+    <div class="cgi-body">
+        <section class="cgi-rolls" aria-label="@GenusInsightPresentation.GenusLabel(_genus)">
+            <header><h3>@GenusInsightPresentation.GenusLabel(_genus) Insight</h3><span>@UiText.T("9 Slots")</span></header>
+            <div class="cgi-slot-list">
+                @for (byte index = 1; index <= 9; index++)
+                {
+                    var slot = index;
+                    var roll = Roll(slot);
+                    var meter = MeterRoll(roll);
+                    var quality = GenusInsightRollMeter.Quality(meter);
+                    <button type="button" class="cgi-slot @(_slot == slot ? "selected" : "")" style="--rank:@GenusInsightPresentation.RankColor(roll.Rank)" data-genus-slot="@slot" data-genus-rank="@roll.Rank" aria-pressed="@(_slot == slot ? "true" : "false")" @onclick="@(() => _slot = slot)">
+                        <span class="cgi-slot-number">@slot</span>
+                        <span class="cgi-slot-name"><strong>@Label(roll.LabelDe, roll.LabelEn)</strong>
+                            @if (roll.IsFavorite) { <b class="cgi-star" aria-label="@UiText.T("Favorit")">★</b> }
+                            @if (roll.IsLocked == true) { <span class="cgi-pinned" title="@UiText.T("Beim Analysieren gesperrt")" aria-label="@UiText.T("Beim Analysieren gesperrt")">🔒</span> }
+                            @if (roll.IsActivated == false) { <small>@UiText.T("Nicht aktiv")</small> }
+                        </span>
+                        <span class="cgi-slot-value">@Value(roll.Value, roll.Unit)</span>
+                        @if (quality is { } share)
+                        {
+                            <span class="cgi-meter" title="@UiText.T("Anteil am besten Wert, den dieser Stat hier erreichen kann.")">
+                                @if (GenusInsightRollMeter.RarityZone(meter) is { } zone) { <i class="cgi-meter-zone" style="left:@Percent(zone.Start)%;width:@Percent(zone.End - zone.Start)%"></i> }
+                                <i class="cgi-meter-fill" style="width:@Percent(share)%"></i>
+                            </span>
+                            <span class="cgi-quality">@if (roll.IsMaxRoll) { <b>MAX ROLL!</b> } else { @GenusInsightRollMeter.QualityText(meter) }</span>
+                        }
+                        else { <small class="cgi-unconfirmed">@UiText.T("Roll noch nicht bestätigt")</small> }
+                    </button>
+                }
+            </div>
+        </section>
+        @if (_slot is { } selected)
+        {
+            var current = Roll(selected);
+            var rows = Rows(selected);
+            <section class="cgi-options" data-genus-options="@(_genus + ":" + selected)">
+                <header><div><span class="cgi-eyebrow">@GenusInsightPresentation.GenusLabel(_genus) · @UiText.F("Slot {0}", selected)</span><h3>@UiText.T("Mögliche Stats")</h3></div><span class="cgi-count">@rows.Count</span></header>
+                <p class="cgi-note">@UiText.T("Markiere Wunschstats mit dem Stern. Sie stehen hier oben und erscheinen im Overlay. Danach folgen die Stats mit der höchsten Seltenheit.")</p>
+                @if (!string.IsNullOrEmpty(FavoriteError)) { <p class="cgi-error" role="alert">@FavoriteError</p> }
+                <div class="cgi-option-scroll"><table><thead><tr><th><span class="cgi-star" aria-label="@UiText.T("Favorit")">★</span></th><th>@UiText.T("Stat")</th>@for (byte rank = 1; rank <= 5; rank++) { <th style="color:@GenusInsightPresentation.RankColor(rank)">@GenusInsightPresentation.RankName(rank)</th> }</tr></thead><tbody>
+                    @foreach (var stat in rows)
+                    {
+                        var key = new GenusInsightFavoriteKey(_genus, selected, stat.StatId);
+                        var favorite = Favorites?.Contains(key) == true;
+                        var rolled = current.StatId == stat.StatId;
+                        <tr @key="key" class="@(favorite ? "favorite" : "") @(rolled ? "rolled" : "")" data-genus-option-stat="@stat.StatId">
+                            <td class="cgi-favorite-cell"><button type="button" class="cgi-favorite" aria-pressed="@(favorite ? "true" : "false")" aria-label="@UiText.F("{0} als Favorit markieren", Label(stat.LabelDe, stat.LabelEn))" data-genus-favorite="@stat.StatId" disabled="@(!ToggleFavorite.HasDelegate)" @onclick="@(() => ToggleFavorite.InvokeAsync(key))">@(favorite ? "★" : "☆")</button></td>
+                            <th scope="row">@Label(stat.LabelDe, stat.LabelEn)@if (rolled) { <small class="cgi-rolled">@UiText.T("Aktueller Roll")</small> }</th>
+                            @for (byte rank = 1; rank <= 5; rank++)
+                            {
+                                var range = Catalog.Range(_genus, selected, stat.StatId, rank);
+                                <td class="@(range is null ? "empty" : rolled && current.Rank == rank ? "current" : "")" data-genus-option-rank="@rank" style="@(range is null ? "" : "--rank:" + GenusInsightPresentation.RankColor(rank))">@(range is not null ? Range(range, stat.Unit) : "—")</td>
+                            }
+                        </tr>
+                    }
+                </tbody></table></div>
+            </section>
+        }
+        else { <section class="cgi-options cgi-choose" data-genus-choose><p>@UiText.T("Wähle einen Slot. Hier erscheinen dann alle Stats, die er rollen kann.")</p></section> }
+    </div>
     <section class="ct-passive-panel cgi-applied" data-genus-applied-status="@State.AppliedEffectsStatus">
         <header><div><h3>@UiText.T("Alle angewendeten Effekte") @if (State.Preset is { } preset) { <small class="cgi-preset">@UiText.F("Preset {0}", preset)</small> }</h3><p>@UiText.T(State.IsHistorical ? State.Preset is null ? "Gemeinsam gespeicherte Genus-Werte." : "Gespeicherte Rolls des zuletzt bestätigten Charakter-Presets." : "Aktive Rolls deines ausgewählten Genus-Presets.")</p></div>
             @if (!State.IsHistorical && State.ObservedAt is { } at) { <time datetime="@at.ToString("O")">@UiText.F("Stand: {0}", at.ToLocalTime().ToString("g", Culture))</time> }
@@ -30,72 +102,6 @@
         { <p class="cgi-note" data-genus-partial>@UiText.T(State.IsHistorical ? "Teilstand: Einige gespeicherte Effekte sind noch nicht vollständig zugeordnet." : State.IsCurrent ? State.Preset is null ? "Öffne Genus Insight im Spiel, um das aktive Preset zu bestätigen." : "Teilstand: Einige aktive Effekte sind noch nicht bestätigt." : "Warte auf aktuelle Genus-Daten deines Charakters.")</p> }
         else if (State.AppliedEffects.Count == 0) { <p class="cgi-note">@UiText.T(State.IsHistorical ? "Keine angewendeten Effekte im gespeicherten Preset." : "Keine angewendeten Effekte im aktuellen Preset.")</p> }
     </section>
-    <section class="cgi-global-favorites" data-genus-global-favorites>
-        <header><div><h3>@UiText.T("Favorit Stats")</h3><p class="cgi-note">@UiText.T("Wähle Stats für alle passenden Slots. Einzelne Slots kannst du unten abweichend markieren.")</p></div><span class="cgi-count" data-genus-global-count>@UiText.F("{0} von {1} Favoriten", GlobalFavoriteCount, Catalog.Stats.Count)</span></header>
-        <label class="cgi-favorite-search"><span>@UiText.T("Stats suchen")</span><input type="search" data-genus-favorite-search="global" @bind="_favoriteSearch" @bind:event="oninput" placeholder="@UiText.T("Stats suchen")" /></label>
-        @if (!string.IsNullOrEmpty(FavoriteError)) { <p class="cgi-error" role="alert">@FavoriteError</p> }
-        <div class="cgi-global-scroll"><table><thead><tr><th>@UiText.T("Stat")</th><th>@UiText.T("Verfügbare Slots")</th><th><span class="cgi-star" aria-label="@UiText.T("Favorit")">★</span></th></tr></thead><tbody>
-            @foreach (var stat in GlobalStats)
-            {
-                var favorite = GlobalFavoriteStats?.Contains(stat.StatId) == true;
-                <tr class="@(favorite ? "favorite" : "")" data-genus-global-stat="@stat.StatId"><th scope="row">@Label(stat.LabelDe, stat.LabelEn)</th><td data-genus-global-slots="@stat.StatId">@FavoriteSlotCounts[stat.StatId]</td><td><button type="button" class="cgi-favorite" aria-pressed="@(favorite ? "true" : "false")" aria-label="@UiText.F("{0} als Favorit markieren", Label(stat.LabelDe, stat.LabelEn))" data-genus-global-favorite="@stat.StatId" disabled="@(!ToggleGlobalFavorite.HasDelegate)" @onclick="@(() => ToggleGlobalFavorite.InvokeAsync(stat.StatId))">@(favorite ? "★" : "☆")</button></td></tr>
-            }
-        </tbody></table>
-        @if (!GlobalStats.Any()) { <p class="cgi-note cgi-search-empty" role="status">@UiText.T("Keine Stats gefunden.")</p> }
-        </div>
-    </section>
-    <nav class="cgi-categories" aria-label="@UiText.T("Genus-Kategorien")">
-        @foreach (var genus in GenusInsightPresentation.Genera)
-        {
-            var board = State.Boards.FirstOrDefault(board => board.Genus == genus);
-            <button type="button" class="@(_genus == genus ? "selected" : "")" aria-pressed="@(_genus == genus ? "true" : "false")" data-genus-category="@genus" @onclick="@(() => SelectGenus(genus))">
-                <img src="@GenusInsightPresentation.IconPath(genus)" alt="" /><span>@GenusInsightPresentation.GenusLabel(genus)<small>@UiText.F("Level {0}", board?.Level?.ToString(Culture) ?? "—")</small></span>
-            </button>
-        }
-    </nav>
-    <div class="cgi-body">
-        <section class="cgi-rolls" aria-label="@GenusInsightPresentation.GenusLabel(_genus)">
-            <header><h3>@GenusInsightPresentation.GenusLabel(_genus) Insight</h3><span>@UiText.T("9 Slots")</span></header>
-            <div class="cgi-slot-grid">
-                @for (byte index = 1; index <= 9; index++)
-                {
-                    var slot = index;
-                    var roll = CurrentBoard?.Slots.FirstOrDefault(row => row.Slot == slot) ?? new GenusInsightSlotView { Slot = slot };
-                    <button type="button" class="cgi-slot @(_slot == slot ? "selected" : "") @(roll.IsFavorite ? "favorite" : "")" data-genus-slot="@slot" data-genus-rank="@roll.Rank" aria-pressed="@(_slot == slot ? "true" : "false")" @onclick="@(() => _slot = slot)">
-                        <span class="cgi-slot-top"><span>@UiText.F("Slot {0}", slot)</span><small style="color:@GenusInsightPresentation.RankColor(roll.Rank)">@GenusInsightPresentation.RankName(roll.Rank)</small>@if (roll.IsFavorite) { <b class="cgi-star" aria-label="@UiText.T("Favorit")">★</b> }</span>
-                        <strong style="color:@GenusInsightPresentation.RankColor(roll.Rank)">@Label(roll.LabelDe, roll.LabelEn)</strong>
-                        <span class="cgi-slot-value">@Value(roll.Value, roll.Unit)
-                            @if (roll.IsActivated == false) { <small>@UiText.T("Nicht aktiv")</small> }
-                            @if (roll.IsLocked == true) { <span class="cgi-pinned" title="@UiText.T("Beim Analysieren gesperrt")" aria-label="@UiText.T("Beim Analysieren gesperrt")">🔒</span> }
-                        </span>
-                        @if (roll.RollFraction is { } fraction)
-                        {
-                            <span class="cgi-range" aria-label="@UiText.F("Wertebereich {0} bis {1}", ExactValue(roll.Minimum, roll.Unit), ExactValue(roll.Maximum, roll.Unit))"><i style="left:@Percent(fraction)%"></i></span>
-                            <span class="cgi-range-labels"><small>@ExactValue(roll.Minimum, roll.Unit)</small>@if (roll.IsMaxRoll) { <b>MAX ROLL!</b> }<small>@ExactValue(roll.Maximum, roll.Unit)</small></span>
-                        }
-                        else { <small class="cgi-note">@UiText.T("Roll noch nicht bestätigt")</small> }
-                    </button>
-                }
-            </div>
-        </section>
-        <section class="cgi-options" data-genus-options="@(_genus + ":" + _slot)">
-            <header><div><span class="cgi-eyebrow">@GenusInsightPresentation.GenusLabel(_genus) · @UiText.F("Slot {0}", _slot)</span><h3>@UiText.T("Mögliche Stats")</h3></div><span class="cgi-count">@OptionStats.Count()</span></header>
-            <p class="cgi-note">@UiText.T("Markiere deine Wunschstats. Favoriten werden im Overlay hervorgehoben.")</p>
-            @if (!string.IsNullOrEmpty(FavoriteError)) { <p class="cgi-error" role="alert">@FavoriteError</p> }
-            <div class="cgi-option-scroll"><table><thead><tr><th>@UiText.T("Stat")</th>@for (byte rank = 1; rank <= 5; rank++) { <th style="color:@GenusInsightPresentation.RankColor(rank)">@GenusInsightPresentation.RankName(rank)</th> }<th><span class="cgi-star" aria-label="@UiText.T("Favorit")">★</span></th></tr></thead><tbody>
-                @foreach (var stat in OptionStats)
-                {
-                    var key = new GenusInsightFavoriteKey(_genus, _slot, stat.StatId);
-                    var favorite = Favorites?.Contains(key) == true;
-                    <tr class="@(favorite ? "favorite" : "")" data-genus-option-stat="@stat.StatId"><th>@Label(stat.LabelDe, stat.LabelEn)</th>
-                        @for (byte rank = 1; rank <= 5; rank++) { var range = Catalog.Range(_genus, _slot, stat.StatId, rank); <td>@(range is not null ? Range(range, stat.Unit) : "—")</td> }
-                        <td><button type="button" class="cgi-favorite" aria-pressed="@(favorite ? "true" : "false")" aria-label="@UiText.F("{0} als Favorit markieren", Label(stat.LabelDe, stat.LabelEn))" data-genus-favorite="@stat.StatId" disabled="@(!ToggleFavorite.HasDelegate)" @onclick="@(() => ToggleFavorite.InvokeAsync(key))">@(favorite ? "★" : "☆")</button></td>
-                    </tr>
-                }
-            </tbody></table></div>
-            <p class="cgi-catalog-note">@UiText.T("Wertebereiche aus dem Genus-Katalog. Unbestätigte aktuelle Rolls bleiben als unbekannt markiert.")</p>
-        </section>
-    </div>
     <p class="cgi-overlay-note">@UiText.T("Das Genus-Overlay folgt automatisch der im Spiel geöffneten Kategorie. Du findest es unter Overlay Editor → Static Overlays → Genus Insight.")</p>
 </section>
 
@@ -103,26 +109,21 @@
     [Parameter] public GenusInsightSnapshot State { get; set; } = GenusInsightSnapshot.Empty;
     [Parameter] public IReadOnlySet<GenusInsightFavoriteKey>? Favorites { get; set; }
     [Parameter] public EventCallback<GenusInsightFavoriteKey> ToggleFavorite { get; set; }
-    [Parameter] public IReadOnlySet<string>? GlobalFavoriteStats { get; set; }
-    [Parameter] public EventCallback<string> ToggleGlobalFavorite { get; set; }
     [Parameter] public string? FavoriteError { get; set; }
-    private static readonly IReadOnlyDictionary<string, int> FavoriteSlotCounts = GenusInsightCatalog.Default.Stats.Keys.ToDictionary(
-        stat => stat, stat => GenusInsightCatalog.Default.Slots.Count(slot => slot.Options.Any(option => option.StatId == stat)), StringComparer.Ordinal);
     private string _genus = "cogni";
-    private byte _slot = 1;
-    private string _favoriteSearch = "";
+    private byte? _slot;
     private GenusInsightCatalog Catalog => GenusInsightCatalog.Default;
-    private int GlobalFavoriteCount => Catalog.Stats.Keys.Count(stat => GlobalFavoriteStats?.Contains(stat) == true);
-    private IEnumerable<GenusInsightStatDefinition> GlobalStats => Catalog.Stats.Values
-        .Where(stat => string.IsNullOrWhiteSpace(_favoriteSearch) || Culture.CompareInfo.IndexOf(Label(stat.LabelDe, stat.LabelEn), _favoriteSearch.Trim(), CompareOptions.IgnoreCase) >= 0)
-        .OrderBy(stat => Label(stat.LabelDe, stat.LabelEn), StringComparer.Create(Culture, ignoreCase: false));
     private GenusInsightBoardView? CurrentBoard => State.Boards.FirstOrDefault(board => board.Genus == _genus);
-    private IEnumerable<GenusInsightStatDefinition> OptionStats => Catalog.Options(_genus, _slot).Select(option => option.StatId).Distinct(StringComparer.Ordinal).Select(id => Catalog.FindStat(id)!).OrderBy(stat => Label(stat.LabelDe, stat.LabelEn), StringComparer.CurrentCulture);
+    private GenusInsightSlotView Roll(byte slot) => CurrentBoard?.Slots.FirstOrDefault(row => row.Slot == slot) ?? new GenusInsightSlotView { Slot = slot };
+    // The overlay meter only accepts live rolls; saved ones keep a fraction only if they were verified against the catalog.
+    private static GenusInsightSlotView MeterRoll(GenusInsightSlotView roll) => roll.RollFraction is null ? roll : roll with { IsCurrent = true };
+    private IReadOnlyList<GenusInsightStatDefinition> Rows(byte slot) => GenusInsightStatOrder.Rows(Catalog, _genus, slot,
+        stat => Favorites?.Contains(new(_genus, slot, stat)) == true, stat => Label(stat.LabelDe, stat.LabelEn), StringComparer.Create(Culture, ignoreCase: true));
     private CultureInfo Culture => CultureInfo.GetCultureInfo(UiText.Language == "de" ? "de-DE" : "en-US");
     private static string Label(string de, string en) => UiText.Language == "de" ? de : en;
     private string Value(decimal? value, string? unit) => value is { } number ? (unit == "Percent" ? decimal.Round(number, 1, MidpointRounding.ToEven) : number).ToString(unit == "Percent" ? "0.#" : "0.##", Culture) + (unit == "Percent" ? " %" : "") : "—";
     private string ExactValue(decimal? value, string? unit) => value is { } number ? number.ToString("0.##", Culture) + (unit == "Percent" ? " %" : "") : "—";
     private string Range(GenusInsightRange range, string unit) => range.Minimum == range.Maximum ? ExactValue(range.Minimum, unit) : range.Minimum.ToString("0.##", Culture) + "–" + ExactValue(range.Maximum, unit);
     private static string Percent(double fraction) => (fraction * 100).ToString("0.##", CultureInfo.InvariantCulture);
-    private void SelectGenus(string genus) { _genus = genus; _slot = 1; }
+    private void SelectGenus(string genus) { if (_genus == genus) return; _genus = genus; _slot = null; }
 }

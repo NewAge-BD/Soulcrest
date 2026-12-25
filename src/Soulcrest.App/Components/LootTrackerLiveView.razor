@@ -1,22 +1,20 @@
 @implements IDisposable
 @inject UnifiedLootTrackerService Unified
-@inject LootTrackerReplayService Replays
-@inject SettingsService Settings
-@inject AbyssProgressService Abyss
 @inject ExchangeLootValuationService Market
 @inject ExchangeMarketAutoSelectionService AutomaticMarket
 @inject ExplorationService Exploration
 
-<LootTrackerView Snapshot="_snapshot" SourceAvailable="Unified.SourceAvailable"
-                 SourceStatus="@Unified.Status" SourceStatusIsError="Unified.StatusIsError" DeleteSession="DeleteSession" AbyssProgress="Abyss.ProgressSnapshot"
-                 ViewMode="Settings.Current.LootTrackerViewMode" ViewModeChanged="ChangeViewMode"
-                 ExchangeSessionSummary="Market.GetSessionSummary" ExchangeRowSummary="Market.GetRowSummary" ExchangeDaySummary="Market.GetDaySummary">
-    <MarketSettingsContent>
-        <ExchangeMarketSettings Profiles="Exploration.Characters" ActiveProfileId="@(AutomaticMarket.Snapshot.ProfileId ?? Exploration.ActiveId)" Servers="Market.Servers"
-                                DetectedProfileId="@AutomaticMarket.Snapshot.ProfileId" AutomaticStatus="@AutomaticMarket.Snapshot.Status" AutomaticStatusIsError="AutomaticMarket.Snapshot.IsError"
-                                LoadServers="LoadMarketServers" SourceStatus="@Market.Snapshot.Status" SourceStatusIsError="Market.Snapshot.StatusIsError" />
-    </MarketSettingsContent>
-</LootTrackerView>
+<LootTrackerSimpleView Snapshot="_snapshot" SourceStatus="@Unified.Status" SourceStatusIsError="Unified.StatusIsError">
+    <SettingsContent>
+        <LootTrackerSettingsPanel>
+            <MarketContent>
+                <ExchangeMarketSettings Profiles="Exploration.Characters" ActiveProfileId="@(AutomaticMarket.Snapshot.ProfileId ?? Exploration.ActiveId)" Servers="Market.Servers"
+                                        DetectedProfileId="@AutomaticMarket.Snapshot.ProfileId" AutomaticStatus="@AutomaticMarket.Snapshot.Status" AutomaticStatusIsError="AutomaticMarket.Snapshot.IsError"
+                                        LoadServers="LoadMarketServers" SourceStatus="@Market.Snapshot.Status" SourceStatusIsError="Market.Snapshot.StatusIsError" />
+            </MarketContent>
+        </LootTrackerSettingsPanel>
+    </SettingsContent>
+</LootTrackerSimpleView>
 
 @code {
     private bool _disposed;
@@ -24,20 +22,11 @@
     protected override void OnInitialized()
     {
         Unified.Changed += Refresh;
-        Settings.Changed += Refresh;
-        Abyss.Changed += Refresh;
         Market.Changed += Refresh;
         AutomaticMarket.Changed += Refresh;
         Exploration.Changed += Refresh;
         _snapshot = Unified.Snapshot;
     }
-    private async Task DeleteSession(string id)
-    {
-        var session = Unified.Snapshot.Sessions.FirstOrDefault(row => row.Id == id);
-        await Unified.DeleteSessionAsync(id);
-        if (session is not null) await Replays.RemoveAsync(id, session.Kind);
-    }
-    private Task ChangeViewMode(LootTrackerViewMode mode) => Task.Run(() => Settings.SetLootTrackerViewMode(mode));
     private async Task LoadMarketServers()
     {
         await Market.LoadServersAsync();
@@ -53,5 +42,5 @@
             StateHasChanged();
         });
     }
-    public void Dispose() { _disposed = true; Unified.Changed -= Refresh; Settings.Changed -= Refresh; Abyss.Changed -= Refresh; Market.Changed -= Refresh; AutomaticMarket.Changed -= Refresh; Exploration.Changed -= Refresh; }
+    public void Dispose() { _disposed = true; Unified.Changed -= Refresh; Market.Changed -= Refresh; AutomaticMarket.Changed -= Refresh; Exploration.Changed -= Refresh; }
 }

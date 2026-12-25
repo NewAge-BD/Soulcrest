@@ -123,12 +123,9 @@ public sealed class ItemNameColorProductionViewTests
     [Theory]
     [InlineData("de")]
     [InlineData("en")]
-    public async Task LootViewAndActiveOverlayWidgetsShareForegroundsWithoutChangingStoredNames(string language)
+    public async Task ActiveOverlayWidgetsUseItemForegroundsWithoutChangingStoredNames(string language)
     {
         await using var fixture = new Fixture(language);
-        var loot = await fixture.Render<LootTrackerView>(LootParameters(language));
-        AssertItemName(loot, MonsterLootItemCatalog.Default.Name(GearItemId, language), ItemNamePresentation.ForItem(GearItemId));
-        AssertItemName(loot, language == "de" ? "Gespeicherter unbekannter Fund" : "Saved unknown drop", ItemNameStyle.Neutral);
         var overlay = await fixture.Render<OverlayPlacementRenderSurface>(new()
         {
             [nameof(OverlayPlacementRenderSurface.Model)] = OverlayExample(language)
@@ -170,7 +167,6 @@ public sealed class ItemNameColorProductionViewTests
             ("wings", await fixture.Render<CombatWingsView>(WingParameters()), false),
             ("pantheon", await fixture.Render<CombatPantheonView>(PantheonParameters()), false),
             ("achievement-rewards", await fixture.Render<CombatAchievementsView>(AchievementParameters()), false),
-            ("loot-tracker", await fixture.Render<LootTrackerView>(LootParameters(language)), false),
             ("overlay-items", await fixture.Render<OverlayPlacementRenderSurface>(new()
             {
                 [nameof(OverlayPlacementRenderSurface.Model)] = OverlayExample(language)
@@ -277,25 +273,6 @@ public sealed class ItemNameColorProductionViewTests
                 [reward, new("Unbekannte Belohnung", "Unresolved reward", null, 1)]) }
         }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         return new() { [nameof(CombatAchievementsView.Catalog)] = catalog };
-    }
-
-    private static Dictionary<string, object?> LootParameters(string language)
-    {
-        var rows = new[]
-        {
-            new LootTrackerLoot("Item:" + GearItemId, MonsterLootItemCatalog.Default.Name(GearItemId, language), LootTrackerLootKind.Item, 1),
-            new LootTrackerLoot("Item:1", language == "de" ? "Gespeicherter unbekannter Fund" : "Saved unknown drop", LootTrackerLootKind.Item, 2)
-        };
-        var session = new LootTrackerSession
-        {
-            Id = "example-color-session", Kind = LootTrackerSessionKind.Grind, Status = LootTrackerSessionStatus.Live,
-            StartedAt = At.AddMinutes(-20), LastLootAt = At, Elapsed = TimeSpan.FromMinutes(20),
-            Location = language == "de" ? "Beispielgebiet" : "Example area", MonsterCount = 42,
-            ItemCount = 3, KinaUnbound = 150000, Loot = rows.ToImmutableArray(),
-            MinuteIncome = [new(0, 30000, 0), new(10, 120000, 0)]
-        };
-        return new() { [nameof(LootTrackerView.Snapshot)] = new LootTrackerSnapshot([session], At),
-            [nameof(LootTrackerView.IsExample)] = true, [nameof(LootTrackerView.SourceAvailable)] = true };
     }
 
     private static OverlayPlacementRenderState OverlayExample(string language)

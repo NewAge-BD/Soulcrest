@@ -41,11 +41,9 @@ public sealed class AppThemePreviewTests
             await using var fixture = new Fixture(language, theme.Id);
             await Export("settings", await fixture.Render<OptionsView>());
             await Export("pets", await fixture.Render<PetsView>());
-            await Export("loot", await fixture.Render<LootTrackerView>(new()
+            await Export("loot", await fixture.Render<LootTrackerSimpleView>(new()
             {
-                [nameof(LootTrackerView.Snapshot)] = LootTrackerViewTests.ExampleSnapshot(),
-                [nameof(LootTrackerView.IsExample)] = true,
-                [nameof(LootTrackerView.SourceAvailable)] = true
+                [nameof(LootTrackerSimpleView.Snapshot)] = LootTrackerSimpleViewTests.ExampleSnapshot()
             }));
             await Export("overlay-editor", await fixture.Render<OriginalKitOverlayEditor>(new()
             {

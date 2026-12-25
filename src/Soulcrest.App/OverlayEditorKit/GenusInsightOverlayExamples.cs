@@ -29,7 +29,11 @@ internal static class GenusInsightOverlayExamples
                     IsActivated = true, IsCurrent = true
                 };
             }).ToArray()))).ToArray();
-        return new() { ProfileId = profile, Generation = 1, Sequence = 1, ObservedAt = at, IsCurrent = true,
+        // Every wish must be rollable in its slot; the marked rolls 2 and 4 are wishes that came true.
+        var wishes = boards.SelectMany(board => board.Slots.SelectMany(slot => catalog.Options(board.Genus, slot.Slot)
+            .Select(option => option.StatId).Distinct().Where(stat => stat != slot.StatId).Take(slot.Slot % 3 + 1)
+            .Concat(slot.IsFavorite ? [slot.StatId!] : []).Select(stat => new GenusInsightFavoriteKey(board.Genus, slot.Slot, stat)))).ToHashSet();
+        return new() { OverlayWishes = wishes, ProfileId = profile, Generation = 1, Sequence = 1, ObservedAt = at, IsCurrent = true,
             Preset = 1, ViewedPreset = 1, ViewedBoard = boards[0], MenuVisible = true, SelectedGenus = "cogni", MenuSourceGeneration = 1, Boards = Array.AsReadOnly(boards) };
     }
 }

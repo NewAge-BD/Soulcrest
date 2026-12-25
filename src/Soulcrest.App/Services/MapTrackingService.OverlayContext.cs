@@ -33,7 +33,7 @@ public sealed partial class MapTrackingService
         running && !suspended && signal is { CapturedAt: > 0 } && signal.Generation == generation
         && signal.CapturedAt <= now && Stopwatch.GetElapsedTime(signal.CapturedAt, now) <= OverlayVisualObservationLifetime ? signal.Value : null;
 
-    private void ObserveOverlayMenu(bool open, long generation, ReplayCaptureFrame? frame)
+    private void ObserveOverlayMenu(bool open, long generation, CaptureFrame? frame)
     {
         lock (_flowGate)
         {
@@ -48,7 +48,7 @@ public sealed partial class MapTrackingService
         }
     }
 
-    private void ObserveOverlayMap(bool worldMap, bool? found, long generation, ReplayCaptureFrame? frame)
+    private void ObserveOverlayMap(bool worldMap, bool? found, long generation, CaptureFrame? frame)
     {
         lock (_flowGate)
         {

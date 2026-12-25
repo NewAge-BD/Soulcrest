@@ -1063,11 +1063,26 @@ Seit dem Nutzerauftrag vom 12.11.2026 gibt es zusätzlich die freigegebene schma
 Seitenleiste als eigene Familie **Overlay Editor → Static Overlays → Genus Insight**.
 Sie ist bei neuen und bestehenden Einstellungen ohne bisherige Genus-Präferenz
 standardmäßig aktiviert. Eine gespeicherte Abschaltung bleibt erhalten.
-Die 340×510-Pixel-Ansicht zeigt neun nummerierte Slots mit Stat und Wert oben,
-Wertebereich und Rollmarker darunter sowie echten Wunschstat-Sternen und exakten
-MAX-Rolls. Sie verwendet die gemeinsamen Overlay-Themes und die Overlay-Sprache.
 
-Das Schloss oder Alt gibt das Fenster zum Verschieben und proportionalen Skalieren
+Seit dem Nutzerauftrag vom 25.12.2026 zeichnet das Overlay die Rolls standardmäßig direkt in
+die Statliste des Spiels (`GenusInsightOverlayDocked`). Unter jeder Spielzeile liegt ein Balken,
+links daneben steht der Anteil am bestmöglichen Wert in Prozent. Die
+Skala reicht je Stat und Slot von 0 bis zum besten Wert aller Seltenheiten. So ist ein gut gerollter
+gelber Stat erkennbar länger als ein schlecht gerollter oranger. Der hellere Bereich
+ist die Spanne der gerollten Seltenheit, der weiße Strich der eigene Wert. Darunter läuft auf derselben
+Skala die nächsthöhere Seltenheit desselben Stats: dunkel, was der eigene Roll schon übertrifft, hell, was
+noch besser wäre. Ihre Spanne steht in ihrer Farbe vor dem Wert. Links neben der Liste stehen die
+Wunschstats des Slots (`GenusInsightOverlayWishes`). Ein erreichter Wunsch steht allein mit goldenem Haken,
+sonst erscheinen alle rollbaren Wünsche; was nicht in die Zeile passt, wird als „+N“ gezählt. Nur der
+exakte Höchstwert zeigt „MAX“; gerundet wird nie auf 100. Lage und Größe folgen Fensterhöhe,
+rechtem Fensterrand und erkannter UI-Skalierung. Im Spielreiter „All Applied Effects“ und bei
+unbestätigter Auswahl erscheinen keine Balken. Diese Ansicht verwendet immer die Farben der Spielliste,
+keine Overlay-Themes, und lässt sich nicht verschieben.
+
+Ausgeschaltet bleibt das freie 340×510-Pixel-Fenster mit denselben Balken, dazu Stat, Wert und
+Spanne. Es verwendet die gemeinsamen Overlay-Themes und die Overlay-Sprache.
+
+Das Schloss oder Alt gibt das freie Fenster zum Verschieben und proportionalen Skalieren
 frei; auch der gemeinsame Place Mode unterstützt es. Position und Skalierung werden
 nach der Geste gespeichert. Startposition links neben der nativen Statliste,
 Skalierung 60–200 Prozent. Standardmäßig erlauben die Kontextregeln das Genus-Menü;
@@ -1081,6 +1096,12 @@ wieder frei. Die Diagnose `overlay-genus-insight` liest nur vorhandene anonyme
 Quell-/Menü- und Fensterzustände und meldet versteckte oder fehlende Quellen nicht
 als gesunde Liveanzeige. Ein bestehendes frei konfiguriertes Genus-Widget bleibt
 unabhängig erhalten.
+
+Die Menüerkennung gilt für jedes Seitenverhältnis und andere UI-Skalierungen des Spiels: Die Gattungssymbole
+hängen am linken Rand, die Presets oben rechts und das Rad mittig dazwischen. Den Maßstab misst der
+Detektor am Abstand des ersten und letzten Symbols. Die Diagnose nennt
+dazu Anzeigeart (`dockedToGameList`, `wishColumnEnabled`), UI-Skalierung (`menuUiScale`), Fenstergröße (`menuWindowWidth`, `menuWindowHeight`), geprüfte und erkannte Bilder
+(`menuChecks`, `menuChecksFound`) und Bilder mit Symbolen ohne Rad (`menuGlyphsWithoutWheel`).
 
 Korrektur vom 12.11.2026: Die bereits global akzeptierte frische Petliste versorgt
 Genus zusätzlich über eine eigene flüchtige RAM-Quelle. Sie darf vor der vollen

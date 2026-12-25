@@ -70,7 +70,6 @@ public sealed class LootTrackerLiveViewTests
         private readonly ServiceProvider _provider;
         private readonly HtmlRenderer _renderer;
         private readonly AbyssProgressService _abyss;
-        private readonly LootTrackerReplayService _replays;
         internal SettingsService Settings { get; } = new();
         internal InertSource Source { get; } = new();
         internal NoNetworkClient Client { get; } = new();
@@ -107,9 +106,8 @@ public sealed class LootTrackerLiveViewTests
             Market = new(() => Settings.Current.OnlineMarketPricesEnabled, Unified, Client, cache,
                 new(Path.Combine(_root, "valuations")), clock);
             Automatic = new(Settings, () => new(DetectedProfile, 11301, 1, 1), Client, cache, clock);
-            _replays = new(Path.Combine(_root, "replays"));
             _provider = new ServiceCollection().AddLogging().AddSingleton(Settings).AddSingleton<UiState>()
-                .AddSingleton(Unified).AddSingleton(_replays).AddSingleton(_abyss).AddSingleton(Market)
+                .AddSingleton(Unified).AddSingleton(_abyss).AddSingleton(Market)
                 .AddSingleton(Automatic).AddSingleton(Exploration).BuildServiceProvider();
             _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
@@ -133,7 +131,6 @@ public sealed class LootTrackerLiveViewTests
             await Market.DisposeAsync();
             await _abyss.DisposeAsync();
             await Unified.DisposeAsync();
-            _replays.Dispose();
             if (_settingsBefore is null) File.Delete(AppPaths.SettingsFile);
             else await File.WriteAllBytesAsync(AppPaths.SettingsFile, _settingsBefore);
             UiText.Language = _languageBefore;

@@ -45,6 +45,10 @@ public sealed record GenusInsightSnapshot
     public byte? ViewedPreset { get; init; }
     public GenusInsightBoardView? ViewedBoard { get; init; }
     public long MenuSourceGeneration { get; init; }
+    /// <summary>Position of the game's own list, present only together with a confirmed menu.</summary>
+    internal GenusMenuPlacement? MenuPlacement { get; init; }
+    /// <summary>The accepted wishlist instance; it is replaced as a whole on every change.</summary>
+    internal IReadOnlySet<GenusInsightFavoriteKey>? OverlayWishes { get; init; }
     internal long OverlaySourceGeneration { get; init; }
     internal bool OverlaySelectionPending { get; init; }
     public static GenusInsightSnapshot Empty { get; } = new();

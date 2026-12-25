@@ -69,7 +69,10 @@ public sealed class OverlayPreviewRenderer : IDisposable
 
     public string ToDataUri(string id, AppSettings settings, int? maximumWidth = null)
     {
-        using var bitmap = Render(id, settings, maximumWidth);
+        // Place Mode keeps showing the freely placed panel; only this settings image follows the docked choice.
+        using var bitmap = id == "genus-insight" && settings.GenusInsightOverlayDocked
+            ? GenusInsightDockedRenderer.Preview(OverlayEditorKit.GenusInsightOverlayExamples.Create(_now, "synthetic-genus-preview"), settings.LootNameLanguage, settings.GenusInsightOverlayWishes)
+            : Render(id, settings, maximumWidth);
         using var stream = new MemoryStream();
         bitmap.Save(stream, ImageFormat.Png);
         return "data:image/png;base64," + Convert.ToBase64String(stream.ToArray());

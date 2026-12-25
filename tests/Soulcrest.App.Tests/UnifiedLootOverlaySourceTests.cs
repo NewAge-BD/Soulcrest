@@ -25,10 +25,8 @@ public sealed class UnifiedLootOverlaySourceTests
         Assert.False(result.SessionKinaKnown); Assert.Null(result.SessionAbyssPoints);
     }
 
-    [Theory]
-    [InlineData(LootTrackerViewMode.Mixed)] [InlineData(LootTrackerViewMode.Pve)]
-    [InlineData(LootTrackerViewMode.Lifeskill)] [InlineData(LootTrackerViewMode.Abyss)]
-    public void HistoricalViewPreferenceCannotChangeTheMixedLiveOverlay(LootTrackerViewMode mode)
+    [Fact]
+    public void TheMixedLiveOverlayShowsPveAndLifeskillTogether()
     {
         var session = Session() with
         {
@@ -36,7 +34,7 @@ public sealed class UnifiedLootOverlaySourceTests
             TimelineEvents = [Fact(LootTrackerTimelineEventKind.KinaBound, LootTrackerActivityOrigin.Pve),
                 Fact(LootTrackerTimelineEventKind.HarvestSuccess, LootTrackerActivityOrigin.Lifeskill)]
         };
-        var result = Project(session, new() { LootTrackerViewMode = mode });
+        var result = Project(session, new());
         Assert.True(result.HasPveActivity); Assert.True(result.HasLifeskillActivity);
         Assert.Equal(600, result.SessionKina); Assert.Equal(1_200d, result.SessionKinaPerHour);
         Assert.Equal(6d, result.HarvestsPerHour);
@@ -50,7 +48,7 @@ public sealed class UnifiedLootOverlaySourceTests
             AbyssPoints = 60,
             TimelineEvents = [Fact(LootTrackerTimelineEventKind.AbyssPoints, LootTrackerActivityOrigin.Pve) with { Amount = 60 }]
         };
-        var result = Project(session, new() { LootTrackerViewMode = LootTrackerViewMode.Lifeskill });
+        var result = Project(session, new());
         Assert.Equal(LootTrackerSessionKind.Mixed, result.SessionKind);
         Assert.True(result.HasAbyssPointActivity); Assert.False(result.HasPveActivity);
         Assert.False(result.HasLifeskillActivity); Assert.Equal(60, result.SessionAbyssPoints);

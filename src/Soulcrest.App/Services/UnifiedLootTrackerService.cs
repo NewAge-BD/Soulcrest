@@ -24,7 +24,6 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
     private readonly UnifiedLootSessionStore _store;
     private readonly DailyMonsterKinaStore _dailyStore;
     private readonly TimeProvider _time;
-    private readonly ReplayPositionRecorder? _replayPositions;
     private readonly Func<LootTrackerSession, bool>? _deleteLegacy;
     private readonly Func<UnifiedLootLegacyRead>? _readLegacy;
     private readonly Func<RecorderPositionSnapshot, FarmLocationMatch?>? _locationName;
@@ -32,6 +31,7 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
     private readonly Channel<Command> _commands = Channel.CreateBounded<Command>(new BoundedChannelOptions(4096)
         { SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait });
     private readonly Task _worker;
+    private readonly CancellationTokenSource _historyReading = new();
     private readonly ITimer _timer;
     private readonly List<LootTrackerSession> _history = [];
     private readonly Dictionary<GainChannel, (long Generation, long Sequence)> _sequences = [];
@@ -67,7 +67,7 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
             () => tracking.TryGetRecorderPositionSnapshot(out var value) ? value : null,
             tracking.AcquireRecorderTracking, id => progress.Maps.FirstOrDefault(map => map.Id == id)?.Label ?? id,
             id => LifeskillItemNameCatalog.Default.Name(id), CreateResolver(progress), legacyHistory, combat,
-            new(Path.Combine(AppPaths.DataDirectory, "loot-tracker", "daily-monster-kina.json")), deleteLegacy, readLegacyHistory, replayTracking: tracking,
+            new(Path.Combine(AppPaths.DataDirectory, "loot-tracker", "daily-monster-kina.json")), deleteLegacy, readLegacyHistory,
             locationName: CreateLocationResolver(settings, progress))
     { world.Changed += SourceChanged; _detach.Add(() => world.Changed -= SourceChanged); }
 
@@ -80,7 +80,6 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
         IEnumerable<LootTrackerSession>? legacyHistory = null, INetworkAbyssCombatSource? combat = null,
         DailyMonsterKinaStore? dailyStore = null, Func<LootTrackerSession, bool>? deleteLegacy = null,
         Func<UnifiedLootLegacyRead>? readLegacyHistory = null,
-        MapTrackingService? replayTracking = null, ReplayPositionRecorder? replayPositionRecorder = null,
         Func<RecorderPositionSnapshot, FarmLocationMatch?>? locationName = null)
     {
         _settings = settings; _farm = farm; _kina = kina; _gathering = gathering; _abyss = abyss;
@@ -90,7 +89,6 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
         _resolver = pointResolver ?? new(new ResourceNodeCatalog([]), _ => null, _ => null);
         _dailyStore = dailyStore ?? new(Path.Combine(AppPaths.DataDirectory, "loot-tracker", "daily-monster-kina.json"));
         _deleteLegacy = deleteLegacy; _readLegacy = readLegacyHistory; _locationName = locationName;
-        _replayPositions = replayPositionRecorder ?? (replayTracking is not null ? new(replayTracking, _mapName) : null);
         if (legacyHistory is not null) _history.AddRange(legacyHistory.Where(session => session.UnifiedVersion == 0)
             .Select(InterruptLegacy));
         settings.Changed += SourceChanged; _detach.Add(() => settings.Changed -= SourceChanged);
@@ -151,11 +149,12 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
     {
         try
         {
-            try { var saved = _store.Read(); _history.AddRange(saved.Sessions); _storageIssue = saved.Issues.Count > 0; _cleanupPending = saved.CleanupPending; }
+            try { var saved = _store.Read(_historyReading.Token); _history.AddRange(saved.Sessions); _storageIssue = saved.Issues.Count > 0; _cleanupPending = saved.CleanupPending; }
+            catch (OperationCanceledException) { } // Closing: only the receipts queued meanwhile are still recorded.
             catch (Exception error) when (StorageFailure(error)) { _storageIssue = true; }
             try
             {
-                if (_readLegacy?.Invoke() is { } legacy)
+                if (!_historyReading.IsCancellationRequested && _readLegacy?.Invoke() is { } legacy)
                 {
                     _history.AddRange(legacy.Sessions.Where(session => session.UnifiedVersion == 0).Select(InterruptLegacy));
                     _storageIssue |= legacy.Incomplete;
@@ -200,7 +199,6 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
             try { Finish(LootTrackerSessionStatus.Interrupted); }
             catch (Exception error) when (StorageFailure(error)) { Stop(error, LootRecordingFaultStage.Shutdown); }
             _lease?.Dispose(); _lease = null;
-            if (_replayPositions is not null) await _replayPositions.DisposeAsync().ConfigureAwait(false);
             await SweepSmallSessionsAsync().ConfigureAwait(false);
             Publish();
         }
@@ -243,7 +241,6 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
         ObserveGatheringWarning();
         UpdateDaily(observation, character);
         _own = observation.Own;
-        _replayPositions?.UpdateContext(observation.Own?.Generation, observation.World.Generation);
         _character = character ?? (transition ? _active?.Character : null);
         _absolute = QualifiedAbsolute(observation.Absolute, observation.Own, observation.At)
             ? observation.Absolute : NetworkAbyssSnapshot.Empty;
@@ -335,7 +332,7 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
             var elapsed = TimeSpan.FromTicks(_lastActivityElapsedTicks);
             var paused = active with { IsPaused = true, Elapsed = elapsed,
                 RouteSegments = UnifiedLootSessionStore.TrimRoute(active, active.LastLootAt ?? active.StartedAt, elapsed) };
-            Save(paused); BreakRoute(); _routeStartsAfterPause = true; _replayPositions?.Pause();
+            Save(paused); BreakRoute(); _routeStartsAfterPause = true;
         }
     }
 
@@ -360,9 +357,6 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
         _durable = durable;
         if (_announcedSession != next.Id)
         {
-            if (QualifiedWorld(_world(), _own, _time.GetUtcNow()))
-                _replayPositions?.Start(next.Id, _startStamp, _own?.Generation, _observedWorld?.Generation,
-                    productiveClock: next.Kind == LootTrackerSessionKind.Mixed);
             _announcedSession = next.Id;
             // Session callbacks may enable the HUD and accept the first receipt before
             // the regular command publication. They must already see this committed session.
@@ -381,7 +375,6 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
             RouteSegments = UnifiedLootSessionStore.TrimRoute(active, end, elapsed) };
         if (_durable is not null && Volatile.Read(ref _fatal) == 0) _store.Append(finished);
         if (_durable is not null) _history.Insert(0, finished);
-        if (_replayPositions is not null) _ = _replayPositions.SealAsync(elapsed);
         _active = _durable = null; _activeIdentity = null; BreakRoute(); ResetRankObservation();
     }
 
@@ -458,8 +451,6 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
         {
             var session = _active?.Id == command.Id ? _active : _history.FirstOrDefault(row => row.Id == command.Id);
             if (session is null) { if (!deferCompletion) command.Completion.TrySetResult(); return null; }
-            if (_replayPositions is not null && session.UnifiedVersion != 0)
-                await _replayPositions.DeleteAsync(command.Id).ConfigureAwait(false);
             var pending = session.UnifiedVersion == 0
                 ? (_deleteLegacy ?? throw new InvalidOperationException("Legacy history is read-only."))(session)
                 : _store.Delete(command.Id);
@@ -491,6 +482,15 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
         await _commands.Writer.WriteAsync(new Delete(sessionId, completion)).ConfigureAwait(false);
         await completion.Task.ConfigureAwait(false);
     }
+    /// <summary>
+    /// The app closes: stop reading old sessions. They stay untouched on disk; loot already received is still saved.
+    /// The update installer waits only about 30 seconds for the exit (user report 2026-12-25).
+    /// </summary>
+    public void StopReadingHistory()
+    {
+        if (Volatile.Read(ref _disposed) == 0) _historyReading.Cancel();
+    }
+
     public async Task FlushAsync()
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -507,7 +507,9 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
         _kina.KinaGained -= AbyssKina; _gathering.GatheringCompleted -= Gathered;
         _abyss.AbyssPointsGained -= PointsGained; _abyss.RankPointsChanged -= RankChanged;
         if (_combat is not null) _combat.CombatEvent -= CombatObserved;
+        _historyReading.Cancel();
         _commands.Writer.TryComplete(); await _worker.ConfigureAwait(false);
+        _historyReading.Dispose();
     }
 
     private TimeSpan Elapsed(long stamp)
@@ -527,7 +529,6 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
         if (skipped < TimeSpan.Zero) return;
         _pausedElapsedTicks = checked(_pausedElapsedTicks + skipped.Ticks);
         _active = active with { IsPaused = false };
-        _replayPositions?.Resume(stamp, skipped);
     }
     private static TimeSpan MaxElapsed(TimeSpan first, TimeSpan second) => first >= second ? first : second;
     private static DateTimeOffset Later(DateTimeOffset? previous, DateTimeOffset next) => previous > next ? previous.Value : next;

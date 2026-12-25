@@ -291,11 +291,9 @@ public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
         SafeEvent.Raise(Changed, "Exchange-Marktwerte");
     }
 
-    public ExchangeLootValuationSummary GetSessionSummary(LootTrackerSession session) => Summarize([session], null);
-    public ExchangeLootValuationSummary GetRowSummary(LootTrackerSession session, LootTrackerLoot row) => Summarize([session], row.Id);
-    public ExchangeLootValuationSummary GetDaySummary(IEnumerable<LootTrackerSession> sessions) => Summarize(sessions, null);
+    public ExchangeLootValuationSummary GetSessionSummary(LootTrackerSession session) => Summarize(session);
 
-    private ExchangeLootValuationSummary Summarize(IEnumerable<LootTrackerSession> sessions, string? itemKey)
+    private ExchangeLootValuationSummary Summarize(LootTrackerSession session)
     {
         var values = Snapshot.Entries.ToDictionary(FullKey, StringComparer.Ordinal);
         var keys = new HashSet<string>(StringComparer.Ordinal);
@@ -305,7 +303,7 @@ public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
         DateTimeOffset? oldest = null, newest = null;
         try
         {
-            foreach (var session in sessions.Where(s => !_deleted.ContainsKey(s.Id)))
+            if (!_deleted.ContainsKey(session.Id))
             {
                 var exact = session.TimelineVersion > 0;
                 var facts = exact ? session.TimelineEvents.Where(f => f.Kind is LootTrackerTimelineEventKind.Drop or LootTrackerTimelineEventKind.HarvestSuccess)
@@ -313,9 +311,7 @@ public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
                     : session.Loot.Select(row => (FactId: "legacy", At: session.StartedAt, Row: row));
                 foreach (var (factId, at, row) in facts)
                 {
-                    if (!ExchangeLootValuation.Eligible(row) || itemKey is not null
-                        && (!ExchangeLootValuation.TryItemId(itemKey, out var wanted)
-                            || !ExchangeLootValuation.TryItemId(row.Id, out var actual) || actual != wanted)) continue;
+                    if (!ExchangeLootValuation.Eligible(row)) continue;
                     ExchangeLootValuation.TryItemId(row.Id, out var id);
                     var key = session.Id + ":" + factId + ":" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     if (!keys.Add(key)) continue;

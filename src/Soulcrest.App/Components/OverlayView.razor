@@ -50,7 +50,7 @@
                 @if (_selected != "notifications") { <label class="overlay-enabled"><input id="overlay-enabled" type="checkbox" role="switch" checked="@OverlayRegistry.IsEnabled(Settings.Current, _selected)" disabled="@_saving" @onchange="SetEnabled" />@UiText.T("Overlay anzeigen")</label> }
             </header>
 
-            @if ((!StaticOnly || _selected == "genus-insight") && _selected != "daevanion") { <div class="overlay-preview" aria-label="@UiText.T("Overlay-Vorschau")"><span>@UiText.T("Vorschau")</span><img src="@PreviewSource" style="@(descriptor.CanPlace ? FormattableString.Invariant($"zoom:{layout!.Scale};") : null)" alt="@UiText.F("Vorschau: {0}", UiText.T(descriptor.Title))" /></div> }
+            @if ((!StaticOnly || _selected == "genus-insight") && _selected != "daevanion") { <div class="overlay-preview" aria-label="@UiText.T("Overlay-Vorschau")"><span>@UiText.T("Vorschau")</span><img src="@PreviewSource" style="@(descriptor.CanPlace && !(_selected == "genus-insight" && Settings.Current.GenusInsightOverlayDocked) ? FormattableString.Invariant($"zoom:{layout!.Scale};") : null)" alt="@UiText.F("Vorschau: {0}", UiText.T(descriptor.Title))" /></div> }
             @if (!descriptor.CanPlace)
             {
                 <p class="overlay-bound-note">@UiText.T("Dieses Overlay folgt erkannten Spielinhalten. Seine Position und Größe werden automatisch daran ausgerichtet. Die Vorschau verändert keine Spiel- oder Trackingdaten.")</p>
@@ -84,6 +84,12 @@
                     break;
                 case "genus-insight":
                     <p class="overlay-data-note">@UiText.T("Zeigt die neun Slots der im Spiel geöffneten Gattung und des aktiven Presets. Wunschstats markierst du unter Genus Insight.")</p>
+                    <section class="overlay-settings-card"><h4>@UiText.T("Roll-Anzeige")</h4>
+                        <label class="check"><input id="genus-insight-docked" type="checkbox" checked="@Settings.Current.GenusInsightOverlayDocked" disabled="@_saving" @onchange="@(e => Save(s => s.GenusInsightOverlayDocked = e.Value is true))" />@UiText.T("Direkt in der Statliste des Spiels anzeigen")</label>
+                        <label class="check"><input id="genus-insight-wishes" type="checkbox" checked="@Settings.Current.GenusInsightOverlayWishes" disabled="@(_saving || !Settings.Current.GenusInsightOverlayDocked)" @onchange="@(e => Save(s => s.GenusInsightOverlayWishes = e.Value is true))" />@UiText.T("Wunschstats links neben der Statliste anzeigen")</label>
+                        <p>@UiText.T("Lage und Größe folgen dann dem Spielfenster und der UI-Skalierung im Spiel. Position und Skalierung oben gelten nur für das freie Fenster.")</p>
+                        <p>@UiText.T("Prozentzahl und Balken vergleichen den Wert mit dem besten Wert, den dieser Stat in diesem Slot erreichen kann. Der helle Bereich ist die Spanne der gerollten Seltenheit. Darunter liegt die nächsthöhere Seltenheit: dunkel, was dein Roll schon übertrifft, hell, was noch besser wäre.")</p>
+                    </section>
                     break;
                 case "boss":
                     <section class="overlay-settings-card"><h4>@UiText.T("Spawnliste")</h4><label class="check"><input id="boss-overlay-enabled" type="checkbox" checked="@Settings.Current.BossOverlayEnabled" @onchange="@(e => Save(s => s.BossOverlayEnabled = e.Value is true))" />@UiText.T("Spawnliste anzeigen")</label><label class="overlay-number-field" for="boss-overlay-count">@UiText.T("Anzahl der Spawns")<input id="boss-overlay-count" type="number" min="1" max="12" value="@Settings.Current.BossOverlayCount" @onchange="SetBossCount" /></label><p>@UiText.T("Boss Rush steuert die Wegführung. Vorwarnzeiten und Töne stellst du weiterhin bei den Boss-Erinnerungen ein.")</p></section>

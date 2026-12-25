@@ -43,7 +43,7 @@ public sealed class CombatGenusInsightViewTests
     }
 
     [Fact]
-    public async Task NativeCategoryAndSlotCallbacksSelectEveryPoolAndResetSlotOnCategoryChange()
+    public async Task TableOpensOnlyForAChosenSlotAndClosesOnCategoryChange()
     {
         await using var fixture = new Fixture();
         var html = await fixture.Render(GenusInsightSnapshot.Empty);
@@ -52,17 +52,18 @@ public sealed class CombatGenusInsightViewTests
         foreach (var genus in GenusInsightPresentation.Genera)
         {
             html = await fixture.ChooseGenus(genus);
-            Assert.Contains("data-genus-options=\"" + genus + ":1\"", html);
+            Assert.DoesNotContain("data-genus-options=", html); Assert.Contains("data-genus-choose", html);
+            Assert.DoesNotContain("data-genus-global", html);
             Assert.Equal(Enumerable.Range(1, 9), Regex.Matches(html, "data-genus-slot=\"([0-9]+)\"")
                 .Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)));
             Assert.Contains("type=\"button\"", Button(html, "data-genus-category", genus));
             Assert.Contains("aria-pressed=\"true\"", Button(html, "data-genus-category", genus));
             Assert.Contains("icons/combat/genus-insight/" + genus + ".png", html);
             html = await fixture.ChooseSlot(8);
-            Assert.Contains("data-genus-options=\"" + genus + ":8\"", html);
+            Assert.Contains("data-genus-options=\"" + genus + ":8\"", html); Assert.DoesNotContain("data-genus-choose", html);
             Assert.Contains("aria-pressed=\"true\"", Button(html, "data-genus-slot", "8"));
         }
-        Assert.Contains("cgi-slot-grid", html); Assert.Contains("cgi-option-scroll", html);
+        Assert.Contains("cgi-slot-list", html); Assert.Contains("cgi-option-scroll", html);
         Assert.Empty(fixture.Toggled);
     }
 
@@ -87,8 +88,8 @@ public sealed class CombatGenusInsightViewTests
             foreach (var stat in catalog.Options(genus, slot).Select(option => option.StatId).Distinct())
             {
                 var row = OptionRow(html, stat);
-                var cells = Regex.Matches(row, "<td>(.*?)</td>", RegexOptions.Singleline).Select(match => match.Groups[1].Value).ToArray();
-                Assert.Equal(6, cells.Length);
+                var cells = Regex.Matches(row, "<td[^>]*data-genus-option-rank=[^>]*>(.*?)</td>", RegexOptions.Singleline).Select(match => match.Groups[1].Value).ToArray();
+                Assert.Equal(5, cells.Length);
                 for (byte rank = 1; rank <= 5; rank++)
                 {
                     var range = catalog.Range(genus, slot, stat, rank);
@@ -104,7 +105,8 @@ public sealed class CombatGenusInsightViewTests
         var first = new GenusInsightFavoriteKey("special", 1, "FixingDamage");
         await using var fixture = new Fixture();
         await fixture.Render(GenusInsightSnapshot.Empty, ImmutableHashSet.Create(first), canFavorite: true);
-        var html = await fixture.ChooseGenus("special");
+        await fixture.ChooseGenus("special");
+        var html = await fixture.ChooseSlot(1);
         Assert.Contains("aria-pressed=\"true\"", Button(html, "data-genus-favorite", "FixingDamage"));
         html = await fixture.ChooseSlot(5);
         Assert.Contains("aria-pressed=\"false\"", Button(html, "data-genus-favorite", "FixingDamage"));
@@ -116,6 +118,36 @@ public sealed class CombatGenusInsightViewTests
         Assert.Contains("aria-pressed=\"true\"", Button(html, "data-genus-favorite", "FixingDamage"));
         await fixture.Favorite("FixingDamage");
         Assert.Equal(first, fixture.Toggled[1]);
+    }
+
+    [Theory]
+    [InlineData("de")]
+    [InlineData("en")]
+    public async Task RowsStartWithFavoritesThenHighestRarityAndMarkTheCurrentRoll(string language)
+    {
+        await using var fixture = new Fixture(language);
+        var catalog = GenusInsightCatalog.Default;
+        byte Best(string stat) => catalog.Options("cogni", 4, stat).Max(option => option.Rank);
+        var stats = catalog.Options("cogni", 4).Select(option => option.StatId).Distinct().ToArray();
+        var wish = stats.First(stat => Best(stat) == 2);
+        var rolled = stats.First(stat => Best(stat) == 5);
+        var roll = new GenusInsightSlotView { Slot = 4, StatId = rolled, Rank = 5, IsActivated = true };
+        await fixture.Render(Complete() with { Boards = [new("cogni", 10, [roll])] },
+            ImmutableHashSet.Create(new GenusInsightFavoriteKey("cogni", 4, wish)), canFavorite: true);
+        var html = await fixture.ChooseSlot(4);
+        var rows = Rows(html);
+        Assert.Equal(wish, rows[0]);
+        var expected = rows.Skip(1).OrderByDescending(Best).ThenBy(stat => language == "de" ? catalog.FindStat(stat)!.LabelDe : catalog.FindStat(stat)!.LabelEn,
+            StringComparer.Create(CultureInfo.GetCultureInfo(language == "de" ? "de-DE" : "en-US"), ignoreCase: true));
+        Assert.Equal(expected, rows.Skip(1));
+        Assert.Contains(UiText.T("Aktueller Roll"), OptionRow(html, rolled));
+        Assert.Matches("class=\"current\"[^>]*data-genus-option-rank=\"5\"", OptionRow(html, rolled));
+        Assert.Single(Regex.Matches(html, "class=\"current\""));
+
+        await fixture.Favorite(wish);
+        Assert.NotEqual(wish, Rows(await fixture.Html())[0]);
+
+        static string[] Rows(string markup) => Regex.Matches(markup, "data-genus-option-stat=\"([^\"]+)\"").Select(match => match.Groups[1].Value).ToArray();
     }
 
     [Fact]
@@ -131,12 +163,12 @@ public sealed class CombatGenusInsightViewTests
         await using var fixture = new Fixture();
         var html = await fixture.Render(Complete() with { Boards = [new("cogni", 10, slots)] });
         for (var index = 1; index <= 5; index++)
-            Assert.Contains("color:" + colors[index - 1], SlotRow(html, index));
+            Assert.Contains("--rank:" + colors[index - 1], SlotRow(html, index));
         Assert.Single(Regex.Matches(html, "MAX ROLL!").Cast<Match>());
         Assert.Contains("MAX ROLL!", SlotRow(html, 3));
         Assert.DoesNotContain("MAX ROLL!", SlotRow(html, 2));
         Assert.DoesNotContain("MAX ROLL!", SlotRow(html, 6));
-        Assert.DoesNotContain("class=\"cgi-range\"", SlotRow(html, 6));
+        Assert.DoesNotContain("class=\"cgi-meter\"", SlotRow(html, 6));
         await fixture.Update(GenusInsightSnapshot.Empty);
         html = await fixture.Html();
         Assert.DoesNotContain("MAX ROLL!", html);
@@ -155,6 +187,8 @@ public sealed class CombatGenusInsightViewTests
             IsCurrent = false, AppliedEffectsStatus = CombatKnowledgeStatus.Partial,
             AppliedEffects = [new("UnknownStat", "Unbekannt", "Unknown", "Points", null)]
         }, error: "Synthetic favorite save failed");
+        html = await fixture.ChooseSlot(1);
+        Assert.NotEmpty(Regex.Matches(html, "data-genus-favorite="));
         Assert.Contains("data-genus-partial", html);
         Assert.Contains(">—</strong>", AppliedRow(html, "UnknownStat"));
         Assert.Contains("Synthetic favorite save failed", html); Assert.Contains("role=\"alert\"", html);
@@ -180,7 +214,7 @@ public sealed class CombatGenusInsightViewTests
         Assert.Contains("datetime=\"2026-11-09T15:00:00.0000000+00:00\"", html);
         Assert.Contains("data-genus-applied-stat=", html);
         var first = SlotRow(html, 1);
-        Assert.Contains("MAX ROLL!", first); Assert.Contains("class=\"cgi-range\"", first);
+        Assert.Contains("MAX ROLL!", first); Assert.Contains("class=\"cgi-meter\"", first);
         Assert.Contains(">16", first);
         Assert.DoesNotContain("data-genus-partial", html);
         Assert.DoesNotContain(UiText.T("Warte auf aktuelle Genus-Daten deines Charakters."), html);
@@ -233,6 +267,7 @@ public sealed class CombatGenusInsightViewTests
         await using var fixture = new Fixture(language);
         await fixture.Render(AnonymousSample(favorites), favorites, canFavorite: true);
         await fixture.ChooseGenus("special");
+        await fixture.ChooseSlot(4);
         var markup = await fixture.Markup();
         Assert.Contains("MAX ROLL!", SlotRow(WebUtility.HtmlDecode(markup), 1));
         Assert.DoesNotContain("PRIVATE_", markup);
@@ -254,6 +289,7 @@ public sealed class CombatGenusInsightViewTests
         await using var fixture = new Fixture(language);
         await fixture.Render(Historical(AnonymousSample(favorites)), favorites, canFavorite: true);
         await fixture.ChooseGenus("special");
+        await fixture.ChooseSlot(4);
         var markup = await fixture.Markup();
         Assert.Contains("data-genus-source=\"Saved\"", markup);
         Assert.Contains("MAX ROLL!", SlotRow(WebUtility.HtmlDecode(markup), 1));
@@ -309,7 +345,7 @@ public sealed class CombatGenusInsightViewTests
                 {
                     Slot = slot, StatId = option.StatId, LabelDe = definition.LabelDe, LabelEn = definition.LabelEn,
                     Value = value, Unit = definition.Unit, Rank = rank, Minimum = range.Minimum, Maximum = range.Maximum,
-                    RollFraction = fraction, IsMaxRoll = value == range.Maximum,
+                    RarityOptions = catalog.Options(genus, slot, option.StatId), RollFraction = fraction, IsMaxRoll = value == range.Maximum,
                     IsFavorite = favorites.Contains(new(genus, slot, option.StatId)), IsCurrent = true,
                     IsActivated = true, IsLocked = slot == 1
                 });

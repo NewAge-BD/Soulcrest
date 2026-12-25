@@ -30,66 +30,6 @@ public sealed class LootItemNameColorTests
     ];
 
     [Theory]
-    [InlineData("de", false)]
-    [InlineData("en", false)]
-    [InlineData("de", true)]
-    [InlineData("en", true)]
-    public async Task LiveAndHistoricalLootNamesUseExactItemColoursAcrossTheTableStatisticsAndHarvestBars(string language, bool live)
-    {
-        await using var f = new Fixture(language);
-        var session = Session() with { Status = live ? LootTrackerSessionStatus.Live : LootTrackerSessionStatus.Completed, EndedAt = live ? null : At };
-        var original = JsonSerializer.Serialize(session);
-        var html = await f.Render<LootTrackerView>(new()
-        {
-            [nameof(LootTrackerView.Snapshot)] = new LootTrackerSnapshot([session], At),
-            [nameof(LootTrackerView.IsExample)] = true, [nameof(LootTrackerView.ViewMode)] = LootTrackerViewMode.Mixed
-        });
-        AssertName(html, Items[0]); AssertName(html, Items[1]); AssertName(html, Items[2]); AssertNeutralName(html, Items[3].Name);
-        Assert.Contains("data-loot-id=\"Item:610530005\"", html);
-        Assert.Contains("data-loot-statistic=\"Item:610530005\"", html);
-        var harvest = Regex.Match(html, "<div class=\"lt-resource-bars\">.*?</section>", RegexOptions.Singleline).Value;
-        AssertName(harvest, Items[1]);
-        Assert.Equal(original, JsonSerializer.Serialize(session));
-    }
-
-    [Fact]
-    public async Task TimelineKeepsEachRecordedIdentityForMixedEventTextAndExactValueRows()
-    {
-        await using var f = new Fixture("en");
-        var session = Session(); var original = JsonSerializer.Serialize(session);
-        var events = LootTrackerTimeline.Events(session);
-        var drop = Assert.Single(events, row => row.Id == "drop");
-        Assert.Equal(Items.Select(row => row.Id), drop.Items.Select(row => row.Key));
-        Assert.Equal(Items.Select(row => row.Name), drop.Items.Select(row => row.Name));
-        Assert.Equal(Items.Select(row => row.Quantity), drop.Items.Select(row => row.Quantity));
-        Assert.Contains("Recorded rare name ×3", drop.Label);
-        Assert.Empty(Assert.Single(events, row => row.Id == "failure").Items);
-
-        var text = await f.Render<LootTrackerEventText>(new()
-        { [nameof(LootTrackerEventText.Items)] = drop.Items, [nameof(LootTrackerEventText.Text)] = drop.Label });
-        foreach (var item in Items.Take(3)) AssertName(text, item);
-        AssertNeutralName(text, Items[3].Name);
-        Assert.Contains("×3", WebUtility.HtmlDecode(text));
-
-        CapturedColourTimeline? timeline = null;
-        var root = await f.RenderRoot<CapturedColourTimeline>(new()
-        {
-            [nameof(LootTrackerSessionTimeline.Session)] = session,
-            [nameof(LootTrackerSessionTimeline.IsExample)] = true,
-            [nameof(CapturedColourTimeline.Captured)] = (Action<CapturedColourTimeline>)(value => timeline = value)
-        });
-        await f.InvokeTimeline(timeline!, "_lootOpen", true);
-        await f.InvokeTimeline(timeline!, "_exactOpen", true);
-        var markup = await f.Html(root);
-        var choices = Regex.Match(markup, "<ul class=\"lst-loot-list\">.*?</ul>", RegexOptions.Singleline).Value;
-        foreach (var item in Items.Take(3)) AssertName(choices, item);
-        var exact = Regex.Match(markup, "class=\"lst-exact\".*?</section>", RegexOptions.Singleline).Value;
-        foreach (var item in Items.Take(3)) AssertName(exact, item);
-        AssertNeutralName(exact, Items[3].Name);
-        Assert.Equal(original, JsonSerializer.Serialize(session));
-    }
-
-    [Theory]
     [InlineData("list")]
     [InlineData("card")]
     [InlineData("grid")]
@@ -228,12 +168,6 @@ public sealed class LootItemNameColorTests
                 { Origin = LootTrackerActivityOrigin.Lifeskill, GatherableId = 7001 }
         ]
     };
-    public sealed class CapturedColourTimeline : LootTrackerSessionTimeline
-    {
-        [Parameter] public Action<CapturedColourTimeline>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-        public Task RefreshNow() => InvokeAsync(StateHasChanged);
-    }
     private sealed class Clock : TimeProvider { public override DateTimeOffset GetUtcNow() => At; }
     private sealed class Fixture : IAsyncDisposable
     {
@@ -250,16 +184,6 @@ public sealed class LootItemNameColorTests
         public Task<HtmlRootComponent> RenderRoot<T>(Dictionary<string, object?> parameters) where T : IComponent =>
             _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<T>(ParameterView.FromDictionary(parameters)));
         public Task<string> Html(HtmlRootComponent root) => _renderer.Dispatcher.InvokeAsync(root.ToHtmlString);
-        public Task InvokeTimeline(CapturedColourTimeline timeline, string field, object value) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            typeof(LootTrackerSessionTimeline).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(timeline, value);
-            if (field == "_exactOpen")
-            {
-                var rows = typeof(LootTrackerSessionTimeline).GetMethod("ExactRows", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(timeline, null);
-                typeof(LootTrackerSessionTimeline).GetField("_exactRows", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(timeline, rows);
-            }
-            await timeline.RefreshNow();
-        });
         public async ValueTask DisposeAsync()
         { await _renderer.DisposeAsync(); await _provider.DisposeAsync(); UiText.Language = _previousLanguage; }
     }

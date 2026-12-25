@@ -4,15 +4,14 @@ using System.Drawing.Text;
 using System.Globalization;
 using Soulcrest.App.OverlayEditorKit;
 using Soulcrest.App.Services;
+using Soulcrest.Core.GenusInsight;
 
 namespace Soulcrest.App.Overlay;
 
-/// <summary>The approved nine-row sidebar, shared by the native HUD and offline placement previews.</summary>
+/// <summary>The freely placed nine-row sidebar, used when the overlay is not docked to the game's list, shared by the native HUD and offline placement previews.</summary>
 internal static class GenusInsightOverlayRenderer
 {
     internal const int BaseWidth = 340, BaseHeight = 510;
-    private static readonly Color[] RankColors = Enumerable.Range(1, GenusInsightOverlaySpectrum.RankCount)
-        .Select(rank => ColorTranslator.FromHtml(GenusInsightPresentation.RankColor((byte)rank))).ToArray();
     internal static double NormalizeScale(double scale) => double.IsFinite(scale) ? Math.Clamp(scale, .6, 2) : 1;
 
     internal static Bitmap Render(GenusInsightSnapshot snapshot, OverlayThemeDefinition? theme = null,
@@ -57,9 +56,8 @@ internal static class GenusInsightOverlayRenderer
             using var body = theme.Body(12);
             using var value = theme.Body(14, FontStyle.Bold);
             using var small = theme.Body(9);
-            using var tiny = theme.Body(7, FontStyle.Bold);
-            using var rangeLabel = theme.Body(8.5f, FontStyle.Bold);
-            using var number = theme.Body(10);
+            using var quality = theme.Body(17, FontStyle.Bold);
+            using var separator = new Pen(Color.FromArgb(46, theme.Secondary));
             using var primary = new SolidBrush(theme.Primary);
             using var muted = new SolidBrush(theme.Secondary);
             using var gold = new SolidBrush(theme.Gold);
@@ -78,64 +76,34 @@ internal static class GenusInsightOverlayRenderer
             graphics.DrawRectangle(border, 297, 14, 28, 27);
             Draw(graphics, preset, body, gold, new(297, 18, 28, 19), StringAlignment.Center);
 
-            const float trackLeft = 47, trackWidth = 272, labelPitch = 7, slotsHeight = 408;
-            var culture = Culture(language);
-            // A copy: GDI+ shares the generic format, so changing it would shift text of other overlays.
-            using var rangeFormat = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center };
-            var rows = Enumerable.Range(1, 9).Select(slotNumber =>
+            // Same reading as in the docked overlay: share of the best roll on the left, one common 0..best scale below the stat.
+            const float left = 72, right = 319, rowHeight = 408f / 9;
+            for (var slotNumber = 1; slotNumber <= 9; slotNumber++)
             {
+                var y = 72 + (slotNumber - 1) * rowHeight;
                 var matches = snapshot.ViewedBoard?.Slots.Where(slot => slot.Slot == slotNumber).ToArray() ?? [];
                 var slot = matches.Length == 1 ? matches[0] : new GenusInsightSlotView { Slot = (byte)slotNumber };
-                var spectrum = new GenusInsightOverlaySpectrum(slot);
-                var labels = spectrum.Labels(culture, trackWidth,
-                    text => graphics.MeasureString(text, rangeLabel, PointF.Empty, rangeFormat).Width);
-                var extraHeight = Math.Max(0, GenusInsightOverlaySpectrum.LabelRows(labels) - 2) * labelPitch;
-                return (Slot: slot, Spectrum: spectrum, Labels: labels, ExtraHeight: extraHeight);
-            }).ToArray();
-
-            var slotsState = graphics.Save();
-            graphics.TranslateTransform(0, 72);
-            graphics.ScaleTransform(1, slotsHeight / (slotsHeight + rows.Sum(row => row.ExtraHeight)));
-            var y = 0f;
-            foreach (var (slot, spectrum, labels, extraHeight) in rows)
-            {
-                var rowHeight = 45f + extraHeight;
                 var known = GenusInsightOverlaySpectrum.Confirmed(slot);
-                rowBrush.Color = known ? RankColors[slot.Rank!.Value - 1] : theme.Secondary;
-                if (slot.IsFavorite)
-                {
-                    using var favoriteFill = new SolidBrush(Color.FromArgb(20, theme.Gold));
-                    using var favoriteBorder = new Pen(Color.FromArgb(112, theme.Gold));
-                    graphics.FillRectangle(favoriteFill, 14, y, 312, rowHeight);
-                    graphics.DrawRectangle(favoriteBorder, 14.5f, y + .5f, 311, rowHeight - 1);
-                }
-                Draw(graphics, slot.Slot.ToString("00", CultureInfo.InvariantCulture), number, muted, new(21, y + 3, 20, 16));
+                graphics.DrawLine(separator, 14, y + rowHeight - 1, 326, y + rowHeight - 1);
+                rowBrush.Color = GenusInsightRollMeter.QualityColor(slot);
+                Draw(graphics, GenusInsightRollMeter.QualityText(slot), quality, rowBrush, new(8, y + 3, 56, 24), StringAlignment.Far);
+                if (slot.IsFavorite) Draw(graphics, "★", small, gold, new(40, y + 27, 22, 13), StringAlignment.Far);
+                rowBrush.Color = known ? GenusInsightRollMeter.RankColor(slot.Rank) : theme.Secondary;
                 var label = snapshot.OverlaySelectionPending ? "" : language == "de" ? slot.LabelDe : slot.LabelEn;
-                var max = ShowMax(slot);
-                Draw(graphics, label, body, rowBrush, new(47, y + 1, max ? 147 : 202, 19));
-                Draw(graphics, ValueText(slot, language), value, rowBrush, new(249, y, 52, 21), StringAlignment.Far);
-                if (slot.IsFavorite) Draw(graphics, "★", body, gold, new(305, y + 1, 16, 19), StringAlignment.Center);
-                if (max) Draw(graphics, "MAX ROLL!", tiny, gold, new(195, y + 5, 48, 11), StringAlignment.Far);
-                DrawSpectrum(graphics, new(trackLeft, y + 16, trackWidth, 12.75f), spectrum, theme, BaseWidth / (float)bounds.Width, rowBrush);
-                if (labels.Count > 0)
+                Draw(graphics, label, body, rowBrush, new(left - 2, y + 3, 190, 19));
+                Draw(graphics, ValueText(slot, language), value, primary, new(right - 60, y + 2, 62, 21), StringAlignment.Far);
+                GenusInsightRollMeter.DrawBar(graphics, new(left, y + 24, right - left, 5), slot);
+                if (known && slot.RarityOptions.FirstOrDefault(option => option.Rank == slot.Rank && option.StatId == slot.StatId) is { } own)
                 {
-                    foreach (var intervalLabel in labels)
+                    Draw(graphics, RangeText(own.Minimum, slot.Unit, language) + " – " + RangeText(own.Maximum, slot.Unit, language),
+                        small, muted, new(left - 2, y + 33, 120, 12));
+                    if (GenusInsightRollMeter.NextRarity(slot) is { } next)
                     {
-                        rowBrush.Color = RankColors[intervalLabel.Rank - 1];
-                        var x = trackLeft + (float)intervalLabel.Center * trackWidth;
-                        graphics.DrawString(intervalLabel.Text, rangeLabel, rowBrush,
-                            new PointF(x, y + 26.75f + intervalLabel.Row * labelPitch), rangeFormat);
+                        rowBrush.Color = GenusInsightRollMeter.RankColor(next.Rank);
+                        Draw(graphics, NextText(next, slot.Unit, language), small, rowBrush, new(right - 125, y + 33, 127, 12), StringAlignment.Far);
                     }
-                    if (slot.Unit == "Percent") Draw(graphics, "%", small, muted, new(23, y + 28, 17, 11), StringAlignment.Far);
                 }
-                else
-                {
-                    Draw(graphics, RangeText(slot.Minimum, slot.Unit, language), small, muted, new(47, y + 34, 90, 11));
-                    Draw(graphics, RangeText(slot.Maximum, slot.Unit, language), small, muted, new(229, y + 34, 90, 11), StringAlignment.Far);
-                }
-                y += slotsHeight / rows.Length + extraHeight;
             }
-            graphics.Restore(slotsState);
             var observed = snapshot.ObservedAt?.ToLocalTime().ToString("HH:mm:ss", Culture(language)) ?? "—";
             var status = snapshot.OverlaySelectionPending ? Text(language, "Bestätigung ausstehend", "Awaiting confirmation")
                 : Text(language, "Stand: ", "Updated: ") + observed;
@@ -145,57 +113,14 @@ internal static class GenusInsightOverlayRenderer
         finally { graphics.Restore(state); }
     }
 
-    private static void DrawSpectrum(Graphics graphics, RectangleF track, GenusInsightOverlaySpectrum spectrum,
-        OverlayThemeDefinition theme, float pixelWidth, SolidBrush brush)
-    {
-        brush.Color = Color.FromArgb(90, theme.Secondary);
-        graphics.FillRectangle(brush, RectangleF.Inflate(track, 1, 1));
-        brush.Color = theme.Surface;
-        graphics.FillRectangle(brush, track);
-
-        var laneHeight = track.Height / GenusInsightOverlaySpectrum.RankCount;
-        var stroke = Math.Min(track.Width, Math.Max(1, pixelWidth));
-        brush.Color = Color.FromArgb(28, theme.Secondary);
-        for (var lane = 0; lane < GenusInsightOverlaySpectrum.RankCount; lane++)
-        {
-            var top = track.Top + lane * laneHeight + .3f;
-            graphics.FillRectangle(brush, track.Left, top, track.Width, laneHeight - .6f);
-        }
-
-        brush.Color = theme.Secondary;
-        graphics.FillRectangle(brush, track.Left - stroke / 2, track.Bottom, stroke, 2);
-        graphics.FillRectangle(brush, track.Right - stroke / 2, track.Bottom, stroke, 2);
-
-        if (spectrum.Current is { } current)
-        {
-            var x = track.Left + (float)current * track.Width;
-            var markerWidth = Math.Max(1.8f, pixelWidth);
-            brush.Color = theme.Surface;
-            graphics.FillRectangle(brush, x - markerWidth / 2 - 1, track.Top - 1, markerWidth + 2, track.Height + 3);
-            brush.Color = theme.Primary;
-            graphics.FillRectangle(brush, x - markerWidth / 2, track.Top - 1, markerWidth, track.Height + 3);
-            graphics.FillPolygon(brush, new PointF[] { new(x - 3, track.Top - 2), new(x + 3, track.Top - 2), new(x, track.Top + 1) });
-            graphics.FillPolygon(brush, new PointF[] { new(x - 3, track.Bottom + 2), new(x + 3, track.Bottom + 2), new(x, track.Bottom - 1) });
-        }
-
-        // A point interval remains visible even when the current marker sits on it.
-        for (byte rank = 1; rank <= GenusInsightOverlaySpectrum.RankCount; rank++)
-        {
-            if (spectrum.Interval(rank) is not { } interval) continue;
-            var top = track.Top + (rank - 1) * laneHeight + .3f;
-            var start = Math.Min((float)interval.Start * track.Width, track.Width - stroke);
-            var width = Math.Max((float)(interval.End - interval.Start) * track.Width, stroke);
-            brush.Color = RankColors[rank - 1];
-            graphics.FillRectangle(brush, track.Left + start, top, width, laneHeight - .6f);
-        }
-    }
-
     internal static bool ShowMax(GenusInsightSlotView slot) => GenusInsightOverlaySpectrum.Confirmed(slot) && slot.IsMaxRoll && slot.Value == slot.Maximum;
     internal static string ValueText(GenusInsightSlotView slot, string language = "en") => !GenusInsightOverlaySpectrum.Confirmed(slot) ? "—"
         : slot.Unit == "Percent" ? decimal.Round(slot.Value!.Value, 1, MidpointRounding.ToEven).ToString("0.#", Culture(language)) + " %"
         : slot.Value!.Value.ToString("0.##", Culture(language));
     internal static string RangeText(decimal? value, string? unit, string language = "en") => value is { } number && unit is "Points" or "Percent"
         ? GenusInsightOverlaySpectrum.BoundaryText(number, Culture(language)) + (unit == "Percent" ? " %" : "") : "—";
+    internal static string NextText(GenusInsightOption next, string? unit, string language = "en") =>
+        "▸ " + GenusInsightOverlaySpectrum.BoundaryText(next.Minimum, Culture(language)) + "–" + RangeText(next.Maximum, unit, language).Replace(" %", "%");
     private static CultureInfo Culture(string language) => CultureInfo.GetCultureInfo(language == "de" ? "de-DE" : "en-US");
     private static string Text(string language, string de, string en) => language == "de" ? de : en;
     private static void Draw(Graphics graphics, string text, Font font, Brush brush, RectangleF bounds,

@@ -23,6 +23,7 @@ public sealed class GenusInsightOverlayForm : Form
     private int _refreshQueued;
     private long _sourceRevision, _presentedRevision;
     private double _scale;
+    private GenusMenuPlacement? _docked;
     private Point? _dragStart;
     private Corner _resizing;
     private Point _resizeFrom;
@@ -111,7 +112,7 @@ public sealed class GenusInsightOverlayForm : Form
     {
         _altInteractionRequested = enabled;
         if (!enabled) _blockAltUntilRelease = false;
-        enabled = Eligible && _presentationAllowed && (_manualInteraction || enabled && !_blockAltUntilRelease);
+        enabled = Eligible && _docked is null && _presentationAllowed && (_manualInteraction || enabled && !_blockAltUntilRelease);
         if (_lockButton.Locked != !enabled) _lockButton.SetLocked(!enabled);
         if (_locked == !enabled) return;
         _locked = !enabled;
@@ -123,12 +124,12 @@ public sealed class GenusInsightOverlayForm : Form
     internal void ToggleManualInteractionFromHotkey() => SetManualInteraction(!_manualInteraction);
     private void SetManualInteraction(bool enabled)
     {
-        _manualInteraction = enabled && Eligible && _presentationAllowed;
+        _manualInteraction = enabled && Eligible && _docked is null && _presentationAllowed;
         var alt = _altInteractionRequested || OverlayInteraction.IsAltHeld;
         _blockAltUntilRelease = !enabled && alt;
         SetInteractionEnabled(alt);
     }
-    private bool InteractionAllowed => Eligible && _presentationAllowed
+    private bool InteractionAllowed => Eligible && _docked is null && _presentationAllowed
         && (_manualInteraction || !_blockAltUntilRelease && OverlayInteraction.IsAltHeld);
 
     protected override void SetVisibleCore(bool value)
@@ -201,8 +202,20 @@ public sealed class GenusInsightOverlayForm : Form
         }
         finally { _refreshing = false; }
     }
+    /// <summary>The game's list decides place and size; without a known list the freely placed panel remains.</summary>
+    internal GenusMenuPlacement? Docked => _docked;
+    private void SetDocked(GenusMenuPlacement? placement)
+    {
+        if (_docked == placement) return;
+        var wasDocked = _docked is not null;
+        _docked = placement;
+        if (placement is not null) { CancelGesture(); _manualInteraction = false; SetInteractionEnabled(false); }
+        if (wasDocked != placement is not null) _lockButton.RefreshTarget();
+        ApplyGeometry();
+    }
     private void ApplyGeometry()
     {
+        if (_docked is { } placement) { Bounds = GenusInsightDockedRenderer.Bounds(placement); return; }
         var layout = OverlayRegistry.ReadLayout(_settings.Current, "genus-insight");
         _scale = GenusInsightOverlayRenderer.NormalizeScale(layout.Scale);
         ApplySize();
@@ -210,7 +223,7 @@ public sealed class GenusInsightOverlayForm : Form
     }
     private void ApplySize() => Size = new((int)Math.Round(GenusInsightOverlayRenderer.BaseWidth * _scale),
         (int)Math.Round(GenusInsightOverlayRenderer.BaseHeight * _scale));
-    private Rectangle LockBounds() => Rectangle.Round(new RectangleF((float)(305 * _scale), (float)(47 * _scale),
+    private Rectangle LockBounds() => _docked is not null ? Rectangle.Empty : Rectangle.Round(new RectangleF((float)(305 * _scale), (float)(47 * _scale),
         (float)(18 * _scale), (float)(18 * _scale)));
     private void ApplyCaptureVisibility()
     {
@@ -245,7 +258,13 @@ public sealed class GenusInsightOverlayForm : Form
             var snapshot = _read();
             if (!GenusInsightOverlayContent.Available(snapshot)
                 && !(snapshot.OverlaySelectionPending && CanKeepVisible(snapshot))) { HideFrame(); return; }
-            using var image = GenusInsightOverlayRenderer.Render(snapshot, _theme, _scale, _settings.Current.LootNameLanguage, _icons);
+            var placement = _settings.Current.GenusInsightOverlayDocked ? snapshot.MenuPlacement : null;
+            // The other tab of the game shows a different list in the same place.
+            if (placement is { RollListShown: false }) { HideFrame(); return; }
+            SetDocked(placement);
+            using var image = placement is not null
+                ? GenusInsightDockedRenderer.Render(snapshot, placement, _settings.Current.LootNameLanguage, _settings.Current.GenusInsightOverlayWishes)
+                : GenusInsightOverlayRenderer.Render(snapshot, _theme, _scale, _settings.Current.LootNameLanguage, _icons);
             if (!CheckFrame(snapshot, revision)) return;
             if (!LayeredOverlayPresenter.Present(this, image)) { HideFrame(); return; }
             if (!CheckFrame(snapshot, revision)) return;
@@ -275,6 +294,7 @@ public sealed class GenusInsightOverlayForm : Form
     private static bool SameFrame(GenusInsightSnapshot expected, GenusInsightSnapshot current) =>
         SameBinding(expected, current) && expected.Sequence == current.Sequence && expected.SelectedGenus == current.SelectedGenus
         && expected.ViewedPreset == current.ViewedPreset && expected.ObservedAt == current.ObservedAt
+        && expected.MenuPlacement == current.MenuPlacement && ReferenceEquals(expected.OverlayWishes, current.OverlayWishes)
         && (expected.OverlaySelectionPending ? current.OverlaySelectionPending
             : GenusInsightOverlayContent.Available(current) && expected.ViewedBoard is { } first && current.ViewedBoard is { } second
                 && first.Genus == second.Genus && first.Level == second.Level && first.Slots.SequenceEqual(second.Slots));

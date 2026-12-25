@@ -211,9 +211,8 @@ public sealed class AbyssSessionMarkerTests
         Assert.Equal(2, session.ItemCount);
         var visit = Assert.Single(session.GatherVisits);
         Assert.Equal((100d, 200d), (visit.OriginalX, visit.OriginalY));
-        var marker = Assert.Single(LootTrackerSessionMarkers.All(session));
-        Assert.Equal(LootTrackerSessionMarkerKind.Gathering, marker.Kind);
-        var reward = Assert.Single(marker.Items);
+        var fact = Assert.Single(session.TimelineEvents, row => row.Kind == LootTrackerTimelineEventKind.HarvestSuccess);
+        var reward = Assert.Single(fact.Loot);
         Assert.Equal("Item:210350009", reward.Id); Assert.Equal(2, reward.Quantity);
         Assert.False(f.Service.StatusIsError);
     }

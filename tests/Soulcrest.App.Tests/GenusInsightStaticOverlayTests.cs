@@ -323,6 +323,34 @@ public sealed class GenusInsightStaticOverlayTests
         Assert.True(panel.Locked);
     });
 
+    [Fact]
+    public Task DockedOverlayFollowsTheGameListAndReturnsToTheSavedFreePanel() => RunSta(() =>
+    {
+        using var fixture = new Fixture();
+        var placement = new GenusMenuPlacement(new(-30000, -30000, 2560, 1440), .9375, true);
+        fixture.Snapshot = Example with { MenuPlacement = placement };
+        using var panel = fixture.Panel();
+        panel.Start();
+        Assert.True(panel.Visible);
+        Assert.Equal(GenusInsightDockedRenderer.Bounds(placement), panel.Bounds);
+        panel.ToggleManualInteractionFromHotkey();
+        Assert.True(panel.Locked);
+        fixture.Snapshot = fixture.Snapshot with { MenuPlacement = placement with { UiScale = 1.25 } };
+        panel.ApplySettings();
+        Assert.Equal(GenusInsightDockedRenderer.Bounds(placement with { UiScale = 1.25 }), panel.Bounds);
+        fixture.Snapshot = fixture.Snapshot with { MenuPlacement = placement with { RollListShown = false } };
+        panel.ApplySettings();
+        Assert.False(panel.Visible);
+        fixture.Snapshot = fixture.Snapshot with { MenuPlacement = placement };
+        panel.ApplySettings();
+        Assert.True(panel.Visible);
+        fixture.Settings.Current.GenusInsightOverlayDocked = false;
+        panel.ApplySettings();
+        Assert.Equal(new Rectangle(-30000, -30000, 340, 510), panel.Bounds);
+        panel.ToggleManualInteractionFromHotkey();
+        Assert.False(panel.Locked);
+    });
+
     private static long ImageHash(Bitmap image)
     {
         var hash = 17L;

@@ -109,7 +109,7 @@ public sealed class PetDungeonMapService
         return relative =>
         {
             if (directory is null || !hashes.TryGetValue(relative, out var expected)
-                || !LootTrackerRouteMapPreview.TileExists(directory, relative)) return false;
+                || !MapTileManifest.TileExists(directory, relative)) return false;
             try
             {
                 var path = Path.Combine(directory, relative.Replace('/', Path.DirectorySeparatorChar));

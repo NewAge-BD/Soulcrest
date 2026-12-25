@@ -1,0 +1,33 @@
+@* One farmed item as in a game inventory: original icon, quantity and grade colour; Compact hides the name. *@
+<span class="loot-tile @(Compact ? "compact" : "")" style="@Grade" data-loot-id="@Item.Id" title="@(Name + " × " + Quantity)">
+    <span class="loot-tile-icon">
+        @if (MonsterLootIconCatalog.Default.DropAsset(Item.Id) is { } icon)
+        {
+            <img src="@icon" width="44" height="44" alt="" loading="lazy" />
+        }
+        else
+        {
+            <span class="loot-tile-unknown" aria-hidden="true">?</span>
+        }
+        @if (Compact) { <b aria-hidden="true">@Short</b> }
+    </span>
+    @if (Compact)
+    {
+        <span class="visually-hidden">@Name × @Quantity</span>
+    }
+    else
+    {
+        <span class="loot-tile-text"><b>@Quantity</b><ItemName DropKey="@Item.Id" Text="@Name" /></span>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public LootTrackerLoot Item { get; set; } = null!;
+    [Parameter] public bool Compact { get; set; }
+
+    private string Name => OverlayEditorKit.OverlayEditorPresentation.LootName(Item.Id, Item.Name, UiText.Language);
+    private string Quantity => Item.Quantity.ToString("N0", LootTrackerSimpleView.Culture);
+    /// <summary>The small badge has room for four characters; the exact amount stays in the tooltip.</summary>
+    private string Short => LootTrackerSimpleView.Short(Item.Quantity);
+    private string? Grade => ItemNamePresentation.ForDropKey(Item.Id).CssColor is { } color ? "--grade:" + color : null;
+}

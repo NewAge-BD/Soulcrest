@@ -456,7 +456,12 @@ Spielerfund, unabhängig von Follow-/Progressionsschaltern. Diese steuern weiter
 und Wegführung. Manuelles Browsen bleibt bis zum nächsten tatsächlichen Netzwerk-Kartenwechsel erhalten.
 Erneutes Own derselben nativen Karte sowie reine Inhaltsverfeinerungen erzwingen keinen Wechsel.
 
-## Loot-Sessions: Statistik und synchroner Replay (2026-10-27)
+## Loot-Sessions: gemeinsame Aufzeichnung (2026-10-27)
+
+Der Loot-Tab zeigt seit dem 25.12.2026 nur noch `LootTrackerPresentation.ItemTotals` und die letzten Sessions
+(`LootTrackerSimpleView`). Replay, Timeline, Statistik, Laufwegkarte, Routenübernahme und die hochfrequente Positionsspur
+sind entfernt und stehen im Git-Tag `archiv/loot-tracker-tab`. Die Sessionaufzeichnung schreibt ihre Fakten unverändert
+weiter, weil die Overlays sie nutzen. Alte `positions-v1.bin`-Dateien bleiben liegen, bis ihre Session gelöscht wird.
 
 `UnifiedLootTrackerService` ist der einzige aktive Writer für neue Loot-Sessions.
 Er serialisiert die bestehenden qualifizierten Farm-, Kina-, Sammel- und Abyss-Fakten
@@ -512,43 +517,14 @@ von der Sessionlöschung und liefern keine nachgetragenen Sessionereignisse.
 
 Frische Positionsfakten werden nach Karten-/Bindungs-/Beobachtungslücken segmentiert.
 Open-World-Bewegung seit dem letzten positiven Loot bleibt vorläufig; Pause, Ende
-und Recovery verwerfen unproduktiven Nachlauf. Der hochfrequente Recorder puffert
-höchstens 4.096 Proben und 20 Sekunden bis zur persistierten Beutebuchung. Pufferverluste
-erzeugen echte Lücken. `SessionPaused` und `StartsAfterPause` trennen HF-/Fallbackspuren
-ohne durchgezogene oder geschätzte Verbindung über die Pause. Bewegung verlängert
-keinen Timeout. Der Replay
-zeigt den beobachteten Weg; die Kartenübernahme verwendet ausschließlich die aus
-bestätigten Lifeskill-Sammelstellen gebildete optimierte Route, keine Laufspur,
-Kampfpositionen oder Monsterdropstellen.
+und Recovery verwerfen unproduktiven Nachlauf. `StartsAfterPause` trennt die Wegabschnitte
+vor und nach einer Pause. Bewegung verlängert keinen Timeout.
 
-Die gemeinsame Replayachse ist die gespeicherte monotone Sessiondauer; außerhalb
+Die Zeitachse der Fakten ist die gespeicherte monotone Sessiondauer; außerhalb
 des Abyss wird das gesamte Intervall zwischen letztem Gewinn und Wiederaufnahme nach
 einer Pause abgezogen. Ursprüngliche UTC-Faktzeiten bleiben unverändert erhalten.
-Zukunft
-wird am Playhead entfernt, fehlende Zeiten liefern keine synchrone Position. Karte und
-Spielerpunkt folgen nur bestätigten Positionen; nach einer Beobachtungslücke bleibt die
-Kamera am letzten Ort und der frische Spielerpunkt erlischt. Punkte-Stufen, Gegnergrade,
-Walletbestand, Farm-Cap und Sessioneinkommen bleiben getrennte Größen.
-
-Nutzerergänzung 2026-10-27: Gelaufene Route und Session-Timeline bilden ein
-zusammenhängendes Replay-Modul mit gemeinsamer Mediensteuerung: Abspielen/Pause,
-Vorwärts-/Rückwärtswiedergabe, Zehn-Sekunden-Sprünge sowie Anfang/aktuelles Ende.
-Geschwindigkeiten 0,25x, 0,5x, 1x, 2x, 4x und 8x; Start mit 1x. Wiedergabezustand
-und Tempo bleiben lokal im geöffneten Modul, Sessionwechsel pausiert und setzt
-zurück. Die monotone Wiedergabeuhr verändert ausschließlich den Playhead,
-keine Statistik, gespeicherten Ereignisse oder Sessiontimer.
-
-Nutzerergänzung 2026-10-27: Routenmarker zeigen die Originalicons ihrer tatsächlich
-zugeordneten Beute mit der Katalog-Seltenheitsfarbe und bestätigten Mengen. Ernten
-werden nur über ihre exakte Sammelstellenidentität zusammengefasst, Drops nur an
-identischen gespeicherten Kartenkoordinaten. Der Playhead begrenzt Icons, Mengen
-und Besuchszeiten gemeinsam. Neue Drop-Fakten speichern die bereits qualifizierte
-frische Minimap-Position optional atomar mit der Beute; historische oder unplatzierte
-Beute erhält keine nachträglich geschätzte Position. Killmarker zeigen wahlweise
-das eingefrorene Gegner-Rang- oder Klassenicon, ausgegraut mit Totenkopf. Die globale
-Auswahl bleibt gespeichert, unabhängig von Replayartefakt und Playhead; fehlende
-Gegnermetadaten verwenden einen neutralen Platzhalter mit Totenkopf. Das Laden
-alter Journale und Replayartefakte ohne Drop-Position bleibt kompatibel.
+Punkte-Stufen, Gegnergrade, Walletbestand, Farm-Cap und Sessioneinkommen bleiben getrennte Größen.
+Neue Drop-Fakten speichern die qualifizierte frische Minimap-Position optional atomar mit der Beute.
 
 ### Gemeinsame Lebensdauer und Overlay-Publikation
 
@@ -571,7 +547,7 @@ Die automatische Kleinsessionbereinigung läuft serialisiert im selben Worker un
 lässt wartende Lootbefehle vor. Standard ist eine gespeicherte Itemmengenschwelle von
 20; 0 schaltet sie ab. Abgeschlossene/unterbrochene Nicht-Abyss-Sessions darunter
 werden einschließlich alter Historie über den vorhandenen Löschpfad entfernt, mit
-Replayende, Tombstone und Bewertungsabbruch. Live-/pausierte Sessions, unbekannte
+Tombstone und Bewertungsabbruch. Live-/pausierte Sessions, unbekannte
 Itemmengen und beschädigt gelesene Historie bleiben geschützt. Einstellungen werden
 unter dem Speicherschloss gelesen; ein fehlgeschlagener Settings-Save kann keine
 vorübergehende Löschfreigabe erteilen. Fehler werden sichtbar, ohne Tick-IO-Schleife.

@@ -186,34 +186,13 @@ public sealed class ExchangeMarketUiTests
     [Theory]
     [InlineData("de")]
     [InlineData("en")]
-    public async Task FrozenMarketValuesShowCoverageAndEquipmentReferenceSeparatelyFromWalletKina(string language)
+    public async Task TheTabOffersMarketSettingsAndTheOverlayKeepsRoomForFrozenValues(string language)
     {
         await using var fixture = new Fixture(language);
         var summary = Summary();
-        var session = new LootTrackerSession
+        var html = await fixture.Render<LootTrackerSettingsPanel>(new()
         {
-            Id = "synthetic-exchange-session", Kind = LootTrackerSessionKind.Grind, Status = LootTrackerSessionStatus.Live,
-            Character = new(FirstProfile, "Synthetic profile A"), Location = "Synthetic field", StartedAt = At.AddMinutes(-40),
-            Elapsed = TimeSpan.FromMinutes(40), KinaUnbound = 12_345, ItemCount = 43, SoulCount = 0,
-            Loot = [new("Item:999001", "Synthetic material", LootTrackerLootKind.Item, 40),
-                new("Item:210230006", "Synthetic equipment", LootTrackerLootKind.Item, 1),
-                new("Item:999002", "Synthetic unknown", LootTrackerLootKind.Item, 2)]
-        };
-        ExchangeLootValuationSummary Row(LootTrackerSession _, LootTrackerLoot row) => row.Id switch
-        {
-            "Item:999001" => summary with { NetKina = 3_520, GrossKina = 4_000, ReferenceRows = 0, ReferenceGrossKina = null, ReferenceNetKina = null, ReferenceOnly = false },
-            "Item:210230006" => summary with { NetKina = 132_000, GrossKina = 150_000, EligibleRows = 1, PricedRows = 1, PendingRows = 0 },
-            _ => new(null, null, 0, 1, 1, false, 1, false, null, null),
-        };
-        var html = await fixture.Render<LootTrackerView>(new()
-        {
-            [nameof(LootTrackerView.Snapshot)] = new LootTrackerSnapshot([session], At),
-            [nameof(LootTrackerView.SourceAvailable)] = true,
-            [nameof(LootTrackerView.ViewMode)] = LootTrackerViewMode.Pve,
-            [nameof(LootTrackerView.ExchangeSessionSummary)] = (Func<LootTrackerSession, ExchangeLootValuationSummary>)(_ => summary),
-            [nameof(LootTrackerView.ExchangeRowSummary)] = (Func<LootTrackerSession, LootTrackerLoot, ExchangeLootValuationSummary>)Row,
-            [nameof(LootTrackerView.ExchangeDaySummary)] = (Func<IEnumerable<LootTrackerSession>, ExchangeLootValuationSummary>)(_ => summary),
-            [nameof(LootTrackerView.MarketSettingsContent)] = (RenderFragment)(builder =>
+            [nameof(LootTrackerSettingsPanel.MarketContent)] = (RenderFragment)(builder =>
             {
                 builder.OpenComponent<ExchangeMarketSettings>(0);
                 builder.AddAttribute(1, nameof(ExchangeMarketSettings.Profiles), new (string Id, string Name)[] { (FirstProfile, "Synthetic profile A") });
@@ -222,19 +201,8 @@ public sealed class ExchangeMarketUiTests
                 builder.CloseComponent();
             }),
         });
-        Assert.Contains("data-testid=\"exchange-net-kina\">" + ExchangeMarketPresentation.Amount(135_520), html);
-        Assert.Contains("data-testid=\"kina-total\">" + ExchangeMarketPresentation.Amount(12_345), html);
-        Assert.Contains("data-exchange-loot-id=\"Item:999002\"", html);
-        Assert.Contains("data-testid=\"exchange-reference-value\"", html);
-        Assert.Contains("data-testid=\"exchange-tradeability-note\"", html);
-        Assert.Contains(ExchangeMarketPresentation.TradeabilityHint, WebUtility.HtmlDecode(html));
-        Assert.DoesNotContain("data-testid=\"market-summary\"", html);
-        Assert.Contains(ExchangeMarketPresentation.Amount(132_000), html);
-        Assert.Contains(ExchangeMarketPresentation.Coverage(summary), WebUtility.HtmlDecode(html));
-        Assert.Contains(ExchangeMarketPresentation.QuantityCoverage(summary), WebUtility.HtmlDecode(html));
-        Assert.Contains(ExchangeMarketPresentation.Basis(summary.Bases[0]), WebUtility.HtmlDecode(html));
+        Assert.Contains("exchange-market-load-servers", html);
         Assert.Contains("https://aion2.exchange", html);
-        Assert.Equal(12_345, session.KinaUnbound);
         var overlay = Overlay(summary);
         Assert.Equal(96, LootOverlayRenderer.DropsTopFor(overlay) - LootOverlayRenderer.DropsTopFor(overlay with { ExchangeMarketDisplay = false }));
         using var png = LootOverlayRenderer.RenderBitmap(overlay, OverlayThemeDefinition.DefaultId);
@@ -242,7 +210,7 @@ public sealed class ExchangeMarketUiTests
         if (Environment.GetEnvironmentVariable("SOULCREST_EXCHANGE_PREVIEW") is { Length: > 0 } output)
         {
             Directory.CreateDirectory(output);
-            var css = ReadCss("app.css") + ReadCss("loot-tracker.css") + ReadCss("loot-session-timeline.css");
+            var css = ReadCss("app.css") + ReadCss("loot-tracker.css");
             await File.WriteAllTextAsync(Path.Combine(output, "loot-exchange-" + language + ".html"),
                 "<!doctype html><html lang=\"" + language + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><style>" + css + "</style></head><body>" + html + "</body></html>");
             png.Save(Path.Combine(output, "loot-overlay-exchange-" + language + ".png"), ImageFormat.Png);
@@ -291,7 +259,7 @@ public sealed class ExchangeMarketUiTests
         {
             File.Delete(AppPaths.SettingsFile);
             _services = new ServiceCollection().AddLogging().AddSingleton<SettingsService>().AddSingleton<UiState>().BuildServiceProvider();
-            Settings.Current.UiLanguage = language; Settings.Current.LootTrackerHideSmallSessions = false; UiText.Language = language;
+            Settings.Current.UiLanguage = language; UiText.Language = language;
             _renderer = new(_services, _services.GetRequiredService<ILoggerFactory>());
         }
         public Task<string> Render<T>(Dictionary<string, object?> values) where T : IComponent => _renderer.Dispatcher.InvokeAsync(async () =>

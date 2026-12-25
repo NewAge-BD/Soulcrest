@@ -97,7 +97,8 @@ public sealed class UnifiedLootSessionStore
         }
     }
 
-    internal UnifiedLootStoreRead Read()
+    /// <summary>Reads the whole history; closing the app cancels it instead of waiting for gigabytes of journals.</summary>
+    internal UnifiedLootStoreRead Read(CancellationToken cancellation = default)
     {
         lock (_gate)
         {
@@ -109,11 +110,12 @@ public sealed class UnifiedLootSessionStore
             {
                 var id = Path.GetFileName(directory);
                 if (!ValidId(id)) continue;
+                cancellation.ThrowIfCancellationRequested();
                 Cursor? cursor = null; var damaged = false;
                 try
                 {
                     ValidateLocalPath(directory);
-                    cursor = ReadJournal(id, directory, issues, out damaged);
+                    cursor = ReadJournal(id, directory, issues, out damaged, cancellation);
                     if (cursor is not null) damaged |= CheckCheckpoint(id, directory, cursor.Sequence, issues);
                 }
                 catch (Exception error) when (IsStorageError(error))
@@ -157,7 +159,28 @@ public sealed class UnifiedLootSessionStore
         return cursor;
     }
 
-    private static Cursor? ReadJournal(string id, string directory, ICollection<string> issues, out bool damaged)
+    /// <summary>
+    /// The store validated every record in full before committing it. Repeating that for the complete session after
+    /// each record made reading quadratic (minutes for long sessions, 2026-12-25). The deltas are therefore joined
+    /// first and the final state is validated in full; any doubt repeats the strict record-by-record reading, which
+    /// alone decides about the last valid prefix of a damaged journal.
+    /// </summary>
+    private static Cursor? ReadJournal(string id, string directory, ICollection<string> issues, out bool damaged,
+        CancellationToken cancellation = default)
+    {
+        var found = new List<string>();
+        try
+        {
+            var joined = ReadJournal(id, directory, found, out damaged, strict: false, cancellation);
+            foreach (var issue in found) issues.Add(issue);
+            return joined;
+        }
+        catch (Exception error) when (IsStorageError(error))
+        { return ReadJournal(id, directory, issues, out damaged, strict: true, cancellation); }
+    }
+
+    private static Cursor? ReadJournal(string id, string directory, ICollection<string> issues, out bool damaged, bool strict,
+        CancellationToken cancellation)
     {
         damaged = false;
         var path = Path.Combine(directory, "events-0001.jsonl"); ValidateLocalPath(path);
@@ -165,6 +188,7 @@ public sealed class UnifiedLootSessionStore
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 8192, FileOptions.SequentialScan);
         var buffer = new byte[8192]; var line = new ArrayBufferWriter<byte>();
         Cursor? result = null; long consumed = 0; int count;
+        var joined = strict ? null : new JoinedDeltas();
         try
         {
             while ((count = stream.Read(buffer)) > 0)
@@ -175,12 +199,13 @@ public sealed class UnifiedLootSessionStore
                     var rest = buffer.AsSpan(offset, count - offset); var newline = rest.IndexOf((byte)'\n');
                     var length = newline < 0 ? rest.Length : newline;
                     if (line.WrittenCount + length + 1 > MaximumRecordBytes)
-                    { issues.Add("unified-journal-record-size-limit"); damaged = true; return result; }
+                    { issues.Add("unified-journal-record-size-limit"); damaged = true; return Complete(result, joined); }
                     line.Write(rest[..length]); offset += length;
                     if (newline < 0) continue;
+                    cancellation.ThrowIfCancellationRequested();
                     offset++; consumed += line.WrittenCount + 1L;
                     if (consumed > MaximumSessionBytes || (result?.Sequence ?? 0) >= MaximumSessionRecords)
-                    { issues.Add("unified-journal-session-limit"); damaged = true; return result; }
+                    { issues.Add("unified-journal-session-limit"); damaged = true; return Complete(result, joined); }
                     using var json = JsonDocument.Parse(Utf8.GetString(line.WrittenSpan), new JsonDocumentOptions { MaxDepth = 32 });
                     RejectDuplicateProperties(json.RootElement);
                     var entry = json.RootElement.Deserialize<JournalEntry>(Options);
@@ -203,6 +228,15 @@ public sealed class UnifiedLootSessionStore
                             throw new InvalidDataException("Missing or duplicated unified income delta.");
                         snapshot = snapshot with { MinuteIncome = ApplyIncomeChange(result?.Snapshot.MinuteIncome ?? [], income) };
                     }
+                    if (joined is not null)
+                    {
+                        // Header, loot and transition of every record; the joined facts follow in Complete.
+                        ValidateRecord(snapshot);
+                        if (result is not null) ValidateTransition(result.Snapshot, snapshot);
+                        joined.Add(result?.Snapshot, snapshot, timeline, combat, harvest, delta);
+                        result = new(entry.Sequence, consumed, snapshot) { SchemaVersion = entry.SchemaVersion }; line.Clear();
+                        continue;
+                    }
                     snapshot = snapshot with
                     {
                         TimelineEvents = (result?.Snapshot.TimelineEvents ?? []).AddRange(timeline),
@@ -218,9 +252,72 @@ public sealed class UnifiedLootSessionStore
             }
             if (line.WrittenCount > 0) { issues.Add("incomplete-unified-journal-tail"); damaged = true; }
         }
-        catch (Exception error) when (IsStorageError(error))
+        catch (Exception error) when (strict && IsStorageError(error))
         { issues.Add("invalid-unified-journal-record"); damaged = true; }
-        return result;
+        return Complete(result, joined);
+    }
+
+    private static Cursor? Complete(Cursor? result, JoinedDeltas? joined)
+    {
+        if (result is null || joined is null) return result;
+        var snapshot = joined.ApplyTo(result.Snapshot);
+        ValidateSnapshot(snapshot);
+        return result with { Snapshot = snapshot };
+    }
+
+    /// <summary>Collects the append-only deltas of one journal without copying the facts already read.</summary>
+    private sealed class JoinedDeltas
+    {
+        private readonly ImmutableArray<LootTrackerTimelineEvent>.Builder _timeline = ImmutableArray.CreateBuilder<LootTrackerTimelineEvent>();
+        private readonly ImmutableArray<LootTrackerCombatEvent>.Builder _combat = ImmutableArray.CreateBuilder<LootTrackerCombatEvent>();
+        private readonly ImmutableArray<LootTrackerGatherVisit>.Builder _harvest = ImmutableArray.CreateBuilder<LootTrackerGatherVisit>();
+        private readonly List<LootTrackerRouteSegment> _segments = [];
+        /// <summary>Points of the last segment, the only one that still grows.</summary>
+        private readonly ImmutableArray<LootTrackerRoutePoint>.Builder _points = ImmutableArray.CreateBuilder<LootTrackerRoutePoint>();
+
+        public void Add(LootTrackerSession? previous, LootTrackerSession next, ImmutableArray<LootTrackerTimelineEvent> timeline,
+            ImmutableArray<LootTrackerCombatEvent> combat, ImmutableArray<LootTrackerGatherVisit> harvest, RouteDelta route)
+        {
+            // A shortened route is only valid against both complete states.
+            var before = route.Replace && previous is not null ? ApplyTo(previous) : null;
+            _timeline.AddRange(timeline); _combat.AddRange(combat); _harvest.AddRange(harvest);
+            if (route.Replace)
+            {
+                SetRoute(ApplyRouteChange(before, ApplyTo(next), route));
+                return;
+            }
+            if (route.LastSegmentPoints.IsDefault || route.Segments.IsDefault || route.ExistingSegments != _segments.Count
+                || _segments.Count == 0 && !route.LastSegmentPoints.IsEmpty)
+                throw new InvalidDataException("Route delta does not match its prefix.");
+            _points.AddRange(route.LastSegmentPoints);
+            foreach (var segment in route.Segments) AddSegment(segment);
+        }
+
+        public LootTrackerSession ApplyTo(LootTrackerSession session)
+        {
+            CloseSegment();
+            return session with { TimelineEvents = _timeline.ToImmutable(), CombatEvents = _combat.ToImmutable(),
+                GatherVisits = _harvest.ToImmutable(), RouteSegments = [.. _segments] };
+        }
+
+        private void SetRoute(ImmutableArray<LootTrackerRouteSegment> route)
+        {
+            _segments.Clear(); _points.Clear();
+            foreach (var segment in route) AddSegment(segment);
+        }
+
+        private void AddSegment(LootTrackerRouteSegment segment)
+        {
+            if (segment is null || segment.Points.IsDefault) throw new InvalidDataException("Invalid session route.");
+            CloseSegment();
+            _segments.Add(segment); _points.Clear(); _points.AddRange(segment.Points);
+        }
+
+        private void CloseSegment()
+        {
+            if (_segments.Count > 0 && _segments[^1].Points.Length != _points.Count)
+                _segments[^1] = _segments[^1] with { Points = _points.ToImmutable() };
+        }
     }
 
     private static bool CheckCheckpoint(string id, string directory, long sequence, ICollection<string> issues)
@@ -360,9 +457,15 @@ public sealed class UnifiedLootSessionStore
 
     private static void ValidateSnapshot(LootTrackerSession session)
     {
+        ValidateRecord(session);
+        ValidateFacts(session);
+    }
+
+    /// <summary>Metadata, totals, loot, monsters and minute income: everything a journal record carries in full.</summary>
+    private static void ValidateRecord(LootTrackerSession session)
+    {
         if (!ValidId(session.Id) || session.Kind is not (LootTrackerSessionKind.Mixed or LootTrackerSessionKind.Abyss)
             || session.UnifiedVersion != 1 || session.TimelineVersion != 1
-            || session.ProjectionViewMode is not null || session.ProjectionLimited
             || !Enum.IsDefined(session.Status) || !Enum.IsDefined(session.Mode)
             || session.IsPaused && (session.Kind != LootTrackerSessionKind.Mixed || session.Status != LootTrackerSessionStatus.Live)
             || (session.Mode != LootTrackerSessionMode.Normal && session.Kind != LootTrackerSessionKind.Mixed)
@@ -395,6 +498,15 @@ public sealed class UnifiedLootSessionStore
                 throw new InvalidDataException("Invalid session loot.");
         foreach (var mob in session.Mobs)
             if (mob is null || !Text(mob.Id, 256) || !Text(mob.Name, 1024) || mob.Count < 0) throw new InvalidDataException("Invalid session monster.");
+        foreach (var bin in session.MinuteIncome)
+            if (bin is null || bin.Minute < 0 || bin.KinaBound < 0 || bin.KinaUnbound < 0
+                || bin.AbyssPoints < 0 || bin.RankPointsGained < 0 || bin.RankPointsLost < 0)
+                throw new InvalidDataException("Invalid income bin.");
+    }
+
+    /// <summary>Route, combat, gathering and timeline facts and that the totals equal them.</summary>
+    private static void ValidateFacts(LootTrackerSession session)
+    {
         foreach (var segment in session.RouteSegments)
         {
             if (segment is null || !Text(segment.MapId, 256) || !Text(segment.MapName, 1024, true) || segment.Points.IsDefault
@@ -433,10 +545,6 @@ public sealed class UnifiedLootSessionStore
                 throw new InvalidDataException("Invalid Abyss harvesting marker.");
         ValidateTimeline(session);
         ValidateTotals(session);
-        foreach (var bin in session.MinuteIncome)
-            if (bin is null || bin.Minute < 0 || bin.KinaBound < 0 || bin.KinaUnbound < 0
-                || bin.AbyssPoints < 0 || bin.RankPointsGained < 0 || bin.RankPointsLost < 0)
-                throw new InvalidDataException("Invalid income bin.");
     }
 
     private static void ValidateTimeline(LootTrackerSession session)

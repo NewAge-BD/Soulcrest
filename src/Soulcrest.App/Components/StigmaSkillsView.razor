@@ -36,7 +36,7 @@
         <div class="sp-target" title="@T("Leer gilt die Stufe deines Charakters.")">
             <label for="@($"stigma-{id}")">@T("Ziellevel")</label>
             <button type="button" disabled="@(level <= 0)" aria-label="@(name + ": " + T("Level senken"))" @onclick="() => Draft.SetStigma(id, level - 1)">−</button>
-            <input @key="@((target, _revision))" id="@($"stigma-{id}")" type="number" min="0" max="@Math.Max(max, level)" placeholder="@level" value="@target" data-stigma-level="@level" @onchange="e => Enter(id, e)" />
+            <input @key="@((target, _revisions.GetValueOrDefault(id)))" id="@($"stigma-{id}")" type="number" min="0" max="@Math.Max(max, level)" placeholder="@level" value="@target" data-stigma-level="@level" @onchange="e => Enter(id, e)" />
             <button type="button" disabled="@(level >= max)" aria-label="@(name + ": " + T("Level erhöhen"))" @onclick="() => Draft.SetStigma(id, level + 1)">+</button>
             <button type="button" class="max" disabled="@(level >= max)" title="@T("Höchstwert als Ziel setzen")" aria-label="@(name + ": " + T("Höchstwert als Ziel setzen"))" @onclick="() => Draft.SetStigma(id, max)">Max</button>
             <button type="button" disabled="@(target is null)" title="@T("Ziel entfernen")" aria-label="@(name + ": " + T("Ziel entfernen"))" @onclick="() => Draft.SetStigma(id, null)">×</button>
@@ -87,7 +87,8 @@
     [Parameter] public bool Live { get; set; }
     private static StigmaCatalog Catalog => StigmaCatalog.Default;
     private int? _info;
-    private int _revision;
+    // Per skill: a shared counter would replace every field and take the focus from the one just clicked.
+    private readonly Dictionary<int, int> _revisions = [];
 
     private static string Score(int value) => new DaevanionNodeScore(value, value).Text(Language);
 
@@ -97,7 +98,7 @@
     private void Enter(int id, ChangeEventArgs args)
     {
         // A refused entry can equal the old value; the new key replaces the typed text in the field.
-        _revision++;
+        _revisions[id] = _revisions.GetValueOrDefault(id) + 1;
         var text = args.Value?.ToString();
         if (string.IsNullOrWhiteSpace(text)) Draft.SetStigma(id, null);
         // More than the shards allow becomes the highest possible level.

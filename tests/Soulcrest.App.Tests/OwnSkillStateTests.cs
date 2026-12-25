@@ -12,6 +12,7 @@ public sealed class OwnSkillStateTests
 {
     private static readonly DateTimeOffset At = DateTimeOffset.UnixEpoch.AddDays(20000);
     private const int Skill = 17060000;
+    private const int Stigma = 17280000;
     private sealed class Fixture : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), "soulcrest-own-skills-" + Guid.NewGuid().ToString("N"));
@@ -97,17 +98,123 @@ public sealed class OwnSkillStateTests
     }
 
     [Theory]
-    [InlineData("prepare")] [InlineData("gap")] [InlineData("stop")] [InlineData("character")]
+    [InlineData("prepare")] [InlineData("switch")] [InlineData("gap")] [InlineData("stop")] [InlineData("character")]
     public void BoundariesImmediatelyRemovePreviousCharactersSkills(string boundary)
     {
         using var f = new Fixture(); f.Login();
         switch (boundary)
         {
-            case "prepare": f.Send(Prepare(), 4); f.Send(Own(), 5); break;
+            case "prepare": f.Send(Prepare(), 4); break;
+            case "switch": f.Send(Prepare(), 4); f.Send(Own(102), 5); break;
             case "gap": f.Network.ProcessProgressGap("synthetic-own", capturedAtUtc: At.AddSeconds(4)); break;
             case "stop": f.Network.Stop(); break;
             default: f.Send(Own(102), 4); break;
         }
+        Assert.False(f.State.Snapshot.IsKnown);
+        Assert.Empty(f.State.Snapshot.Skills);
+    }
+
+    [Fact]
+    public void LoginWithoutPrefixBindsTheListBetweenPrepareAndFullOwn()
+    {
+        using var f = new Fixture();
+        f.Send(Prepare(), 1); f.Send(Skills(), 2);
+        Assert.False(f.State.Snapshot.IsKnown);
+        f.Send(Own(), 3);
+        Assert.True(f.State.Snapshot.IsFresh);
+        Assert.Equal(At.AddSeconds(2), f.State.Snapshot.ObservedAt);
+        Assert.Equal(14, f.State.Snapshot.Skills[Skill].TotalLevel);
+        f.Send(Prepare(), 10); f.Send(Skills(16), 11); f.Send(Own(102), 12);
+        Assert.Equal(16, f.State.Snapshot.Skills[Skill].TotalLevel);
+    }
+
+    [Fact]
+    public void LoginWithoutPrefixAcceptsOneListAfterChangesButNothingBehindIt()
+    {
+        using var f = new Fixture();
+        f.Send(Prepare(), 1); f.Send(Change(15), 2); f.Send(Skills(16), 3); f.Send(Own(), 4);
+        Assert.True(f.State.Snapshot.IsFresh);
+        Assert.Equal(16, f.State.Snapshot.Skills[Skill].TotalLevel);
+        // Still only one list, and no change behind it.
+        f.Send(Prepare(), 10); f.Send(Change(15), 11); f.Send(Skills(), 12); f.Send(Skills(), 13); f.Send(Own(), 14);
+        Assert.False(f.State.Snapshot.IsKnown);
+        f.Send(Prepare(), 20); f.Send(Change(15), 21); f.Send(Skills(), 22); f.Send(Change(15), 23); f.Send(Own(), 24);
+        Assert.False(f.State.Snapshot.IsKnown);
+    }
+
+    [Fact]
+    public void StigmaLevelsAreSavedWithoutThePlannerPageAndOnlyFromACompleteList()
+    {
+        using var f = new Fixture();
+        var draft = new ArcanaDraft();
+        var posted = new Queue<Action>();
+        void Drain() { while (posted.TryDequeue(out var work)) work(); }
+        using var recorder = new StigmaLevelRecorder(f.State, draft, posted.Enqueue);
+        Drain();
+        f.Send(Candidate(), 0); f.Send(Prepare(), 1); f.Send(Skills(14, Stigma), 2); f.Send(Own(), 3);
+        // Several events before the UI thread gets to work need one pass only.
+        Assert.Single(posted);
+        Drain();
+        draft.FollowCharacter(f.State.Snapshot.ProfileId, 1, "Cleric");
+        Assert.Equal(10, draft.OwnStigma![Stigma]);
+        // The next login brings no usable list: the saved levels stay.
+        f.Send(Prepare(), 10); f.Send([0x00, 0x51], 11); f.Send(Own(), 12); Drain();
+        Assert.Equal(10, draft.OwnStigma![Stigma]);
+        recorder.Dispose();
+        f.Send(Prepare(), 20); f.Send(Skills(), 21); f.Send(Own(), 22);
+        Assert.Empty(posted);
+    }
+
+    [Theory]
+    [InlineData("unprepared")] [InlineData("other-list-stream")] [InlineData("other-own-stream")] [InlineData("expired")]
+    [InlineData("duplicate")] [InlineData("change-after")] [InlineData("malformed")] [InlineData("gap")] [InlineData("stop")]
+    public void LoginWithoutPrefixNeedsOneCompleteListOnTheSameUninterruptedStream(string variant)
+    {
+        using var f = new Fixture();
+        if (variant != "unprepared") f.Send(Prepare(), 1);
+        f.Send(variant == "malformed" ? [0x00, 0x51] : Skills(), 2, variant == "other-list-stream" ? "synthetic-other" : "synthetic-own");
+        if (variant == "duplicate") f.Send(Skills(), 2);
+        if (variant == "change-after") f.Send(Change(15), 2);
+        if (variant == "gap") f.Network.ProcessProgressGap("synthetic-own", capturedAtUtc: At.AddSeconds(2));
+        if (variant == "stop") f.Network.ResetProgressContext(at: At.AddSeconds(2));
+        f.Send(Own(), variant == "expired" ? 122 : 3, variant == "other-own-stream" ? "synthetic-other" : "synthetic-own");
+        Assert.False(f.State.Snapshot.IsKnown);
+        Assert.Empty(f.State.Snapshot.Skills);
+    }
+
+    [Fact]
+    public void LoginWithoutPrefixAcceptsChangesBeforeTheList()
+    {
+        using var f = new Fixture(); f.Login();
+        f.Send(Prepare(), 10); f.Send(Change(15), 11); f.Send(Skills(16), 12); f.Send(Own(), 13);
+        Assert.True(f.State.Snapshot.IsFresh);
+        Assert.Equal(16, f.State.Snapshot.Skills[Skill].TotalLevel);
+    }
+
+    [Fact]
+    public void MapChangeWithoutListKeepsTheLevelsOfTheSameCharacterAndFollowsLaterChanges()
+    {
+        using var f = new Fixture(); f.Login();
+        f.Send(Prepare(), 10);
+        Assert.False(f.State.Snapshot.IsKnown);
+        f.Send(Own(), 14);
+        Assert.True(f.State.Snapshot.IsFresh);
+        Assert.Equal(At.AddSeconds(2), f.State.Snapshot.ObservedAt);
+        Assert.Equal(14, f.State.Snapshot.Skills[Skill].TotalLevel);
+        f.Send(Change(15), 15);
+        Assert.Equal(15, f.State.Snapshot.Skills[Skill].TotalLevel);
+    }
+
+    [Theory]
+    [InlineData("gap")] [InlineData("stream")] [InlineData("expired")] [InlineData("change")] [InlineData("stale")]
+    public void MapChangeNeverKeepsUncertainLevels(string variant)
+    {
+        using var f = new Fixture(); f.Login();
+        if (variant == "stale") f.Send([0x13, 0x38], 9);
+        f.Send(Prepare(), 10);
+        if (variant == "gap") f.Network.ProcessProgressGap("synthetic-own", capturedAtUtc: At.AddSeconds(11));
+        if (variant == "change") f.Send(Change(15), 11);
+        f.Send(Own(), variant == "expired" ? 131 : 14, variant == "stream" ? "synthetic-other" : "synthetic-own");
         Assert.False(f.State.Snapshot.IsKnown);
         Assert.Empty(f.State.Snapshot.Skills);
     }
@@ -150,9 +257,9 @@ public sealed class OwnSkillStateTests
         public event Action? OwnCharacterChanged { add { } remove { } }
     }
 
-    private static byte[] Skills(int total = 14) => Packet(0x5100, w =>
+    private static byte[] Skills(int total = 14, int skill = Skill) => Packet(0x5100, w =>
     {
-        w.Write((byte)1); w.Write((byte)1); w.Write(Skill); w.Write((byte)total); w.Write((byte)10);
+        w.Write((byte)1); w.Write((byte)1); w.Write(skill); w.Write((byte)total); w.Write((byte)10);
         w.Write((byte)(total - 10)); w.Write(new byte[4]); w.Write(0);
     });
     private static byte[] Change(int total) => Packet(0x3813, w =>

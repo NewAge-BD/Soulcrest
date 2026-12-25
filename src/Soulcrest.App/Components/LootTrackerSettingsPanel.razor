@@ -1,0 +1,59 @@
+@implements IDisposable
+@inject SettingsService Settings
+
+<details class="loot-simple-settings">
+    <summary>@UiText.T("Einstellungen")</summary>
+    <div class="loot-simple-options">
+        <fieldset disabled="@_saving">
+            <legend>@UiText.T("Aufnahme")</legend>
+            <label><input id="loot-monster-enabled" type="checkbox" checked="@Settings.Current.MonsterLootTrackingEnabled" @onchange="@(e => Toggle(e, Settings.SetMonsterLootTrackingEnabled))" />@UiText.T("Open-World-PvE aufnehmen")</label>
+            <label><input id="loot-lifeskill-enabled" type="checkbox" checked="@Settings.Current.LifeskillTrackingEnabled" @onchange="@(e => Toggle(e, Settings.SetLifeskillTrackingEnabled))" />@UiText.T("Lifeskill aufnehmen")</label>
+            <label><input id="loot-abyss-enabled" type="checkbox" checked="@Settings.Current.AbyssTrackingEnabled" @onchange="@(e => Toggle(e, Settings.SetAbyssTrackingEnabled))" />@UiText.T("Abyss aufnehmen")</label>
+            <label for="loot-small-threshold">@UiText.T("Sessions mit weniger Items löschen")<input id="loot-small-threshold" type="number" min="0" step="1" value="@Settings.Current.LootTrackerSmallSessionItemThreshold" @onchange="ChangeThreshold" /></label>
+            <p>@UiText.T("Gelöschte Sessions zählen nicht mehr zur Gesamtzahl. 0 behält alle Sessions, Abyss-Sessions bleiben immer erhalten.")</p>
+        </fieldset>
+        <fieldset disabled="@_saving">
+            <legend>@UiText.T("Drop-Alerts und Animation")</legend>
+            <label><input id="loot-drop-alerts-enabled" type="checkbox" checked="@Settings.Current.LootDropAlertsEnabled" @onchange="@(e => Toggle(e, Settings.SetLootDropAlertsEnabled))" />@UiText.T("Fundhinweise ab Unique")</label>
+            <label><input id="loot-drop-sound-enabled" type="checkbox" checked="@Settings.Current.LootDropSoundEnabled" @onchange="@(e => Toggle(e, Settings.SetLootDropSoundEnabled))" />@UiText.T("Drop-Ton")</label>
+            <label><input id="loot-drop-animations-enabled" type="checkbox" checked="@Settings.Current.LootDropAnimationsEnabled" @onchange="@(e => Toggle(e, Settings.SetLootDropAnimationsEnabled))" />@UiText.T("Item-Animationen")</label>
+            <label for="loot-drop-volume">@UiText.T("Lautstärke")<input id="loot-drop-volume" type="range" min="0" max="100" step="1" value="@Math.Round(Settings.Current.LootDropSoundVolume * 100)" disabled="@(!Settings.Current.LootDropSoundEnabled)" @onchange="ChangeVolume" /></label>
+        </fieldset>
+    </div>
+    @if (_feedback is not null)
+    {
+        <p class="loot-simple-status @(_failed ? "error" : "")" role="status" aria-busy="@_saving">@UiText.T(_feedback)</p>
+    }
+    <LootDropAlertSettings Disabled="_saving" />
+    @MarketContent
+</details>
+
+@code {
+    [Parameter] public RenderFragment? MarketContent { get; set; }
+    private bool _saving, _failed, _disposed;
+    private string? _feedback;
+
+    private Task Toggle(ChangeEventArgs e, Action<bool> save) => e.Value is bool enabled ? Save(() => save(enabled)) : Task.CompletedTask;
+    private Task ChangeVolume(ChangeEventArgs e) => int.TryParse(e.Value?.ToString(), out var volume) && volume is >= 0 and <= 100
+        ? Save(() => Settings.SetLootDropSoundVolume(volume / 100d)) : Task.CompletedTask;
+    protected Task ChangeThreshold(ChangeEventArgs e)
+    {
+        if (long.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var threshold) && threshold >= 0)
+            return Save(() => Settings.SetLootTrackerSmallSessionItemThreshold(threshold));
+        _failed = true; _feedback = "Bitte eine ganze Zahl ab 0 eingeben.";
+        return Task.CompletedTask;
+    }
+    private async Task Save(Action save)
+    {
+        if (_saving) return;
+        _saving = true; _failed = false; _feedback = "Speichert …";
+        try { await Task.Run(save); _feedback = "Einstellung gespeichert."; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { _failed = true; _feedback = "Einstellung konnte nicht gespeichert werden."; }
+        finally { _saving = false; }
+    }
+    protected override void OnInitialized() => Settings.Changed += Refresh;
+    private void Refresh() { if (!_disposed) _ = InvokeAsync(() => { if (!_disposed) StateHasChanged(); }); }
+    public void Dispose() { _disposed = true; Settings.Changed -= Refresh; }
+}

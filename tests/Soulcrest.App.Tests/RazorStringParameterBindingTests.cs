@@ -41,7 +41,7 @@ public sealed class RazorStringParameterBindingTests
     [Theory]
     [InlineData("""<MonsterSearchCard MapId="_mapId" />@code { private string _mapId = ""; }""", "_mapId")]
     [InlineData("""<DaevanionBoardSvg Board="b" Language="Language" />@code { private string Language => UiText.Language; }""", "Language")]
-    [InlineData("""@{ var replay = CurrentReplay; }<LootTrackerRouteMap Session="s" MapId="replay.MapId" Replay="replay" />""", "replay.MapId")]
+    [InlineData("""@{ var replay = CurrentReplay; }<MonsterSearchCard MapId="replay.MapId" />""", "replay.MapId")]
     [InlineData("""@foreach (var current in items) { <MonsterSearchCard SpawnNote="@(_note ?? "")" MapId="current.Map.Id" Busy="_busy" /> }""", "current.Map.Id")]
     [InlineData("""<OverlaySettingsLink OverlayId="Language" />@code { [Parameter] public string Language { get; set; } = ""; }""", "Language")]
     public void ScannerFlagsIdentifierAndMemberAccessWithoutAt(string source, string expected)
@@ -54,7 +54,7 @@ public sealed class RazorStringParameterBindingTests
     [InlineData("""<MonsterSearchCard MapId="@_mapId" />@code { private string _mapId = ""; }""")]
     [InlineData("""<MonsterSearchCard MapId="@(_mapId)" SpawnNote="@(_note ?? "")" />""")]
     [InlineData("""<DaevanionBoardSvg Language="de" />@code { private string Language => "de"; }""")]
-    [InlineData("""<LootTrackerRouteMap MapId="altgard" Session="session" />""")]
+    [InlineData("""<MonsterSearchCard MapId="altgard" />""")]
     [InlineData("""<MonsterSearchCard Busy="_busy" Monster="_focus" />@code { private bool _busy; }""")]
     [InlineData("""@foreach (var map in maps) { <span>@map</span> }<OverlaySettingsLink OverlayId="map" />""")]
     [InlineData("""@if (view.Boss is { } boss) { <b>@boss.Name</b> }<OverlaySettingsLink OverlayId="boss" />""")]

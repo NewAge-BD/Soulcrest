@@ -5,11 +5,19 @@ namespace Soulcrest.App.Services;
 
 public enum LootTrackerSessionKind { Grind, Dungeon, Lifeskill, Abyss, Mixed = 4 }
 public enum LootTrackerActivityOrigin { Pve, Lifeskill, Abyss }
-public enum LootTrackerViewMode { Mixed, Pve, Lifeskill, Abyss }
 public enum LootTrackerSessionStatus { Live, Completed, Interrupted }
 public enum LootTrackerSessionMode { Normal, LimitedKina }
 public enum LootTrackerLootKind { Item, Soul }
 public enum LootTrackerCombatKind { Kill = 0, Death = 1, Assist = 2 }
+
+/// <summary>Item total over saved sessions; Unknown counts sessions whose item amount was never confirmed.</summary>
+public sealed record LootTrackerItemTotals(long Items, int Sessions, int Unknown);
+
+/// <summary>Known Kina gains over saved sessions; Unknown counts sessions without any confirmed Kina value.</summary>
+public sealed record LootTrackerKinaTotals(long? Unbound, long? Bound, int Unknown)
+{
+    public long? Total => LootTrackerPresentation.AddKnown(Unbound, Bound);
+}
 
 /// <summary>
 /// Read-only presentation contract. It neither starts a capture nor creates sessions from pet totals.
@@ -37,8 +45,6 @@ public sealed record LootTrackerSession
     public LootTrackerSessionKind Kind { get; init; }
     /// <summary>One records a single shared session with explicit fact origins; zero preserves legacy sessions.</summary>
     public int UnifiedVersion { get; init; }
-    [JsonIgnore] public LootTrackerViewMode? ProjectionViewMode { get; init; }
-    [JsonIgnore] public bool ProjectionLimited { get; init; }
     public LootTrackerSessionStatus Status { get; init; }
     /// <summary>A live outside session retains its identity while its productive clock is paused.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -155,11 +161,6 @@ public static class LootTrackerPresentation
     public const int MinIdleTimeoutMinutes = 1;
     public const int MaxIdleTimeoutMinutes = 60;
 
-    /// <summary>Display order only; exact item identities, quantities and stored encounter order stay unchanged.</summary>
-    public static ImmutableArray<LootTrackerLoot> OrderedLoot(LootTrackerSession session) => session.Loot.IsDefaultOrEmpty ? []
-        : OrderDrops(session.Loot, row => MonsterLootItemCatalog.Default.DropRarity(row.Id),
-            row => row.Quantity, row => row.Name, row => row.Id).ToImmutableArray();
-
     // The existing item-grade order applies to both detail rows and the overlay's grouped rows.
     internal static IOrderedEnumerable<T> OrderDrops<T>(IEnumerable<T> rows, Func<T, LootItemRarity> rarity,
         Func<T, long> quantity, Func<T, string> name, Func<T, string> id) => rows
@@ -167,44 +168,6 @@ public static class LootTrackerPresentation
         .ThenByDescending(quantity)
         .ThenBy(name, StringComparer.Ordinal)
         .ThenBy(id, StringComparer.Ordinal);
-
-    public static bool UsesFarmRoute(LootTrackerSession session) =>
-        session.Kind == LootTrackerSessionKind.Lifeskill && session.FarmRouteVersion == 1;
-
-    /// <summary>The same ordered coordinates feed both the preview and exported map routes.</summary>
-    public static ImmutableArray<LootTrackerRouteSegment> DisplayedRouteSegments(LootTrackerSession session)
-    {
-        if (!UsesFarmRoute(session)) return session.RouteSegments.IsDefault ? [] : session.RouteSegments;
-        return FarmRouteSections(session).Select(section => new LootTrackerRouteSegment(section[0].MapId,
-            section[0].MapName, section.Select(point => new LootTrackerRoutePoint(point.X, point.Y)).ToImmutableArray())).ToImmutableArray();
-    }
-
-    /// <summary>Preserves every distinct stop, including different catalogue nodes sharing a position.</summary>
-    public static ImmutableArray<ImmutableArray<LootTrackerFarmRoutePoint>> FarmRouteSections(LootTrackerSession session)
-    {
-        if (!UsesFarmRoute(session)) return [];
-        if (session.FarmRoutePoints.IsDefaultOrEmpty) return [];
-        var result = ImmutableArray.CreateBuilder<ImmutableArray<LootTrackerFarmRoutePoint>>();
-        var points = ImmutableArray.CreateBuilder<LootTrackerFarmRoutePoint>();
-        (int Section, string Map)? current = null;
-        foreach (var point in session.FarmRoutePoints)
-        {
-            if (string.IsNullOrWhiteSpace(point.MapId) || point.Section < 0
-                || !double.IsFinite(point.X) || !double.IsFinite(point.Y) || point.X < 0 || point.Y < 0)
-            { Flush(); current = null; continue; }
-            var key = (point.Section, point.MapId);
-            if (current != key) { Flush(); current = key; }
-            points.Add(point);
-        }
-        Flush();
-        return result.ToImmutable();
-
-        void Flush()
-        {
-            if (points.Count > 0) result.Add(points.ToImmutable());
-            points.Clear();
-        }
-    }
 
     public static int NormalizeIdleTimeoutMinutes(int value) =>
         Math.Clamp(value, MinIdleTimeoutMinutes, MaxIdleTimeoutMinutes);
@@ -225,15 +188,33 @@ public static class LootTrackerPresentation
 
     public static string? CharacterProfileId(LootTrackerSession session) => ProfileId(session.Character?.ProfileId);
 
-    /// <summary>A present character snapshot owns its unknown values; legacy scores cannot fill them.</summary>
-    public static long? CombatScore(LootTrackerSession session)
-    {
-        var score = session.Character is { } character ? character.CombatScore : session.CombatScore;
-        return score is >= 0 ? score : null;
-    }
+    /// <summary>All farmed items of the saved sessions (user request 2026-12-25); souls and currencies are no items.</summary>
+    public static LootTrackerItemTotals ItemTotals(IReadOnlyCollection<LootTrackerSession> sessions) =>
+        new(sessions.Sum(session => Math.Max(0, session.ItemCount ?? 0)), sessions.Count, sessions.Count(session => session.ItemCount is null));
 
-    public static int? GearScore(LootTrackerSession session) => session.Character?.GearScore is >= 0 and var score
-        ? score : null;
+    /// <summary>Kina gains of the saved sessions; a kind that no session confirmed stays unknown.</summary>
+    public static LootTrackerKinaTotals KinaTotals(IReadOnlyCollection<LootTrackerSession> sessions) =>
+        new(sessions.Aggregate((long?)null, (sum, session) => AddKnown(sum, session.KinaUnbound)),
+            sessions.Aggregate((long?)null, (sum, session) => AddKnown(sum, session.KinaBound)),
+            sessions.Count(session => KnownKina(session) is null));
+
+    /// <summary>Sum of the confirmed kinds of Kina. One missing kind does not hide the other; both missing stay unknown.</summary>
+    public static long? KnownKina(LootTrackerSession session) => AddKnown(session.KinaUnbound, session.KinaBound);
+
+    /// <summary>Negative values are no income; an impossible sum stops at the largest number instead of failing.</summary>
+    internal static long? AddKnown(long? left, long? right) => (left is >= 0 ? left : null, right is >= 0 ? right : null) switch
+    {
+        ({ } a, { } b) => a > long.MaxValue - b ? long.MaxValue : a + b,
+        (null, var only) => only,
+        (var only, null) => only
+    };
+
+    /// <summary>Items only, one row per exact item, in the order of the loot overlay.</summary>
+    public static LootTrackerLoot[] OrderedItems(IEnumerable<LootTrackerLoot> loot) => [.. OrderDrops(
+        (loot is ImmutableArray<LootTrackerLoot> { IsDefault: true } ? [] : loot)
+            .Where(row => row.Kind == LootTrackerLootKind.Item && row.Quantity > 0).GroupBy(row => row.Id)
+            .Select(group => group.First() with { Quantity = group.Aggregate(0L, (sum, row) => AddKnown(sum, row.Quantity)!.Value) }),
+        row => MonsterLootItemCatalog.Default.DropRarity(row.Id), row => row.Quantity, row => row.Name, row => row.Id)];
 
     public static string? SessionName(LootTrackerSession session)
     {
@@ -258,59 +239,8 @@ public static class LootTrackerPresentation
         };
     }
 
-    /// <summary>
-    /// Keeps source-supplied visit order and rejects dangling references, map mismatches and
-    /// invalid node/player coordinates. This structural check cannot establish source confirmation
-    /// or node association itself and applies no distance heuristic.
-    /// </summary>
-    public static IReadOnlyList<LootTrackerResourceVisit> GetValidatedResourceVisits(LootTrackerSession session)
-    {
-        if (session.ResourceNodes.IsDefaultOrEmpty || session.RouteSegments.IsDefaultOrEmpty) return [];
-        var visits = ImmutableArray.CreateBuilder<LootTrackerResourceVisit>();
-        foreach (var visit in session.ResourceNodes)
-        {
-            if (string.IsNullOrWhiteSpace(visit.NodeId) || string.IsNullOrWhiteSpace(visit.MapId)
-                || !double.IsFinite(visit.X) || !double.IsFinite(visit.Y) || visit.X < 0 || visit.Y < 0
-                || visit.SegmentIndex < 0 || visit.SegmentIndex >= session.RouteSegments.Length) continue;
-            var segment = session.RouteSegments[visit.SegmentIndex];
-            if (!string.Equals(segment.MapId, visit.MapId, StringComparison.Ordinal)
-                || segment.Points.IsDefaultOrEmpty || visit.PointIndex < 0 || visit.PointIndex >= segment.Points.Length) continue;
-            var point = segment.Points[visit.PointIndex];
-            if (double.IsFinite(point.X) && double.IsFinite(point.Y) && point.X >= 0 && point.Y >= 0)
-                visits.Add(visit);
-        }
-        return visits.ToImmutable();
-    }
-
-    public static bool HasBoundOnlyKina(LootTrackerSession session) => session.KinaUnbound is null && session.KinaBound is >= 0;
-    public static bool HasUnboundOnlyKina(LootTrackerSession session) => session.KinaBound is null && session.KinaUnbound is >= 0;
-    public static string KinaIncomeLabel(LootTrackerSession session) => HasBoundOnlyKina(session) ? "Gebundene Kina"
-        : HasUnboundOnlyKina(session) ? "Ungebundene Kina" : "Kina gesamt";
-
-    /// <summary>A known component is displayed under its own label, never claimed as a complete total.</summary>
-    public static long? DisplayedKina(LootTrackerSession session) => HasBoundOnlyKina(session) ? session.KinaBound
-        : HasUnboundOnlyKina(session) ? session.KinaUnbound : TotalKina(session);
-
-    public static long? DisplayedKina(LootTrackerSession session, LootTrackerIncomeBin bin) =>
-        HasBoundOnlyKina(session) ? bin.KinaBound is >= 0 ? bin.KinaBound : null
-        : HasUnboundOnlyKina(session) ? bin.KinaUnbound is >= 0 ? bin.KinaUnbound : null
-        : bin.KinaBound is >= 0 && bin.KinaUnbound is >= 0 && bin.KinaBound.Value <= long.MaxValue - bin.KinaUnbound.Value
-            ? bin.KinaBound.Value + bin.KinaUnbound.Value : null;
-
-    /// <summary>Both components must be known. Overflow and invalid negative income stay unknown.</summary>
-    public static long? TotalKina(LootTrackerSession session)
-    {
-        if (session.KinaBound is not { } bound || session.KinaUnbound is not { } unbound
-            || bound < 0 || unbound < 0 || bound > long.MaxValue - unbound)
-            return null;
-        return bound + unbound;
-    }
-
     public static double? PerHour(long? amount, TimeSpan elapsed) =>
         amount is >= 0 && elapsed > TimeSpan.Zero ? amount.Value / elapsed.TotalHours : null;
-
-    public static double? PerMinute(long? amount, TimeSpan elapsed) =>
-        amount is >= 0 && elapsed > TimeSpan.Zero ? amount.Value / elapsed.TotalMinutes : null;
 
     public static long? NetRankPoints(LootTrackerSession session) =>
         session.RankPointsGained is >= 0 and var gained && session.RankPointsLost is >= 0 and var lost

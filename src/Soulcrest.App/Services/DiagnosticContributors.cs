@@ -217,6 +217,10 @@ public static class DiagnosticContributors
         }
     }
 
+    /// <summary>A total from history that is still loading or damaged is not a healthy one.</summary>
+    internal static DiagnosticStatus LootTotalsStatus(LootTrackerSnapshot snapshot, bool statusIsError) =>
+        statusIsError ? DiagnosticStatus.Error : snapshot.At is null ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy;
+
     internal static DiagnosticResult LootSessionSnapshot(LootTrackerSnapshot snapshot, bool sourceAvailable,
         bool statusError, long? itemThreshold, long automaticallyDeleted, bool cleanupIncomplete, DateTimeOffset now,
         bool? trackingEnabled, bool? waitingForWorldContext = null, LootRecordingFaultSnapshot? recordingFault = null)
@@ -359,7 +363,7 @@ public static class DiagnosticContributors
             "map" => Map(), "navigation" or "routes" or "map-leveling" => Navigation(),
             "pets" => Pets(), "dungeon-pets" => DungeonPets(), "exploration" => Exploration(), "merchant" => Merchant(),
             "boss-rush" => Bosses(), "alerts" => Alerts(),
-            "loot-market" => Market(), "loot-replay" => Replay(), "loot-alerts" => DropAlerts(),
+            "loot-market" => Market(), "loot-alerts" => DropAlerts(),
             "loot-killfeed" => KillFeed(), "loot-abyss" => Abyss(),
             "loot-pve" or "loot-lifeskill" or "loot-sessions" or "loot-statistics" => Loot(),
             "combat-arcana" or "combat-skill-planner" => Existing<ArcanaDraft>() is not { } draft ? Missing() : draft.Health is { } health
@@ -718,8 +722,14 @@ public static class DiagnosticContributors
             var snapshot = tracker.Snapshot;
             var sessions = snapshot.Sessions;
             var fault = tracker.RecordingFault;
-            if (id == "loot-statistics") return Result(DiagnosticStatus.Healthy,
-                ("sessions", sessions.Length), ("timelineEvents", sessions.Sum(session => session.TimelineEvents.Length)),
+            var items = id != "loot-statistics" ? [] : LootTrackerPresentation.OrderedItems(
+                sessions.Where(session => !session.Loot.IsDefaultOrEmpty).SelectMany(session => session.Loot));
+            if (id == "loot-statistics") return Result(LootTotalsStatus(snapshot, tracker.StatusIsError),
+                ("sessions", sessions.Length), ("totalItems", LootTrackerPresentation.ItemTotals(sessions).Items),
+                ("sessionsWithUnknownItems", LootTrackerPresentation.ItemTotals(sessions).Unknown), ("sessionsWithUnknownKina", LootTrackerPresentation.KinaTotals(sessions).Unknown),
+                ("totalKina", LootTrackerPresentation.KinaTotals(sessions).Total), ("distinctItems", items.Length),
+                ("itemsWithoutIcon", items.Count(item => MonsterLootIconCatalog.Default.DropAsset(item.Id) is null)),
+                ("timelineEvents", sessions.Sum(session => session.TimelineEvents.Length)),
                 ("minuteBins", sessions.Sum(session => session.MinuteIncome.Length)),
                 ("routeSegments", sessions.Sum(session => session.RouteSegments.Length)),
                 ("limitedCoverageSessions", sessions.Count(session => session.CoverageLimited)), ("observedAtUtc", snapshot.At?.ToUniversalTime()));
@@ -808,17 +818,6 @@ public static class DiagnosticContributors
                 ("liveMarketSamples", liveMarket?.AverageSamples), ("liveMarketLoading", liveMarket?.Loading),
                 ("liveMarketStale", liveMarket?.Stale), ("liveMarketWindowStart", liveMarket?.AverageWindowStart),
                 ("liveMarketWindowEnd", liveMarket?.AverageWindowEnd));
-        }
-
-        private DiagnosticResult Replay()
-        {
-            if (Existing<LootTrackerReplayService>() is not { } replay) return Missing();
-            var rows = replay.Snapshot;
-            return Result(rows.Any(row => row.Status == LootTrackerReplayStatus.Failed) ? DiagnosticStatus.Warning
-                : rows.Any(row => row.IsBusy) ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy,
-                ("knownReplays", rows.Length), ("preparing", rows.Count(row => row.IsBusy)),
-                ("ready", rows.Count(row => row.CanPlay)), ("failed", rows.Count(row => row.Status == LootTrackerReplayStatus.Failed)),
-                ("stale", rows.Count(row => row.Status == LootTrackerReplayStatus.Stale)));
         }
 
         private DiagnosticResult DropAlerts()
@@ -1258,6 +1257,12 @@ public static class DiagnosticContributors
                     facts.Add(("sharedSourceAvailable", sharedGenus is not null));
                     facts.Add(("sharedSourceFresh", sharedGenus?.Domain.IsFresh));
                     facts.Add(("sharedSourceStatus", sharedGenus is null ? null : EnumValue(sharedGenus.Domain.Status)));
+                    var genusChecks = Existing<GenusMenuObservationService>()?.Health;
+                    facts.Add(("menuChecks", genusChecks?.Checks)); facts.Add(("menuChecksFound", genusChecks?.Found));
+                    facts.Add(("menuGlyphsWithoutWheel", genusChecks?.GlyphsWithoutWheel));
+                    facts.Add(("menuLastFoundStage", genusChecks?.LastFoundStage));
+                    facts.Add(("dockedToGameList", settings.GenusInsightOverlayDocked)); facts.Add(("wishColumnEnabled", settings.GenusInsightOverlayWishes)); facts.Add(("menuUiScale", genusChecks?.UiScale));
+                    facts.Add(("menuWindowWidth", genusChecks?.Width)); facts.Add(("menuWindowHeight", genusChecks?.Height));
                     return GenusInsightOverlaySnapshot(enabled, runtime, genusSource, genusMenu, DateTimeOffset.UtcNow, facts);
                 case "boss":
                     var bosses = Existing<BossRushService>()?.OverlaySpawns;

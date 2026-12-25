@@ -507,40 +507,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.Equal(2, Assert.Single(f.Service.Snapshot.Sessions).ItemCount);
     }
 
-    [Fact]
-    public async Task HighFrequencySidecarDoesNotAddLootCommandsAndIsSealedAtTheOriginalSessionCutoff()
-    {
-        await using var f = new Fixture(replayPositions: true); await f.Ready();
-        f.Source.Drop(7, 2, 1); await f.Ready(); var id = Assert.Single(f.Service.Snapshot.Sessions).Id;
-        f.Clock.Advance(TimeSpan.FromSeconds(1)); await f.Ready();
-        var stamp = f.Clock.GetTimestamp();
-        f.PositionRecorder!.Observe(Enumerable.Range(1, 60).Select(frame => new ReplayMapPositionSample("sample-map", frame, 123.123456789,
-            f.Clock.GetUtcNow(), stamp + frame, frame, 1, 1, f.WorldGeneration,
-            f.Source.OwnCharacter!.Generation, ReplayPositionProvenance.Flow, 1)).ToArray());
-        Assert.Single(f.Journal); // Sixty frames never enter the canonical loot command/journal path.
-        f.Clock.Advance(TimeSpan.FromSeconds(1)); f.Source.Drop(7, 3, 2); await f.Ready();
-        await f.Service.DisposeAsync(); await ReplayPositionStore.FlushAsync(f.SessionRoot, id);
-        var result = ReplayPositionStore.Read(f.SessionRoot, id, TimeSpan.FromSeconds(2));
-        Assert.Equal(60, result.Samples.Length); Assert.False(result.Truncated);
-        Assert.All(result.Samples, row => Assert.Equal(123.123456789, row.Y));
-        var session = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
-        Assert.Equal(5, session.ItemCount); Assert.Equal(TimeSpan.FromSeconds(2), session.Elapsed);
-        Assert.Equal(3, f.Journal.Count); // Two rewards and one terminal snapshot.
-    }
-
-    [Fact]
-    public async Task DeletingAnActiveSessionStopsItsSidecarBeforeTheDirectoryCanBeRemoved()
-    {
-        await using var f = new Fixture(replayPositions: true); await f.Ready();
-        f.Source.Drop(7, 2, 1); await f.Ready(); var id = Assert.Single(f.Service.Snapshot.Sessions).Id;
-        await f.Service.DeleteSessionAsync(id); await f.Ready();
-        Assert.False(Directory.Exists(Path.Combine(f.SessionRoot, id)));
-        f.PositionRecorder!.Observe([new("sample-map", 1, 2, f.Clock.GetUtcNow(), f.Clock.GetTimestamp() + 1,
-            1, 1, 1, f.WorldGeneration, f.Source.OwnCharacter!.Generation, ReplayPositionProvenance.Matched, 1)]);
-        await f.PositionRecorder.SealAsync(TimeSpan.FromSeconds(1));
-        Assert.False(Directory.Exists(Path.Combine(f.SessionRoot, id))); Assert.Empty(f.Service.Snapshot.Sessions);
-    }
-
     [Theory]
     [InlineData("fresh", true)] [InlineData("missing", false)] [InlineData("stale", false)]
     [InlineData("future", false)] [InlineData("binding", false)] [InlineData("world", false)]
@@ -581,7 +547,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         internal ManualTime Clock { get; }
         internal FakeSource Source { get; }
         internal UnifiedLootTrackerService Service { get; }
-        internal ReplayPositionRecorder? PositionRecorder { get; }
         internal List<AcceptedFarmLootDrop> Accepted { get; } = [];
         internal List<string> Starts { get; } = [];
         internal List<string> Journal { get; } = [];
@@ -596,7 +561,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         internal int MapDataId = 1;
         internal TimeSpan WorldOffset;
         internal Fixture(bool abyss = false, DateTimeOffset? start = null, IEnumerable<LootTrackerSession>? legacy = null,
-            Func<LootTrackerSession, bool>? deleteLegacy = null, bool replayPositions = false,
+            Func<LootTrackerSession, bool>? deleteLegacy = null,
             Func<RecorderPositionSnapshot, FarmLocationMatch?>? locationName = null,
             IEnumerable<LootTrackerSession>? storedHistory = null)
         {
@@ -612,7 +577,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
                 File.AppendAllText(path, line, new UTF8Encoding(false)); Journal.Add(line);
             }, (path, value) => JsonFile.Save(path, value));
             foreach (var historical in storedHistory ?? []) store.Append(historical);
-            if (replayPositions) PositionRecorder = new(null, root: SessionRoot, time: Clock);
             Service = new(Settings, Source, Source, Source, Source, own =>
             {
                 Interlocked.Exchange(ref BeforeBind, null)?.Invoke();
@@ -620,7 +584,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
                     "Synthetic character") : null;
             }, World, store, Clock, position: () => Position(), itemName: id => "Synthetic item " + id,
                 legacyHistory: legacy, combat: Source, dailyStore: new(Path.Combine(Root, "daily.json")), deleteLegacy: deleteLegacy,
-                replayPositionRecorder: PositionRecorder, locationName: locationName);
+                locationName: locationName);
             Service.DropAccepted += Accepted.Add; Service.SessionStarted += Starts.Add;
         }
         internal WorldContextSnapshot World() => new(WorldStatus, WorldKind, MapDataId, null, Category, null, "Synthetic map", "Synthetic map",

@@ -1266,6 +1266,7 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
                 var lists = candidate == null && _loginLists is { Prepared: null } held && held.Stream == stream &&
                     at >= held.Last && at - held.Last <= LoginListGap ? held with { Prepared = at } : null;
                 var unprefixedGathering = PrepareUnprefixedGatheringEntry(stream, at);
+                var unprefixedSkills = candidate is null ? PrepareUnprefixedSkillEntry(stream, at, login: lists is not null) : null;
                 var continuity = PrepareAbyssPointContinuity(stream, at);
                 ResetProgressContextCore("world-entry-preparation", at, continuity,
                     candidate is not null ? new(stream, candidate.CharacterId, null)
@@ -1274,6 +1275,7 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
                 CompleteAbyssPointTransitionReset(continuity);
                 if (_generation != captureGeneration || _progressGeneration != preparedGeneration || _identity is not null) return;
                 _loginLists = lists;
+                _unprefixedSkillEntry = unprefixedSkills;
                 if (candidate is { Prepared: false })
                 {
                     if (_kinaMessageRevision != kinaRevision)
@@ -1704,6 +1706,7 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
             if (transaction is null && combatObservation is not null)
                 gatheringLimit = ReadUnprefixedGatheringBaseline(stream, identity, at);
             var skillRevision = _skillMessageRevision;
+            var skillEntry = transaction is null && combatObservation is not null ? _unprefixedSkillEntry : null;
             var continuity = BeginAbyssPointRebind(stream, identity, at);
             ResetProgressContextCore("world-entry", at, continuity, new(stream, identity.CharacterId, identity.ServerId));
             CompleteAbyssPointTransitionReset(continuity);
@@ -1747,7 +1750,11 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
             var context = new NetworkProgressContext(identity, ownGeneration, 0, at);
             exploration?.BindNetworkContext(context);
             if (!OwnBindingMatches(stream, identity, context, captureGeneration)) return;
-            if (_skillMessageRevision == skillRevision) BindSkillBaseline(transaction);
+            if (_skillMessageRevision == skillRevision)
+            {
+                BindSkillBaseline(transaction);
+                if (skillEntry is not null) BindUnprefixedSkillEntry(skillEntry);
+            }
             WorldContext.ObserveOwn(mapDataId, ownGeneration, at);
             if (!OwnBindingMatches(stream, identity, context, captureGeneration)) return;
             _identityBindings++;

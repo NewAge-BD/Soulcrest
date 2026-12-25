@@ -294,84 +294,11 @@ html[data-app-theme="graphite-dark"] .overlay-editor {
     .exploration-overview .exploration-next > .btn:hover { background: var(--app-surface-hover); border-color: var(--app-line-strong); }
     /* css/hunting-grounds.css */
     .hunting-ground-name { color: var(--text); }
-    /* css/loot-session-timeline.css */
-    .lst-root .lst-text-button,
-    .lst-root .lst-loot-list strong,
-    .lst-root .lst-time-button { color: var(--text); }
-    .lst-root button:focus-visible,
-    .lst-root input:focus-visible,
-    .lst-root select:focus-visible { outline: 2px solid var(--app-line-strong); }
-    .lst-root .lst-track:focus-visible { outline: 1px solid var(--app-line-strong); }
-    .lst-root .lst-event,
-    .lst-root .lst-head>i { background: var(--panel-2); }
-    .lst-root .lst-loot-icon { background: var(--panel-2); border: 1px solid var(--app-line-strong); color: var(--text); }
-    .lst-root .lst-loot-icon strong { background: var(--panel); color: var(--text); }
-    .lst-root .lst-head-grip { border: 1px solid var(--app-line-strong); background: var(--panel-2); color: var(--muted); }
     /* css/loot-tracker.css */
     .loot-page { background: radial-gradient(ellipse at 85% 0, color-mix(in srgb, var(--panel-2) 16.86%, transparent), transparent 48%), var(--bg); }
-    .lt-emblem { background: linear-gradient(145deg, #393327, var(--panel)); }
-    .lt-unavailable { background: var(--panel-2); border: 1px solid var(--line); color: var(--app-text-soft); }
-    .lt-sessions,
-    .lt-panel,
-    .lt-table th { background: var(--panel); }
-    .lt-small-threshold,
-    .lt-day-title,
-    .lt-limited-label,
-    .lt-character-tag,
-    .lt-breakdown b,
-    .lt-timeline-selection button,
-    .lt-replay-feedback { color: var(--app-text-soft); }
-    .lt-day-group,
-    .lt-timeline-lane-track,
-    .lt-session-replay .lt-session-timeline { border-top: 1px solid var(--line); }
-    .lt-day-heading,
-    .lt-drop-options > div,
-    .lt-mob-bar,
-    .lt-replay-state .btn,
-    .lt-replay-heading .btn { background: var(--panel-2); }
-    .lt-day-small { border: 1px solid var(--line); color: var(--muted); }
-    .lt-session-delete,
-    .lt-session-character,
-    .lt-empty-features span,
-    .lt-timeline-scale { color: var(--muted); }
-    .lt-delete-confirm button { background: var(--panel-2); color: var(--app-text-soft); }
-    .lt-abyss-cap { border: 1px solid var(--app-line-strong); background: linear-gradient(110deg, color-mix(in srgb, var(--panel-2) 40%, transparent), var(--panel)); }
-    .lt-abyss-cap strong,
-    .lt-session-marker.assist,
-    .lt-session-marker.odyle,
-    .lt-timeline-position strong { color: var(--text); }
-    .lt-metric { background: linear-gradient(150deg, var(--panel-2), var(--panel)); }
-    .lt-market-summary { background: linear-gradient(105deg, #352f2533, var(--panel-2)); }
-    .lt-table td { border-bottom: 1px solid var(--line); }
-    .lt-session-views button { border: 1px solid var(--line); background: var(--panel); color: var(--app-text-soft); }
-    .lt-empty-detail { border: 1px dashed var(--line); background: color-mix(in srgb, var(--panel) 23.14%, transparent); }
-    .lt-map-preview { border: 1px solid var(--line); background: var(--panel); }
-    .lt-map-preview-credit { color: var(--text); background: color-mix(in srgb, var(--panel) 85.1%, transparent); }
-    .lt-kill-icon-choice select { border: 1px solid var(--app-line-strong); background: var(--panel-2); }
-    .lt-timeline-actions .btn[aria-pressed="true"] { border-color: var(--app-line-strong); }
-    .lt-timeline-plot { background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 21.96%, transparent), color-mix(in srgb, var(--panel) 12.55%, transparent)); }
-    .lt-timeline-scale span { background: color-mix(in srgb, var(--panel) 78.82%, transparent); }
-    .lt-timeline-event { border: 1px solid color-mix(in srgb, var(--event-color) 45%, var(--line)); background: var(--panel-2); }
-    .lt-timeline-selection { border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 40%, transparent); }
-    .lt-statistic-grouping button { background: var(--panel-2); border: 1px solid var(--line); }
-    .lt-replay-transport { border-top: 1px solid var(--line); background: color-mix(in srgb, var(--panel-2) 96.08%, transparent); }
-    .lt-replay-transport button { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); }
-    .lt-replay-transport button[aria-pressed="true"] { color: var(--text); border-color: var(--app-line-strong); background: var(--panel-2); }
-    .lt-map-zoom { border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 90.2%, transparent); }
-    .lt-map-zoom button { border-bottom: 1px solid var(--line); color: var(--text); }
     .exchange-market-settings { border: 1px solid var(--border, var(--line)); }
     .exchange-market-controls select,
     .exchange-market-controls input[type=number] { background: var(--panel); border: 1px solid var(--line); }
-    .lt-filter button.active { background: var(--app-surface-selected); }
-    .lt-session-delete:hover:not(:disabled) { color: var(--text); border-color: var(--app-line-strong); background: var(--app-surface-hover); }
-    .lt-session:hover { background: var(--app-surface-hover); }
-    .lt-session.selected { background: linear-gradient(110deg, var(--app-surface-selected), var(--app-surface-selected)); border-color: var(--app-line-strong); }
-    .lt-session-views button.active { color: var(--text); border-color: var(--app-line-strong); background: var(--app-surface-selected); }
-    .lt-map-preview-credit:hover { color: var(--text); }
-    .lt-timeline-event:hover { background: var(--app-surface-hover); }
-    .lt-statistic-grouping button.active { background: var(--app-surface-selected); border-color: var(--app-line-strong); }
-    .lt-replay-transport button:hover { background: var(--app-surface-hover); border-color: var(--app-line-strong); }
-    .lt-map-zoom button:hover:not(:disabled) { background: var(--app-surface-hover); }
     /* css/monster-search.css */
     .monster-search-card { background: linear-gradient(145deg, var(--panel), var(--panel-2)); }
     .monster-search-icon { background: var(--panel); }
@@ -790,28 +717,29 @@ html[data-app-theme="graphite-dark"] .overlay-editor {
     .cgi-categories small,
     .cgi-rolls>header>span,
     .cgi-count,
-    .cgi-slot-top,
-    .cgi-pinned,
-    .cgi-range-labels,
+    .cgi-slot-number,
+    .cgi-slot-name small,
+    .cgi-quality,
+    .cgi-unconfirmed,
+    .cgi-choose,
     .cgi-eyebrow,
     .cgi-favorite,
-    .cgi-catalog-note,
     .cgi-overlay-note,
     .cgi-saved-meta { color: var(--muted); }
     .cgi-categories button { background: var(--panel); border: 1px solid var(--line); color: var(--app-text-soft); }
     .cgi-rolls,
     .cgi-options { border: 1px solid var(--line); background: var(--panel); }
-    .cgi-slot { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); }
-    .cgi-range { background: linear-gradient(90deg,var(--panel-2),var(--panel-2)); }
-    .cgi-range-labels b { color: var(--app-text-soft); }
+    .cgi-slot { background: var(--panel-2); border-color: var(--line); border-left-color: var(--rank); color: var(--text); }
+    .cgi-meter,
+    .cgi-genus-ranks i { background: var(--line); }
     .cgi-options thead th,
     .cgi-options tbody th { border-bottom: 1px solid var(--line); }
-    .cgi-options td { border-bottom: 1px solid var(--line); color: var(--app-text-soft); }
+    .cgi-options td { border-bottom: 1px solid var(--line); }
     .cgi-view button:focus-visible { outline: 2px solid var(--app-line-strong); }
     .cgi-preset { border: 1px solid var(--app-line-strong); color: var(--app-text-soft); }
     .cgi-saved-note { border: 1px solid var(--line); border-left: 3px solid var(--app-line-strong); background: var(--panel-2); color: var(--app-text-soft); }
-    .cgi-categories button.selected { background: var(--app-surface-selected); border-color: var(--app-line-strong); color: var(--text); }
-    .cgi-slot.selected { border-color: var(--app-line-strong); }
+    .cgi-categories button.selected { background: var(--app-surface-selected); border-color: var(--app-line-strong); color: var(--text); box-shadow: inset 0 -3px 0 var(--app-line-strong); }
+    .cgi-slot.selected { background: var(--app-surface-selected); border-color: var(--app-line-strong); border-left-color: var(--rank); }
     .cgi-favorite:hover { color: var(--text); }
     /* pantheon.css */
     .pt-view { background: linear-gradient(145deg,var(--panel),var(--panel) 68%); color: var(--text); }
@@ -956,8 +884,7 @@ html[data-app-theme="graphite-dark"] .overlay-editor {
     .ct-view { --ct-border: var(--line); --ct-muted: var(--muted); }
     .ca-view { --ca-border: var(--line); --ca-muted: var(--muted); }
     .pt-view { --pt-border: var(--line); --pt-muted: var(--muted); }
-    .lst-root { --lst-border: var(--line); --lst-muted: var(--muted); --lst-ink: var(--text); }
-    .craft-browser-layout, .craft-plan, .lt-metric, .lt-metric.gold,
+    .craft-browser-layout, .craft-plan,
     .ct-view, .ca-view, .pt-view, .cc-native { background: var(--panel); }
     .craft-recipe-card, .ct-title-card, .ca-card, .pt-card { background: var(--panel-2); }
     .craft-recipe-card:hover { background: var(--app-surface-hover); }
@@ -968,11 +895,10 @@ html[data-app-theme="graphite-dark"] .overlay-editor {
     .opt-choice.on, .focusbox { background: var(--app-accent-soft); }
     .focusbox { border-color: var(--app-accent-line); }
     .mapview .legend-choice:hover { background: var(--app-accent-soft); }
-    .lt-emblem, .cc-native > strong, .cc-model-formula,
+    .cc-native > strong, .cc-model-formula,
     .cc-score-sums .cc-score-result, .cc-details-button,
     .overlay-editor .eyebrow, .overlay-editor .oe-module > .icon:first-child,
     .overlay-editor .oe-module-group-label:first-child { color: var(--text); }
-    .lt-emblem { background: var(--panel-2); border-color: var(--line); }
     .cc-native, .cc-model-formula, .cc-score-sums .cc-score-result,
     .cc-details-button { border-color: var(--line); }
     .overlay-editor .button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: none; }

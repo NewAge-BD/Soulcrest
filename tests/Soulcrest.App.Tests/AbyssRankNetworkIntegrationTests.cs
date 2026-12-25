@@ -41,7 +41,6 @@ public sealed class AbyssRankNetworkIntegrationTests
         var session = Assert.Single(f.Loot.Snapshot.Sessions);
         Assert.Equal(12, session.AbyssPoints);
         Assert.Equal(10_800, LootTrackerPresentation.PerHour(session.AbyssPoints, session.Elapsed));
-        Assert.Equal(180, LootTrackerPresentation.PerMinute(session.AbyssPoints, session.Elapsed));
         Assert.Equal(12, Assert.Single(session.MinuteIncome).AbyssPoints);
         Assert.Equal(12, session.RankPointsGained);
         Assert.Equal(0, session.RankPointsLost);
@@ -585,8 +584,6 @@ public sealed class AbyssRankNetworkIntegrationTests
         Assert.Equal(new long?[] { 7, 11, 13, 17 }, facts.Select(fact => fact.Amount));
         Assert.All(facts, fact => Assert.Equal(abyss ? LootTrackerActivityOrigin.Abyss : LootTrackerActivityOrigin.Pve, fact.Origin));
         Assert.Equal(48, session.MinuteIncome.Sum(bin => bin.AbyssPoints ?? 0));
-        var timeline = Assert.Single(LootTrackerTimeline.Build(session, LootTimelineValueMode.Cumulative), series => series.Key == "ap");
-        Assert.Equal(48, timeline.ValueAt(session.Elapsed));
         Assert.Empty(session.CombatEvents);
         Assert.Equal(beforeSpending.RankPointsGained, session.RankPointsGained);
         Assert.Equal(beforeSpending.RankPointsLost, session.RankPointsLost);

@@ -117,7 +117,6 @@ public sealed class ExchangeLootValuationTests
         var summary = f.Service.GetSessionSummary(f.Source.Session);
         Assert.Equal(25, summary.NetKina); Assert.Equal(2, summary.PricedRows); Assert.True(summary.Complete);
         Assert.Equal(17, f.Service.GetSessionSummary(original.Sessions[0]).NetKina);
-        Assert.Equal(17, f.Service.GetRowSummary(original.Sessions[0], original.Sessions[0].Loot[0]).NetKina);
         Assert.Equal(1, f.Source.Session.TimelineEvents.Count(x => x.Id == first.Fact.Id));
         Assert.Equal(At, f.Source.Session.StartedAt); Assert.Equal(3, f.Source.Session.ItemCount);
         Assert.Contains(f.Client.Requests, x => x.Server == 8);
@@ -214,11 +213,10 @@ public sealed class ExchangeLootValuationTests
     }
 
     [Fact]
-    public async Task SummaryRejectsSameQuantityFromWrongProfileOrDifferentFactTimeAndDeduplicatesDays()
+    public async Task SummaryRejectsSameQuantityFromWrongProfileOrDifferentFactTime()
     {
         await using var f = new Fixture(); f.Source.Commit(Material, 1, Model()); await f.Service.FlushAsync();
         var session = f.Source.Session;
-        Assert.Equal(8, f.Service.GetDaySummary([session, session]).NetKina);
         Assert.Null(f.Service.GetSessionSummary(session with { Character = session.Character! with { ProfileId = Id() } }).NetKina);
         Assert.Null(f.Service.GetSessionSummary(session with { TimelineEvents = [session.TimelineEvents[0] with { At = At.AddSeconds(1) }] }).NetKina);
     }

@@ -110,6 +110,24 @@ public sealed class ArcanaDraftPresetTests
     }
 
     [Fact]
+    public async Task OldCooldownsWithoutAFieldNeverCountAsUnsavedInputs()
+    {
+        var draft = new ArcanaDraft();
+        draft.FollowCharacter("profile-a", 1, "Cleric");
+        // The own reduction still has a field and counts.
+        Assert.True(draft.SetCooldownReduction(5)); Assert.True(draft.PlanUnsaved);
+        Assert.True(draft.SetCooldownReduction(null)); Assert.False(draft.PlanUnsaved);
+        Assert.True(draft.SetCooldown(Skill, 30));
+        Assert.False(draft.PlanUnsaved);
+        Assert.True(draft.AddPreset("A"));
+        Assert.True(draft.AddPreset("B"));
+        Assert.True(draft.SetCooldown(Skill, 20));
+        await draft.LoadPreset(draft.Presets[0].Id);
+        Assert.False(draft.PresetChanged);
+        Assert.Equal(30, draft.Cooldowns[Skill]); // The values themselves are kept.
+    }
+
+    [Fact]
     public async Task AnOwnCooldownReductionBelongsToThePlanAndTheSelectedPreset()
     {
         using var folder = new ArcanaDraftTests.TempFolder();
