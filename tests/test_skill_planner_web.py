@@ -23,6 +23,10 @@ class SkillPlannerWebTests(unittest.TestCase):
                 text = script.read_text(encoding='utf-8').replace('https://aion2.gaming.tools/', '').replace('https://aion2data.com/', '').replace('https://github.com/NewAge-BD/Soulcrest', '')
                 self.assertNotRegex(text, r'https?://', script.name)
             self.assertIn('https://aion2.gaming.tools/', (target / 'js' / 'main.js').read_text(encoding='utf-8'))
+            stigma = json.loads((target / 'data' / 'stigma-skills.json').read_text(encoding='utf-8'))
+            source = json.loads((ROOT / 'data' / 'combat' / 'stigma-skills.json').read_text(encoding='utf-8'))
+            self.assertEqual(list(source['skills']), [str(skill['id']) for skill in stigma['skills']])
+            self.assertTrue(all((target / skill['icon']).stat().st_size > 0 for skill in stigma['skills']))
             texts = json.loads((target / 'data' / 'texts.en.json').read_text(encoding='utf-8'))
             self.assertEqual('Next level', texts['Nächste Stufe'])
 

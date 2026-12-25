@@ -8,7 +8,7 @@
 <dialog id="@DialogId" class="si-dialog" aria-labelledby="skill-info-title" data-managed-cancel data-backdrop-close data-skill-info="@Skill.Id">
     <div class="si">
         <header>
-            <img src="@DaevanionCatalog.Default.GetAsset(Skill.ImageAssetId)?.Path" alt="" />
+            <img src="@(Icon ?? DaevanionCatalog.Default.GetAsset(Skill.ImageAssetId)?.Path)" alt="" />
             <div>
                 <h2 id="skill-info-title">@Skill.Name.For(Language) <small title="@T("Ziellevel")">(+@Planned)</small></h2>
                 <p>@foreach (var tag in Info?.Tags ?? []) { <span>@tag.For(Language)</span> }</p>
@@ -40,7 +40,7 @@
                             <small>@((open ? "✓ " : "") + F("ab Level {0}", slot.Level))</small></li>
                     }
                 </ol>
-                <p class="si-hint">@T("Bis zu drei lassen sich ausrüsten. Die Plätze öffnen sich bei Level 8, 12 und 20.")</p>
+                <p class="si-hint">@T(Automatic ? "Jede wird mit ihrem Level automatisch aktiv." : "Bis zu drei lassen sich ausrüsten. Die Plätze öffnen sich bei Level 8, 12 und 20.")</p>
             }
         }
         @if (Info is not null)
@@ -60,6 +60,10 @@
 @code {
     private const string DialogId = "skill-info-dialog";
     [Parameter, EditorRequired] public DaevanionSkill Skill { get; set; } = null!;
+    /// <summary>The picture of a skill outside the Daevanion catalogue.</summary>
+    [Parameter] public string? Icon { get; set; }
+    /// <summary>Specializations open with the level instead of being equipped.</summary>
+    [Parameter] public bool Automatic { get; set; }
     [Parameter] public SkillInfo? Info { get; set; }
     [Parameter] public int Planned { get; set; } = 1;
     /// <summary>The signed cooldown stat in percent, null when it is unknown.</summary>
@@ -85,7 +89,7 @@
 
     private static string Number(decimal value) => value.ToString("#,0.##", CultureInfo.GetCultureInfo(Language == "de" ? "de-DE" : "en-US"));
     private static string With(decimal value, string unit) => Number(value) + (Language == "de" ? " " : "") + unit;
-    private static string Time(decimal seconds) => seconds >= 60 && seconds % 60 == 0 ? With(seconds / 60, "min") : With(seconds, "s");
+    internal static string Time(decimal seconds) => seconds >= 60 && seconds % 60 == 0 ? With(seconds / 60, "min") : With(seconds, "s");
 
     /// <summary>The text cut at its values, so that they can stand out.</summary>
     internal static IEnumerable<(string Text, bool Value)> Parts(SkillInfo info, DaevanionText? text, int level) =>

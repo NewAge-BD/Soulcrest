@@ -1,14 +1,12 @@
 // Plans in links and in the browser's storage. Everything read from outside is checked field by field.
 import { typeOf } from './gear.js';
+import { stigmaOf, maximumLevel } from './stigma.js';
 import { skillOfKey, pointLimit, groupOf, createMap, manualRoute } from './boards.js';
 
 export const GROUPS = ['normal', 'ariel', 'azphel', 'marchutan'];
-export const emptyPlan = () => ({ build: { skills: {}, gear: {} }, sets: {}, cooldowns: {}, boards: { stats: {}, points: {}, manual: {} } });
+export const emptyPlan = () => ({ build: { skills: {}, gear: {} }, sets: {}, stigma: {}, boards: { stats: {}, points: {}, manual: {} } });
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {};
-export const MAXIMUM_COOLDOWN = 3600;
-/** Seconds with at most two decimals; null for anything else. */
-export const cooldownOf = value => typeof value === 'number' && value >= 0 && value <= MAXIMUM_COOLDOWN ? Math.round(value * 100) / 100 : null;
 const whole = (value, low, high) => Number.isInteger(value) && value >= low && value <= high;
 
 /** Keeps only what the planner understands; null for an unknown class. */
@@ -16,8 +14,8 @@ export function cleanPlan(catalog, job, raw) {
     const owner = catalog.classes.find(c => c.id === job);
     if (!owner) return null;
     const plan = emptyPlan(), ids = new Set(owner.skills.map(s => s.id));
-    const { build, sets, boards, cooldowns } = object(raw);
-    for (const { id } of owner.skills) { const seconds = cooldownOf(object(cooldowns)[id]); if (seconds !== null) plan.cooldowns[id] = seconds; }
+    const { build, sets, boards, stigma } = object(raw);
+    for (const { id } of stigmaOf(catalog, job)) if (whole(object(stigma)[id], 1, maximumLevel(catalog))) plan.stigma[id] = stigma[id];
     for (const [id, pin] of Object.entries(object(object(build).skills))) {
         if (!ids.has(+id)) continue;
         const own = {};

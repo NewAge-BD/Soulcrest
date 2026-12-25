@@ -7,7 +7,8 @@ namespace Soulcrest.App.Services;
 /// <summary>A named copy of one character's own plan: skills, soulbinds, Arcana sets and accessory targets.</summary>
 public sealed record PlannerPreset(string Id, string Name, string ClassId, SkillBuild Build,
     Dictionary<string, string> Sets, Dictionary<string, string[]> AccessoryTargets, DateTimeOffset SavedAt,
-    Dictionary<int, decimal>? Cooldowns = null, decimal? CooldownReduction = null);
+    Dictionary<int, decimal>? Cooldowns = null, decimal? CooldownReduction = null,
+    Dictionary<int, int>? Stigma = null);
 
 /// <summary>User request 2026-12-22: the plan and any number of presets belong to one character profile.</summary>
 public sealed partial class ArcanaDraft
@@ -82,7 +83,7 @@ public sealed partial class ArcanaDraft
         {
             if (PresetProfile is not { } profile) return false;
             var current = Current(profile);
-            return current != Fingerprint(new([], []), [], [], new Dictionary<int, decimal>(), null) &&
+            return current != Fingerprint(new([], []), [], [], new Dictionary<int, decimal>(), null, new Dictionary<int, int>()) &&
                 Presets.All(preset => Fingerprint(preset) != current);
         }
     }
@@ -143,6 +144,7 @@ public sealed partial class ArcanaDraft
             _sets[key] = new(preset.Sets);
             _cooldowns[key] = new(preset.Cooldowns ?? []);
             _cooldownReductions[key] = preset.CooldownReduction;
+            _stigma[key] = KnownStigma(preset.ClassId, preset.Stigma);
             foreach (var old in AccessoriesOf(profile).Keys) _accessoryTargets.Remove(old);
             foreach (var (piece, values) in preset.AccessoryTargets) _accessoryTargets[piece] = [.. values];
             _activePresets[profile] = preset.Id;
@@ -150,7 +152,7 @@ public sealed partial class ArcanaDraft
     }
 
     private PlannerPreset Capture(string profile, string id, string name) => new(id, name, ClassId, Copy(Build),
-        new(Sets ?? []), AccessoriesOf(profile), DateTimeOffset.UtcNow, new(Cooldowns), CooldownReduction);
+        new(Sets ?? []), AccessoriesOf(profile), DateTimeOffset.UtcNow, new(Cooldowns), CooldownReduction, new(StigmaTargets));
 
     private void Replace(string profile, PlannerPreset preset)
     {
@@ -171,11 +173,11 @@ public sealed partial class ArcanaDraft
 
     private static SkillBuild Copy(SkillBuild build) => build with { Skills = new(build.Skills), Gear = new(build.Gear) };
 
-    private string Current(string profile) => Fingerprint(Build, Sets ?? [], AccessoriesOf(profile), Cooldowns, CooldownReduction);
+    private string Current(string profile) => Fingerprint(Build, Sets ?? [], AccessoriesOf(profile), Cooldowns, CooldownReduction, StigmaTargets);
     private static string Fingerprint(PlannerPreset preset) =>
-        Fingerprint(preset.Build, preset.Sets, preset.AccessoryTargets, preset.Cooldowns ?? [], preset.CooldownReduction);
+        Fingerprint(preset.Build, preset.Sets, preset.AccessoryTargets, preset.Cooldowns ?? [], preset.CooldownReduction, preset.Stigma ?? []);
     private static string Fingerprint(SkillBuild build, Dictionary<string, string> sets, Dictionary<string, string[]> accessories,
-        IReadOnlyDictionary<int, decimal> cooldowns, decimal? reduction) =>
+        IReadOnlyDictionary<int, decimal> cooldowns, decimal? reduction, IReadOnlyDictionary<int, int> stigma) =>
         JsonSerializer.Serialize(new
         {
             Skills = build.Skills.Where(pair => pair.Value != new SkillInput()).OrderBy(pair => pair.Key).Select(pair => new { pair.Key, pair.Value }),
@@ -186,6 +188,7 @@ public sealed partial class ArcanaDraft
             // 30 and 30.0 are the same cooldown.
             Cooldowns = cooldowns.OrderBy(pair => pair.Key).Select(pair => new { pair.Key, Value = pair.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) }),
             Reduction = reduction?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
+            Stigma = stigma.OrderBy(pair => pair.Key),
             Accessories = accessories.Where(pair => pair.Value.Any(value => value.Length > 0)).OrderBy(pair => pair.Key, StringComparer.Ordinal),
         });
 

@@ -131,6 +131,7 @@
         }
         </div>
     }
+    <StigmaSkillsView Draft="Draft" CooldownPercent="CooldownChange" Live="StigmaLive" />
     @if (_info is var (described, planned))
     {
         <SkillInfoDialog @key="described.Id" Skill="described" Info="Texts.Get(described.Id)" Planned="planned" CooldownPercent="CooldownChange" OwnCooldown="@(Draft.CooldownReduction is not null)" Closed="() => _info = null" />
@@ -143,6 +144,8 @@
     [Parameter] public EventCallback OpenGear { get; set; }
     /// <summary>The own character's signed cooldown stat in percent, null when unknown or for another class.</summary>
     [Parameter] public decimal? CooldownPercent { get; set; }
+    /// <summary>The own Stigma levels come from the character being played, not from an earlier login.</summary>
+    [Parameter] public bool StigmaLive { get; set; }
     [Parameter] public SkillInfoCatalog Texts { get; set; } = SkillInfoCatalog.Default;
     private (DaevanionSkill Skill, int Level)? _info;
     private static string Score((int Score, bool Estimated) value) => new DaevanionNodeScore(value.Score, value.Score, Estimated: value.Estimated).Text(Language);

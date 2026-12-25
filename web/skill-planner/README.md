@@ -22,6 +22,7 @@ dotnet run --project scripts/skill-planner-web -c Release -- web/skill-planner/d
 - `js/boards.js`: Routensuche. Jede Route ist gültig, das Optimum aber nicht bewiesen.
 - `js/planner.js`: Plan einer Klasse mit allen Berechnungen; `view-*.js` zeigen ihn an.
 - `data/top-players.json`: Häufigkeiten von Ausrüstung und Soulbinds je Klasse, ohne Namen. `data/skill-info.json`: Skilltexte.
+- Stigma-Skills: Daten und Bilder kommen beim Build aus `data/combat/stigma-skills.json` der App, hier liegt keine Kopie.
 - `texts.en.json`: nur Texte, die es in der App nicht gibt. Alle anderen kommen aus `Localization/en.json`.
 
 Der Code steht unter der [PolyForm Noncommercial License 1.0.0](../../LICENSE.md); Spielinhalte und die Daten von aion2.gaming.tools sind ausgenommen.

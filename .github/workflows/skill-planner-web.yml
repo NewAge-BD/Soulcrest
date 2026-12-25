@@ -4,7 +4,7 @@ name: Skill Planner (Web)
 on:
   push:
     branches: ['main']
-    paths: ['web/**', 'src/Soulcrest.App/wwwroot/**', 'src/Soulcrest.App/Localization/**', 'scripts/build_skill_planner_web.py', '.github/workflows/skill-planner-web.yml']
+    paths: ['web/**', 'src/Soulcrest.App/wwwroot/**', 'src/Soulcrest.App/Localization/**', 'data/combat/stigma-skills.json', 'scripts/build_skill_planner_web.py', '.github/workflows/skill-planner-web.yml']
   workflow_dispatch:
 
 permissions:

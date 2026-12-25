@@ -65,7 +65,7 @@ public sealed class SkillInfoCatalog(IReadOnlyDictionary<int, SkillInfo> skills)
         return new(document.RootElement.EnumerateObject().ToDictionary(p => int.Parse(p.Name, CultureInfo.InvariantCulture), p => Skill(p.Value)));
     }
 
-    private static SkillInfo Skill(JsonElement skill)
+    internal static SkillInfo Skill(JsonElement skill)
     {
         JsonElement? Find(string name) => skill.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null ? value : null;
         T[] List<T>(string name, Func<JsonElement, T> read) => Find(name)?.EnumerateArray().Select(read).ToArray() ?? [];
@@ -84,5 +84,5 @@ public sealed class SkillInfoCatalog(IReadOnlyDictionary<int, SkillInfo> skills)
     private static IReadOnlyList<T> Levels<T>(JsonElement value, Func<JsonElement, T> read) =>
         value.ValueKind == JsonValueKind.Array ? [.. value.EnumerateArray().Select(read)] : [read(value)];
 
-    private static DaevanionText Text(JsonElement pair, int start = 0) => new(pair[start].GetString()!, pair[start + 1].GetString()!);
+    internal static DaevanionText Text(JsonElement pair, int start = 0) => new(pair[start].GetString()!, pair[start + 1].GetString()!);
 }

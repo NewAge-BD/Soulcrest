@@ -37,6 +37,9 @@
 .sp-pins button { position:absolute; bottom:1px; right:1px; padding:0; width:18px; height:28px; border:0; color:var(--gold); }
 .sp-total,.sg-count { justify-content:space-between; }
 .sp-total { padding-top:8px; border-top:1px solid var(--line); }
+.sp-stigma { grid-template-columns:2fr 1fr 2fr; }
+.sp-stigma .short strong { color:#ffb59b; }
+.sp-stigma button { margin-left:auto; }
 .sp-summary,.sp-alert { margin-bottom:15px; padding:10px 14px; border:1px solid var(--line); border-radius:8px; background:var(--panel); font-size:12px; }
 .sp-summary summary { cursor:pointer; color:#88cabf; }
 .sp-summary>div,.sp-alert { display:flex; gap:15px; align-items:center; flex-wrap:wrap; }

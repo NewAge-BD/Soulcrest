@@ -372,7 +372,8 @@ public static class DiagnosticContributors
                     ("panelHeight", draft.PanelHealth?.Height),
                     ("targetBuildShown", draft.ShowTargetBuild), ("wornSetsDetected", Enum.GetValues<Soulcrest.Core.Combat.ArcanaCard>().Count(card => draft.WornSet(card) != null)), ("arcanaSetsKnown", draft.OwnLoadouts?.Sets.Count), ("activeArcanaSet", draft.OwnLoadouts?.Active), ("shownArcanaSet", draft.ShownLoadout),
                     ("heldSoulbinds", draft.Build.Held?.Values.Sum(h => h?.Count(id => id > 0) ?? 0) ?? 0), ("wornCards", draft.Match?.Cards), ("wornSkillsKept", draft.Match?.Kept), ("wornSkillsCompared", draft.Match?.Lines),
-                    ("ownPlan", draft.PresetProfile is not null), ("presets", draft.Presets.Count), ("enteredCooldowns", draft.Cooldowns.Count), ("ownCooldownReduction", draft.CooldownReduction is not null), ("presetChanged", draft.PresetChanged))
+                    ("ownPlan", draft.PresetProfile is not null), ("presets", draft.Presets.Count), ("enteredCooldowns", draft.Cooldowns.Count), ("ownCooldownReduction", draft.CooldownReduction is not null), ("stigmaSkills", Soulcrest.Core.Combat.StigmaCatalog.Default.Skills.Count),
+                    ("ownStigmaLevels", draft.OwnStigma?.Count), ("ownStigmaShards", draft.OwnStigmaShards), ("stigmaTargets", draft.StigmaTargets.Count), ("stigmaShards", draft.StigmaShards), ("presetChanged", draft.PresetChanged))
                 : Result(DiagnosticStatus.Waiting, ("calculated", false)),
             "character" => Character(), "combat-skills" => Skills(),
             "crafting-calculator" or "crafting-dependency-map" => Crafting(),

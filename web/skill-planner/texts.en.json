@@ -68,7 +68,5 @@
   "Die Route kostet {0} Punkte mehr, als du hast.": "The route costs {0} points more than you have.",
   "Ziele gelten erst wieder, wenn du automatisch berechnen lässt.": "Targets apply again once you let the planner calculate automatically.",
   "Zahlen gelten für Skill-Level {0}. Schaden: fester Wert plus Anteil deines Angriffs, ohne weitere Boni.": "Numbers are for skill level {0}. Damage: fixed value plus a share of your Attack, without other bonuses.",
-  "Angriff": "Attack",
-  "Wird sofort im Build „{0}“ gespeichert. Leer gilt der Grundwert.": "Saved in the build “{0}” right away. Empty means the base value.",
-  "Wird mit dem Plan gespeichert. Leer gilt der Grundwert.": "Saved with the plan. Empty means the base value."
+  "Angriff": "Attack"
 }

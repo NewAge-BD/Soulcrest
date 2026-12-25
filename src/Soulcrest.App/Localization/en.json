@@ -4219,5 +4219,15 @@
   "Gewählt / vorhanden": "Selected / available",
   "Für den Skill Planner fehlen:": "Missing for the Skill Planner:",
   "Die Route kostet {0} Punkte mehr, als du hast.": "The route costs {0} points more than you have.",
-  "Ziele gelten erst wieder, wenn du automatisch berechnen lässt.": "Targets apply again once you let the planner calculate automatically."
+  "Ziele gelten erst wieder, wenn du automatisch berechnen lässt.": "Targets apply again once you let the planner calculate automatically.",
+  "Stigma-Skills": "Stigma skills",
+  "Nur zur Information. Der Rechner berücksichtigt sie nicht.": "For information only. The calculator ignores them.",
+  "Stigmasplitter": "Stigma Shards",
+  "Aktuell investiert": "Currently invested",
+  "Noch kein eigener Stand. Er kommt mit dem nächsten Welteintritt.": "No own levels yet. They arrive the next time you enter the world.",
+  "Stand deines Charakters": "Your character's levels",
+  "Zuletzt erkannter Stand": "Last detected levels",
+  "Alle eingetragenen Stigma-Ziele entfernen": "Remove all entered Stigma targets",
+  "Leer gilt die Stufe deines Charakters.": "Empty uses your character's level.",
+  "Jede wird mit ihrem Level automatisch aktiv.": "Each one becomes active automatically at its level."
 }

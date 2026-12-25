@@ -8,7 +8,10 @@ const { pathToFileURL } = require('node:url');
 const root = path.join(__dirname, '..'), web = path.join(root, 'web/skill-planner');
 const json = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
 const load = name => import(pathToFileURL(path.join(web, 'js', name)));
-const catalog = json('web/skill-planner/data/catalog.json'), reference = json('tests/fixtures/skill-planner-web/reference.json');
+// Like the build: a list in the order of the file, which number keys would lose.
+const stigma = json('data/combat/stigma-skills.json');
+stigma.skills = [...fs.readFileSync(path.join(root, 'data/combat/stigma-skills.json'), 'utf8').matchAll(/"(\d{8})":\{"class"/g)].map(([, id]) => ({ id: +id, ...stigma.skills[id] }));
+const catalog = { ...json('web/skill-planner/data/catalog.json'), stigma }, reference = json('tests/fixtures/skill-planner-web/reference.json');
 const jobOf = id => catalog.classes.find(c => c.id === id);
 const sum = values => values.reduce((a, b) => a + b, 0);
 
@@ -101,14 +104,14 @@ test('plan links survive the round trip and foreign content is reduced to a vali
     const { cleanPlan, encodePlan, decodePlan, emptyPlan } = await load('share.js');
     const job = 'Assassin', [skill] = jobOf(job).skills;
     const plan = { build: { skills: { [skill.id]: { target: 20, board: 2 } }, gear: { weapon: { item: '', lines: ['', 'Attack', String(skill.id)], philosopher: '' } }, held: { weapon: [skill.id, 0, 0, 0] } },
-        sets: { Bell: 'vigor' }, cooldowns: { [skill.id]: 12.5 }, boards: { stats: { normal: { ['skill:' + skill.id]: 2 } }, points: { normal: 90 }, manual: {} } };
+        sets: { Bell: 'vigor' }, stigma: { [stigma.skills.find(s => s.class === job).id]: 7 }, boards: { stats: { normal: { ['skill:' + skill.id]: 2 } }, points: { normal: 90 }, manual: {} } };
     assert.deepEqual(await decodePlan(catalog, await encodePlan(job, plan)), { job, plan });
     assert.equal(await decodePlan(catalog, 'broken'), null);
     assert.equal(await decodePlan(catalog, await encodePlan('Nobody', plan)), null);
     for (const raw of [null, 5, [], { build: 7, sets: [], boards: 'x' }]) assert.deepEqual(cleanPlan(catalog, job, raw), emptyPlan());
     const hostile = cleanPlan(catalog, job, { build: { skills: { [skill.id]: { target: '<img>' }, 1: { target: 5 } }, gear: { weapon: { item: '<b>', lines: ['<script>', 'Attack', 'Attack'] }, nowhere: { lines: [] } } },
-        sets: { Bell: 'nothing' }, cooldowns: { [skill.id]: '<b>', [jobOf(job).skills[1].id]: -1, [jobOf(job).skills[2].id]: 99999, 1: 5 }, boards: { stats: { normal: { x: 3 } }, points: { marchutan: 9999, ariel: -1 }, level: 1000 } });
-    // Too many points become the most the game gives, so older plans keep working.
+        sets: { Bell: 'nothing' }, cooldowns: { [skill.id]: 12.5 }, boards: { stats: { normal: { x: 3 } }, points: { marchutan: 9999, ariel: -1 }, level: 1000 } });
+    // Older plans also hold cooldowns, which the page no longer has. Too many points become the most the game gives, so older plans keep working.
     assert.deepEqual(hostile, { ...emptyPlan(), boards: { stats: {}, points: { marchutan: 180 }, manual: {} }, build: { skills: {}, gear: { weapon: { item: '', lines: ['-', 'Attack', '-'] } } } });
 });
 
@@ -306,6 +309,51 @@ test('the legend of a board counts the chosen and all nodes of every kind', asyn
     assert.ok(ids.length > 1);
     for (const [key, row] of rows()) assert.deepEqual(row, [String(nodes.filter(n => ids.includes(n[0]) && kindOf(n).key === key).length), all(key)]);
     for (const group of Object.values(planner.groups)) group.work?.abort();
+});
+
+test('Stigma levels cost shards up to the limit of the app and stay outside every calculation', async () => {
+    const { stigmaOf, shardsOf, spentShards, affordable, withLevel, MAXIMUM_SHARDS } = await load('stigma.js');
+    const { cleanPlan, emptyPlan } = await load('share.js');
+    assert.equal(MAXIMUM_SHARDS, +/MaximumShards = (\d+)/.exec(fs.readFileSync(path.join(root, 'src/Soulcrest.Core/Combat/StigmaCatalog.cs'), 'utf8'))[1]);
+    assert.deepEqual([0, 5, 10, 15, 20].map(level => shardsOf(catalog, level)), [0, 5, 15, 35, 75]);
+    for (const { id: job } of catalog.classes) {
+        const skills = stigmaOf(catalog, job);
+        assert.equal(skills.length, 13, job);
+        let levels = {};
+        for (const { id } of skills) levels = withLevel(catalog, levels, id, 99);
+        // Five skills on 20 cost 375, the other 15 shards bring one more to level 10.
+        assert.deepEqual([Object.values(levels).sort((a, b) => a - b), spentShards(catalog, levels)], [[10, 20, 20, 20, 20, 20], 390]);
+        assert.equal(affordable(catalog, levels, skills.at(-1).id), 0);
+        assert.deepEqual(cleanPlan(catalog, job, { stigma: levels }).stigma, levels);
+    }
+    const [{ id }, other] = stigmaOf(catalog, 'Cleric'), foreign = stigmaOf(catalog, 'Ranger')[0];
+    assert.deepEqual(withLevel(catalog, { [id]: 3, [other.id]: 2 }, id, 0), { [other.id]: 2 });
+    for (const value of [-1, 0, 21, 2.5, '5', '<b>', null]) assert.deepEqual(cleanPlan(catalog, 'Cleric', { stigma: { [id]: value, [foreign.id]: 5 } }), emptyPlan());
+    const { planner, jobs } = await heldPlanner('skill-planner'), before = jobs.length;
+    planner.setStigma(id, 12);
+    assert.deepEqual([planner.plan.stigma, jobs.length], [{ [id]: 12 }, before]);
+    planner.setStigma();
+    assert.deepEqual(planner.plan.stigma, {});
+    planner.work.abort(); planner.minimum?.work?.abort();
+});
+
+test('Stigma cards and descriptions show the game text without invented values', async () => {
+    const [{ stigmaView }, { stigmaOf }, { skillInfo }, { setLanguage, useTexts, missing }] = await Promise.all(['view-stigma.js', 'stigma.js', 'view-info.js', 'i18n.js'].map(load));
+    useTexts({ ...json('src/Soulcrest.App/Localization/en.json'), ...json('web/skill-planner/texts.en.json') });
+    missing.clear();
+    for (const language of ['de', 'en']) for (const { id: job } of catalog.classes) {
+        setLanguage(language);
+        const skills = stigmaOf(catalog, job), view = levels => stigmaView({ catalog, job, plan: { stigma: levels } }).text;
+        for (const levels of [{}, { [skills[0].id]: 20, [skills[1].id]: 5 }]) {
+            const text = view(levels);
+            assert.equal(text.match(/data-stigma-skill=/g).length, 13);
+            assert.doesNotMatch(text, /undefined|NaN|\{|null|\[object/, `${job} ${language}`);
+        }
+        assert.match(view({ [skills[0].id]: 20, [skills[1].id]: 5 }), /data-stigma-shards="80"/);
+        for (const skill of skills) for (const level of [0, 1, 20]) assert.doesNotMatch(skillInfo(skill, skill, level, true).text, /undefined|NaN|\{|null|\[object|\?</, `${skill.id} ${language} ${level}`);
+    }
+    assert.match(skillInfo(stigmaOf(catalog, 'Gladiator')[0], stigmaOf(catalog, 'Gladiator')[0], 5, true).text, /Each one becomes active automatically[^]*Cooldown<\/dt><dd>1min/);
+    assert.deepEqual([...missing], []);
 });
 
 // The app has the same preset (TopGearCatalogTests). After new data: SKILL_PLANNER_WRITE=1 node --test tests/skill-planner-web.test.cjs

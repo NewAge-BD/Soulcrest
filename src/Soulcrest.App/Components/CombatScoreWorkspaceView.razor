@@ -85,7 +85,7 @@
         }
         else if (SelectedSection == "skill-planner")
         {
-            <SkillPlannerView Draft="Arcana" DetectedClass="@PlannerClass" CooldownPercent="@CooldownPercent(SavedStats ?? State, Arcana.ClassId)" OpenGear="@(() => SelectSection("gear"))" />
+            <SkillPlannerView Draft="Arcana" DetectedClass="@PlannerClass" CooldownPercent="@CooldownPercent(SavedStats ?? State, Arcana.ClassId)" StigmaLive="@(SkillsKnown && State.ClassId == Arcana.ClassId)" OpenGear="@(() => SelectSection("gear"))" />
         }
         else if (SelectedSection == "daevanion")
         {
@@ -109,6 +109,7 @@
         }
     </div>
     <CombatStatObservationData Snapshot="State" Enabled="DebugObservationEnabled" />
+    <CombatSkillObservationData Snapshot="State" Enabled="DebugObservationEnabled" />
     <CombatWingObservationData Snapshot="State" Enabled="DebugObservationEnabled" />
     <CombatGenusObservationData Snapshot="State" Enabled="DebugObservationEnabled" />
     <CombatPantheonObservationData Snapshot="PantheonState" Enabled="DebugObservationEnabled" />
@@ -183,9 +184,15 @@
     internal static decimal? CooldownPercent(CharacterCombatSnapshot snapshot, string? plannedClass) => snapshot.ClassId != plannedClass ? null
         : snapshot.DisplayStats.Rows.FirstOrDefault(row => row.Id == "Cooldown") is { Status: Soulcrest.Core.Combat.CombatKnowledgeStatus.Complete } row ? row.Value : null;
     private string? PlannerClass => State.IsFresh ? State.ClassId : Character.SelectedGearClass ?? Arcana.ClassId;
-    private void FollowCharacter() => Arcana.FollowCharacter(
-        State.IsFresh ? State.ProfileId : Character.SelectedProfile, State.Generation,
-        State.IsFresh ? State.ClassId : Character.SelectedGearClass);
+    /// <summary>A complete own skill list; a partial or old one never replaces the saved Stigma levels.</summary>
+    private bool SkillsKnown => State is { IsFresh: true, SkillStatus: Soulcrest.App.Network.NetworkCombatSourceStatus.Complete };
+    private void FollowCharacter()
+    {
+        if (SkillsKnown) Arcana.ObserveStigma(State.ProfileId, State.ClassId, State.Skills);
+        Arcana.FollowCharacter(
+            State.IsFresh ? State.ProfileId : Character.SelectedProfile, State.Generation,
+            State.IsFresh ? State.ClassId : Character.SelectedGearClass);
+    }
 
     protected override void OnParametersSet()
     {

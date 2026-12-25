@@ -39,6 +39,12 @@ def used_texts(scripts):
     return dict(sorted({**{key: english[key] for key in literals if key in english}, **own}.items()))
 
 
+def stigma_skills():
+    """The app's own table. A list keeps the order of the game, which JavaScript would lose with numbers as keys."""
+    data = json.loads((ROOT / 'data' / 'combat' / 'stigma-skills.json').read_text(encoding='utf-8'))
+    return {**data, 'skills': [{'id': int(id), **skill} for id, skill in data['skills'].items()]}
+
+
 def assets(catalog):
     yield 'soulcrest.png'
     yield from FRAMES
@@ -67,7 +73,9 @@ def build(target):
     shutil.copyfile(web / 'daevanion-board-view.js', target / 'daevanion-board-view.js')
     write('data/texts.en.json', json.dumps(used_texts(sorted((SOURCE / 'js').glob('*.js'))), ensure_ascii=False, separators=(',', ':')))
     catalog = json.loads((SOURCE / 'data' / 'catalog.json').read_text(encoding='utf-8'))
-    for name in sorted(set(assets(catalog))):
+    stigma = stigma_skills()
+    write('data/stigma-skills.json', json.dumps(stigma, ensure_ascii=False, separators=(',', ':')))
+    for name in sorted({*assets(catalog), *(skill['icon'] for skill in stigma['skills'])}):
         file = target / name
         file.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(web / name, file)

@@ -39,6 +39,10 @@ main .cw-tabs>button { font-size:13px; }
 .web-builds li { display:flex; align-items:center; gap:8px; }
 .web-builds li img { width:22px; height:22px; object-fit:contain; }
 .web-builds li span { flex:1; min-width:0; overflow-wrap:anywhere; }
+/* Without an own character there is one column less than in the app. */
+.sp-stigma { display:flex; flex-wrap:wrap; }
+.sp-stigma>div:first-child { flex:1 1 260px; }
+.sp-stigma>div+div { border-left:0; }
 /* Gear */
 .web-item { display:grid !important; gap:4px !important; }
 .web-piece { display:grid; gap:2px; padding-bottom:4px; }

@@ -1,0 +1,97 @@
+@using Soulcrest.Core.Combat
+@using Soulcrest.Core.Daevanion
+@using static Soulcrest.App.Services.UiText
+
+<div class="arc-title" data-stigma-skills>
+    <h3>@T("Stigma-Skills")</h3>
+    <small>@T("Nur zur Information. Der Rechner berücksichtigt sie nicht.")</small>
+</div>
+<div class="sp-budget sp-stigma">
+    <div class="@(Draft.StigmaShards > StigmaCatalog.MaximumShards ? "short" : "")" data-stigma-shards="@Draft.StigmaShards"><small>@T("Stigmasplitter")</small><strong>@Draft.StigmaShards <small>/ @StigmaCatalog.MaximumShards</small></strong>
+        <progress value="@Math.Min(Draft.StigmaShards, StigmaCatalog.MaximumShards)" max="@StigmaCatalog.MaximumShards"></progress>
+    </div>
+    <div><small>@T("Aktuell investiert")</small><strong data-own-stigma-shards>@(Draft.OwnStigmaShards?.ToString() ?? "—")</strong></div>
+    <div>
+        <small>@T(Draft.OwnStigma is null ? "Noch kein eigener Stand. Er kommt mit dem nächsten Welteintritt." : Live ? "Stand deines Charakters" : "Zuletzt erkannter Stand")</small>
+        <button type="button" data-clear-stigma disabled="@(Draft.StigmaTargets.Count == 0)" title="@T("Alle eingetragenen Stigma-Ziele entfernen")" @onclick="() => Draft.ClearStigma()">@T("Ziele zurücksetzen")</button>
+    </div>
+</div>
+<div class="sp-grid">
+@foreach (var skill in Catalog.ForClass(Draft.ClassId))
+{
+    var id = skill.Id;
+    var name = skill.Name.For(Language);
+    var target = Draft.StigmaTargets.TryGetValue(id, out var entered) ? entered : (int?)null;
+    var own = Draft.OwnStigma is { } levels && levels.TryGetValue(id, out var observed) ? observed : (int?)null;
+    var level = Draft.StigmaLevel(id);
+    var max = Draft.StigmaMaximum(id);
+    var estimate = skill.Info.EstimatedCooldown(CooldownPercent, Math.Max(1, level));
+    <article @key="id" class="@(target != null ? "target" : "")" data-stigma-skill="@id">
+        <div class="sp-name">
+            <img alt="" src="@skill.Icon" />
+            <strong>@name</strong>
+            <button type="button" class="si-open" data-stigma-info-open="@id" title="@T("Skillbeschreibung")" aria-label="@(name + ": " + T("Skillbeschreibung"))" @onclick="() => _info = id">?</button>
+            <span>@T("Max.") <b>@max</b></span>
+        </div>
+        <div class="sp-target" title="@T("Leer gilt die Stufe deines Charakters.")">
+            <label for="@($"stigma-{id}")">@T("Ziellevel")</label>
+            <button type="button" disabled="@(level <= 0)" aria-label="@(name + ": " + T("Level senken"))" @onclick="() => Draft.SetStigma(id, level - 1)">−</button>
+            <input @key="@((target, _revision))" id="@($"stigma-{id}")" type="number" min="0" max="@Math.Max(max, level)" placeholder="@level" value="@target" data-stigma-level="@level" @onchange="e => Enter(id, e)" />
+            <button type="button" disabled="@(level >= max)" aria-label="@(name + ": " + T("Level erhöhen"))" @onclick="() => Draft.SetStigma(id, level + 1)">+</button>
+            <button type="button" class="max" disabled="@(level >= max)" title="@T("Höchstwert als Ziel setzen")" aria-label="@(name + ": " + T("Höchstwert als Ziel setzen"))" @onclick="() => Draft.SetStigma(id, max)">Max</button>
+            <button type="button" disabled="@(target is null)" title="@T("Ziel entfernen")" aria-label="@(name + ": " + T("Ziel entfernen"))" @onclick="() => Draft.SetStigma(id, null)">×</button>
+        </div>
+        <div class="sp-marks">
+            @foreach (var mark in skill.Info.Specialties.Select(s => s.Level))
+            {
+                var reached = level >= mark;
+                <button type="button" disabled="@(!reached && max < mark)" class="@(reached ? "met" : "")" title="@SpecialtyTitle(skill, mark)"
+                        @onclick="() => Draft.SetStigma(id, mark)">@(reached ? "✓" : "◇") @mark</button>
+            }
+        </div>
+        <div class="sp-total">
+            <small>@T("Aktuell") <b data-stigma-own="@own">@(own?.ToString() ?? "—")</b></small>
+            @if (skill.Info.Cooldown(Math.Max(1, level)) is > 0 and var cooldown)
+            {
+                <small>@T("Abklingzeit") <b>@(estimate is { } shorter ? "≈ " + SkillInfoDialog.Time(shorter) : SkillInfoDialog.Time(cooldown))</b></small>
+            }
+        </div>
+        <div class="sp-total">
+            <small>@T("Stigmasplitter") <b>@Catalog.Shards(level)</b></small>
+            @if (level < Catalog.MaximumLevel)
+            {
+                <small>@T("Nächste Stufe") <b>@(Catalog.Shards(level + 1) - Catalog.Shards(level))</b></small>
+            }
+        </div>
+    </article>
+}
+</div>
+@if (Catalog.ForClass(Draft.ClassId).FirstOrDefault(s => s.Id == _info) is { } described)
+{
+    <SkillInfoDialog @key="described.Id" Skill="@(new() { Id = described.Id, ClassId = described.ClassId, Name = described.Name, Kind = DaevanionSkillKind.Active })" Icon="@described.Icon" Automatic="true"
+                     Info="described.Info" Planned="Draft.StigmaLevel(described.Id)" CooldownPercent="CooldownPercent" OwnCooldown="@(Draft.CooldownReduction is not null)" Closed="() => _info = null" />
+}
+
+@code {
+    [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
+    /// <summary>The signed cooldown stat in percent the skill cards calculate with.</summary>
+    [Parameter] public decimal? CooldownPercent { get; set; }
+    /// <summary>The shown own levels come from the character being played.</summary>
+    [Parameter] public bool Live { get; set; }
+    private static StigmaCatalog Catalog => StigmaCatalog.Default;
+    private int? _info;
+    private int _revision;
+
+    private static string SpecialtyTitle(StigmaSkill skill, int mark) =>
+        string.Concat(SkillInfoDialog.Parts(skill.Info, skill.Info.Specialties.First(s => s.Level == mark).Text, mark).Select(part => part.Text));
+
+    private void Enter(int id, ChangeEventArgs args)
+    {
+        // A refused entry can equal the old value; the new key replaces the typed text in the field.
+        _revision++;
+        var text = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(text)) Draft.SetStigma(id, null);
+        // More than the shards allow becomes the highest possible level.
+        else if (int.TryParse(text, out var level)) Draft.SetStigma(id, Math.Clamp(level, 0, Math.Max(Draft.StigmaMaximum(id), Draft.StigmaLevel(id))));
+    }
+}

@@ -3,6 +3,7 @@ import { hold, release } from './gear.js';
 import { createMap, groupOf, countOf, better, pointLimit, manualRoute, withNode, SEEDS, QUICK_ROUNDS } from './boards.js';
 import { Aborted } from './pool.js';
 import { GROUPS, emptyPlan } from './share.js';
+import { withLevel } from './stigma.js';
 
 const has = value => value !== undefined && value !== null;
 
@@ -68,11 +69,9 @@ export class Planner {
         return this.submit(this.solution ? hold(next, this.solution.gear) : next);
     }
     selectSet(card, id) { this.plan.sets[card] = id; this.save(); this.changed(); }
-    /** A cooldown entered on a skill card; nothing is calculated with it. */
-    setCooldown(id, seconds) {
-        const own = { ...this.plan.cooldowns };
-        if (has(seconds)) own[id] = seconds; else delete own[id];
-        this.plan.cooldowns = own;
+    /** Target levels of Stigma skills; nothing is calculated with them. Without an id all are removed. */
+    setStigma(id, level) {
+        this.plan.stigma = id === undefined ? {} : withLevel(this.catalog, this.plan.stigma, id, level);
         this.save();
         this.changed();
     }
