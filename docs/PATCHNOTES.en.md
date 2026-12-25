@@ -2,7 +2,7 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
-## 0.24.0 – 2026-12-25
+## 0.24.1 – 2026-12-25
 
 - **New:** Stigma skills in the Skill Planner. All 13 Stigma skills of your class with description, values per level and
   Combat Score. Plan target levels and see the shard cost. Soulcrest reads your own levels when you log in from
@@ -19,7 +19,7 @@ Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 o
   longer enter a cooldown for a single skill, but you can still enter your cooldown reduction.
 - **Fixed:** The Genus Insight overlay did not appear on ultrawide screens or with a different in-game UI size.
 - **Fixed:** Updates got stuck while closing applications. Soulcrest now closes faster, and the installer waits for it.
-  This one update to 0.24.0 can still take a few minutes.
+  This one update to 0.24.1 can still take a few minutes.
 
 ## 0.23.0 – 2026-12-25
 

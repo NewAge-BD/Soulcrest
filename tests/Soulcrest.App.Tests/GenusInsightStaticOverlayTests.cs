@@ -327,7 +327,8 @@ public sealed class GenusInsightStaticOverlayTests
     public Task DockedOverlayFollowsTheGameListAndReturnsToTheSavedFreePanel() => RunSta(() =>
     {
         using var fixture = new Fixture();
-        var placement = new GenusMenuPlacement(new(-30000, -30000, 2560, 1440), .9375, true);
+        // Windows limits a window to about the size of the desktop, which is 1024×768 on the GitHub runners.
+        var placement = new GenusMenuPlacement(new(-30000, -30000, 1280, 720), .9375, true);
         fixture.Snapshot = Example with { MenuPlacement = placement };
         using var panel = fixture.Panel();
         panel.Start();

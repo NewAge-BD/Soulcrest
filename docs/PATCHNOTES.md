@@ -2,7 +2,7 @@
 
 Kurz und für Spieler geschrieben.
 
-## 0.24.0 – 2026-12-25
+## 0.24.1 – 2026-12-25
 
 - **Neu:** Stigma-Skills im Skill Planner. Alle 13 Stigma-Skills deiner Klasse mit Beschreibung, Werten je Level und
   Combat Score. Du planst Ziellevel und siehst die Splitterkosten. Deine eigenen Level übernimmt Soulcrest beim
@@ -19,7 +19,7 @@ Kurz und für Spieler geschrieben.
   eigene Abklingzeit je Skill lässt sich nicht mehr eintragen, deine Abklingzeitreduktion schon.
 - **Behoben:** Das Genus-Insight-Overlay erschien auf Ultrawide-Bildschirmen und bei anderer UI-Größe im Spiel nicht.
 - **Behoben:** Updates blieben bei „Anwendungen werden geschlossen“ hängen. Soulcrest beendet sich jetzt schneller, und
-  der Installer wartet darauf. Das Update auf 0.24.0 kann einmalig noch einige Minuten dauern.
+  der Installer wartet darauf. Das Update auf 0.24.1 kann einmalig noch einige Minuten dauern.
 
 ## 0.23.0 – 2026-12-25
 
