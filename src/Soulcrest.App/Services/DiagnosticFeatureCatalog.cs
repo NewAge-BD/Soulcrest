@@ -40,6 +40,7 @@ public static class DiagnosticFeatureCatalog
         Feature("combat-board-planner", "Charakter", "Daevanion Board Planner", "combat-skill-planner"),
         Feature("combat-wings", "Charakter", "Wings", "network"),
         Feature("combat-gear", "Charakter", "Gear", "network"),
+        Feature("combat-top-gear", "Charakter", "Top-100-Vorlage für Gear", "combat-gear", "combat-skill-planner"),
         Feature("combat-pets", "Charakter", "Pet-Effekte", "pets"),
         Feature("combat-genus-favorites", "Charakter", "Genus Insight: Favorit Stats", "system"),
         Feature("combat-genus-insight", "Charakter", "Genus Insight", "network", "combat-genus-favorites"),

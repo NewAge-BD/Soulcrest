@@ -2,6 +2,16 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.23.0 – 2026-12-25
+
+- **Neu:** Top-100-Vorlage im Gear-Tab. Ein Klick setzt für alle 14 Teile die häufigsten Soulbinds der rund
+  100 stärksten Charaktere deiner Klasse nach Combat Power. Getragene und selbst gewählte Items bleiben, leere
+  Teile bekommen das meistgetragene Item. Sind schon Ziele eingetragen, fragt Soulcrest vorher nach.
+- **Neu:** Die Gear-Auswahl zeigt bei jedem Teil zuerst, was diese Charaktere tragen, mit Anteil in Prozent.
+- **Neu:** Beides gibt es für alle neun Klassen, jetzt auch für den Faustkämpfer im Skill Planner im Browser.
+  Für den Faustkämpfer gibt es noch keine Rangliste. Seine Werte stammen von den 100 stärksten aus 1.800
+  zufällig gewählten Charakteren auf Level 45.
+
 ## 0.22.0 – 2026-12-24
 
 - **Neu:** Skillbeschreibungen im Skill Planner. Das „?“ neben jedem Skill zeigt Spieltext, Werte beim

@@ -1,4 +1,13 @@
 {
+  "Aktuelles Gear ersetzen?": "Replace current gear?",
+  "Top-100-Vorlage": "Top 100 preset",
+  "Top 100 · nach Häufigkeit": "Top 100 · by use",
+  "Die Vorlage setzt die häufigsten Soulbinds der {0} stärksten Charaktere dieser Klasse nach Combat Power (Stand {1}). Wo sie im Schnitt Skills haben, bleibt der Slot automatisch.": "The preset uses the most frequent soulbinds of this class's {0} strongest characters by Combat Power (as of {1}). Where they have skills on average, the slot stays automatic.",
+  "Für diese Klasse gibt es noch keine Rangliste. Die Vorlage nutzt die {0} stärksten von {2} zufällig gewählten Charakteren auf Level 45 nach Combat Power (Stand {1}). Wo sie im Schnitt Skills haben, bleibt der Slot automatisch.": "There is no ranking for this class yet. The preset uses the {0} strongest of {2} randomly picked level 45 characters by Combat Power (as of {1}). Where they have skills on average, the slot stays automatic.",
+  "Für diese Klasse gibt es noch keine Rangliste und damit keine Vorlage.": "There is no ranking for this class yet, so there is no preset.",
+  "Vorlage übernommen.": "Preset applied.",
+  "Häufigkeiten der Top-100-Vorlage: Ranglisten von": "Frequencies of the Top 100 preset: rankings from",
+  "Top-100-Vorlage für Gear": "Top 100 gear preset",
   "{0}: ziehen zum Verschieben, Mausrad zum Zoomen": "{0}: drag to move, mouse wheel to zoom",
   "Board konnte nicht gezeichnet werden.": "The board could not be drawn.",
   "Board wird gezeichnet …": "Drawing board …",

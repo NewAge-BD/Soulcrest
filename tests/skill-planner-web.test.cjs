@@ -307,3 +307,23 @@ test('the legend of a board counts the chosen and all nodes of every kind', asyn
     for (const [key, row] of rows()) assert.deepEqual(row, [String(nodes.filter(n => ids.includes(n[0]) && kindOf(n).key === key).length), all(key)]);
     for (const group of Object.values(planner.groups)) group.work?.abort();
 });
+
+// The app has the same preset (TopGearCatalogTests). After new data: SKILL_PLANNER_WRITE=1 node --test tests/skill-planner-web.test.cjs
+test('the Top 100 preset and its item order match the answers the app is checked against', async () => {
+    const file = 'tests/fixtures/skill-planner-web/top-gear.json', usage = json('web/skill-planner/data/top-players.json');
+    const { itemsByUse, itemsFor, preset } = await load('gear.js');
+    const worn = [], presets = [];
+    for (const { id: job } of catalog.classes) for (const piece of [...catalog.active, ...catalog.passive]) {
+        const used = itemsByUse(catalog, usage, job, piece).worn;
+        worn.push([job, piece, used.map(i => i.name)]);
+        // Without a choice, with the Philosopher slot in use, and for the items with the fewest and the most slots.
+        const items = itemsFor(catalog, job, piece).toSorted((a, b) => a.slots - b.slots);
+        for (const gear of [{ item: '', lines: [] }, { item: '', lines: ['Attack'], philosopher: '' }, { item: items[0].name, lines: [] }, { item: items.at(-1).name, lines: ['-'], philosopher: '-' }]) {
+            const result = preset(catalog, usage, job, piece, gear);
+            presets.push([job, piece, gear.item, gear.philosopher ?? null, result.item, result.lines, result.philosopher ?? null]);
+        }
+    }
+    const answers = { worn, presets };
+    if (process.env.SKILL_PLANNER_WRITE) fs.writeFileSync(path.join(root, file), '{"worn":[\n' + worn.map(r => JSON.stringify(r)).join(',\n') + '\n],"presets":[\n' + presets.map(r => JSON.stringify(r)).join(',\n') + '\n]}\n');
+    assert.deepEqual(answers, json(file));
+});

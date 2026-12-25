@@ -215,5 +215,8 @@ public static class GearPresentation
         return result;
     }
 
+    /// <summary>How many of the class's strongest characters wear an item, rounded as on the website.</summary>
+    public static string Share(double share) => share < .01 ? "< 1%" : Math.Floor(share * 100 + .5) + "%";
+
     public static string Percent(decimal? chance) => chance.HasValue ? $"{chance:0.000}%" : "—";
 }

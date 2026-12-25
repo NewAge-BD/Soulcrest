@@ -181,3 +181,6 @@
 .si-chain { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .si-chain span { display:flex; align-items:center; gap:6px; }
 .si-chain img { width:28px; height:28px; border-radius:5px; }
+.sg-top { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin:12px 0 4px; }
+.sg-top small { flex:1 1 420px; }
+.sg-top strong { color:#5fe07a; font-size:13px; }

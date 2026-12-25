@@ -2,6 +2,16 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.23.0 – 2026-12-25
+
+- **New:** Top 100 preset in the Gear tab. One click sets the most used soulbinds of your class's roughly 100
+  strongest characters by Combat Power for all 14 pieces. Items you wear or picked yourself stay, empty pieces
+  get the most worn item. If you already have targets, Soulcrest asks first.
+- **New:** The gear list shows what these characters wear first for each piece, with the share in percent.
+- **New:** Both work for all nine classes, now including the Brawler in the browser version of the Skill
+  Planner. There is no ranking for the Brawler yet. Its data comes from the 100 strongest of 1,800 randomly
+  picked level 45 characters.
+
 ## 0.22.0 – 2026-12-24
 
 - **New:** Skill descriptions in the Skill Planner. The "?" next to each skill shows the game text, values

@@ -48,7 +48,17 @@
             <div class="sg-choice">
                 <select @key="Draft.Revision" aria-label="@name" value="@gear.Item" @onchange="e => SelectItem(key, gear, choices, e)">
                     <option value="">@T("Manuell")</option>
-                    @foreach (var grade in choices.Where(x => !x.Absent || x.Name == gear.Item).GroupBy(x => x.Grade))
+                    @{ var top = TopGearCatalog.Default.Worn(Draft.ClassId, key); }
+                    @if (top.Count > 0)
+                    {
+                        <optgroup label="@T("Top 100 · nach Häufigkeit")">
+                            @foreach (var (option, share) in top)
+                            {
+                                <option value="@option.Name">@GearPresentation.Share(share) · @option.Name · Lv. @option.Level · @option.Slots Slots</option>
+                            }
+                        </optgroup>
+                    }
+                    @foreach (var grade in choices.Where(x => (!x.Absent || x.Name == gear.Item) && top.All(t => t.Item != x)).GroupBy(x => x.Grade))
                     {
                         <optgroup label="@grade.Key">
                             @foreach (var option in grade)

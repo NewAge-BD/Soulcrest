@@ -565,6 +565,100 @@ public sealed class CombatWorkspaceViewTests
         Assert.Equal(absent.Name, fixture.Arcana.Build.Gear["cloak"].Item);
     }
 
+    [Theory]
+    [InlineData("en", "Top 100 · by use", "99 strongest characters", "12/24/2026", "of 1,800 randomly picked")]
+    [InlineData("de", "Top 100 · nach Häufigkeit", "99 stärksten Charaktere", "24.12.2026", "von 1.800 zufällig")]
+    public async Task GearOffersTheMostWornItemsFirstAndExplainsTheirOrigin(string language, string group, string players, string date, string sample)
+    {
+        await using var fixture = new Fixture(language);
+        await fixture.Render(snapshot: DemoSnapshot());
+        fixture.Arcana.Select("Templar", null);
+        var html = await fixture.Choose("gear");
+        Assert.Contains(players, html); Assert.Contains(date, html); Assert.DoesNotContain(sample, html);
+        foreach (var piece in SkillGear.Active.Concat(SkillGear.Passive))
+        {
+            var card = Regex.Match(html, "data-gear-piece=\"" + piece + "\".*?<select.*?</select>", RegexOptions.Singleline).Value;
+            var worn = TopGearCatalog.Default.Worn("Templar", piece);
+            Assert.StartsWith(group, Regex.Match(card, "<optgroup label=\"([^\"]+)\"").Groups[1].Value);
+            var options = Regex.Matches(card, "<option value=\"([^\"]+)\"[^>]*>(.*?)</option>").Select(m => (m.Groups[1].Value, m.Groups[2].Value)).ToArray();
+            Assert.Equal(worn.Select(i => i.Item.Name), options.Take(worn.Count).Select(o => o.Item1));
+            Assert.All(options.Take(worn.Count), o => Assert.Matches("^(< 1|[0-9]+)% · ", o.Item2));
+            Assert.All(options.Skip(worn.Count), o => Assert.DoesNotContain("% · ", o.Item2));
+            Assert.Equal(options.Length, options.Select(o => o.Item1).Distinct().Count());
+        }
+        fixture.Arcana.Select("Fighter", null);
+        Assert.Contains(sample, await fixture.Choose("gear"));
+    }
+
+    [Fact]
+    public async Task TopGearPresetAsksBeforeReplacingAndMatchesTheCatalog()
+    {
+        await using var fixture = new Fixture("en");
+        var draft = fixture.Arcana;
+        foreach (var job in DaevanionCatalog.Default.Classes.Select(c => c.Id))
+        {
+            draft.Select(job, null);
+            await draft.ApplyTopGear([]);
+            Assert.Null(draft.Problem);
+            Assert.True(draft.TopGearApplied);
+            Assert.Equal(14, draft.Build.Gear.Count);
+            foreach (var (piece, gear) in draft.Build.Gear)
+            {
+                var expected = TopGearCatalog.Default.Preset(job, piece, GearBinding.Empty, false)!;
+                Assert.Equal(expected.Item, gear.Item); Assert.Equal(expected.All, gear.All);
+            }
+        }
+        draft.Select("Cleric", null);
+        while (draft.Checking) await Task.Delay(20);
+        var chosen = SkillGear.For("Cleric", "cloak").Last(i => !i.Absent);
+        await draft.Submit(SkillBuild.Empty.Set(17150000, new(5)).Bind("cloak", new(chosen.Name, [.. Enumerable.Repeat("-", chosen.Slots)])));
+        Assert.False(draft.TopGearApplied);
+        await fixture.UseGear<CapturedTopGear>(async view =>
+        {
+            Task Click() => Fire(view.Build, "data-top-gear-apply", null, "onclick", new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+            await Click();
+            Assert.Single(draft.Build.Gear);
+            // A change in between asks again.
+            await draft.Edit(17150000, new(6));
+            await Click();
+            Assert.Single(draft.Build.Gear);
+            await Click();
+        });
+        Assert.Equal(14, draft.Build.Gear.Count);
+        Assert.Equal(chosen.Name, draft.Build.Gear["cloak"].Item);
+        Assert.Equal(6, draft.Build.For(17150000).Target);
+        Assert.True(draft.TopGearApplied);
+        await fixture.Render(snapshot: DemoSnapshot());
+        Assert.Contains("data-top-gear-applied", await fixture.Choose("gear"));
+        await draft.Bind("cloak", GearTargets.Clear(draft.Build.Gear["cloak"]));
+        Assert.DoesNotContain("data-top-gear-applied", await fixture.Choose("gear"));
+    }
+
+    [Fact]
+    public async Task TopGearPresetKeepsTheWornItemAndItsPhilosopherSlot()
+    {
+        var draft = new ArcanaDraft();
+        draft.Select("Cleric", null);
+        var mace = SeasonTwoMace();
+        await draft.ApplyTopGear([mace]);
+        var weapon = draft.Build.Gear["weapon"];
+        Assert.Equal(SkillGear.Identify(mace.ItemId)!.Name, weapon.Item);
+        Assert.Equal(SkillGear.Identify(mace.ItemId)!.Slots, weapon.Lines.Length);
+        Assert.NotNull(weapon.Philosopher);
+        Assert.Equal(TopGearCatalog.Default.Worn("Cleric", "helm")[0].Item.Name, draft.Build.Gear["helm"].Item);
+        // A worn item the catalog does not know is not invented.
+        await draft.Submit(SkillBuild.Empty);
+        await draft.ApplyTopGear([mace with { ItemId = 110729999 }]);
+        Assert.Equal(TopGearCatalog.Default.Worn("Cleric", "weapon")[0].Item.Name, draft.Build.Gear["weapon"].Item);
+    }
+
+    public sealed class CapturedTopGear : TopGearPreset
+    {
+        [Parameter] public Action<object> Captured { get; set; } = null!;
+        protected override void OnInitialized() => Captured(this);
+        internal void Build(RenderTreeBuilder tree) => BuildRenderTree(tree);
+    }
+
     private static CharacterEquipmentItem ExampleMace() => new(110730105,
         new(20, 0, 0, 0, 0, 153, false, 1,
             [new(531360003, 128, 2), new(531360003, 104, 3), new(531360003, 193, 3), new(531360003, 193, 3)],
@@ -812,6 +906,7 @@ public sealed class CombatWorkspaceViewTests
         var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
             .First(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == name).AttributeValue;
         if (callback is EventCallback untyped) await untyped.InvokeAsync(args);
+        else if (callback is Func<Task> own) await own(); // The component's own method is stored without its receiver.
         else await Assert.IsType<EventCallback<T>>(callback).InvokeAsync(args);
     }
 #pragma warning restore BL0006
@@ -1029,6 +1124,13 @@ public sealed class CombatWorkspaceViewTests
             }
             Assert.DoesNotContain("workspace-profile", html); Assert.DoesNotContain("FixtureHiddenIdentity", html);
             File.WriteAllText(Path.Combine(folder, "workspace-" + section + "-" + language + ".html"), Page(html));
+            if (section == "gear")
+            {
+                await fixture.Arcana.Submit(SkillBuild.Empty);
+                await fixture.Arcana.ApplyTopGear([]);
+                await fixture.Choose(section);
+                File.WriteAllText(Path.Combine(folder, "workspace-top-gear-" + language + ".html"), Page(await fixture.Markup()));
+            }
         }
             string Page(string html) =>
                 "<!doctype html><html lang=\"" + language + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"

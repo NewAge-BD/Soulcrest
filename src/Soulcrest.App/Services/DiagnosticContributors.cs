@@ -378,6 +378,7 @@ public static class DiagnosticContributors
             "crafting-calculator" or "crafting-dependency-map" => Crafting(),
             "item-name-colors" => ItemNameColors(),
             "combat-board-planner" => BoardPlanner(),
+            "combat-top-gear" => TopGear(),
             "combat-daevanion" => Daevanion(), "combat-genus-insight" => Genus(),
             "combat-genus-favorites" => GenusInsightFavoriteDiagnostics.Capture(Existing<GenusInsightFavoriteService>(), DateTimeOffset.UtcNow),
             "combat-achievements" => Achievements(), "combat-pantheon" => Pantheon(),
@@ -900,6 +901,21 @@ public static class DiagnosticContributors
             return Result(!snapshot.IsKnown ? DiagnosticStatus.Waiting : snapshot.IsFresh ? DiagnosticStatus.Healthy : DiagnosticStatus.Warning,
                 ("known", snapshot.IsKnown), ("fresh", snapshot.IsFresh), ("skillCount", snapshot.Skills.Count),
                 ("ownProfileBound", snapshot.ProfileId is not null), ("observedAtUtc", snapshot.ObservedAt?.ToUniversalTime()));
+        }
+
+        private DiagnosticResult TopGear()
+        {
+            if (Existing<ArcanaDraft>() is not { } draft) return Missing();
+            // No class was opened yet, so there is no plan to read either.
+            if (draft.ClassId.Length == 0) return Result(DiagnosticStatus.Waiting, ("classes", Soulcrest.Core.Combat.TopGearCatalog.Default.Classes.Count));
+            var top = draft.TopGear;
+            var pieces = Soulcrest.Core.Combat.SkillGear.Active.Concat(Soulcrest.Core.Combat.SkillGear.Passive).ToArray();
+            int offered = pieces.Count(piece => Soulcrest.Core.Combat.TopGearCatalog.Default.Worn(draft.ClassId, piece).Count > 0);
+            return Result(top is not null && offered == pieces.Length ? DiagnosticStatus.Healthy : DiagnosticStatus.Warning,
+                ("classes", Soulcrest.Core.Combat.TopGearCatalog.Default.Classes.Count), ("available", top is not null),
+                ("players", top?.Players), ("sampled", top?.Sampled), ("read", top?.Read.ToString("yyyy-MM-dd", global::System.Globalization.CultureInfo.InvariantCulture)),
+                ("piecesWithItems", offered), ("plannedPieces", draft.Build.Gear.Count), ("applied", draft.TopGearApplied),
+                ("checking", draft.Checking), ("problem", draft.Problem is not null));
         }
 
         private DiagnosticResult BoardPlanner()

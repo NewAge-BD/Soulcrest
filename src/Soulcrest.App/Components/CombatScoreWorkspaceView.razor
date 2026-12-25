@@ -33,6 +33,7 @@
                     <small role="status">@UiText.T(Character.GearStorageError ? "Plan konnte nicht gespeichert werden." :
                         GearHistory.Current(State) ? "Aktuell erkannt" : items.Length > 0 ? "Zuletzt erkannte Ausrüstung" : "Warte auf Charakterdaten")</small>
                 </div>
+                <TopGearPreset Draft="Arcana" Equipped="items" />
                 <SkillGearView Draft="Arcana" Active="true" Equipped="items" />
                 <SkillGearView Draft="Arcana" Active="false" Equipped="items" />
                 @if (others.Length > 0)

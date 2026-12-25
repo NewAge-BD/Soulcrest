@@ -1,0 +1,44 @@
+@using System.Globalization
+@using Soulcrest.Core.Network
+@using static Soulcrest.App.Services.UiText
+
+<div class="sg-top" data-top-gear>
+    @if (Draft.TopGear is { } top)
+    {
+        <button type="button" class="btn primary" disabled="@Draft.Checking" data-top-gear-apply @onclick="Apply">@T(Confirming ? "Aktuelles Gear ersetzen?" : "Top-100-Vorlage")</button>
+        @if (Draft.TopGearApplied)
+        {
+            <strong role="status" data-top-gear-applied>✓ @T("Vorlage übernommen.")</strong>
+        }
+        <small>@(top.Sampled is { } sampled
+            ? F("Für diese Klasse gibt es noch keine Rangliste. Die Vorlage nutzt die {0} stärksten von {2} zufällig gewählten Charakteren auf Level 45 nach Combat Power (Stand {1}). Wo sie im Schnitt Skills haben, bleibt der Slot automatisch.",
+                top.Players, Date(top.Read), sampled.ToString("N0", Culture))
+            : F("Die Vorlage setzt die häufigsten Soulbinds der {0} stärksten Charaktere dieser Klasse nach Combat Power (Stand {1}). Wo sie im Schnitt Skills haben, bleibt der Slot automatisch.",
+                top.Players, Date(top.Read)))</small>
+    }
+    else
+    {
+        <small>@T("Für diese Klasse gibt es noch keine Rangliste und damit keine Vorlage.")</small>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Soulcrest.App.Services.ArcanaDraft Draft { get; set; } = null!;
+    [Parameter] public CharacterEquipmentItem[] Equipped { get; set; } = [];
+    // The second click confirms. Any change of the plan or the character in between asks again.
+    private int? _asked;
+    private bool Confirming => _asked == Draft.Revision && Draft.TopGearReplaces;
+    private static CultureInfo Culture => CultureInfo.GetCultureInfo(Language == "de" ? "de-DE" : "en-US");
+    private static string Date(DateOnly date) => date.ToString("d", Culture);
+
+    private Task Apply()
+    {
+        if (Draft.TopGearReplaces && !Confirming)
+        {
+            _asked = Draft.Revision;
+            return Task.CompletedTask;
+        }
+        _asked = null;
+        return Draft.ApplyTopGear(Equipped);
+    }
+}

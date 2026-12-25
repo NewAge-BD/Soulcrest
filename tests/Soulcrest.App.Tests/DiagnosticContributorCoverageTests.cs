@@ -159,6 +159,23 @@ public sealed class DiagnosticContributorCoverageTests
     }
 
     [Fact]
+    public async Task TopGearDiagnosisReadsTheCurrentClassWithoutChangingThePlan()
+    {
+        var draft = new ArcanaDraft();
+        var contributor = DiagnosticContributors.Create(new ExistingOnlyProvider(draft)).Single(item => item.FeatureIds.Contains("combat-top-gear"));
+        Assert.Equal(DiagnosticStatus.Waiting, contributor.Collect("combat-top-gear").Status);
+        draft.Select("Fighter", null);
+        var facts = contributor.Collect("combat-top-gear").Facts;
+        Assert.Equal((9, 100, 1800, 14, 0, false), (facts["classes"], facts["players"], facts["sampled"], facts["piecesWithItems"], facts["plannedPieces"], facts["applied"]));
+        Assert.Empty(draft.Build.Gear);
+        await draft.ApplyTopGear([]);
+        var result = contributor.Collect("combat-top-gear");
+        Assert.Equal(DiagnosticStatus.Healthy, result.Status);
+        Assert.Equal((14, true, false), (result.Facts["plannedPieces"], result.Facts["applied"], result.Facts["problem"]));
+        Assert.Contains("combat-gear", DiagnosticFeatureCatalog.Resolve(["combat-top-gear"]).Select(f => f.Id));
+    }
+
+    [Fact]
     public void AbsentSourcesStayUnavailableAndDoNotBecomeHealthyZeroValues()
     {
         var contributors = DiagnosticContributors.Create(new ExistingOnlyProvider());
