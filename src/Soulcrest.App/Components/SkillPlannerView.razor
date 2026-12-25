@@ -47,7 +47,7 @@
     <div class="sp-target sp-cooldown sp-reduction" title="@(SavedHint + " " + T("Leer gilt der Wert deines Charakters. 0 rechnet ohne Reduktion."))">
         <label for="cooldown-reduction">@T("Abklingzeitreduktion") (%)</label>
         <input @key="@((Draft.CooldownReduction, _cooldownRevision))" id="cooldown-reduction" type="number" min="@(-ArcanaDraft.MaximumCooldownReduction)" max="@ArcanaDraft.MaximumCooldownReduction" step="any" data-cooldown-reduction
-               placeholder="@Seconds(-CooldownPercent)" value="@Seconds(Draft.CooldownReduction)" @onchange="EnterReduction" />
+               placeholder="@Decimal(-CooldownPercent)" value="@Decimal(Draft.CooldownReduction)" @onchange="EnterReduction" />
         <button type="button" disabled="@(Draft.CooldownReduction is null)" title="@T("Eigene Abklingzeitreduktion entfernen")" aria-label="@T("Eigene Abklingzeitreduktion entfernen")" @onclick="() => Draft.SetCooldownReduction(null)">×</button>
         <small>@T(Draft.CooldownReduction is not null ? "Eigener Wert" : CooldownPercent is not null ? "Wert deines Charakters" : "Charakterwert unbekannt, es gelten die Grundwerte.")</small>
     </div>
@@ -92,17 +92,6 @@
                             <button data-milestone="@mark" disabled="@(max < mark)" class="@(reached ? "met" : "")"
                                 @onclick="() => SetTarget(id, mark)">@(reached ? "✓" : "◇") @mark</button>
                         }
-                    </div>
-                }
-                @if (kind == DaevanionSkillKind.Active)
-                {
-                    var own = Draft.Cooldowns.TryGetValue(id, out var entered) ? entered : (decimal?)null;
-                    var estimate = Texts.Get(id)?.EstimatedCooldown(CooldownChange, level);
-                    <div class="sp-target sp-cooldown" title="@(SavedHint + " " + T(estimate is null ? "Leer gilt der Grundwert." : "Leer gilt der Grundwert mit der Abklingzeitreduktion (geschätzt)."))">
-                        <label for="@($"cooldown-{id}")">@T("Abklingzeit") (s)</label>
-                        <input @key="@((own, _cooldownRevision))" id="@($"cooldown-{id}")" type="number" min="0" max="@ArcanaDraft.MaximumCooldown" step="any" data-cooldown="@id"
-                               placeholder="@(estimate is null ? Seconds(Texts.Get(id)?.Cooldown(level)) : "≈" + Seconds(estimate))" value="@Seconds(own)" @onchange="e => EnterCooldown(id, e)" />
-                        <button type="button" disabled="@(own is null)" title="@T("Eigene Abklingzeit entfernen")" aria-label="@(name + ": " + T("Eigene Abklingzeit entfernen"))" @onclick="() => Draft.SetCooldown(id, null)">×</button>
                     </div>
                 }
                 <div class="sp-pins">
@@ -151,19 +140,14 @@
     private static string Score((int Score, bool Estimated) value) => new DaevanionNodeScore(value.Score, value.Score, Estimated: value.Estimated).Text(Language);
     private static DaevanionCatalog Catalog => DaevanionCatalog.Default;
     private int _cooldownRevision;
-    /// <summary>The cooldown stat the cards calculate with: the player's own reduction before the one of the character.</summary>
+    /// <summary>The cooldown stat the descriptions and Stigma cards calculate with: the player's own reduction before the one of the character.</summary>
     private decimal? CooldownChange => Draft.CooldownReduction is { } own ? -own : CooldownPercent;
     private string SavedHint => Draft.ActivePreset is { } preset ? F("Wird sofort im Preset „{0}“ gespeichert.", preset.Name) : T("Wird mit dem Plan gespeichert.");
     // Number fields use the invariant form in every language.
-    private static string? Seconds(decimal? value) => value is 0 ? "0" : value?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-    private void EnterCooldown(int id, ChangeEventArgs args)
-    {
-        // A refused entry can equal the old value; the new key replaces the typed text in the field.
-        _cooldownRevision++;
-        if (Entered(args, out var seconds)) Draft.SetCooldown(id, seconds);
-    }
+    private static string? Decimal(decimal? value) => value is 0 ? "0" : value?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     private void EnterReduction(ChangeEventArgs args)
     {
+        // A refused entry can equal the old value; the new key replaces the typed text in the field.
         _cooldownRevision++;
         if (Entered(args, out var percent)) Draft.SetCooldownReduction(percent);
     }

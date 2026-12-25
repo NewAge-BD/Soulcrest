@@ -41,6 +41,16 @@ public sealed class StigmaCatalog
     public IEnumerable<StigmaSkill> ForClass(string? job) => Skills.Where(skill => skill.ClassId == job);
     /// <summary>All shards from level 0 up to a level.</summary>
     public int Shards(int level) => _total[Math.Clamp(level, 0, MaximumLevel)];
+    /// <summary>
+    /// Combat score above level 0, from three own Cleric ladders (Earth Punishment and Noble Aura 0-20, Assault Mark 0-15): 100 per
+    /// shard and 100 times the level at 5, 10, 15 and 20. Using it for every Stigma skill and class is an assumption.
+    /// </summary>
+    public int Score(int level)
+    {
+        level = Math.Clamp(level, 0, MaximumLevel);
+        var marks = level / 5;
+        return 100 * Shards(level) + 250 * marks * (marks + 1);
+    }
     /// <summary>The highest level these shards pay for.</summary>
     public int Affordable(int shards) => Math.Max(0, Array.FindLastIndex(_total, total => total <= shards));
 }

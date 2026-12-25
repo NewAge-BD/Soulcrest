@@ -1,5 +1,5 @@
-import { T, L, html, flag, has } from './view-common.js';
-import { stigmaOf, shardsOf, spentShards, affordable, maximumLevel, MAXIMUM_SHARDS } from './stigma.js';
+import { T, F, L, html, flag, has, score } from './view-common.js';
+import { stigmaOf, shardsOf, scoreOf, spentShards, affordable, maximumLevel, MAXIMUM_SHARDS } from './stigma.js';
 import { at, time, specialtyText } from './view-info.js';
 
 /** The Stigma skills of the class below the passive skills. For information only. */
@@ -26,6 +26,8 @@ function card(catalog, levels, skill) {
             ${button(max, 'Höchstwert als Ziel setzen', 'Max', level >= max, 'max')}
             ${button(0, 'Ziel entfernen', '×', !has(target))}</div>
         <div class="sp-marks">${skill.specialties.map(([mark]) => html`<button type="button" ${flag('disabled', level < mark && max < mark)} class="${level >= mark ? 'met' : ''}" data-act="stigma" data-id="${id}" data-level="${mark}" title="${specialtyText(skill, mark)}" aria-label="${name}: ${T('Ziellevel')} ${mark}">${level >= mark ? '✓' : '◇'} ${mark}</button>`)}</div>
+        <div class="sp-total" data-stigma-score="${scoreOf(catalog, level)}"><small title="${F('Combat Score von Level 0 bis Level {0} zusammen. Gemessen an drei Stigma-Skills des Clerics, für die übrigen angenommen.', level)}"><img class="cp-icon" src="combat-icons/combat-score.png" alt="">Combat Score <b>${score(scoreOf(catalog, level))}</b></small>
+            ${level < maximumLevel(catalog) && html`<small>${T('Nächste Stufe')} <b>${score(scoreOf(catalog, level + 1) - scoreOf(catalog, level))}</b></small>`}</div>
         <div class="sp-total"><small>${T('Stigmasplitter')} <b>${shards}</b></small>
             ${level < maximumLevel(catalog) && html`<small>${T('Nächste Stufe')} <b>${shardsOf(catalog, level + 1) - shards}</b></small>`}
             ${cooldown > 0 && html`<small>${T('Abklingzeit')} <b>${time(cooldown)}</b></small>`}</div>

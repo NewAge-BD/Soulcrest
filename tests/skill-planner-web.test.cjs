@@ -312,10 +312,13 @@ test('the legend of a board counts the chosen and all nodes of every kind', asyn
 });
 
 test('Stigma levels cost shards up to the limit of the app and stay outside every calculation', async () => {
-    const { stigmaOf, shardsOf, spentShards, affordable, withLevel, MAXIMUM_SHARDS } = await load('stigma.js');
+    const { stigmaOf, shardsOf, scoreOf, spentShards, affordable, withLevel, MAXIMUM_SHARDS } = await load('stigma.js');
     const { cleanPlan, emptyPlan } = await load('share.js');
     assert.equal(MAXIMUM_SHARDS, +/MaximumShards = (\d+)/.exec(fs.readFileSync(path.join(root, 'src/Soulcrest.Core/Combat/StigmaCatalog.cs'), 'utf8'))[1]);
     assert.deepEqual([0, 5, 10, 15, 20].map(level => shardsOf(catalog, level)), [0, 5, 15, 35, 75]);
+    // The own ladder the app is checked against.
+    const steps = /int\[\] steps = (\[[^\]]+\])/.exec(fs.readFileSync(path.join(root, 'tests/Soulcrest.App.Tests/StigmaSkillTests.cs'), 'utf8'))[1];
+    assert.deepEqual(Array.from({ length: 20 }, (_, i) => scoreOf(catalog, i + 1) - scoreOf(catalog, i)), JSON.parse(steps));
     for (const { id: job } of catalog.classes) {
         const skills = stigmaOf(catalog, job);
         assert.equal(skills.length, 13, job);
@@ -350,6 +353,7 @@ test('Stigma cards and descriptions show the game text without invented values',
             assert.doesNotMatch(text, /undefined|NaN|\{|null|\[object/, `${job} ${language}`);
         }
         assert.match(view({ [skills[0].id]: 20, [skills[1].id]: 5 }), /data-stigma-shards="80"/);
+        assert.match(view({ [skills[0].id]: 20 }), language === 'de' ? /data-stigma-score="12500".*?\+12\.500/s : /data-stigma-score="12500".*?\+12,500/s);
         for (const skill of skills) for (const level of [0, 1, 20]) assert.doesNotMatch(skillInfo(skill, skill, level, true).text, /undefined|NaN|\{|null|\[object|\?</, `${skill.id} ${language} ${level}`);
     }
     assert.match(skillInfo(stigmaOf(catalog, 'Gladiator')[0], stigmaOf(catalog, 'Gladiator')[0], 5, true).text, /Each one becomes active automatically[^]*Cooldown<\/dt><dd>1min/);

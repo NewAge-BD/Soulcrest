@@ -60,6 +60,38 @@ public sealed class StigmaSkillTests
         }
     }
 
+    // The Cleric pictures come from screenshots of the skill window; the number of a picture does not follow the skill.
+    [Theory]
+    [InlineData(17280000, "Power Burst", "cl_skill_027")]
+    [InlineData(17290000, "Absolution", "cl_skill_028")]
+    [InlineData(17160000, "Benevolence", "cl_skill_047")]
+    [InlineData(17430000, "Prayer of Amplification", "cl_skill_044")]
+    [InlineData(17390000, "Summon Resurrection", "cl_skill_039")]
+    [InlineData(17400000, "Earth Punishment", "cl_skill_040")]
+    [InlineData(17270000, "Salvation", "cl_skill_026")]
+    [InlineData(17190000, "Root", "cl_skill_019")]
+    [InlineData(17410000, "Light of Protection", "cl_skill_041")]
+    [InlineData(17420000, "Yustiel's Power", "cl_skill_042")]
+    [InlineData(17300000, "Voice of Doom", "cl_skill_029")]
+    [InlineData(17700000, "Assault Mark", "co_skill_003")]
+    [InlineData(17440000, "Noble Aura", "cl_skill_046")]
+    [InlineData(11400000, "Lunge Stance", "gl_skill_024")]
+    [InlineData(11250000, "Zikel's Blessing", "gl_skill_040")]
+    public void ThePictureIsTheOneTheGameShows(int id, string name, string picture)
+    {
+        var skill = Catalog.Skills.Single(skill => skill.Id == id);
+        Assert.Equal((name, $"stigma/icon_{picture}.png"), (skill.Name.En, skill.Icon));
+    }
+
+    [Fact]
+    public void TheCombatScoreFollowsTheMeasuredLadder()
+    {
+        // Own ladder of Earth Punishment, step by step from level 0.
+        int[] steps = [100, 100, 100, 100, 600, 200, 200, 200, 200, 1200, 400, 400, 400, 400, 1900, 800, 800, 800, 800, 2800];
+        Assert.Equal(steps, Enumerable.Range(1, 20).Select(level => Catalog.Score(level) - Catalog.Score(level - 1)));
+        Assert.Equal([0, 0, 12500, 12500], new[] { -1, 0, 20, 21 }.Select(Catalog.Score));
+    }
+
     [Fact]
     public void ThePlanFollowsTheOwnLevelsAndNeverRaisesAboveTheShards()
     {
@@ -164,7 +196,7 @@ public sealed class StigmaSkillTests
             });
             Assert.Equal(13, Regex.Matches(page, "data-stigma-skill=").Count);
             Assert.Contains(name, page); Assert.Contains(shards, page); Assert.Contains(live, page); Assert.Contains("data-stigma-shards=\"73\"", page);
-            Assert.Contains($"data-stigma-own=\"15\"", page); Assert.DoesNotContain("<dialog", page);
+            Assert.Contains($"data-stigma-own=\"15\"", page); Assert.Contains("data-stigma-score=\"6500\"", page); Assert.Contains(language == "de" ? "+6.500" : "+6,500", page); Assert.DoesNotContain("<dialog", page);
 
             var dialog = html[html.IndexOf("<dialog", StringComparison.Ordinal)..];
             Assert.Contains($"data-skill-info=\"{Earth}\"", dialog); Assert.Contains("(+15)", dialog); Assert.Contains("stigma/icon_cl_skill_040.png", dialog);

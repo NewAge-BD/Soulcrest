@@ -4195,11 +4195,8 @@
   "Bis zu drei lassen sich ausrüsten. Die Plätze öffnen sich bei Level 8, 12 und 20.": "Up to three can be equipped. The slots open at level 8, 12 and 20.",
   "Zahlen gelten für Skill-Level {0}. Schaden: fester Wert plus Anteil deines Angriffs, ohne weitere Boni.": "Numbers are for skill level {0}. Damage: fixed value plus a share of your Attack, without other bonuses.",
   "Angriff": "Attack",
-  "Eigene Abklingzeit entfernen": "Remove own cooldown",
   "Wird sofort im Preset „{0}“ gespeichert.": "Saved in the preset “{0}” right away.",
   "Wird mit dem Plan gespeichert.": "Saved with the plan.",
-  "Leer gilt der Grundwert.": "Empty means the base value.",
-  "Leer gilt der Grundwert mit der Abklingzeitreduktion (geschätzt).": "Empty means the base value with the cooldown reduction (estimated).",
   "Leer gilt der Wert deines Charakters. 0 rechnet ohne Reduktion.": "Empty means your character's value. 0 calculates without a reduction.",
   "Abklingzeitreduktion": "Cooldown reduction",
   "Eigene Abklingzeitreduktion entfernen": "Remove own cooldown reduction",
@@ -4224,10 +4221,11 @@
   "Nur zur Information. Der Rechner berücksichtigt sie nicht.": "For information only. The calculator ignores them.",
   "Stigmasplitter": "Stigma Shards",
   "Aktuell investiert": "Currently invested",
-  "Noch kein eigener Stand. Er kommt mit dem nächsten Welteintritt.": "No own levels yet. They arrive the next time you enter the world.",
+  "Noch kein eigener Stand. Er kommt, wenn du deinen Charakter in der Charakterauswahl startest.": "No own levels yet. They arrive when you start your character from character selection.",
   "Stand deines Charakters": "Your character's levels",
   "Zuletzt erkannter Stand": "Last detected levels",
   "Alle eingetragenen Stigma-Ziele entfernen": "Remove all entered Stigma targets",
   "Leer gilt die Stufe deines Charakters.": "Empty uses your character's level.",
-  "Jede wird mit ihrem Level automatisch aktiv.": "Each one becomes active automatically at its level."
+  "Jede wird mit ihrem Level automatisch aktiv.": "Each one becomes active automatically at its level.",
+  "Combat Score von Level 0 bis Level {0} zusammen. Gemessen an drei Stigma-Skills des Clerics, für die übrigen angenommen.": "Combat Score from level 0 to level {0} in total. Measured on three Cleric Stigma skills and assumed for the others."
 }

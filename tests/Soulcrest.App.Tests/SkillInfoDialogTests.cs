@@ -148,52 +148,29 @@ public sealed class SkillInfoDialogTests
     }
 
     [Theory]
-    [InlineData("de")]
-    [InlineData("en")]
-    public async Task ActiveSkillCardsShowTheEnteredCooldownOrTheBaseValue(string language)
-    {
-        await using var view = new View(language) { Texts = SkillInfoCatalog.Default };
-        var html = await view.Html();
-        Assert.Equal(DaevanionCatalog.Default.Skills.Count(s => s.ClassId == "Cleric" && s.Kind == DaevanionSkillKind.Active), Regex.Matches(html, "data-cooldown=").Count);
-        Assert.DoesNotContain("value=", Field(html)); Assert.Contains("placeholder=\"30\"", Field(html));
-        Assert.True(view.Draft.SetCooldown(Active, 12.5m));
-        Assert.Contains("value=\"12.5\"", Field(await view.Html()));
-
-        static string Field(string html) => Regex.Match(html, "<input[^>]*data-cooldown=\"" + Active + "\"[^>]*>").Value;
-    }
-
-    [Theory]
-    [InlineData("de")]
-    [InlineData("en")]
-    public async Task CardsCalculateWithTheCharacterUntilThePlayerEntersAnOwnReduction(string language)
+    [InlineData("de", "≈ 26,25 s", "≈ 24 s")]
+    [InlineData("en", "≈ 26.25s", "≈ 24s")]
+    public async Task TheDescriptionCalculatesWithTheCharacterUntilThePlayerEntersAnOwnReduction(string language, string character, string entered)
     {
         await using var view = new View(language) { Texts = SkillInfoCatalog.Default, CooldownPercent = -12.5m };
         var html = await view.Html();
-        Assert.Contains("placeholder=\"≈26.25\"", Card(html, Active));
+        // User request 2026-12-25: no cooldown on the cards of active and passive skills.
+        Assert.DoesNotContain("data-cooldown=", html);
         Assert.Contains("placeholder=\"12.5\"", Reduction(html)); Assert.DoesNotContain(" value=", Reduction(html));
         Assert.Contains(language == "de" ? "Wert deines Charakters" : "Your character's value", html);
-        // The game text excludes this skill from cooldown effects.
-        Assert.DoesNotContain("≈", Card(html, 17240000));
+        Assert.Contains(character, await view.Open(Active));
 
         Assert.True(view.Draft.SetCooldownReduction(20));
-        html = await view.Html();
-        Assert.Contains("placeholder=\"≈24\"", Card(html, Active)); Assert.Contains("value=\"20\"", Reduction(html));
-        Assert.Contains(language == "de" ? "Eigener Wert" : "Own value", html);
         html = await view.Open(Active);
-        Assert.Contains(language == "de" ? "≈ 24 s" : "≈ 24s", html);
+        Assert.Contains("value=\"20\"", Reduction(html)); Assert.Contains(language == "de" ? "Eigener Wert" : "Own value", html);
+        Assert.Contains(entered, html);
         Assert.Contains(language == "de" ? "deiner eingetragenen Abklingzeitreduktion" : "the cooldown reduction you entered", html);
         view.WritePreview(html, "reduction-" + language);
-        // A cooldown entered for one skill stays above both.
-        Assert.True(view.Draft.SetCooldown(Active, 9));
-        Assert.Contains("value=\"9\"", Card(await view.Html(), Active));
-        Assert.True(view.Draft.SetCooldown(Active, null));
         // Zero is an own value as well: no reduction.
         Assert.True(view.Draft.SetCooldownReduction(0));
-        Assert.Contains("placeholder=\"30\"", Card(await view.Html(), Active));
-        Assert.True(view.Draft.SetCooldownReduction(null));
-        Assert.Contains("placeholder=\"≈26.25\"", Card(await view.Html(), Active));
+        html = await view.Open(Active);
+        Assert.Contains("value=\"0\"", Reduction(html)); Assert.DoesNotContain("data-cooldown-estimate", html);
 
-        static string Card(string html, int skill) => Regex.Match(html, "<input[^>]*data-cooldown=\"" + skill + "\"[^>]*>").Value;
         static string Reduction(string html) => Regex.Match(html, "<input[^>]*data-cooldown-reduction[^>]*>").Value;
     }
 

@@ -7,6 +7,11 @@ export const stigmaOf = (catalog, job) => catalog.stigma.skills.filter(skill => 
 export const maximumLevel = catalog => catalog.stigma.costs.length;
 /** All shards from level 0 up to a level. */
 export const shardsOf = (catalog, level) => catalog.stigma.costs.slice(0, level).reduce((sum, cost) => sum + cost, 0);
+/** Combat score above level 0 as in the app (StigmaCatalog.Score): measured on three Cleric skills, assumed for the others. */
+export function scoreOf(catalog, level) {
+    const marks = Math.floor(level / 5);
+    return 100 * shardsOf(catalog, level) + 250 * marks * (marks + 1);
+}
 export const spentShards = (catalog, levels) => Object.values(levels).reduce((sum, level) => sum + shardsOf(catalog, level), 0);
 /** The highest level while every other skill keeps its level. */
 export function affordable(catalog, levels, id) {

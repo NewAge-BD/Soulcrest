@@ -12,7 +12,7 @@
     </div>
     <div><small>@T("Aktuell investiert")</small><strong data-own-stigma-shards>@(Draft.OwnStigmaShards?.ToString() ?? "—")</strong></div>
     <div>
-        <small>@T(Draft.OwnStigma is null ? "Noch kein eigener Stand. Er kommt mit dem nächsten Welteintritt." : Live ? "Stand deines Charakters" : "Zuletzt erkannter Stand")</small>
+        <small>@T(Draft.OwnStigma is null ? "Noch kein eigener Stand. Er kommt, wenn du deinen Charakter in der Charakterauswahl startest." : Live ? "Stand deines Charakters" : "Zuletzt erkannter Stand")</small>
         <button type="button" data-clear-stigma disabled="@(Draft.StigmaTargets.Count == 0)" title="@T("Alle eingetragenen Stigma-Ziele entfernen")" @onclick="() => Draft.ClearStigma()">@T("Ziele zurücksetzen")</button>
     </div>
 </div>
@@ -56,6 +56,13 @@
                 <small>@T("Abklingzeit") <b>@(estimate is { } shorter ? "≈ " + SkillInfoDialog.Time(shorter) : SkillInfoDialog.Time(cooldown))</b></small>
             }
         </div>
+        <div class="sp-total" data-stigma-score="@Catalog.Score(level)">
+            <small title="@F("Combat Score von Level 0 bis Level {0} zusammen. Gemessen an drei Stigma-Skills des Clerics, für die übrigen angenommen.", level)"><CombatScoreIcon />Combat Score <b>@Score(Catalog.Score(level))</b></small>
+            @if (level < Catalog.MaximumLevel)
+            {
+                <small>@T("Nächste Stufe") <b>@Score(Catalog.Score(level + 1) - Catalog.Score(level))</b></small>
+            }
+        </div>
         <div class="sp-total">
             <small>@T("Stigmasplitter") <b>@Catalog.Shards(level)</b></small>
             @if (level < Catalog.MaximumLevel)
@@ -81,6 +88,8 @@
     private static StigmaCatalog Catalog => StigmaCatalog.Default;
     private int? _info;
     private int _revision;
+
+    private static string Score(int value) => new DaevanionNodeScore(value, value).Text(Language);
 
     private static string SpecialtyTitle(StigmaSkill skill, int mark) =>
         string.Concat(SkillInfoDialog.Parts(skill.Info, skill.Info.Specialties.First(s => s.Level == mark).Text, mark).Select(part => part.Text));

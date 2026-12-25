@@ -31,7 +31,7 @@ public sealed partial class ArcanaDraft
 
     public const decimal MaximumCooldown = 3600;
     private readonly Dictionary<string, Dictionary<int, decimal>> _cooldowns = [];
-    /// <summary>User request 2026-12-24: cooldowns in seconds the player entered on the skill cards. Nothing is calculated with them.</summary>
+    /// <summary>User request 2026-12-24: cooldowns in seconds the player entered. Since 2026-12-25 the cards have no field for them; saved values are only kept.</summary>
     public IReadOnlyDictionary<int, decimal> Cooldowns => Own(_cooldowns) ?? [];
 
     /// <summary>
