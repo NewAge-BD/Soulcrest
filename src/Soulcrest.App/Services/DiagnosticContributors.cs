@@ -913,7 +913,7 @@ public static class DiagnosticContributors
             int offered = pieces.Count(piece => Soulcrest.Core.Combat.TopGearCatalog.Default.Worn(draft.ClassId, piece).Count > 0);
             return Result(top is not null && offered == pieces.Length ? DiagnosticStatus.Healthy : DiagnosticStatus.Warning,
                 ("classes", Soulcrest.Core.Combat.TopGearCatalog.Default.Classes.Count), ("available", top is not null),
-                ("players", top?.Players), ("sampled", top?.Sampled), ("read", top?.Read.ToString("yyyy-MM-dd", global::System.Globalization.CultureInfo.InvariantCulture)),
+                ("players", top?.Players), ("read", top?.Read.ToString("yyyy-MM-dd", global::System.Globalization.CultureInfo.InvariantCulture)),
                 ("piecesWithItems", offered), ("plannedPieces", draft.Build.Gear.Count), ("applied", draft.TopGearApplied),
                 ("checking", draft.Checking), ("problem", draft.Problem is not null));
         }

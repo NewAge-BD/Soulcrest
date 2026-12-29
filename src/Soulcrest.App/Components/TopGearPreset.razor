@@ -10,11 +10,8 @@
         {
             <strong role="status" data-top-gear-applied>✓ @T("Vorlage übernommen.")</strong>
         }
-        <small>@(top.Sampled is { } sampled
-            ? F("Für diese Klasse gibt es noch keine Rangliste. Die Vorlage nutzt die {0} stärksten von {2} zufällig gewählten Charakteren auf Level 45 nach Combat Power (Stand {1}). Wo sie im Schnitt Skills haben, bleibt der Slot automatisch.",
-                top.Players, Date(top.Read), sampled.ToString("N0", Culture))
-            : F("Die Vorlage setzt die häufigsten Soulbinds der {0} stärksten Charaktere dieser Klasse nach Combat Power (Stand {1}). Wo sie im Schnitt Skills haben, bleibt der Slot automatisch.",
-                top.Players, Date(top.Read)))</small>
+        <small>@F("Die Vorlage setzt die häufigsten Soulbinds der {0} Charaktere dieser Klasse mit der höchsten Combat Power aus den Ranglisten eines EU-Servers (Stand {1}). Wo sie im Schnitt Skills haben, bleibt der Slot automatisch.",
+            top.Players, Date(top.Read))</small>
     }
     else
     {

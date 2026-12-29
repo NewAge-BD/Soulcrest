@@ -166,7 +166,7 @@ public sealed class DiagnosticContributorCoverageTests
         Assert.Equal(DiagnosticStatus.Waiting, contributor.Collect("combat-top-gear").Status);
         draft.Select("Fighter", null);
         var facts = contributor.Collect("combat-top-gear").Facts;
-        Assert.Equal((9, 100, 1800, 14, 0, false), (facts["classes"], facts["players"], facts["sampled"], facts["piecesWithItems"], facts["plannedPieces"], facts["applied"]));
+        Assert.Equal((9, 100, 14, 0, false), (facts["classes"], facts["players"], facts["piecesWithItems"], facts["plannedPieces"], facts["applied"]));
         Assert.Empty(draft.Build.Gear);
         await draft.ApplyTopGear([]);
         var result = contributor.Collect("combat-top-gear");

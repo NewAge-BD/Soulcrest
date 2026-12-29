@@ -45,8 +45,7 @@ public sealed class TopGearCatalogTests
         foreach (var (job, top) in TopGearCatalog.Default.Classes)
         {
             Assert.InRange(top.Players, 1, 100);
-            Assert.True(top.Sampled is null || top.Sampled > top.Players);
-            Assert.True(top.Read >= new DateOnly(2026, 12, 24));
+            Assert.True(top.Read >= new DateOnly(2026, 12, 29));
             foreach (var piece in Pieces)
             {
                 var used = top.Types[piece.TrimEnd('1', '2')];
@@ -81,12 +80,11 @@ public sealed class TopGearCatalogTests
         Assert.Null(catalog.Preset("Nobody", "cloak", GearBinding.Empty, false));
         Assert.Null(catalog.Preset("Cleric", "helm", GearBinding.Empty, false));
         Assert.Null(Catalog($$"""{"{{known.Name}}":1}""", 1, bound: 0).Preset("Cleric", "cloak", GearBinding.Empty, false));
-        // The class's own date and sample replace the common date.
-        Assert.Equal((new DateOnly(2027, 1, 2), 500), (catalog.For("Cleric")!.Read, catalog.For("Cleric")!.Sampled));
+        Assert.Equal(new DateOnly(2027, 1, 1), catalog.For("Cleric")!.Read);
     }
 
     private static TopGearCatalog Catalog(string items, int pieces, int? bound = null) => TopGearCatalog.Read(new MemoryStream(Encoding.UTF8.GetBytes(
-        """{"read":"2027-01-01","classes":{"Cleric":{"players":1,"sampled":500,"read":"2027-01-02","types":{"cloak": """
+        """{"read":"2027-01-01","classes":{"Cleric":{"players":1,"types":{"cloak": """
         + $$"""{"pieces":{{pieces}},"bound":{{bound ?? pieces}},"items":{{items}},"lines":5,"skills":2,"extra":0,"stats":{"Attack":1} """ + "}}}}}")));
 
     private static string Root()

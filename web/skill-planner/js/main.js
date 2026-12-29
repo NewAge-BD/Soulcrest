@@ -76,7 +76,7 @@ function paint() {
             <div data-key="view-${section}" class="web-view">${section === 'skill-planner' ? skillsView(planner) : section === 'gear' ? gearView(planner, usage, ui.confirm === 'top-preset') : section === 'arcana' ? arcanaView(planner, ui.arcanaError) : boardsView(planner, ui.family)}</div>
         </main>
         <footer class="web-footer"><p>${T('Alles wird in deinem Browser berechnet und gespeichert. Es werden keine Eingaben übertragen.')}</p>
-            <p>${T('Soulcrest nutzt Daten von')} <a href="https://aion2.gaming.tools/" target="_blank" rel="noopener noreferrer">aion2.gaming.tools</a> · ${T('Ausrüstung und Soulbind-Tabellen:')} GameWith · ${T('Ranglisten:')} <a href="https://aion2data.com/" target="_blank" rel="noopener noreferrer">aion2data.com</a></p>
+            <p>${T('Soulcrest nutzt Daten von')} <a href="https://aion2.gaming.tools/" target="_blank" rel="noopener noreferrer">aion2.gaming.tools</a> · ${T('Ausrüstung und Soulbind-Tabellen:')} GameWith · ${T('Top-100-Vorlage: Ranglisten im Spiel und öffentliche Charakterprofile von NCSOFT')}</p>
             <p>${T('Inoffizielles Fanprojekt. Aion 2 und alle Spielgrafiken sind Eigentum von NCSOFT. Soulcrest ist nicht mit NCSOFT verbunden.')}</p>
             <p><a href="https://github.com/NewAge-BD/Soulcrest" target="_blank" rel="noopener noreferrer">${T('Quellcode auf GitHub')}</a>, ${T('Lizenz:')} <a href="https://github.com/NewAge-BD/Soulcrest/blob/main/LICENSE.md" target="_blank" rel="noopener noreferrer">PolyForm Noncommercial 1.0.0</a> ${T('(nicht kommerziell). Spielinhalte und die Daten von aion2.gaming.tools sind davon ausgenommen.')}</p></footer>`);
     const element = page.querySelector('[data-board-viewer]');

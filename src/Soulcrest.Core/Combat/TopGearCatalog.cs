@@ -11,8 +11,7 @@ namespace Soulcrest.Core.Combat;
 public sealed record TopGearUsage(int Pieces, int Bound, IReadOnlyDictionary<string, int> Items,
     double Lines, double Skills, double Extra, IReadOnlyList<string> Stats);
 
-/// <param name="Sampled">Size of the random sample the characters were chosen from; null when a ranking lists the class.</param>
-public sealed record TopGearClass(int Players, int? Sampled, DateOnly Read, IReadOnlyDictionary<string, TopGearUsage> Types);
+public sealed record TopGearClass(int Players, DateOnly Read, IReadOnlyDictionary<string, TopGearUsage> Types);
 
 /// <param name="Share">Share of the worn pieces, 0 for an item nobody of them wears.</param>
 public sealed record TopGearItem(SkillGearItem Item, double Share);
@@ -37,11 +36,10 @@ public sealed class TopGearCatalog(IReadOnlyDictionary<string, TopGearClass> cla
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
-        static DateOnly Date(JsonElement value) => DateOnly.ParseExact(value.GetString()!, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var read = DateOnly.ParseExact(root.GetProperty("read").GetString()!, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         return new(root.GetProperty("classes").EnumerateObject().ToDictionary(job => job.Name, job => new TopGearClass(
             job.Value.GetProperty("players").GetInt32(),
-            job.Value.TryGetProperty("sampled", out var sampled) ? sampled.GetInt32() : null,
-            Date(job.Value.TryGetProperty("read", out var own) ? own : root.GetProperty("read")),
+            read,
             job.Value.GetProperty("types").EnumerateObject().ToDictionary(type => type.Name, type => new TopGearUsage(
                 type.Value.GetProperty("pieces").GetInt32(), type.Value.GetProperty("bound").GetInt32(),
                 type.Value.GetProperty("items").EnumerateObject().ToDictionary(i => i.Name, i => i.Value.GetInt32()),

@@ -566,15 +566,17 @@ public sealed class CombatWorkspaceViewTests
     }
 
     [Theory]
-    [InlineData("en", "Top 100 · by use", "99 strongest characters", "12/24/2026", "of 1,800 randomly picked")]
-    [InlineData("de", "Top 100 · nach Häufigkeit", "99 stärksten Charaktere", "24.12.2026", "von 1.800 zufällig")]
-    public async Task GearOffersTheMostWornItemsFirstAndExplainsTheirOrigin(string language, string group, string players, string date, string sample)
+    [InlineData("en", "Top 100 · by use", "{0} characters with the highest Combat Power", "M/d/yyyy")]
+    [InlineData("de", "Top 100 · nach Häufigkeit", "{0} Charaktere dieser Klasse mit der höchsten Combat Power", "dd.MM.yyyy")]
+    public async Task GearOffersTheMostWornItemsFirstAndExplainsTheirOrigin(string language, string group, string players, string date)
     {
         await using var fixture = new Fixture(language);
         await fixture.Render(snapshot: DemoSnapshot());
         fixture.Arcana.Select("Templar", null);
         var html = await fixture.Choose("gear");
-        Assert.Contains(players, html); Assert.Contains(date, html); Assert.DoesNotContain(sample, html);
+        var top = TopGearCatalog.Default.For("Templar")!;
+        Assert.Contains(string.Format(players, top.Players), html);
+        Assert.Contains(top.Read.ToString(date, System.Globalization.CultureInfo.InvariantCulture), html);
         foreach (var piece in SkillGear.Active.Concat(SkillGear.Passive))
         {
             var card = Regex.Match(html, "data-gear-piece=\"" + piece + "\".*?<select.*?</select>", RegexOptions.Singleline).Value;
@@ -586,8 +588,6 @@ public sealed class CombatWorkspaceViewTests
             Assert.All(options.Skip(worn.Count), o => Assert.DoesNotContain("% · ", o.Item2));
             Assert.Equal(options.Length, options.Select(o => o.Item1).Distinct().Count());
         }
-        fixture.Arcana.Select("Fighter", null);
-        Assert.Contains(sample, await fixture.Choose("gear"));
     }
 
     [Fact]
