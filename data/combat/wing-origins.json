@@ -1,0 +1,1796 @@
+{
+  "schema": 1,
+  "metadataBuild": 26425393,
+  "referenceOnly": true,
+  "doesNotEstablishAvailabilityOwnershipOrCompletion": true,
+  "wings": [
+    {
+      "id": 30100300,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Abyss · Arena · Schlachtfeld",
+          "nameEn": "Abyss · Arena · Battlefield",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 800000,
+          "currencyDe": "Abysspunkte",
+          "currencyEn": "Abyss Points",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30100301,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Abyss · Arena · Schlachtfeld",
+          "nameEn": "Abyss · Arena · Battlefield",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 200000,
+          "currencyDe": "Abysspunkte",
+          "currencyEn": "Abyss Points",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30100500,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Albtraum",
+          "nameEn": "Nightmare",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 160000,
+          "currencyDe": "Phantomfragment",
+          "currencyEn": "Phantasmal Fragment",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30100701,
+      "routes": []
+    },
+    {
+      "id": 30101000,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Vakrons Luftinsel",
+          "nameEn": "Vakron Sky Island",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460004,
+              "nameDe": "Waldgeistflügel (Versiegelt)",
+              "nameEn": "Sealed Forest Spirit Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30101100,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Saison",
+          "nameEn": "Season",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 210000,
+          "currencyDe": "Schwurmünze: Saison 2",
+          "currencyEn": "Oath Coin: Season 2",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30101200,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Kraohöhle",
+          "nameEn": "Krao Cave",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460001,
+              "nameDe": "Schwarzsplitterflügel (Versiegelt)",
+              "nameEn": "Sealed Black Fragment Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30200101,
+      "routes": [
+        {
+          "kind": "Ascension",
+          "nameDe": "Zeuge des Albtraums",
+          "nameEn": "The One Who Witnesses the Nightmare",
+          "detailDe": "Vollziehe den vierten Aszensus",
+          "detailEn": "4th Ascension",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30200400,
+      "routes": [
+        {
+          "kind": "Quest",
+          "nameDe": "Ein weiteres Geheimnis",
+          "nameEn": "Secrets Within Secrets",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30200500,
+      "routes": [
+        {
+          "kind": "Ascension",
+          "nameDe": "Hörer der Stimme",
+          "nameEn": "The One Who Hears the Voice",
+          "detailDe": "Vollziehe den zweiten Aszensus",
+          "detailEn": "2nd Ascension",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30200600,
+      "routes": [
+        {
+          "kind": "Quest",
+          "nameDe": "Die Kraft im See",
+          "nameEn": "The Power in the Lake",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30200701,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Nest des Toten Dramatha",
+          "nameEn": "Dying Dramata's Nest",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460009,
+              "nameDe": "Versiegelte Dramatha-Nest-Flügel",
+              "nameEn": "Sealed Dramata Nest Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30200703,
+      "routes": [
+        {
+          "kind": "Ascension",
+          "nameDe": "Träumer",
+          "nameEn": "The One Who Dreams",
+          "detailDe": "Vollziehe den dritten Aszensus",
+          "detailEn": "3rd Ascension",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30201400,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Feuertempel",
+          "nameEn": "Fire Temple",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460005,
+              "nameDe": "Kromedes Flügel (Versiegelt)",
+              "nameEn": "Sealed Kromede Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30201500,
+      "routes": [
+        {
+          "kind": "ItemBox",
+          "nameDe": "Daeva-Hoheitstruhe",
+          "nameEn": "Daeva's Chest of Might",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        },
+        {
+          "kind": "ItemBox",
+          "nameDe": "Gründerpaket Ultimate",
+          "nameEn": "Ultimate Founder's Pack",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30201900,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Grimmhornhöhle",
+          "nameEn": "Ferocious Horn Den",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460006,
+              "nameDe": "Dunkelschleierflügel (Versiegelt)",
+              "nameEn": "Sealed Dark Veil Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30202000,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Wiege des Nichts",
+          "nameEn": "Cradle of Nihility",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460008,
+              "nameDe": "Flügel des erloschenen Egos (Versiegelt)",
+              "nameEn": "Sealed Dead Ego Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30202100,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Abgrundsveredelung: Ludra",
+          "nameEn": "Abyssal Forge: Ludra",
+          "detailDe": "Mittel · Schwer",
+          "detailEn": "Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460007,
+              "nameDe": "Versiegelte Abgrundwellenflügel",
+              "nameEn": "Sealed Abyssal Waves Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30202101,
+      "routes": []
+    },
+    {
+      "id": 30202102,
+      "routes": []
+    },
+    {
+      "id": 30202200,
+      "routes": []
+    },
+    {
+      "id": 30202300,
+      "routes": []
+    },
+    {
+      "id": 30202400,
+      "routes": []
+    },
+    {
+      "id": 30202500,
+      "routes": []
+    },
+    {
+      "id": 30202501,
+      "routes": []
+    },
+    {
+      "id": 30202502,
+      "routes": []
+    },
+    {
+      "id": 30202600,
+      "routes": []
+    },
+    {
+      "id": 30202700,
+      "routes": []
+    },
+    {
+      "id": 30202800,
+      "routes": []
+    },
+    {
+      "id": 30203300,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30300300,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Albtraum",
+          "nameEn": "Nightmare",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 20000,
+          "currencyDe": "Phantomfragment",
+          "currencyEn": "Phantasmal Fragment",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30300800,
+      "routes": [
+        {
+          "kind": "ItemBox",
+          "nameDe": "Skin-Truhe: Schaurige Nachtkatzenflügel (Gebunden)",
+          "nameEn": "Creepy Night Cat Wings Skin Chest (Bound)",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        },
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30400200,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Shugofesta",
+          "nameEn": "Shugo Festival",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 4200,
+          "currencyDe": "Ginsengmarke",
+          "currencyEn": "Centuryroot Token",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30400300,
+      "routes": [
+        {
+          "kind": "HiddenCube",
+          "nameDe": "Versteckte Kuben",
+          "nameEn": "Hidden Cube",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30400400,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Draupnir",
+          "nameEn": "Draupnir",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460002,
+              "nameDe": "Blauwellenflügel (Versiegelt)",
+              "nameEn": "Sealed Blue Wave Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30400500,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Shugofesta",
+          "nameEn": "Shugo Festival",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 8350,
+          "currencyDe": "Ginsengmarke",
+          "currencyEn": "Centuryroot Token",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30400900,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Shugofesta",
+          "nameEn": "Shugo Festival",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 2100,
+          "currencyDe": "Ginsengmarke",
+          "currencyEn": "Centuryroot Token",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30401100,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30401200,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30401400,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30401600,
+      "routes": [
+        {
+          "kind": "HiddenCube",
+          "nameDe": "Versteckte Kuben",
+          "nameEn": "Hidden Cube",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30500100,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Versiegelter Dungeon",
+          "nameEn": "Sealed Dungeon",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 632540011,
+              "nameDe": "Versiegelte Flügelfeder (Gebunden)",
+              "nameEn": "Sealed Wing Featherdown (Bound)",
+              "count": 70
+            },
+            {
+              "itemId": 610610015,
+              "nameDe": "Reines Od",
+              "nameEn": "Pure Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30500101,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Versiegelter Dungeon",
+          "nameEn": "Sealed Dungeon",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 632540011,
+              "nameDe": "Versiegelte Flügelfeder (Gebunden)",
+              "nameEn": "Sealed Wing Featherdown (Bound)",
+              "count": 70
+            },
+            {
+              "itemId": 610610015,
+              "nameDe": "Reines Od",
+              "nameEn": "Pure Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30500200,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Uruguguschlucht",
+          "nameEn": "Urugugu Canyon",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460003,
+              "nameDe": "Flügel des uralten Aulaus (Versiegelt)",
+              "nameEn": "Sealed Ancient Aullaeu Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30500301,
+      "routes": []
+    },
+    {
+      "id": 30600100,
+      "routes": [
+        {
+          "kind": "Gathering",
+          "nameDe": "Sammeln",
+          "nameEn": "Gathering",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 533700110,
+              "nameDe": "Pokolums Skin-Paket (Gebunden)",
+              "nameEn": "Poko's Skin Bundle (Bound)",
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30600200,
+      "routes": [
+        {
+          "kind": "Gathering",
+          "nameDe": "Sammeln",
+          "nameEn": "Gathering",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 533700110,
+              "nameDe": "Pokolums Skin-Paket (Gebunden)",
+              "nameEn": "Poko's Skin Bundle (Bound)",
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30600300,
+      "routes": [
+        {
+          "kind": "Gathering",
+          "nameDe": "Sammeln",
+          "nameEn": "Gathering",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 533700110,
+              "nameDe": "Pokolums Skin-Paket (Gebunden)",
+              "nameEn": "Poko's Skin Bundle (Bound)",
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30700400,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30700600,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30700700,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30701000,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30701400,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 30701600,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40100300,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Abyss · Arena · Schlachtfeld",
+          "nameEn": "Abyss · Arena · Battlefield",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 800000,
+          "currencyDe": "Abysspunkte",
+          "currencyEn": "Abyss Points",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40100301,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Abyss · Arena · Schlachtfeld",
+          "nameEn": "Abyss · Arena · Battlefield",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 200000,
+          "currencyDe": "Abysspunkte",
+          "currencyEn": "Abyss Points",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40100500,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Albtraum",
+          "nameEn": "Nightmare",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 160000,
+          "currencyDe": "Phantomfragment",
+          "currencyEn": "Phantasmal Fragment",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40100701,
+      "routes": []
+    },
+    {
+      "id": 40101000,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Vakrons Luftinsel",
+          "nameEn": "Vakron Sky Island",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460004,
+              "nameDe": "Waldgeistflügel (Versiegelt)",
+              "nameEn": "Sealed Forest Spirit Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40101100,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Saison",
+          "nameEn": "Season",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 210000,
+          "currencyDe": "Schwurmünze: Saison 2",
+          "currencyEn": "Oath Coin: Season 2",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40101200,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Kraohöhle",
+          "nameEn": "Krao Cave",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460001,
+              "nameDe": "Schwarzsplitterflügel (Versiegelt)",
+              "nameEn": "Sealed Black Fragment Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40200100,
+      "routes": [
+        {
+          "kind": "Ascension",
+          "nameDe": "Zeuge des Albtraums",
+          "nameEn": "The One Who Witnesses the Nightmare",
+          "detailDe": "Vollziehe den vierten Aszensus",
+          "detailEn": "4th Ascension",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40200400,
+      "routes": [
+        {
+          "kind": "Quest",
+          "nameDe": "Das Geheimnis der Schlucht",
+          "nameEn": "Canyon's Secret",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40200503,
+      "routes": [
+        {
+          "kind": "Ascension",
+          "nameDe": "Hörer der Stimme",
+          "nameEn": "The One Who Hears the Voice",
+          "detailDe": "Vollziehe den zweiten Aszensus",
+          "detailEn": "2nd Ascension",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40200601,
+      "routes": [
+        {
+          "kind": "Quest",
+          "nameDe": "Das Wesen unter dem See",
+          "nameEn": "The Being Beneath the Lake",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40200700,
+      "routes": [
+        {
+          "kind": "Ascension",
+          "nameDe": "Träumer",
+          "nameEn": "The One Who Dreams",
+          "detailDe": "Vollziehe den dritten Aszensus",
+          "detailEn": "3rd Ascension",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40200701,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Nest des Toten Dramatha",
+          "nameEn": "Dying Dramata's Nest",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460009,
+              "nameDe": "Versiegelte Dramatha-Nest-Flügel",
+              "nameEn": "Sealed Dramata Nest Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40201400,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Feuertempel",
+          "nameEn": "Fire Temple",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460005,
+              "nameDe": "Kromedes Flügel (Versiegelt)",
+              "nameEn": "Sealed Kromede Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40201500,
+      "routes": [
+        {
+          "kind": "ItemBox",
+          "nameDe": "Daeva-Hoheitstruhe",
+          "nameEn": "Daeva's Chest of Might",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        },
+        {
+          "kind": "ItemBox",
+          "nameDe": "Gründerpaket Ultimate",
+          "nameEn": "Ultimate Founder's Pack",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40201900,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Grimmhornhöhle",
+          "nameEn": "Ferocious Horn Den",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460006,
+              "nameDe": "Dunkelschleierflügel (Versiegelt)",
+              "nameEn": "Sealed Dark Veil Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40202000,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Wiege des Nichts",
+          "nameEn": "Cradle of Nihility",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460008,
+              "nameDe": "Flügel des erloschenen Egos (Versiegelt)",
+              "nameEn": "Sealed Dead Ego Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40202100,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Abgrundsveredelung: Ludra",
+          "nameEn": "Abyssal Forge: Ludra",
+          "detailDe": "Mittel · Schwer",
+          "detailEn": "Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460007,
+              "nameDe": "Versiegelte Abgrundwellenflügel",
+              "nameEn": "Sealed Abyssal Waves Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40202101,
+      "routes": []
+    },
+    {
+      "id": 40202102,
+      "routes": []
+    },
+    {
+      "id": 40202200,
+      "routes": []
+    },
+    {
+      "id": 40202300,
+      "routes": []
+    },
+    {
+      "id": 40202400,
+      "routes": []
+    },
+    {
+      "id": 40202500,
+      "routes": []
+    },
+    {
+      "id": 40202501,
+      "routes": []
+    },
+    {
+      "id": 40202502,
+      "routes": []
+    },
+    {
+      "id": 40202600,
+      "routes": []
+    },
+    {
+      "id": 40202700,
+      "routes": []
+    },
+    {
+      "id": 40202800,
+      "routes": []
+    },
+    {
+      "id": 40203300,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40300300,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Albtraum",
+          "nameEn": "Nightmare",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 20000,
+          "currencyDe": "Phantomfragment",
+          "currencyEn": "Phantasmal Fragment",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40300800,
+      "routes": [
+        {
+          "kind": "ItemBox",
+          "nameDe": "Skin-Truhe: Schaurige Nachtkatzenflügel (Gebunden)",
+          "nameEn": "Creepy Night Cat Wings Skin Chest (Bound)",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        },
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40400200,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Shugofesta",
+          "nameEn": "Shugo Festival",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 4200,
+          "currencyDe": "Ginsengmarke",
+          "currencyEn": "Centuryroot Token",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40400300,
+      "routes": [
+        {
+          "kind": "HiddenCube",
+          "nameDe": "Versteckte Kuben",
+          "nameEn": "Hidden Cube",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40400400,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Draupnir",
+          "nameEn": "Draupnir",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460002,
+              "nameDe": "Blauwellenflügel (Versiegelt)",
+              "nameEn": "Sealed Blue Wave Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40400500,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Shugofesta",
+          "nameEn": "Shugo Festival",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 8350,
+          "currencyDe": "Ginsengmarke",
+          "currencyEn": "Centuryroot Token",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40400900,
+      "routes": [
+        {
+          "kind": "TradeShop",
+          "nameDe": "Shugofesta",
+          "nameEn": "Shugo Festival",
+          "detailDe": null,
+          "detailEn": null,
+          "price": 2100,
+          "currencyDe": "Ginsengmarke",
+          "currencyEn": "Centuryroot Token",
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40401100,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40401200,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40401400,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40401600,
+      "routes": [
+        {
+          "kind": "HiddenCube",
+          "nameDe": "Versteckte Kuben",
+          "nameEn": "Hidden Cube",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40500100,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Versiegelter Dungeon",
+          "nameEn": "Sealed Dungeon",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 632540011,
+              "nameDe": "Versiegelte Flügelfeder (Gebunden)",
+              "nameEn": "Sealed Wing Featherdown (Bound)",
+              "count": 70
+            },
+            {
+              "itemId": 610610015,
+              "nameDe": "Reines Od",
+              "nameEn": "Pure Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40500101,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Versiegelter Dungeon",
+          "nameEn": "Sealed Dungeon",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 632540011,
+              "nameDe": "Versiegelte Flügelfeder (Gebunden)",
+              "nameEn": "Sealed Wing Featherdown (Bound)",
+              "count": 70
+            },
+            {
+              "itemId": 610610015,
+              "nameDe": "Reines Od",
+              "nameEn": "Pure Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40500200,
+      "routes": [
+        {
+          "kind": "SubstanceMorph",
+          "nameDe": "Uruguguschlucht",
+          "nameEn": "Urugugu Canyon",
+          "detailDe": "Eroberung: Mittel · Schwer",
+          "detailEn": "Conquest: Normal · Hard",
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 602460003,
+              "nameDe": "Flügel des uralten Aulaus (Versiegelt)",
+              "nameEn": "Sealed Ancient Aullaeu Wings",
+              "count": 1
+            },
+            {
+              "itemId": 610610016,
+              "nameDe": "Strahlendes Od",
+              "nameEn": "Radiant Odyle",
+              "count": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40500301,
+      "routes": []
+    },
+    {
+      "id": 40600100,
+      "routes": [
+        {
+          "kind": "Gathering",
+          "nameDe": "Sammeln",
+          "nameEn": "Gathering",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 533700110,
+              "nameDe": "Pokolums Skin-Paket (Gebunden)",
+              "nameEn": "Poko's Skin Bundle (Bound)",
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40600200,
+      "routes": [
+        {
+          "kind": "Gathering",
+          "nameDe": "Sammeln",
+          "nameEn": "Gathering",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 533700110,
+              "nameDe": "Pokolums Skin-Paket (Gebunden)",
+              "nameEn": "Poko's Skin Bundle (Bound)",
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40600300,
+      "routes": [
+        {
+          "kind": "Gathering",
+          "nameDe": "Sammeln",
+          "nameEn": "Gathering",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": [
+            {
+              "itemId": 533700110,
+              "nameDe": "Pokolums Skin-Paket (Gebunden)",
+              "nameEn": "Poko's Skin Bundle (Bound)",
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40700400,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40700600,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40700700,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40701000,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40701400,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    },
+    {
+      "id": 40701600,
+      "routes": [
+        {
+          "kind": "ClosetShop",
+          "nameDe": "Garderoben-Shop",
+          "nameEn": "Closet Shop",
+          "detailDe": null,
+          "detailEn": null,
+          "price": null,
+          "currencyDe": null,
+          "currencyEn": null,
+          "materials": []
+        }
+      ]
+    }
+  ]
+}

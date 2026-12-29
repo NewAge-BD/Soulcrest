@@ -22,12 +22,18 @@
                     <span>@string.Join(" + ", node.Effects.Where(e => e.StatId is not null).Select(e => BoardPlannerView.Name(DaevanionBoardPlanner.GroupOf(Board.FamilyId), e.StatId!)))</span>
                 }
                 <b>@(chosen?.ToString() ?? "—")<small> / @nodes.Count()</small></b>
+                @if (Scores is not null)
+                {
+                    <CombatScoreTag Class="legend" Share="@(chosen > 0 ? Scores.Nodes(nodes.Where(n => Chosen!.Contains(n.Id)).ToArray()) : Scores.Nodes([node]))" Gain="@(chosen is null or 0)" />
+                }
             </li>
         }
     </ul>
 </aside>
 
 @code {
+    /// <summary>Null while the stat values are unknown or the plan is for another class.</summary>
+    [CascadingParameter] public CharacterStatScores? Scores { get; set; }
     [Parameter, EditorRequired] public DaevanionBoard Board { get; set; } = null!;
     /// <summary>The nodes lit on the board: the planned route, else the recognized own nodes; null when neither is known.</summary>
     [Parameter] public IReadOnlySet<int>? Chosen { get; set; }

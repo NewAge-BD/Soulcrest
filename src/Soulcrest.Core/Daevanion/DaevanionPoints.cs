@@ -26,6 +26,20 @@ public static class DaevanionPoints
         return boards.Length == 0 ? [] : [.. boards.Append(MarchutanBoard.For(boards[0])).Where(b => TypeOf(b.FamilyId) == type).Select(b => b.Id)];
     }
 
+    /// <summary>Adds the boards the game did not list as empty when the listed nodes already cost every spent point of their type.</summary>
+    public static System.Collections.Immutable.ImmutableDictionary<int, System.Collections.Immutable.ImmutableHashSet<int>> WithEmpty(
+        System.Collections.Immutable.ImmutableDictionary<int, System.Collections.Immutable.ImmutableHashSet<int>> boards, CharacterDaevanionPointState? points, string? classId)
+    {
+        if (classId is null || points is null) return boards;
+        var result = boards;
+        foreach (var type in points.Used.Keys)
+        {
+            var missing = BoardsOf(classId, type).Where(id => !boards.ContainsKey(id)).ToArray();
+            if (missing.Length > 0 && Matches(boards, points, missing[0])) result = result.SetItems(missing.Select(id => KeyValuePair.Create(id, System.Collections.Immutable.ImmutableHashSet<int>.Empty)));
+        }
+        return result;
+    }
+
     /// <summary>True when every node of the board can be reached from its start node, as the game requires.</summary>
     public static bool IsConnected(int boardId, IReadOnlySet<int> active)
     {

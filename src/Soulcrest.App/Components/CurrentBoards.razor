@@ -1,3 +1,4 @@
+@using Soulcrest.Core.Combat
 @using Soulcrest.Core.Daevanion
 @using static Soulcrest.App.Services.UiText
 @using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
@@ -21,14 +22,16 @@
     }
     else
     {
-        var actual = Character.ClassId == current.ClassId && CombatSourceCategoryPresentation.IsCurrent(Character, Character.ActivatedBoards)
-            ? Character.ActivatedBoards.Value?.Boards.GetValueOrDefault(current.Id) : null;
+        var live = Character.ClassId == current.ClassId && CombatSourceCategoryPresentation.IsCurrent(Character, Character.ActivatedBoards);
+        // Scores are only set for a character of the planned class.
+        var actual = live ? Character.ActivatedBoards.Value?.Boards.GetValueOrDefault(current.Id)
+            : Scores is null ? null : CharacterStatSources.Known(Scores.Sources.Snapshot.ActivatedBoards)?.Boards.GetValueOrDefault(current.Id);
         var state = Planner.StateOf(current);
         var route = state is { HasInputs: true, Plan: { } plan } ? plan.NodeIds : null;
         <div class="bp-bar arc" data-family="@current.FamilyId">
             <h3>@current.Name.For(Language)</h3>
-            <small class="db-actual">@(actual == null ? T("Dieses Board wurde noch nicht aktuell erkannt.") : T("Aktuell erkannt") + " · " + Nodes(current, actual))</small>
-            @if (route is not null) { <small class="bp-route" data-board-route>@T("Geplante Route") · @Nodes(current, route)@(state!.Manual ? $" · {state.Plan!.Cost} / {state.Points?.ToString() ?? "?"} " + T("Punkte") : "")</small> }
+            <small class="db-actual">@(actual == null ? T("Dieses Board wurde noch nicht aktuell erkannt.") : T(live ? "Aktuell erkannt" : "Zuletzt gespeicherter Charakterstand") + " · " + Nodes(current, actual))@if (Scores is not null && actual is not null) { <CombatScoreTag Class="inline" Share="Share(current, actual)" /> }</small>
+            @if (route is not null) { <small class="bp-route" data-board-route>@T("Geplante Route") · @Nodes(current, route)@(state!.Manual ? $" · {state.Plan!.Cost} / {state.Points?.ToString() ?? "?"} " + T("Punkte") : "")@if (Scores is not null) { <CombatScoreTag Class="inline" Share="Share(current, route)" /> }</small> }
             @if (route is not null && actual is not null && actual.Any(id => !route.Contains(id))) { <small class="bp-removed">@T("Aktiviert, aber nicht in der Route")</small> }
             @if (state?.Busy == true) { <small role="status">@T("Route wird berechnet …")</small> }
             @if (state is not null) { <ManualBoardRoute Planner="Planner" State="state" /> }
@@ -81,6 +84,9 @@
         var pin = Draft.Build.For(id);
         return pin.Board ?? (pin.Target.HasValue ? Draft.Solution?.Levels.GetValueOrDefault(id)?.Board ?? 0 : 0);
     }
+    /// <summary>Null while the stat values are unknown or the plan is for another class.</summary>
+    [CascadingParameter] public CharacterStatScores? Scores { get; set; }
+    private CombatScoreShare? Share(DaevanionBoard board, IReadOnlySet<int> ids) => Scores?.Nodes(board.Nodes.Where(n => ids.Contains(n.Id)).ToArray());
     private static int Nodes(DaevanionBoard board, IReadOnlySet<int> ids) => board.Nodes.Count(n => n.Kind != DaevanionNodeKind.Start && ids.Contains(n.Id));
     // The boards of a locked level have no planner and stay as they are.
     private void Edit((int Node, bool Add) step)

@@ -1,9 +1,14 @@
+@inherits GearPieceComponent
 @using Soulcrest.Core.Network
 @using Soulcrest.Core.Daevanion
 @using static Soulcrest.App.Services.UiText
 @using static Soulcrest.App.Components.GearPresentation
 @{
     var detail = Item.Detail;
+}
+@if (Scores is not null && detail.Magicstones.Any(stone => stone.ItemId != 0))
+{
+    <div class="sg-part" data-gear-part="stones"><b>@T("Manasteine") <small>@detail.Magicstones.Count(stone => stone.ItemId != 0)</small></b><CombatScoreTag Share="Scores.Stones(Item)" /></div>
 }
 @if (detail.Magicstones.Length > 0)
 {
@@ -21,11 +26,8 @@
                     <img src="@icon" alt="" />
                 }
                 <span>@Stat(stone.StatType)</span>
-                <small>@StoneValue(stone)</small>
+                <small>@StoneValue(stone)@if (Scores is not null) { <CombatScoreTag Class="below" Share="Scores.Stone(stone)" /> }</small>
             </div>
         }
     </div>
-}
-@code {
-    [Parameter, EditorRequired] public CharacterEquipmentItem Item { get; set; } = null!;
 }

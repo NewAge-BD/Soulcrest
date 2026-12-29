@@ -137,6 +137,7 @@ public class AlertsOverlayForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        _presentedStrip = null;
         LayeredOverlayPresenter.Configure(this, !_notification || !_theme.IsLegacy, .95);
         _inRecordings = _settings.Current.OverlaysInRecordings;
         NativeMethods.SetCaptureVisibility(Handle, _inRecordings);
@@ -327,6 +328,9 @@ public class AlertsOverlayForm : Form
             Math.Clamp(location.Y, area.Top, Math.Max(area.Top, area.Bottom - fitted.Height))), fitted);
     }
 
+    private (nint Handle, Rectangle Bounds, double Scale, OverlayThemeDefinition Theme, bool Locked, string Countdowns, TimerStripLayout Layout)? _presentedStrip;
+    /// <summary>How often the timer strip was really drawn; its timer asks twice as often as a countdown changes.</summary>
+    internal int StripPresentationCount { get; private set; }
     private void RenderPanel()
     {
         if (PresentationHidden) return;
@@ -345,6 +349,13 @@ public class AlertsOverlayForm : Form
             return;
         }
         if (!IsHandleCreated || IsDisposed || _rows.Count == 0) return;
+        var now = _alerts.Now;
+        var seconds = _settings.Current.TimerOverlayShowSeconds;
+        var countdowns = string.Join('|', _stripLayout.Cells.Select(cell => TimerOverlayPresentation.Countdown(cell.Row, now, seconds)));
+        if (_presentedStrip is { } shown && shown.Handle == Handle && shown.Bounds == Bounds && shown.Scale == _renderScale && shown.Theme == _theme
+            && shown.Locked == _locked && shown.Countdowns == countdowns && shown.Layout.Size == _stripLayout.Size
+            && shown.Layout.Cells.SequenceEqual(_stripLayout.Cells)) return;
+        _presentedStrip = null;
         var header = new NativeMethods.BitmapInfoHeader
         { Size = 40, Width = Width, Height = -Height, Planes = 1, BitCount = 32 };
         var dib = NativeMethods.CreateDIBSection(0, ref header, 0, out var bits, 0, 0);
@@ -356,8 +367,8 @@ public class AlertsOverlayForm : Form
             {
                 graphics.Clear(Color.Transparent);
                 graphics.ScaleTransform((float)_renderScale, (float)_renderScale);
-                TimerStripRenderer.Paint(graphics, _stripLayout, _alerts.Now,
-                    _settings.Current.TimerOverlayShowSeconds, _locked, _icons.Load, _theme);
+                TimerStripRenderer.Paint(graphics, _stripLayout, now,
+                    seconds, _locked, _icons.Load, _theme);
             }
             var screen = NativeMethods.GetDC(0);
             var memory = NativeMethods.CreateCompatibleDC(screen);
@@ -371,6 +382,7 @@ public class AlertsOverlayForm : Form
                 { BlendOp = NativeMethods.AC_SRC_OVER, SourceConstantAlpha = 255, AlphaFormat = NativeMethods.AC_SRC_ALPHA };
                 if (!NativeMethods.UpdateLayeredWindow(Handle, screen, ref target, ref size, memory, ref source, 0, ref blend, NativeMethods.ULW_ALPHA))
                     Trace.TraceWarning("Timer strip presentation failed (Win32 {0}).", Marshal.GetLastWin32Error());
+                else { _presentedStrip = (Handle, Bounds, _renderScale, _theme, _locked, countdowns, _stripLayout); StripPresentationCount++; }
             }
             finally
             {

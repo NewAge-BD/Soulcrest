@@ -714,6 +714,55 @@ public sealed class AchievementTrackerServiceTests
         return (definitions, display, contracts);
     }
 
+    [Fact]
+    public void OnlyAWorldEntryChecksEveryFamilyAndUpdatesCheckJustTheChangedOnes()
+    {
+        using var fixture = new Fixture();
+        fixture.Source.Emit(Raw((Riding, 4, 0), (Soaring, 4, 0), (Unqualified, 2, 0)), NetworkAchievementObservationKind.Baseline);
+        fixture.Tracker.Tick();
+        var complete = fixture.Source.CurrentOwnSnapshot.State.Progress.Families.Count;
+        Assert.True(complete >= 3); Assert.Equal(complete, fixture.Tracker.PendingFamilyChecks);
+
+        fixture.Source.Emit(Raw((Riding, 5, 0), (Soaring, 4, 0), (Unqualified, 2, 0)),
+            milestones: [fixture.Source.Milestone(Riding, 1, AchievementMilestoneKind.Completed)]);
+        fixture.Tracker.Tick();
+        Assert.Equal(complete + 1, fixture.Tracker.PendingFamilyChecks);
+        Assert.Equal(Riding, Assert.Single(fixture.Tracker.Snapshot.Rows).FamilyId);
+
+        // The same absolute values again are not a change.
+        fixture.Source.Emit(Raw((Riding, 5, 0), (Soaring, 4, 0), (Unqualified, 2, 0))); fixture.Tracker.Tick();
+        Assert.Equal(complete + 1, fixture.Tracker.PendingFamilyChecks);
+
+        // Entering the world again takes over the whole list.
+        fixture.Source.Emit(Raw((Riding, 5, 0), (Soaring, 4, 0), (Unqualified, 2, 0)), NetworkAchievementObservationKind.Baseline);
+        fixture.Tracker.Tick();
+        Assert.Equal(complete + 1 + fixture.Source.CurrentOwnSnapshot.State.Progress.Families.Count, fixture.Tracker.PendingFamilyChecks);
+    }
+
+    [Fact]
+    public void CheckingOnlyChangedFamiliesFindsTheSameOpenRewardsAsACompleteSearch()
+    {
+        var resolver = new AchievementTrackerStageResolver();
+        int[] families = [.. AchievementProgressThresholdCatalog.Default.Families.Select(family => family.Id)
+            .Concat([Riding, Soaring]).Distinct().Where(id => resolver.IsEligible(id, Build)).Take(40)];
+        Assert.True(families.Length >= 10);
+        using var fixture = new Fixture();
+        var random = new Random(7);
+        var counts = families.ToDictionary(id => id, _ => 0);
+        CharacterAchievementState Current() => Raw([.. counts.Select(pair => (pair.Key, pair.Value, (byte)0))]);
+        fixture.Source.Emit(Current(), NetworkAchievementObservationKind.Baseline); fixture.Tracker.Tick();
+        var found = 0;
+        for (var step = 0; step < 120; step++)
+        {
+            counts[families[random.Next(families.Length)]] += random.Next(1, 200);
+            fixture.Source.Emit(Current()); fixture.Tracker.Tick();
+            var expected = resolver.PendingFamilies(fixture.Source.CurrentOwnSnapshot).Order().ToArray();
+            found = Math.Max(found, expected.Length);
+            Assert.Equal(expected, fixture.Tracker.PendingFamilyIds.Order());
+        }
+        Assert.True(found > 5);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), "soulcrest-achievement-tracker-" + Guid.NewGuid().ToString("N"));

@@ -44,6 +44,7 @@ public static class DiagnosticFeatureCatalog
         Feature("combat-genus-favorites", "Charakter", "Genus Insight: Favorit Stats", "system"),
         Feature("combat-genus-insight", "Charakter", "Genus Insight", "network", "combat-genus-favorites"),
         Feature("combat-pantheon", "Charakter", "Pantheon", "network"),
+        Feature("combat-pantheon-planner", "Charakter", "Pantheon-Rechner", "combat-pantheon"),
         Feature("combat-achievements", "Charakter", "Achievements", "network"),
         Feature("combat-titles", "Charakter", "Titles", "network"),
         Feature("combat-skill-planner", "Charakter", "Skill Planner", "system"),

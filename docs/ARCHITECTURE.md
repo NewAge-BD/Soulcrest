@@ -715,6 +715,9 @@ entstand jedes Animationsbild als einzelner Abzug nacheinander für alle Fenster
 
 - `OverlayEditorFrameGate` nimmt nur Bilder der aktuellen, fertig gemeldeten Revision in
   zeitlicher Reihenfolge an. Die Bestätigung an Chromium folgt erst nach der Anzeige.
+- `OverlayEditorFramePacer` begrenzt Animationen auf 30 Bilder je Sekunde (Nutzerentscheidung
+  2026-12-29). Zu frühe Bilder werden nicht dekodiert, das jeweils neueste wird nachgeholt.
+  Neue Werte warten nicht.
 - Ein Animationsbild malt ausschließlich ein sichtbares, berechtigtes Fenster der aktuellen
   Epoche neu. Es zeigt, verschiebt oder berechtigt nie ein Fenster.
 - Bilder des Stroms tragen bereits mit Alpha multiplizierte Farben, Einzelabzüge nicht. Der

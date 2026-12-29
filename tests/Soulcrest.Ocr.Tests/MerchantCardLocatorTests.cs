@@ -496,6 +496,63 @@ public sealed class MerchantCardLocatorTests
         Assert.Empty(MerchantCardLocator.Find(current));
     }
 
+    [Theory]
+    [InlineData(.9375)]
+    [InlineData(1)]
+    [InlineData(1.0625)]
+    [InlineData(1.125)]
+    [InlineData(1.25)]
+    public void SoldOutCardsWithDimSealsKeepTheLayoutAcrossTheFiveUiScales(double scale)
+    {
+        // User report 2026-12-28: the counters disappeared after several pets had been bought.
+        foreach (var sold in new[] { new[] { 0, 4, 5, 6, 8 }, Enumerable.Range(0, 10).ToArray() })
+        foreach (var frameScale in new[] { 1, .75 })
+        for (var offset = 0; offset < 4; offset++) // Every sampling phase of the 1920-pixel analysis image.
+        {
+            using var full = CreateShop(scale, layoutOffsetX: offset, layoutOffsetY: offset);
+            DimSoldOutSeals(full, scale, sold, offset, offset);
+            using var image = new Mat();
+            Cv2.Resize(full, image, new Size(), frameScale, frameScale, InterpolationFlags.Area);
+            var anchors = MerchantCardLocator.Find(image);
+            Assert.True(anchors.Count == 10, $"{sold.Length} sold out, frame scale {frameScale}, offset {offset}");
+            for (var slot = 0; slot < 10; slot++)
+            {
+                var price = PriceCenter(slot, scale);
+                var bounds = anchors[slot].PriceBounds;
+                Assert.InRange(Math.Abs(bounds.X + bounds.Width / 2d - (price.X + offset) * frameScale), 0, 4);
+                Assert.InRange(Math.Abs(bounds.Y + bounds.Height / 2d - (price.Y + offset) * frameScale), 0, 4);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(9)]
+    public void SoldOutSealsStillCannotReplaceAMissingRawPrice(int slot)
+    {
+        using var full = CreateShop(1, missingPrice: slot);
+        DimSoldOutSeals(full, 1, Enumerable.Range(0, 10).ToArray());
+        using var image = new Mat();
+        Cv2.Resize(full, image, new Size(), .75, .75, InterpolationFlags.Area);
+        Assert.Empty(MerchantCardLocator.Find(image));
+    }
+
+    [Fact]
+    public void ABetterMatchingFalseAlignmentCannotHideTheVerifiedShop()
+    {
+        using var image = CreateShop(1, missingSeals: [6, 8]);
+        var expected = MerchantCardLocator.Find(image);
+        Assert.Equal(10, expected.Count);
+        // Ten unrelated boxes repeat the shop's arrangement elsewhere, but without any price or card.
+        for (var slot = 0; slot < 10; slot++)
+        {
+            var seal = SealCenter(slot, 1);
+            Cv2.Rectangle(image, new Rect(seal.X + 32, seal.Y + 72, 36, 36), Scalar.All(145), 1);
+        }
+        AssertSameGeometry(expected, MerchantCardLocator.Find(image));
+    }
+
     private static void AssertSameGeometry(IReadOnlyList<MerchantCardAnchor> expected,
         IReadOnlyList<MerchantCardAnchor> actual)
     {

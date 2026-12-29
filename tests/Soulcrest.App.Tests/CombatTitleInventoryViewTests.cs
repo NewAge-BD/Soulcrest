@@ -40,7 +40,7 @@ public sealed class CombatTitleInventoryViewTests
             Assert.Contains(first, Row(html, 11010001)); Assert.Contains(second, Row(html, 11010002));
             Assert.Contains(UiText.T("Nicht zugeordneter Titel"), Row(html, 999999));
             Assert.DoesNotContain("data-owned-title=\"0\"", html);
-            Assert.DoesNotContain("/ 318", html); Assert.DoesNotContain("1561", html);
+            Assert.DoesNotContain("/ 318", html); Assert.DoesNotContain("1591", html);
             Assert.DoesNotContain("TITLE-PRIVATE-PROFILE", html);
             Assert.Contains("data-source-observed-at=\"2026-11-06T12:00:00.0000000+00:00\"", html);
             var ids = Regex.Matches(html, "data-owned-title=\"(\\d+)\"").Select(match => int.Parse(match.Groups[1].Value)).ToArray();
@@ -213,6 +213,27 @@ public sealed class CombatTitleInventoryViewTests
             Assert.Contains("data-title-roster-scope=\"ObservedOwned\"", html);
             Assert.Equal(new[] { 1, 2 }, CatalogIds(html).Order());
             Assert.DoesNotContain("data-title-passive-selection", html);
+        });
+    }
+
+    [Fact]
+    public async Task OneTitleNewerThanTheCatalogKeepsTheKnownBonusesAsMinimum()
+    {
+        await WithLanguage("en", async () =>
+        {
+            await using var fixture = new InteractiveFixture();
+            var exact = System.Net.WebUtility.HtmlDecode(await fixture.Render(Snapshot([1, 2]), EstimatedCatalog()));
+            Assert.Matches("<strong>\\+[0-9]", exact);
+            Assert.DoesNotContain("≥", exact);
+            Assert.DoesNotContain("data-owned-titles-without-values", exact);
+        });
+        await WithLanguage("en", async () =>
+        {
+            await using var fixture = new InteractiveFixture();
+            var html = System.Net.WebUtility.HtmlDecode(await fixture.Render(Snapshot([1, 2, 99999999]), EstimatedCatalog()));
+            Assert.Matches("<strong>≥ \\+[0-9]", html);
+            Assert.Contains("data-owned-titles-without-values=\"1\"", html);
+            Assert.Contains("The bonuses of 1 of your titles are not known yet", html);
         });
     }
 
@@ -467,14 +488,16 @@ public sealed class CombatTitleInventoryViewTests
                 .Order().First()).ToArray();
             var ids = baseline.Order().Take(266).Concat(examples).Distinct().ToList();
             foreach (var id in baseline.Order()) if (ids.Count < 269 && !ids.Contains(id)) ids.Add(id);
-            ids.Add(conditional[1]);
+            int[] special = [34060175, 39000063]; // A weekly ranking title and an event title that the game adds later.
+            Assert.All(special, id => Assert.Contains(id, conditional));
+            ids.AddRange(special);
             var estimator = CombatTitleRosterEstimate.FromJson(JsonSerializer.Serialize(new
             {
                 schema = 1, metadataBuild = catalog.MetadataBuild, qualification = "Candidate", establishesNativeAvailability = false,
-                groups = new[] { new { key = "synthetic", baseIds = baseline.ToArray(), conditionalOwnedIds = new[] { conditional[1] } } }
+                groups = new[] { new { key = "synthetic", baseIds = baseline.ToArray(), conditionalOwnedIds = special } }
             }));
             var estimate = estimator.Estimate(ids, true);
-            Assert.Equal(270, ids.Count); Assert.Equal(318, estimate.TotalCount); Assert.Equal(48, estimate.MissingIds.Count);
+            Assert.Equal(271, ids.Count); Assert.Equal(baseline.Count + special.Length, estimate.TotalCount); Assert.Equal(estimate.TotalCount - ids.Count, estimate.MissingIds.Count);
             Assert.DoesNotContain(estimate.RosterIds, id => blocked.Contains(id));
             var html = await RenderTitlePanel(Snapshot(ids, (1, examples[0]), (2, examples[1]), (3, examples[2])), catalog, estimator);
             var wwwroot = Path.Combine(repository, "src", "Soulcrest.App", "wwwroot");

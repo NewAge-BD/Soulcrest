@@ -22,7 +22,10 @@ internal sealed class OverlayLockButton : Form
     private OverlayThemeDefinition _theme = OverlayThemeDefinition.Legacy;
     private bool _locked = true, _hover, _pressed, _targetHandleAvailable, _visibleInRecordings, _presenting, _changingTheme;
     private bool _creatingHandle, _updatingShape, _recoveringRender;
-    private string? _error;
+    private string? _error, _shownTooltip;
+    private (nint Handle, Rectangle Bounds, OverlayThemeDefinition Theme, bool Locked, bool Hover, bool Pressed)? _presented;
+    /// <summary>How often the glyph was really drawn; an animated target refreshes its button with every frame.</summary>
+    internal int PresentationCount { get; private set; }
 
     /// <param name="boundsProvider">Optional bounds in physical pixels relative to the target's client area.</param>
     internal OverlayLockButton(Form target, Func<Rectangle>? boundsProvider = null,
@@ -78,7 +81,7 @@ internal sealed class OverlayLockButton : Form
     {
         if (IsDisposed) return;
         _locked = locked;
-        _tooltip.SetToolTip(this, CurrentTooltip);
+        UpdateTooltip();
         RefreshAppearance();
         RefreshTarget();
     }
@@ -96,7 +99,14 @@ internal sealed class OverlayLockButton : Form
     {
         if (IsDisposed) return;
         _error = error;
-        _tooltip.SetToolTip(this, CurrentTooltip);
+        UpdateTooltip();
+    }
+    private void UpdateTooltip()
+    {
+        var text = CurrentTooltip;
+        if (_shownTooltip == text) return;
+        _shownTooltip = text;
+        _tooltip.SetToolTip(this, text);
     }
     private string CurrentTooltip => _error is null ? TooltipText(_locked) : UiText.T(_error);
 
@@ -123,7 +133,7 @@ internal sealed class OverlayLockButton : Form
         }
 
         Bounds = new Rectangle(_target.PointToScreen(relative.Location), relative.Size);
-        _tooltip.SetToolTip(this, CurrentTooltip);
+        UpdateTooltip();
         if (Owner != _target) Owner = _target;
         if (!_theme.IsLegacy || _style == OverlayLockButtonStyle.TimerStrip)
         {
@@ -150,6 +160,7 @@ internal sealed class OverlayLockButton : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        _presented = null;
         NativeMethods.SetCaptureVisibility(Handle, _visibleInRecordings);
     }
 
@@ -280,9 +291,22 @@ internal sealed class OverlayLockButton : Form
     internal static bool IsRenderableGlyphSize(Size size) => size.Width is > 0 and <= MaximumGlyphExtent
         && size.Height is > 0 and <= MaximumGlyphExtent;
 
+    /// <summary>The layered window keeps its pixels, so an unchanged glyph at the same place needs no new drawing.</summary>
     private bool PresentGlyph()
     {
-        if (_theme.IsLegacy) return PresentTimerGlyph();
+        if (_presenting) return true;
+        if (_creatingHandle || !IsHandleCreated || IsDisposed || Disposing) return false;
+        var next = (Handle, Bounds, _theme, _locked, _hover, _pressed);
+        if (_presented == next) return true;
+        _presented = null;
+        if (!(_theme.IsLegacy ? PresentTimerGlyph() : PresentThemedGlyph())) return false;
+        _presented = next;
+        PresentationCount++;
+        return true;
+    }
+
+    private bool PresentThemedGlyph()
+    {
         if (_presenting) return true;
         if (_creatingHandle || !IsHandleCreated || IsDisposed || Disposing) return false;
         var size = ClientSize;
@@ -452,7 +476,10 @@ internal sealed class OverlayLockButton : Form
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
-        if (!Visible) CancelPress();
+        if (Visible) return;
+        CancelPress();
+        // Draw once more when the button returns.
+        _presented = null;
     }
 
     private void CancelPress()

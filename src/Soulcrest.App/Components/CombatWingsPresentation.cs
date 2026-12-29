@@ -11,6 +11,8 @@ public sealed record CombatWingPassiveSummary(CombatKnowledgeStatus Status, IRea
 /// <summary>Base display effects only. Enchantment, appearance skins and presets never contribute here.</summary>
 public static class CombatWingsPresentation
 {
+    /// <summary>The turquoise grade: cosmetic wings without any bonus.</summary>
+    internal static bool IsShopWing(CombatWingDisplayCatalog catalog, int id) => catalog.Find(id)?.Grade == "Special";
     public static string? Race(string? faction) => faction switch
     {
         Factions.Elyos => "Light", Factions.Asmodian => "Dark", _ => null

@@ -132,7 +132,7 @@ public sealed class AchievementRuleEvaluatorTests
     {
         var definitions = AchievementDefinitionCatalog.Default;
         var contracts = CombatAchievementProgressContractCatalog.Default;
-        Assert.Equal(6468, definitions.Definitions.Count);
+        Assert.Equal(7910, definitions.Definitions.Count);
         Assert.Equal(14, definitions.Definitions.Count(definition => contracts.FindFamily(definition.Id)?.CounterRule == CombatAchievementCounterRule.Cumulative));
         Assert.Equal(702, definitions.Definitions.Count(definition => contracts.FindFamily(definition.Id)?.CounterRule == CombatAchievementCounterRule.Unqualified));
         Assert.All(definitions.Definitions.Where(definition => definition.Role != AchievementRole.PlayerFacing),

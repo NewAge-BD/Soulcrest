@@ -16,6 +16,7 @@
     {
         <p class="cpet-manual-note" data-pet-manual-values>@UiText.T("Enthält manuell korrigierte Pet-Stufen.")</p>
     }
+    <CombatScoreSummary Items="ScoreItems" />
     <div class="ct-passive-summaries cpet-effects">
         <section class="ct-passive-panel" data-pet-effects="Owned">
             <header><h4>@UiText.T("Vorhandene Petboni")</h4><span>@UiText.T("Aus erreichten Pet-Stufen")</span></header>
@@ -54,6 +55,20 @@
 @code {
     [Parameter] public CombatPetsSnapshot State { get; set; } = CombatPetsSnapshot.Empty;
     [Parameter] public EventCallback OpenPets { get; set; }
+    /// <summary>Null while the stat values of this character are unknown.</summary>
+    [Parameter] public CharacterStatScores? Scores { get; set; }
+    /// <summary>Null as soon as one amount is not known.</summary>
+    private CombatScoreShare? Share(IReadOnlyList<CombatPetEffectTotal> effects, bool missing)
+    {
+        if (Scores is null || State.Status == CombatKnowledgeStatus.Unknown || effects.Any(effect => effect.Value is null)) return null;
+        var bonuses = effects.Select(effect => new CombatTitleDisplayEffect(effect.Key.StatId, effect.LabelDe, effect.LabelEn, effect.Value, effect.Key.Unit));
+        return missing ? Scores.Adding(bonuses) : Scores.Removing(bonuses);
+    }
+    private IReadOnlyList<CombatScoreSummaryItem> ScoreItems => Scores is null ? [] :
+    [
+        new("owned", UiText.T("Vorhandene Petboni"), Share(State.OwnedEffects, false), false, UiText.T("Aus erreichten Pet-Stufen")),
+        new("missing", UiText.T("Fehlende Petboni"), Share(State.MissingEffects, true), true, UiText.T("Bis zu allen maximalen Pet-Stufen"))
+    ];
     [Parameter] public EventCallback<string> OpenPetCategory { get; set; }
     private static readonly string[] Genera = ["cogni", "fera", "natura", "varian"];
     private string Source => State.Status == CombatKnowledgeStatus.Unknown ? "Unknown" : State.IsHistorical ? "Saved"
@@ -69,17 +84,18 @@
             if (channel == "Missing")
             {
                 var genus = CombatPetsPresentation.GenusForStat(effect.Key);
-                <button type="button" class="ct-passive-total cpet-missing-link" data-pet-effect-channel="@channel" data-pet-effect-stat="@PassiveKeyText(effect.Key)" data-pet-effect-status="@effect.Status" data-pet-effect-value="@Machine(effect.Value)" data-pet-effect-known-subtotal="@Machine(effect.KnownSubtotal)" data-pet-missing-stat="@PassiveKeyText(effect.Key)" data-pet-missing-category="@genus" disabled="@(genus is null || !OpenPetCategory.HasDelegate)" title="@(genus is not null ? UiText.F("Pets der Kategorie {0} öffnen", GenusLabel(genus)) : null)" @onclick="@(() => OpenPetCategory.InvokeAsync(genus!))">@EffectContent(effect)</button>
+                <button type="button" class="ct-passive-total cpet-missing-link" data-pet-effect-channel="@channel" data-pet-effect-stat="@PassiveKeyText(effect.Key)" data-pet-effect-status="@effect.Status" data-pet-effect-value="@Machine(effect.Value)" data-pet-effect-known-subtotal="@Machine(effect.KnownSubtotal)" data-pet-missing-stat="@PassiveKeyText(effect.Key)" data-pet-missing-category="@genus" disabled="@(genus is null || !OpenPetCategory.HasDelegate)" title="@(genus is not null ? UiText.F("Pets der Kategorie {0} öffnen", GenusLabel(genus)) : null)" @onclick="@(() => OpenPetCategory.InvokeAsync(genus!))">@EffectContent(effect, true)</button>
             }
             else
             {
-                <div class="ct-passive-total" data-pet-effect-channel="@channel" data-pet-effect-stat="@PassiveKeyText(effect.Key)" data-pet-effect-status="@effect.Status" data-pet-effect-value="@Machine(effect.Value)" data-pet-effect-known-subtotal="@Machine(effect.KnownSubtotal)">@EffectContent(effect)</div>
+                <div class="ct-passive-total" data-pet-effect-channel="@channel" data-pet-effect-stat="@PassiveKeyText(effect.Key)" data-pet-effect-status="@effect.Status" data-pet-effect-value="@Machine(effect.Value)" data-pet-effect-known-subtotal="@Machine(effect.KnownSubtotal)">@EffectContent(effect, false)</div>
             }
         }
         @if (effects.Count == 0) { <p class="ct-passive-note">@UiText.T(State.Status == CombatKnowledgeStatus.Complete ? channel == "Owned" ? "Keine Besitzboni im aktuellen Petstand." : "Keine Petboni mehr offen." : "Petboni noch nicht vollständig bestätigt.")</p> }
     </div>;
-    private RenderFragment EffectContent(CombatPetEffectTotal effect) => @<text>
+    private RenderFragment EffectContent(CombatPetEffectTotal effect, bool missing) => @<text>
         <span>@PassiveLabel(effect.LabelDe, effect.LabelEn, UiText.Language)</span><strong>@PassiveValue(effect.Value, effect.Key.Unit, UiText.Language)</strong>
+        @if (Scores is not null) { <CombatScoreTag Class="row" Gain="missing" Share="Share([effect], missing)" /> }
         @if (effect.Value is null && effect.KnownSubtotal is { } subtotal) { <small>@UiText.F("Bekannter Teilwert: {0}", PassiveValue(subtotal, effect.Key.Unit, UiText.Language))</small> }
         else if (effect.Status != CombatKnowledgeStatus.Complete) { <small>@UiText.T("teilweise")</small> }
     </text>;

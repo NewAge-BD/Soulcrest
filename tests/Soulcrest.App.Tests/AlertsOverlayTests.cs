@@ -224,6 +224,24 @@ public sealed class AlertsOverlayTests : IDisposable
     });
 
     [Fact]
+    public Task TheTimerStripRedrawsOnlyWhenACountdownOrItsPlaceChanges() => RunOnSta(() =>
+    {
+        using var alerts = Service(withRow: true);
+        var settings = new SettingsService();
+        using var panel = new AlertsOverlayForm(alerts, settings);
+        ShowPanel(panel);
+        panel.RefreshPanel();
+        var drawn = panel.StripPresentationCount;
+        Assert.True(drawn > 0);
+        // A second may pass meanwhile, so one more drawing is allowed.
+        for (var tick = 0; tick < 30; tick++) panel.RefreshPanel();
+        Assert.InRange(panel.StripPresentationCount - drawn, 0, 2);
+        drawn = panel.StripPresentationCount;
+        panel.SetInteractionEnabled(true);
+        Assert.True(panel.StripPresentationCount > drawn);
+    });
+
+    [Fact]
     public Task MenuSuppressionCancelsTheDragHidesTheLockAndPreventsForcedReshow() => RunOnSta(() =>
     {
         using var alerts = Service(withRow: true);

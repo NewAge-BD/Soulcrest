@@ -119,6 +119,7 @@ public sealed class MainForm : Form
         services.AddSingleton<CraftingProficiencyStateService>();
         services.AddSingleton<CraftingScenarioStore>();
         services.AddSingleton<PantheonStateService>();
+        services.AddSingleton(new PantheonPlanService(Path.Combine(AppPaths.DataDirectory, "pantheon-planner.json"), background: true));
         services.AddSingleton<DaevanionBoardEditService>();
         services.AddSingleton(new DaevanionBoardPlanner(Path.Combine(AppPaths.DataDirectory, "daevanion-board-planner.json")));
         services.AddSingleton(sp => new DaevanionBoardMemory(sp.GetRequiredService<CharacterCombatStateService>(),
@@ -195,6 +196,7 @@ public sealed class MainForm : Form
         services.AddSingleton<UiState>();
         services.AddSingleton<Soulcrest.App.OverlayEditorKit.IOverlayService>(_ => new Soulcrest.App.OverlayEditorKit.OverlayService());
         services.AddSingleton<OverlayEditorMarketService>();
+        services.AddSingleton<CombatWingPriceService>();
         services.AddSingleton<GenusMenuObservationService>();
         services.AddSingleton<GenusInsightFavoriteService>();
         services.AddSingleton<GenusInsightStateService>();

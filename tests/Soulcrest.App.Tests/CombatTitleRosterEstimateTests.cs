@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Soulcrest.App.Components;
+using Soulcrest.Core.Combat;
 using Xunit;
 
 namespace Soulcrest.App.Tests;
@@ -75,6 +76,21 @@ public sealed class CombatTitleRosterEstimateTests
         Assert.True(result.IsEstimated);
         Assert.Equal(3, result.TotalCount);
         Assert.Empty(result.MissingIds);
+    }
+
+    [Fact]
+    public void AFewTitlesNewerThanTheCatalogKeepTheEstimateButManyDoNot()
+    {
+        var catalog = CombatTitleRosterEstimate.Default;
+        var roster = CombatTitleDisplayCatalog.Default.Titles.Keys.Order().Select(id => catalog.Estimate([id], true)).First(result => result.IsEstimated).RosterIds.Order().Take(60).ToArray();
+        var known = catalog.Estimate(roster, true);
+        var newer = catalog.Estimate([.. roster, 990000001, 990000002], true);
+
+        Assert.True(newer.IsEstimated);
+        Assert.Equal(known.GroupKey, newer.GroupKey);
+        Assert.True(newer.MissingIds.SetEquals(known.MissingIds));
+        Assert.Equal(known.TotalCount + 2, newer.TotalCount);
+        Assert.Equal(CombatTitleRosterEstimateReason.UnknownTitleId, catalog.Estimate([.. roster, 990000001, 990000002, 990000003, 990000004], true).Reason);
     }
 
     [Theory]
@@ -168,5 +184,40 @@ public sealed class CombatTitleRosterEstimateTests
 
         Assert.NotEmpty(ids);
         Assert.All(ids, id => Assert.NotNull(catalog.Find(id)));
+    }
+
+    [Fact]
+    public void WeeklyAndEventTitlesKeepSumsAndEstimateKnown()
+    {
+        var catalog = CombatTitleDisplayCatalog.Default;
+        // A weekly ranking title, the winter event title and a dungeon title the game does not list beforehand.
+        int[] owned = [23040039, 23040043, 34060175, 39000063];
+
+        var passives = CombatTitlesPresentation.OwnedPassives(catalog, owned, ownershipComplete: true, "en");
+        Assert.Equal(CombatKnowledgeStatus.Complete, passives.Status);
+        Assert.NotEmpty(passives.Rows);
+        Assert.All(passives.Rows, row => Assert.NotNull(row.Value));
+
+        var estimate = CombatTitleRosterEstimate.Default.Estimate(owned, ownershipComplete: true);
+        Assert.Equal("dark", estimate.GroupKey);
+        Assert.DoesNotContain(34060175, estimate.MissingIds);
+        Assert.DoesNotContain(34060176, estimate.RosterIds);
+    }
+
+    [Fact]
+    public void EveryCataloguedTitleBelongsToACandidateGroup()
+    {
+        Assert.All(CombatTitleDisplayCatalog.Default.Titles.Keys, id => Assert.NotEqual(CombatTitleRosterEstimateReason.UnknownTitleId,
+            CombatTitleRosterEstimate.Default.Estimate([id], ownershipComplete: true).Reason));
+    }
+
+    [Theory]
+    [InlineData(23040043, "Defense", "icons/combat/titles/defensive-emblem.png")]
+    [InlineData(14030021, "None", null)]
+    public void TitleCategoriesFollowTheCurrentClient(int id, string category, string? icon)
+    {
+        var title = CombatTitleDisplayCatalog.Default.Find(id)!;
+        Assert.Equal(category, title.EquipCategory);
+        if (icon is not null) Assert.Equal(icon, title.IconPath);
     }
 }

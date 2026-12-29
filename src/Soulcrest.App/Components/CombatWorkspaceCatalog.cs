@@ -1,4 +1,5 @@
 using Soulcrest.App.Services;
+using Soulcrest.Core.Combat;
 
 namespace Soulcrest.App.Components;
 
@@ -23,6 +24,21 @@ public static class CombatWorkspaceCatalog
     });
 
     public static string NormalizeSection(string? section) => Sections.Any(item => item.Id == section) ? section! : "stat-overview";
+    /// <summary>The tab that shows a source of a value; null for sources without an own tab.</summary>
+    public static string? SectionOf(CharacterStatSourceKind? kind) => kind switch
+    {
+        // The appearance collection raises the worn pieces, which are listed there.
+        CharacterStatSourceKind.Gear or CharacterStatSourceKind.Collection => "gear",
+        CharacterStatSourceKind.Arcana => "arcana",
+        CharacterStatSourceKind.WornTitle or CharacterStatSourceKind.OwnedTitle => "titles",
+        CharacterStatSourceKind.WornWing or CharacterStatSourceKind.OwnedWing => "wings",
+        CharacterStatSourceKind.Pantheon => "pantheon",
+        CharacterStatSourceKind.Pets => "pets",
+        CharacterStatSourceKind.Genus => "genus-insight",
+        CharacterStatSourceKind.Daevanion => "daevanion",
+        CharacterStatSourceKind.PassiveSkill => "skill-planner",
+        _ => null
+    };
     public static string SectionLabel(string? section) => Sections.First(item => item.Id == NormalizeSection(section)).Label;
     public static string? IconPath(string? key) => key is not null && Icons.TryGetValue(key, out var path) ? path : null;
     public static string StatLabel(CombatStatOverviewRowDefinition row) => UiText.Language == "de" ? row.LabelDe : row.LabelEn;

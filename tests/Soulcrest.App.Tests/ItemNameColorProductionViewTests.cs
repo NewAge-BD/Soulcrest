@@ -247,7 +247,7 @@ public sealed class ItemNameColorProductionViewTests
         var item = DecorExample();
         return new()
         {
-            [nameof(CombatPantheonView.Faction)] = Factions.Asmodian,
+            [nameof(CombatPantheonView.Faction)] = Factions.Asmodian, [nameof(CombatPantheonView.StartWithCollection)] = true,
             [nameof(CombatPantheonView.Snapshot)] = new PantheonSnapshot
             {
                 SourceKind = PantheonSourceKind.Saved, ObservedAt = At, IsOwnershipKnown = true,

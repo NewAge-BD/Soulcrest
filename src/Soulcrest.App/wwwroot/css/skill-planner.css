@@ -78,9 +78,19 @@
 .sg-actual.roll span { color:#46f6f7; text-decoration:underline; text-underline-offset:3px; }
 .sg-line.pending { background:linear-gradient(90deg,#8039d4a3,transparent); border-left:2px solid #bf8df9; padding-left:5px; }
 .sg-actual img,.sg-stones img,.sg-line img { width:21px!important; height:21px!important; border-radius:3px!important; }
-.sg-stones { margin-top:9px; padding:8px 0; border-block:1px solid #ffffff20; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px 12px; color:#68caff; }
+.sg-stones { margin-top:4px; padding:4px 0 8px; border-bottom:1px solid #ffffff20; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px 12px; color:#68caff; }
 .sg-stones>div { font-size:12px; }
-.sg-stones small { font-size:10px; }
+.sg-stones small { font-size:10px; text-align:right; }
+.sg-part,.sg-value { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+.sg-part { margin-top:9px; padding-top:7px; border-top:1px solid #ffffff20; font-size:13px; color:#93e9ff; }
+.sg-part small { margin-left:4px; color:#c0bdca; font-weight:400; }
+.sg-value { min-height:22px; font-size:12px; }
+.sg-value span:first-of-type { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sg-value .cw-score-tag { min-width:62px; text-align:right; }
+.sg-value.star,.sg-value.star strong { color:#ffb057; }
+.sg-value.open { opacity:.62; }
+.sg-value>b { min-width:28px; color:#ffdd85; }
+.sg-steps summary { cursor:pointer; padding:2px 0 4px; font-size:12px; color:#bbcadc; }
 .sg-card select { width:100%; min-width:0; text-overflow:ellipsis; padding:5px; color:#f3ebdc; background:#10141d80; border-color:#ffffff20; }
 .sg-card option,.sg-card optgroup { background:#151c27; color:#e2e8ef; }
 .sg-card option.sg-planner { color:#5fe07a; }
@@ -91,7 +101,7 @@
 .sg-count { min-height:32px; flex-wrap:wrap; }
 .sg-count label,.sg-count small { color:#bcd1dd; gap:5px; }
 .sg-count select { width:48px; }
-.sg-line { display:grid; grid-template-columns:17px minmax(0,1fr) 62px; align-items:center; gap:4px; min-height:29px; border-top:1px solid #ffffff0f; }
+.sg-line { display:grid; grid-template-columns:17px minmax(0,1fr) minmax(62px,max-content); align-items:center; gap:4px; min-height:29px; border-top:1px solid #ffffff0f; }
 .sg-philosopher { margin-top:5px; padding:4px 2px; color:#d5b9fa; font-size:11px; letter-spacing:.04em; }
 .sg-line[data-automatic="yes"] { position:relative; }
 .sg-line[data-automatic="yes"]::before {
@@ -101,7 +111,7 @@
 .sg-line select { background:transparent; border-color:transparent; }
 .sg-progress { float:right; color:#7dece0; font-weight:600; font-variant-numeric:tabular-nums; }
 .sg-config summary { cursor:pointer; padding:3px 0 7px; font-size:12px; color:#bbcadc; }
-.sg-line.roll { grid-template-columns:17px 21px minmax(0,1fr) 62px; }
+.sg-line.roll { grid-template-columns:17px 21px minmax(0,1fr) minmax(62px,max-content); }
 .sg-line.done :is(select,b,small) { color:#57ebdb; }
 .sg-line.pending :is(select,b,small) { color:#deb4ff; }
 .sg-line.retained :is(select,b,small),.sg-actual.retained { color:#e4cda6; }
@@ -110,7 +120,14 @@
 .sg-line.retained b.sg-marker,.sg-actual.retained b.sg-marker { font-size:11px; }
 @keyframes sg-reroll { to { transform:rotate(360deg); } }
 @media (prefers-reduced-motion:reduce) { .sg-line.pending b.sg-marker { animation:none; } }
+.sg-card option.gain { color:#5fe07a; }
+.sg-card option.loss { color:#ff8f8f; }
+.sg-line .sg-swap { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:2px 8px; }
+.sg-line .sg-swap .sg-delta { margin-left:auto; padding:1px 7px; border-radius:9px; font-size:12.5px; font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; color:#e2e8ef; background:#ffffff1a; }
+.sg-line .sg-swap .sg-delta.gain { color:#7df29a; background:#1d6b3580; }
+.sg-line .sg-swap .sg-delta.loss { color:#ffb1b1; background:#7a262680; }
 .sg-line .sg-from { grid-column:2/-1; font-size:11px; color:#c0bdca; margin:-4px 0 5px 5px; }
+.sg-line .sg-from.sg-swap { margin-top:1px; }
 .sg-line select { font-size:13px; padding:4px 0; }
 .sg-line.extra:not(.pending) { border-top:1px solid #b683ee66; }
 .sg-line select:hover { border-color:#ffffff30; }

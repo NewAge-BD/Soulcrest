@@ -98,6 +98,7 @@ public sealed class CombatEffectCatalog
     private readonly FrozenDictionary<int, CombatStatDefinition> _nativeStats;
     private readonly FrozenDictionary<(CombatSourceKind Kind, string Id, string Channel), CombatCatalogSource> _sourceEffects;
     private readonly FrozenDictionary<(string StatId, int Level), CombatPrimaryLevel> _primaryLevels;
+    private readonly FrozenDictionary<string, CombatPrimaryCurve[]> _curvesByEffect;
     private readonly FrozenDictionary<int, CombatNativeExpPointLevel> _expPoints;
     public static CombatEffectCatalog Default => Embedded.Value;
     public string Version { get; }
@@ -148,6 +149,9 @@ public sealed class CombatEffectCatalog
         }).ToArray());
         _primaryLevels = PrimaryStatCurves.SelectMany(curve => curve.Values.Select(level =>
             new KeyValuePair<(string, int), CombatPrimaryLevel>((curve.PrimaryStatId, level.Level), level))).ToFrozenDictionary();
+        _curvesByEffect = PrimaryStatCurves
+            .SelectMany(curve => curve.Values.SelectMany(level => level.Effects).Select(effect => effect.StatId).Distinct(StringComparer.Ordinal).Select(stat => (stat, curve)))
+            .GroupBy(pair => pair.stat, pair => pair.curve, StringComparer.Ordinal).ToFrozenDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
         PrimaryStatIds = PrimaryStatCurves.Select(curve => curve.PrimaryStatId).ToFrozenSet(StringComparer.Ordinal);
         PassiveEffects = Array.AsReadOnly((passiveEffects ?? []).Select(row => row with
         {
@@ -199,6 +203,8 @@ public sealed class CombatEffectCatalog
     public CombatStatDefinition? GetStat(string id) => _stats.GetValueOrDefault(id);
     public CombatStatDefinition? GetNativeStat(int id) => _nativeStats.GetValueOrDefault(id);
     public CombatPrimaryLevel? GetPrimaryLevel(string id, int level) => _primaryLevels.GetValueOrDefault((id, level));
+    /// <summary>The curves with a level that raises this stat, in catalog order. Searching every level instead froze the Stat Overview.</summary>
+    public IReadOnlyList<CombatPrimaryCurve> CurvesRaising(string statId) => _curvesByEffect.GetValueOrDefault(statId) ?? [];
     public int? NormalBasePointsAt(int level) => _expPoints.GetValueOrDefault(level)?.NormalBasePoints;
     public CombatNativeNormalizedValue? GetNativeNormalized(int id, long value,
         CombatNativeValueDomain domain = CombatNativeValueDomain.CharacterStats)

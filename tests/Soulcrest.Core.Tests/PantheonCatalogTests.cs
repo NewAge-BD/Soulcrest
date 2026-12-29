@@ -6,20 +6,20 @@ namespace Soulcrest.Core.Tests;
 public sealed class PantheonCatalogTests
 {
     [Fact]
-    public void DisplayCollectionHasExactly125GlobalAnd103PerKnownFactionWithoutInternalRows()
+    public void DisplayCollectionHasExactly126GlobalAnd104PerKnownFactionWithoutInternalRows()
     {
         var catalog = PantheonCatalog.Default;
         Assert.Equal(26425393, catalog.MetadataBuild);
-        Assert.Equal(125, catalog.Items.Count);
-        Assert.Equal(125, catalog.Items.Select(item => item.Id).Distinct().Count());
-        Assert.Equal(100, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Artwork));
+        Assert.Equal(126, catalog.Items.Count);
+        Assert.Equal(126, catalog.Items.Select(item => item.Id).Distinct().Count());
+        Assert.Equal(101, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Artwork));
         Assert.Equal(20, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Statue));
         Assert.Equal(5, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Colossus));
         foreach (var faction in new[] { "elyos", "asmodian" })
         {
             var own = catalog.Items.Where(item => item.IncludesFaction(faction)).ToArray();
-            Assert.Equal(103, own.Length);
-            Assert.Equal(83, own.Count(item => item.Category == PantheonDecorCategory.Artwork));
+            Assert.Equal(104, own.Length);
+            Assert.Equal(84, own.Count(item => item.Category == PantheonDecorCategory.Artwork));
             Assert.Equal(16, own.Count(item => item.Category == PantheonDecorCategory.Statue));
             Assert.Equal(4, own.Count(item => item.Category == PantheonDecorCategory.Colossus));
         }
@@ -31,6 +31,7 @@ public sealed class PantheonCatalogTests
     [Theory]
     [InlineData(53, 514310053, 4, "Artwork: Dying Dramata's Nest", "Illusion", "Life", "Wisdom")]
     [InlineData(122, 514310122, 4, "Artwork: Cradle of Nihility", "Destiny", "Life", "Wisdom")]
+    [InlineData(202, 514310202, 5, "Artwork: Wrathful Ferocious Horn Den", "Destiny", "Illusion", "Wisdom")]
     [InlineData(204, 503700137, 5, "Artwork: Wrathful Cradle of Nihility", "Destiny", "Life", "Wisdom")]
     [InlineData(205, 503700138, 5, "Artwork: Wrathful Dying Dramata's Nest", "Illusion", "Life", "Wisdom")]
     public void Season2DungeonArtworksAreInTheCollection(int id, int itemId, int grade, string name, params string[] gods)

@@ -1,0 +1,41 @@
+@* Fixed values of a worn piece: base, enchant levels, stars, and the total of its soulbinds that follow below. *@
+@inherits GearPieceComponent
+@using static Soulcrest.App.Services.UiText
+@foreach (var part in GearLevels.Of(Item, Scores))
+{
+    var key = part.Kind.ToString().ToLowerInvariant();
+    <div class="sg-part" data-gear-part="@key">
+        <b>@(part.Kind switch { GearLevels.Kind.Base => T("Grundwerte"), GearLevels.Kind.Enchant => T("Verstärkung"), _ => T("Sterne") })
+            @if (part.Kind != GearLevels.Kind.Base) { <small>@part.Reached/@part.StepCount</small> }</b>
+        @if (Scores is not null && part.Values.Count > 0) { <CombatScoreTag Share="part.Share" /> }
+    </div>
+    @foreach (var value in part.Values)
+    {
+        <div class="sg-value @key"><span title="@value.Name">@value.Name</span><strong>@value.Text</strong>@if (Scores is not null) { <CombatScoreTag Share="value.Share" /> }</div>
+    }
+    @if (part.StepCount > 0)
+    {
+        <details class="sg-steps" data-gear-steps="@key" open="@_open.Contains(part.Kind)">
+            <summary @onclick="() => ToggleSteps(part.Kind)" @onclick:preventDefault="true">@T("Einzelne Stufen")</summary>
+            @foreach (var step in _open.Contains(part.Kind) ? part.Steps : [])
+            {
+                <div class="sg-value @key @(step.Reached ? "" : "open")" data-gear-step="@step.Level">
+                    <b>@(part.Kind == GearLevels.Kind.Star ? "◆" : "+")@step.Number</b><span title="@step.Text">@step.Text</span>@if (Scores is not null) { <CombatScoreTag Share="step.Share" Gain="!step.Reached" /> }
+                </div>
+            }
+        </details>
+    }
+}
+@if (Scores is not null && GearPresentation.Rolls(Item.Detail).Any())
+{
+    <div class="sg-part" data-gear-part="rolls"><b>Soul Binding <small>@GearPresentation.Rolls(Item.Detail).Count()</small></b><CombatScoreTag Share="Scores.Rolls(Item)" /></div>
+}
+@code {
+    private readonly HashSet<GearLevels.Kind> _open = [];
+    /// <summary>The single levels are only calculated while they are open.</summary>
+    protected void ToggleSteps(GearLevels.Kind kind)
+    {
+        if (!_open.Remove(kind)) _open.Add(kind);
+        Revision++;
+    }
+}

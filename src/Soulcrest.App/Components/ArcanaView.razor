@@ -94,6 +94,7 @@
             @if (ShowWorn) { <small class="arc-legend"><b class="exact">✓ @T("Ziel genau erreicht")</b> · <b class="above">✓ @T("Über dem Ziel")</b> · <b class="below">@T("Noch nicht erreicht")</b></small> }
         }
     </div>
+    @if (Scores is not null) { <CombatScoreSummary Items="@(Shown.Summary(T(ShowWorn ? "Angezeigtes Set" : "Ziel-Build")))" /> }
     <div class="arc-cards">
         @foreach (var (card, lines) in Draft.Plan.Cards)
         {
@@ -103,7 +104,7 @@
             var worn = ShowWorn ? Draft.Equipped.GetValueOrDefault(card) : null;
             var cardName = card == ArcanaCard.Compass ? T("Kompass") : card.ToString();
             <article @key="card" data-arcana-card="@card" class="@(ShowWorn && detected is null && worn is null ? "vacant" : "")" style="background-image:var(--shade),url('@variant.Image(card)')">
-                <h4><svg viewBox="0 0 24 24" aria-hidden="true"><path d="@Symbols[(int)card]" /></svg> @cardName <em>+5</em></h4>
+                <h4><svg viewBox="0 0 24 24" aria-hidden="true"><path d="@Symbols[(int)card]" /></svg> @cardName <em>+5</em>@if (Scores is not null && (!ShowWorn || worn is not null || detected is not null)) { <CombatScoreTag Class="slot" Share="Shown.Card(card)" /> }</h4>
                 @if (detected != null)
                 {
                     // Green with a tick like a reached level, orange as long as the target wants another set.
@@ -126,10 +127,10 @@
                 @if (!ShowWorn || detected != null)
                 {
                 <p class="arc-god">
-                    <span>@StatName(variant.Stat) <b>@variant.PointsPerStatAtPlusFive</b></span>
+                    <span>@StatName(variant.Stat) <b>@variant.PointsPerStatAtPlusFive</b>@if (Scores is not null) { <CombatScoreTag Class="inline" Share="Shown.God(card, variant.Stat)" /> }</span>
                     @if (variant.SecondStat is { } second)
                     {
-                        <span>@StatName(second) <b>@variant.PointsPerStatAtPlusFive</b></span>
+                        <span>@StatName(second) <b>@variant.PointsPerStatAtPlusFive</b>@if (Scores is not null) { <CombatScoreTag Class="inline" Share="Shown.God(card, second)" /> }</span>
                     }
                 </p>
                 }
@@ -145,7 +146,7 @@
                             <span>@SkillName(line.SkillId)
                                 <small>@(state is "exact" or "above" ? "✓ " : "")@T("Ziellevel") @(target > 0 ? "+" + target : target == 0 ? "0" : "—")</small>
                             </span>
-                            <strong>+@line.Level</strong>
+                            <strong>+@line.Level@if (Scores is not null) { <CombatScoreTag Class="below" Share="Shown.Skill(line)" /> }</strong>
                         </div>
                     }
                     @if (ArcanaRenderer.Missing(lines, Draft.Goals, worn.Select(l => l.SkillId).ToArray()) is { Length: > 0 } missing)
@@ -175,14 +176,14 @@
                         <div class="@(requested ? "target" : "")">
                             <img src="@Icon(line.SkillId)" alt="" />
                             <span>@SkillName(line.SkillId)</span>
-                            <strong>@(requested ? "◆ " : "")+@line.Level</strong>
+                            <strong>@(requested ? "◆ " : "")+@line.Level@if (Scores is not null) { <CombatScoreTag Class="below" Share="Shown.Skill(line)" /> }</strong>
                         </div>
                     }
                 }
             </article>
         }
     </div>
-    <div class="arc-title"><h3>@T("Set-Effekte")</h3></div>
+    <div class="arc-title"><h3>@T("Set-Effekte")</h3>@if (Scores is not null) { <small data-set-effects-unrated>@T("Ihr Beitrag zum Combat Score ist nicht belegt und deshalb nicht eingerechnet.")</small> }</div>
     <div class="arc-sets" aria-live="polite">
         @foreach (var group in Draft.Plan.Cards.Keys.Select(ShownSet).OfType<ArcanaSet>().GroupBy(set => set.Id)
             .OrderByDescending(group => group.Count()))
@@ -208,6 +209,9 @@
 @code {
     [Parameter] public string? DetectedClass { get; set; }
     [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
+    /// <summary>Null while the stat values are unknown or the plan is for another class.</summary>
+    [CascadingParameter] public CharacterStatScores? Scores { get; set; }
+    private ArcanaScores Shown => new(Scores!, Draft, ShowWorn);
     private bool ShowWorn => !Draft.ShowTargetBuild && Draft.HasEquipped;
     private ArcanaSet? ShownSet(ArcanaCard card) => ShowWorn ? Draft.EquippedSet(card) : Draft.SelectedSet(card);
     private static DaevanionCatalog Catalog => DaevanionCatalog.Default;

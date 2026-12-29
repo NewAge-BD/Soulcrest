@@ -24,6 +24,7 @@
     <EmbeddedResource Include="Localization\en.json" />
     <EmbeddedResource Include="..\..\data\combat\title-labels.json" LogicalName="Soulcrest.CombatTitleLabels.json" Link="Data\title-labels.json" />
     <EmbeddedResource Include="..\..\data\combat\wing-labels.json" LogicalName="Soulcrest.CombatWingLabels.json" Link="Data\wing-labels.json" />
+    <EmbeddedResource Include="..\..\data\combat\wing-origins.json" LogicalName="Soulcrest.CombatWingOrigins.json" Link="Data\wing-origins.json" />
     <EmbeddedResource Include="..\..\data\combat\title-roster-estimate.json" LogicalName="Soulcrest.CombatTitleRosterEstimate.json" Link="Data\title-roster-estimate.json" />
     <EmbeddedResource Include="..\..\data\combat\title-unlocks.json" LogicalName="Soulcrest.CombatTitleUnlocks.json" Link="Data\title-unlocks.json" />
     <EmbeddedResource Include="..\..\data\achievements\definition-scopes.json" LogicalName="Soulcrest.AchievementDefinitionScopes.json" Link="Data\achievement-definition-scopes.json" />

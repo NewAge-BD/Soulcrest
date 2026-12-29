@@ -48,6 +48,24 @@ public sealed class AchievementOverlayFormTests
     });
 
     [Fact]
+    public Task TheTimerRedrawsThePanelOnlyForAVisibleChange() => RunSta(() =>
+    {
+        using var fixture = new Fixture();
+        using var panel = fixture.Panel();
+        _ = panel.Handle; panel.Show(); panel.ApplySettings();
+        var drawn = panel.PresentationCount;
+        Assert.True(drawn > 0);
+        for (var tick = 0; tick < 20; tick++) panel.ApplySettings();
+        Assert.Equal(drawn, panel.PresentationCount);
+        fixture.Snapshot = fixture.Snapshot with { Rows = [AchievementOverlayRendererTests.Example() with { Current = 1 }] };
+        panel.ApplySettings();
+        Assert.Equal(++drawn, panel.PresentationCount);
+        fixture.Settings.Current.AchievementOverlayX = -29000;
+        panel.ApplySettings();
+        Assert.True(panel.PresentationCount > drawn);
+    });
+
+    [Fact]
     public Task HiddenAnimationStillAdvancesServiceDeadlinesAndNeverChangesTheOverlayPreference() => RunSta(() =>
     {
         using var fixture = new Fixture();

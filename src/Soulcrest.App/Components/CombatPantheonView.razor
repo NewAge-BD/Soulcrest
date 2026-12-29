@@ -1,14 +1,26 @@
 @using Soulcrest.Core.Pantheon
 @using Soulcrest.App.Services
+@using Soulcrest.Core.Combat
 
 <section class="pt-view" data-pantheon data-pantheon-source="@Snapshot.SourceKind.ToString().ToLowerInvariant()">
     <header class="pt-heading">
-        <div><h2>Pantheon</h2><p>@UiText.T("Deine Sammlung und ihre ausgerüsteten Gottheitsattribute.")</p></div>
+        <h2><img src="combat-icons/pantheon.png" alt="" /> Pantheon</h2>
+        <div class="pt-views" role="group" aria-label="@UiText.T("Ansicht")">
+            <button type="button" data-pantheon-view="calculator" aria-pressed="@(_collection ? "false" : "true")" @onclick="() => _collection = false">@UiText.T("Rechner")</button>
+            <button type="button" data-pantheon-view="collection" aria-pressed="@(_collection ? "true" : "false")" @onclick="() => _collection = true">@UiText.T("Sammlung")</button>
+        </div>
         <div class="pt-source @(Snapshot.SourceKind == PantheonSourceKind.Live ? "current" : "")" role="status">
             <strong>@SourceLabel</strong>
             <span>@(Snapshot.ObservedAt is { } observed ? UiText.F("Stand: {0}", observed.ToLocalTime().ToString("g", Culture)) : UiText.T("Noch kein eigener Pantheon-Stand erkannt."))</span>
         </div>
     </header>
+    @if (!_collection)
+    {
+        <PantheonCalculator Planner="ActivePlanner" Snapshot="Snapshot" Faction="@Faction" Scores="Scores" EquippedScore="ScoreItems" />
+    }
+    else
+    {
+    <CombatScoreSummary Items="ScoreItems" />
     <div class="pt-layout" data-pantheon-layout="collection-sidebar">
         <nav class="pt-categories" aria-label="@UiText.T("Kategorie")">
             <button type="button" class="@(_category.Length == 0 ? "selected" : "")" aria-pressed="@((_category.Length == 0).ToString().ToLowerInvariant())" data-pantheon-category="" @onclick="@(() => _category = "")"><span class="pt-all-symbol" aria-hidden="true">ALL</span><span>@UiText.T("Alle")</span><small>@Eligible.Count</small></button>
@@ -40,7 +52,7 @@
                         <div class="pt-card-head">@if (!string.IsNullOrWhiteSpace(item.IconPath)) { <img src="@item.IconPath" alt="" loading="lazy" /> } else { <span class="pt-icon-missing" aria-hidden="true">◇</span> }<div><h4><ItemName ItemId="item.ItemId" Text="@item.Name(Language)" /></h4><small>@CategoryLabel(item.Category)</small></div></div>
                         <ul class="pt-card-effects">@foreach (var effect in item.Effects.OrderBy(effect => GodOrder(effect.StatId)))
                             { <li>@if (CombatWorkspaceCatalog.IconPath(effect.StatId) is { } icon) { <img src="@icon" alt="" /> }<span>@StatLabel(effect.StatId)</span><strong>+@effect.Amount</strong></li> }</ul>
-                        <div class="pt-card-status"><span>@(Snapshot.IsOwnershipKnown ? owned ? UiText.T("Vorhanden") : UiText.T("Fehlend") : UiText.T("Besitz unbekannt"))</span>@if (equipped) { <span class="pt-equipped-badge">@UiText.T("Ausgerüstet")</span> }</div>
+                        <div class="pt-card-status"><span>@(Snapshot.IsOwnershipKnown ? owned ? UiText.T("Vorhanden") : UiText.T("Fehlend") : UiText.T("Besitz unbekannt"))</span>@if (equipped) { <span class="pt-equipped-badge">@UiText.T("Ausgerüstet")</span> }@if (Scores is not null) { <CombatScoreTag Class="slot" Gain="@(!equipped)" Share="Share(item.Effects, equipped)" /> }</div>
                     </article>
                 }
             </div>
@@ -81,20 +93,40 @@
                 @if (Snapshot.AreEffectsKnown)
                 {
                     <dl>@foreach (var effect in Snapshot.EquippedEffects.OrderBy(effect => GodOrder(effect.StatId)))
-                        { <div data-pantheon-effect="@effect.StatId"><dt>@if (CombatWorkspaceCatalog.IconPath(effect.StatId) is { } icon) { <img src="@icon" alt="" /> }@StatLabel(effect.StatId)</dt><dd>@effect.Amount</dd></div> }</dl>
+                        { <div data-pantheon-effect="@effect.StatId"><dt>@if (CombatWorkspaceCatalog.IconPath(effect.StatId) is { } icon) { <img src="@icon" alt="" /> }@StatLabel(effect.StatId)</dt><dd>@effect.Amount@if (Scores is not null) { <CombatScoreTag Class="below" Share="Share([effect], true)" /> }</dd></div> }</dl>
                 }
                 else { <p>@UiText.T("Belegung noch nicht erkannt.")</p> }
             </section>
         </aside>
     </div>
+    }
 </section>
 
 @code {
     [Parameter] public PantheonSnapshot Snapshot { get; set; } = PantheonSnapshot.Empty;
     [Parameter] public string? Faction { get; set; }
+    /// <summary>Null while the stat values of this character are unknown.</summary>
+    [Parameter] public CharacterStatScores? Scores { get; set; }
+    private CombatScoreShare? Share(IEnumerable<PantheonGodEffect> effects, bool equipped)
+    {
+        var points = effects.Select(effect => (effect.StatId, (decimal)effect.Amount));
+        return equipped ? Scores?.Removing(points) : Scores?.Adding(points);
+    }
+    private IReadOnlyList<CombatScoreSummaryItem> ScoreItems => Scores is null ? [] :
+    [
+        new("equipped", UiText.T("Ausgerüstete Pantheon-Stücke"), Snapshot.AreEffectsKnown ? Share(Snapshot.EquippedEffects, true) : null, false,
+            Snapshot.AreEffectsKnown ? UiText.F("{0} ausgerüstet", Snapshot.Slots.Count(slot => slot.IsKnown && slot.DecorId is > 0)) : UiText.T("Belegung noch nicht erkannt."))
+    ];
+    [Parameter] public PantheonPlanService? Planner { get; set; }
+    private PantheonPlanService? _ownPlanner;
+    private PantheonPlanService ActivePlanner => Planner ?? (_ownPlanner ??= new());
+    /// <summary>Opens the collection first; the calculator is the default view.</summary>
+    [Parameter] public bool StartWithCollection { get; set; }
+    private bool _collection;
+    protected override void OnInitialized() => _collection = StartWithCollection;
     private static PantheonCatalog Catalog => PantheonCatalog.Default;
     private static readonly PantheonDecorCategory[] Categories = [PantheonDecorCategory.Colossus, PantheonDecorCategory.Statue, PantheonDecorCategory.Artwork];
-    private static IReadOnlyList<CombatStatOverviewRowDefinition> Gods => CombatStatOverviewCatalog.MainGroups.Single(group => group.Group == CombatStatOverviewGroup.GodAttributes).Rows;
+    internal static IReadOnlyList<CombatStatOverviewRowDefinition> Gods => CombatStatOverviewCatalog.MainGroups.Single(group => group.Group == CombatStatOverviewGroup.GodAttributes).Rows;
     private IReadOnlyList<CombatStatOverviewRowDefinition> SortGods => Gods.Where(stat => Eligible.Any(item => item.Effects.Any(effect => effect.StatId == stat.Id))).ToArray();
     private IReadOnlyList<PantheonDecor> Eligible => Catalog.Items.Where(item => item.IncludesFaction(Faction)).ToArray();
     private string _ownership = "all", _category = "", _search = "", _sortGod = "Justice";
@@ -113,8 +145,8 @@
         if (!SortGods.Any(stat => stat.Id == _sortGod)) _sortGod = SortGods.FirstOrDefault()?.Id ?? "";
     }
     private static string CategoryClass(PantheonDecorCategory category) => category switch { PantheonDecorCategory.Colossus => "pt-colossus", PantheonDecorCategory.Statue => "pt-statues", _ => "pt-artworks" };
-    private static string CategoryLabel(PantheonDecorCategory category) => UiText.T(category switch { PantheonDecorCategory.Colossus => "Koloss", PantheonDecorCategory.Statue => "Statuen", _ => "Kunstwerke" });
+    internal static string CategoryLabel(PantheonDecorCategory category) => UiText.T(category switch { PantheonDecorCategory.Colossus => "Koloss", PantheonDecorCategory.Statue => "Statuen", _ => "Kunstwerke" });
     private static string OwnershipLabel(string filter) => UiText.T(filter switch { "owned" => "Vorhanden", "missing" => "Fehlend", _ => "Alle" });
-    private static int GodOrder(string id) => Gods.ToList().FindIndex(stat => stat.Id == id);
-    private static string StatLabel(string id) => Gods.FirstOrDefault(stat => stat.Id == id) is { } stat ? CombatWorkspaceCatalog.StatLabel(stat) : id;
+    internal static int GodOrder(string id) => Gods.ToList().FindIndex(stat => stat.Id == id);
+    internal static string StatLabel(string id) => Gods.FirstOrDefault(stat => stat.Id == id) is { } stat ? CombatWorkspaceCatalog.StatLabel(stat) : id;
 }

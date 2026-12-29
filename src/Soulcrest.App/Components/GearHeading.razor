@@ -6,21 +6,23 @@
     var icon = Model?.Image ?? (Item == null ? null : MonsterLootIconCatalog.Default.ItemAsset(Item.ItemId));
     var level = Model?.Level is > 0 && Model.Level <= (detail?.ItemLevel ?? int.MaxValue) ? Model.Level : detail?.ItemLevel;
     var growth = detail?.ItemLevel - level;
-    // Equipped +15 with five diamonds arrives as growth 20 on the observed gear.
-    var enhanced = Model is { Grade: "Unique" or "Heroic" } && detail is { EnchantLevel: > 15, SurpassEnchantLevel: 0 };
-    int breakthrough = enhanced ? detail!.EnchantLevel - 15 : detail?.SurpassEnchantLevel ?? 0;
+    // The game counts stars on after the last enchant level: +15 with five stars arrives as 20, a heroic piece gets its first star after +20.
+    var last = (Item is null ? null : GearStats.Default.Steps(Item.ItemId)?.Enchant) ?? (Model?.Grade == "Heroic" ? 20 : 15);
+    var enhanced = Model is { Grade: "Unique" or "Heroic" } && detail?.EnchantLevel > last && detail.SurpassEnchantLevel == 0;
+    int breakthrough = enhanced ? detail!.EnchantLevel - last : detail?.SurpassEnchantLevel ?? 0;
     var pending = Lines.Where(x => x.Missing).ToArray();
 
     var title = Model?.Name ?? (Item == null ? Label : CombatScoreCalculatorPresentation.ItemName(Item.ItemId));
     if (Item != null && title == $"Item {Item.ItemId}") title = $"{Label} · {Item.ItemId}";
 }
 <div class="sg-head @(Model?.Grade == "Heroic" ? "heroic" : "") @(level == null ? "empty" : "")" data-item-level="@level">
-    <strong title="@title">@(detail != null ? "+" + (enhanced ? 15 : detail.EnchantLevel) + " " : "")@title</strong>
+    <strong title="@title">@(detail != null ? "+" + (enhanced ? last : detail.EnchantLevel) + " " : "")@title</strong>
     <div class="sg-info">
         @if (level.HasValue)
         {
             <b>@level@if (growth > 0) {<span>(+@growth)</span>}</b>
         }
+        @if (Scores is not null && Item is not null) { <CombatScoreTag Class="gear" Share="Scores.Gear(Item)" /> }
         @if (pending.Length > 0)
         {
             <small class="sg-odds" title="@T("Summe der Einzelchancen")">Σ @GearPresentation.Percent(pending.All(x => x.Chance.HasValue) ? pending.Sum(x => x.Chance) : null)</small>
@@ -37,6 +39,8 @@
     @ChildContent
 </div>
 @code {
+    /// <summary>Null while the stat values are unknown or the plan is for another class.</summary>
+    [CascadingParameter] public CharacterStatScores? Scores { get; set; }
     [Parameter] public GearPresentation.Line[] Lines { get; set; } = [];
     [Parameter] public string Label { get; set; } = "";
     [Parameter] public SkillGearItem? Model { get; set; }

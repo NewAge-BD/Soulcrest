@@ -166,9 +166,17 @@ public sealed class CharacterCombatStateService : IDisposable
                 CurrentCombatScore = view.CurrentCombatScore ?? saved.CombatScore,
                 ObservedAt = saved.ObservedAt, DisplayStats = ProjectDisplayStats(evidence),
                 NativeStats = evidence.Stats with { IsFresh = false, Status = NetworkCombatSourceStatus.Stale },
+                Titles = Kept(saved.Sources?.WornTitles is { } titles ? new CharacterTitleState([], titles) : null, saved),
+                EquippedWing = Kept(saved.Sources?.WornWing is { } wing ? new CharacterWingEquipment(wing, null, null) : null, saved),
+                ActivatedBoards = Kept(saved.Sources?.Boards is { } boards ? new CharacterDaevanionState(boards) : null, saved),
+                Equipment = Kept(saved.Sources?.Arcana is { } arcana ? new CharacterEquipmentState(arcana) : null, saved),
+                Skills = saved.Sources?.Skills ?? ImmutableDictionary<int, OwnSkillLevel>.Empty,
+                SkillStatus = saved.Sources?.Skills is null ? NetworkCombatSourceStatus.Unknown : NetworkCombatSourceStatus.Stale,
             }, true);
         }
     }
+    private static NetworkCombatDomain<T> Kept<T>(T? value, CharacterStatHistory saved) where T : class => value is null ? NetworkCombatDomain<T>.Unknown
+        : new(value, NetworkCombatSourceStatus.Stale, false, saved.ObservedAt, 1, "saved-character-profile");
     // Without a login or with another chosen profile, only show the explicitly labelled local history.
     public string? SelectedProfile => OtherProfile ??
         (_source.Running && _source.CombatSnapshot.Character != null ? null : _exploration?.ViewedId);

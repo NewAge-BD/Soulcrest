@@ -42,6 +42,21 @@ public sealed class SoulBindingOverlayTests
         Assert.True(advice.Steps[0].Chance > 0 && advice.Steps[3].Chance > 0);
     }
 
+    // Reported 2026-12-29: the plan of the previous helm had four slots, the worn one has five.
+    [Fact]
+    public void AnExtendedPlanCoversTheAdditionalSlotOfANewItem()
+    {
+        var helm = Item(3, 210320011, [new(235, 1901), new(128, 34), new(318, 46)], int.Parse(Grace), 17800000);
+        var panel = Panel(["helm"], "Incoming Heal", "Critical Hit", "Accuracy", Grace, "17800000");
+        var old = new GearBinding("Nuakum Helm", ["Double Chance", "Attack increase", Grace, "17800000"]);
+        SoulBindingAdvice Advice(GearBinding plan) => SoulBindingAdvice.Create(panel, "Cleric", [helm],
+            new Dictionary<string, GearPresentation.PiecePlan> { ["helm"] = GearPresentation.Targets(plan, null) }, _ => null)!;
+        Assert.Equal(SoulBindingState.Free, Advice(old).Steps[2].State);
+        var next = Advice(GearPresentation.Extend(old, SkillGear.Identify(210320011), helm.Detail, "Perfect Resist"));
+        Assert.Equal((SoulBindingState.Replace, "Perfect Resist"), (next.Steps[2].State, next.Steps[2].Target));
+        Assert.Equal((2, 5), (next.Reached, next.Planned));
+    }
+
     // Reported 2026-12-23: Attack was planned for the Philosopher slot, but the normal binding counted as reached.
     [Fact]
     public void ANormalBindingNeverFulfilsThePhilosopherTarget()

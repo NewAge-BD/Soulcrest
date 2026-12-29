@@ -1018,6 +1018,50 @@ public sealed class OverlayEditorLiveHostTests
         Assert.True(gate.Accept(gate.Ticket, 10.4));
     }
 
+    [Theory]
+    [InlineData(60)]
+    [InlineData(144)]
+    [InlineData(20)]
+    public void AnimationsAreLimitedToThirtyImagesPerSecondAndSlowerOnesAreNotSlowedDown(int offered)
+    {
+        var pacer = new OverlayEditorFramePacer();
+        var shown = 0;
+        for (var frame = 0; frame < offered * 10; frame++)
+        {
+            var now = 100 + frame / (double)offered;
+            pacer.Arrive();
+            // The next frame arrives before a waiting one gets its turn.
+            if (pacer.Wait(now) > 0) continue;
+            pacer.Show(now); shown++;
+        }
+        Assert.InRange(shown / 10d, Math.Min(offered, 30) - 1, Math.Min(offered, 30) + 1);
+    }
+
+    [Fact]
+    public void OnlyTheNewestWaitingFrameIsShownSoAnAnimationEndsOnItsLastImage()
+    {
+        var pacer = new OverlayEditorFramePacer();
+        var first = pacer.Arrive();
+        Assert.Equal(0, pacer.Wait(5)); Assert.True(pacer.IsNewest(first)); pacer.Show(5);
+        var skipped = pacer.Arrive(); Assert.True(pacer.Wait(5.005) > 0);
+        var last = pacer.Arrive(); var wait = pacer.Wait(5.012);
+        Assert.InRange(wait, .001, OverlayEditorFramePacer.PeriodSeconds);
+        Assert.False(pacer.IsNewest(skipped)); Assert.True(pacer.IsNewest(last));
+        Assert.Equal(0, pacer.Wait(5.012 + wait));
+    }
+
+    [Fact]
+    public void ManyFramesWithNewValuesDoNotDelayTheNextAnimationFrame()
+    {
+        var pacer = new OverlayEditorFramePacer();
+        for (var i = 0; i < 100; i++)
+        {
+            var now = 5 + i * .01;
+            pacer.Show(now);
+            Assert.InRange(pacer.Wait(now), 0, OverlayEditorFramePacer.PeriodSeconds + .0121);
+        }
+    }
+
     private sealed class BufferedContext : SynchronizationContext, IDisposable
     {
         private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _queue = new();

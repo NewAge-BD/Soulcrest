@@ -26,7 +26,9 @@
     {
         <p class="ct-favorite-saving" role="status">@UiText.T("Favorit wird gespeichert…")</p>
     }
-    @{ var passiveSummary = OwnedSummary; var missingPreview = MissingPreview; }
+    @{ var passiveSummary = OwnedSummary; var missingPreview = MissingPreview;
+        var titleScores = Scores is null ? null : new CombatTitleScores(Scores, Catalog, DisplayOwnedIds, EstimatedRoster, WornTitles); }
+    <CombatScoreSummary Items="titleScores?.Summary() ?? []" />
     <div class="ct-passive-summaries">
         <section class="ct-passive-panel" data-owned-passive-status="@passiveSummary.Status" data-owned-passive-source="@OwnershipSource">
             <header><h4>@UiText.T("Vorhandene passive Effekte")</h4><span>@UiText.T(UsingSavedOwnership ? "Aus gespeichertem Besitzstand addiert" : passiveSummary.Status == CombatKnowledgeStatus.Complete ? "Aus bestätigten Besitzboni addiert" : "Noch nicht vollständig bestätigt")</span></header>
@@ -34,11 +36,13 @@
                 @foreach (var effect in passiveSummary.Rows)
                 {
                     <div class="ct-passive-total" data-owned-passive-stat="@effect.Key.StatId" data-passive-unit="@(effect.Key.Unit ?? "Unknown")" data-owned-passive-value="@effect.Value?.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-passive-status="@effect.Status">
-                        <span>@PassiveLabel(effect.LabelDe, effect.LabelEn, UiText.Language)</span><strong>@PassiveValue(effect.Value, effect.Key.Unit, UiText.Language)</strong>
+                        <span>@PassiveLabel(effect.LabelDe, effect.LabelEn, UiText.Language)</span><strong>@PassiveTotal(effect.Value, effect.KnownSubtotal, effect.Key.Unit, UiText.Language)</strong>
+                        @if (titleScores is not null) { <CombatScoreTag Class="row" Share="titleScores.Total(effect.Key, effect.Value ?? effect.KnownSubtotal, false)" /> }
                         @if (effect.Status != CombatKnowledgeStatus.Complete) { <small>@UiText.T("teilweise")</small> }
                     </div>
                 }
             </div>
+            @if (DisplayOwnedIds?.Count(id => Catalog.Find(id)?.OwnedEffects is null) is > 0 and var uncatalogued) { <p class="ct-passive-note" data-owned-titles-without-values="@uncatalogued">@UiText.F("Bei {0} deiner Titel sind die Boni noch nicht bekannt. Die Werte sind deshalb Mindestwerte.", uncatalogued)</p> }
             @if (passiveSummary.Rows.Count == 0) { <p class="ct-passive-note">@UiText.T(UsingSavedOwnership && passiveSummary.Status == CombatKnowledgeStatus.Complete ? "Keine Besitzboni im gespeicherten Stand." : passiveSummary.Status == CombatKnowledgeStatus.Complete ? "Keine passiven Effekte im bestätigten Bestand." : "Passive Effekte sind noch nicht vollständig bestätigt.")</p> }
         </section>
         <section class="ct-passive-panel ct-missing-passives" data-missing-passive-scope="@(EstimatedRoster is null ? "CatalogPreview" : "EstimatedRoster")" data-missing-passive-total="@(EstimatedRoster is null ? "Unknown" : "Estimated")">
@@ -48,7 +52,7 @@
                 @foreach (var effect in missingPreview)
                 {
                     <button type="button" class="@(_passive == effect.Key ? "selected" : "")" aria-pressed="@(_passive == effect.Key ? "true" : "false")" data-title-passive-filter="@PassiveKeyText(effect.Key)" data-missing-passive-stat="@effect.Key.StatId" data-passive-unit="@(effect.Key.Unit ?? "Unknown")" data-missing-passive-estimated-value="@effect.EstimatedValue?.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-missing-passive-value-status="@effect.ValueStatus" @onclick="@(() => SelectPassive(effect.Key))">
-                        <span>@PassiveLabel(effect.LabelDe, effect.LabelEn, UiText.Language)</span><strong>@(EstimatedRoster is not null && effect.EstimatedValue is not null ? "≈ " + PassiveValue(effect.EstimatedValue, effect.Key.Unit, UiText.Language) : "—")</strong><small>@(EstimatedRoster is null ? UiText.F("{0} Katalogvarianten", effect.CatalogVariantCount) : UiText.F("{0} Titel (geschätzt)", effect.CatalogVariantCount))</small>
+                        <span>@PassiveLabel(effect.LabelDe, effect.LabelEn, UiText.Language)</span><strong>@(EstimatedRoster is not null && effect.EstimatedValue is not null ? "≈ " + PassiveValue(effect.EstimatedValue, effect.Key.Unit, UiText.Language) : "—")</strong><small>@(EstimatedRoster is null ? UiText.F("{0} Katalogvarianten", effect.CatalogVariantCount) : UiText.F("{0} Titel (geschätzt)", effect.CatalogVariantCount))</small>@if (titleScores is not null && EstimatedRoster is not null) { <CombatScoreTag Class="row" Gain="true" Share="titleScores.Total(effect.Key, effect.EstimatedValue, true)" /> }
                     </button>
                 }
             </div>
@@ -88,7 +92,7 @@
                     @foreach (var row in rows)
                     {
                         var definition = Catalog.Find(row.Id);
-                        var equipped = SlotsCurrent && Snapshot.Titles.Value!.EquippedByCategory.Values.Contains(row.Id);
+                        var equipped = WornTitles?.Values.Contains(row.Id) == true;
                         var observedOwned = !UsingSavedOwnership && OwnershipCurrent && Snapshot.TitleOwnership.Value!.Contains(row.Id);
                         var savedOwned = UsingSavedOwnership && DisplayOwnedIds!.Contains(row.Id);
                         var ownershipStatus = savedOwned ? "SavedOwned" : observedOwned ? "Owned" : UsingSavedOwnership ? "SavedNotOwned" : OwnershipComplete ? "NotOwned" : "Unknown";
@@ -96,8 +100,8 @@
                             <button type="button" class="ct-favorite @(BoundFavorites?.ContainsTitle(row.Id) == true ? "selected" : "")" data-title-favorite-id="@row.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-pressed="@(BoundFavorites?.ContainsTitle(row.Id) == true ? "true" : "false")" disabled="@(!CanFavorite(row.Id))" title="@FavoriteLabel(row.Id)" aria-label="@FavoriteLabel(row.Id)" @onclick="@(() => ChangeFavorite(row.Id))" @onclick:stopPropagation="true"><span aria-hidden="true">@(BoundFavorites?.ContainsTitle(row.Id) == true ? "★" : "☆")</span></button>
                             @if (definition?.IconPath is { } icon) { <img class="ct-card-emblem" src="@icon" alt="" loading="lazy" /> }
                             <header><h4 data-title-name><button type="button" class="ct-title-select" aria-pressed="@(_selectedTitleId == row.Id ? "true" : "false")" @onclick="@(() => SelectTitle(row.Id))" @onclick:stopPropagation="true">@row.Name</button></h4><div class="ct-card-badges">@if (equipped) { <span class="ct-equipped-badge">@UiText.T("Ausgerüstet")</span> }@if (_passive is not null || EstimatedRoster is not null || UsingSavedOwnership) { <span class="ct-ownership-badge @((observedOwned || savedOwned) ? "owned" : ownershipStatus == "Unknown" ? "unknown" : "notowned")">@UiText.T(savedOwned ? "Gespeicherter Besitz" : observedOwned ? "Im Besitz" : UsingSavedOwnership ? "Im gespeicherten Stand fehlend" : OwnershipComplete ? "Nicht im Besitz" : "Besitz ungeklärt")</span> }</div></header>
-                            <div class="ct-card-equipped"><span class="ct-effect-label">@UiText.T("Beim Ausrüsten")</span>@Effects(definition?.EquippedEffects, "Equipped")</div>
-                            <footer class="ct-card-owned"><span class="ct-effect-label">@UiText.T("Besitzbonus")</span>@Effects(definition?.OwnedEffects, "Owned")</footer>
+                            <div class="ct-card-equipped"><span class="ct-effect-label">@UiText.T("Beim Ausrüsten")</span>@if (titleScores is not null) { <CombatScoreTag Class="beside" Gain="@(!equipped)" Share="titleScores.WornBonus(row.Id)" /> }@Effects(definition?.EquippedEffects, "Equipped")</div>
+                            <footer class="ct-card-owned"><span class="ct-effect-label">@UiText.T("Besitzbonus")</span>@if (titleScores is not null) { <CombatScoreTag Class="beside" Gain="@(!titleScores.IsOwned(row.Id))" Share="titleScores.OwnedBonus(row.Id)" /> }@Effects(definition?.OwnedEffects, "Owned")</footer>
                         </article>
                     }
                 </div>
@@ -109,19 +113,19 @@
             @if (_selectedTitleId is { } selectedTitle)
             {
                 <header><h4>@UiText.T("Ausgewählter Titel")</h4><button type="button" class="ct-detail-close" data-title-close-detail="close" @onclick="@(() => _selectedTitleId = null)">@UiText.T("Ausgerüstete Effekte anzeigen")</button></header>
-                <CombatTitleDetailCard TitleId="selectedTitle" Catalog="Catalog" Favorite="@(BoundFavorites?.ContainsTitle(selectedTitle) == true)" CanFavorite="@CanFavorite(selectedTitle)" FavoriteLabel="@FavoriteLabel(selectedTitle)" ToggleFavorite="ChangeFavorite" />
+                <CombatTitleDetailCard TitleId="selectedTitle" Scores="titleScores" Catalog="Catalog" Favorite="@(BoundFavorites?.ContainsTitle(selectedTitle) == true)" CanFavorite="@CanFavorite(selectedTitle)" FavoriteLabel="@FavoriteLabel(selectedTitle)" ToggleFavorite="ChangeFavorite" />
                 <CombatTitleUnlockCards TitleId="selectedTitle" MetadataBuild="Catalog.MetadataBuild" Catalog="UnlockCatalog" AchievementCatalog="AchievementCatalog" AchievementState="BoundAchievementState" ProfileId="@CurrentProfileId" ShowAchievement="ShowAchievement" />
             }
             else
             {
-            <header><h4>@UiText.T("Ausgerüstete Effekte")</h4><span>@UiText.T("Aktueller Charakter")</span></header>
+            <header><h4>@UiText.T("Ausgerüstete Effekte")</h4><span>@UiText.T(!SlotsCurrent && WornTitles is not null ? "Zuletzt gespeicherter Charakterstand" : "Aktueller Charakter")</span></header>
             @foreach (var slot in EffectSlots)
             {
-                var known = SlotsCurrent && Snapshot.Titles.Value!.EquippedByCategory.TryGetValue(slot.Key, out _);
-                var titleId = known ? Snapshot.Titles.Value!.EquippedByCategory[slot.Key] : (int?)null;
+                var known = WornTitles?.ContainsKey(slot.Key) == true;
+                var titleId = known ? WornTitles![slot.Key] : (int?)null;
                 var definition = titleId is > 0 ? Catalog.Find(titleId.Value) : null;
-                <section class="ct-equipped-slot @GradeClass(definition?.Grade)" data-title-slot="@slot.Key" data-equipped-title="@titleId" data-title-slot-status="@(known ? "Current" : "Unknown")">
-                    <div class="ct-slot-category">@if (CategoryIcon(slot.Category) is { } icon) { <img src="@icon" alt="" /> }<h5>@UiText.T(slot.Label)</h5></div>
+                <section class="ct-equipped-slot @GradeClass(definition?.Grade)" data-title-slot="@slot.Key" data-equipped-title="@titleId" data-title-slot-status="@(!known ? "Unknown" : SlotsCurrent ? "Current" : "Saved")">
+                    <div class="ct-slot-category">@if (CategoryIcon(slot.Category) is { } icon) { <img src="@icon" alt="" /> }<h5>@UiText.T(slot.Label)</h5>@if (titleScores is not null && titleId is > 0) { <CombatScoreTag Class="worn" Share="titleScores.WornBonus(titleId.Value)" /> }</div>
                     @if (!known) { <p class="ct-slot-missing" data-title-slots-awaiting-current>@UiText.T("Noch nicht aktuell bestätigt")</p> }
                     else if (titleId == 0) { <p class="ct-slot-empty">@UiText.T("Kein Titel ausgerüstet")</p> }
                     else
@@ -140,6 +144,8 @@
 @code {
     [Parameter] public CharacterCombatSnapshot Snapshot { get; set; } = CharacterCombatSnapshot.Empty;
     [Parameter] public ProfileTitleSnapshot? SavedTitles { get; set; }
+    /// <summary>Null while the stat values of this character are unknown.</summary>
+    [Parameter] public CharacterStatScores? Scores { get; set; }
     [Parameter] public CombatTitleDisplayCatalog Catalog { get; set; } = CombatTitleDisplayCatalog.Default;
     [Parameter] public CombatTitleRosterEstimate RosterEstimator { get; set; } = CombatTitleRosterEstimate.Default;
     [Parameter] public CombatTitleUnlockCatalog UnlockCatalog { get; set; } = CombatTitleUnlockCatalog.Default;
@@ -189,6 +195,7 @@
     private System.Collections.Immutable.ImmutableHashSet<int>? DisplayOwnedIds => UsingSavedOwnership ? SavedOwnership!.OwnedTitleIds : OwnershipCurrent ? Snapshot.TitleOwnership.Value : null;
     private bool DisplayOwnershipComplete => UsingSavedOwnership || OwnershipComplete;
     private string OwnershipSource => UsingSavedOwnership ? "Saved" : OwnershipCurrent ? "Live" : "Unknown";
+    private System.Collections.Immutable.ImmutableDictionary<byte, int>? WornTitles => CombatTitleScores.Worn(Snapshot, Scores);
     private bool SlotsCurrent => IsCurrent(Snapshot, Snapshot.Titles);
     private CombatTitlePassiveSummary OwnedSummary => OwnedPassives(Catalog, DisplayOwnedIds, DisplayOwnershipComplete, UiText.Language);
     private CombatTitleRosterEstimateResult? EstimatedRoster
@@ -204,8 +211,7 @@
             _estimateResult = null;
             if (RosterEstimator.MetadataBuild != Catalog.MetadataBuild) return null;
             var candidate = RosterEstimator.Estimate(DisplayOwnedIds, complete);
-            if (candidate.IsEstimated && candidate.RosterIds.All(id => Catalog.Find(id) is not null)
-                && candidate.MissingIds.All(candidate.RosterIds.Contains)) _estimateResult = candidate;
+            if (candidate.IsEstimated && candidate.MissingIds.All(id => Catalog.Find(id) is not null && candidate.RosterIds.Contains(id))) _estimateResult = candidate;
             return _estimateResult;
         }
     }

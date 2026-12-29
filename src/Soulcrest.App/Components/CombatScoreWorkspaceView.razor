@@ -5,7 +5,7 @@
 @inject IServiceProvider Provider
 
 <section class="cw-workspace" data-combat-score-workspace data-workspace-section="@SelectedSection">
-    <header class="cw-heading">
+    <header class="cw-heading" tabindex="-1" @ref="_heading">
         <div><span class="cw-eyebrow">SOULCREST · CHARACTER</span><h2><CombatScoreIcon />Combat Score Calculator</h2><p>@UiText.T("Dein Charakter. Alle Werte und Quellen an einem Ort.")</p></div>
         <div class="cw-character-state"><span class="cw-live @(State.IsFresh ? "known" : "")"><i aria-hidden="true"></i>@UiText.T(State.IsFresh ? "Eigener Charakter erkannt" : Character.LiveProfile is { Length: > 0 } && Character.SelectedProfile is not null ? "Gespeichertes Profil" : "Warte auf Charakterdaten")</span><small>@ClassName(State.ClassId ?? Character.SelectedGearClass) · @UiText.F("Level {0}", (State.CharacterLevel ?? SavedStats?.CharacterLevel)?.ToString() ?? "—")</small></div>
     </header>
@@ -23,6 +23,12 @@
     <BoardMinimumView Draft="Arcana" Character="State" Section="@SelectedSection"
                       OpenBoard="@(() => SelectSection("daevanion"))" />
     <div class="cw-content">
+        <CascadingValue TValue="CharacterStatScores" Value="PlanScores">
+        @if (SelectedSection is "gear" or "arcana" or "daevanion" && PlanScores is null)
+        {
+            if (Scores is null) { <CombatScoreSummary Items="[]" /> }
+            else { <p class="cw-score-other" data-score-other-class>@UiText.T("Combat Scores gibt es hier nur für die Klasse deines Charakters.")</p> }
+        }
         @if (SelectedSection == "gear")
         {
             var items = PlannerClass == Arcana.ClassId ? Character.ReadGear(State) : [];
@@ -33,6 +39,10 @@
                     <small role="status">@UiText.T(Character.GearStorageError ? "Plan konnte nicht gespeichert werden." :
                         GearHistory.Current(State) ? "Aktuell erkannt" : items.Length > 0 ? "Zuletzt erkannte Ausrüstung" : "Warte auf Charakterdaten")</small>
                 </div>
+                @if (PlanScores is { } scores && items.Length > 0)
+                {
+                    <CombatScoreSummary Items="@([new("gear", UiText.T("Ausrüstung zusammen"), scores.Gear(items), false, UiText.F("{0} Teile, ohne Arcana", items.Length))])" />
+                }
                 <TopGearPreset Draft="Arcana" Equipped="items" />
                 <SkillGearView Draft="Arcana" Active="true" Equipped="items" />
                 <SkillGearView Draft="Arcana" Active="false" Equipped="items" />
@@ -53,22 +63,26 @@
                                     var rows = GearPresentation.Compare(kind, targets, entry, 0);
                                 }
                                 <GearHeading Model="accessory" Item="entry" Lines="rows" />
+                                <GearValues Item="entry" />
                                 @foreach (var (row, index) in rows.Select((r, i) => (r, i)))
                                 {
+                                    var list = $"{key}/{index}";
+                                    var change = row.Missing ? _forecasts.Row(PlanScores, entry, row.Current, row.Target) : null;
                                     <div class="sg-line @row.Status">
                                         <b class="sg-marker">@row.Marker</b>
-                                        <select aria-label="@UiText.F("Slot {0}", index + 1)" value="@targets[index]"
+                                        <select @key="_forecasts.Ordered(PlanScores, entry)" aria-label="@UiText.F("Slot {0}", index + 1)" value="@targets[index]"
+                                                @onpointerover="() => _forecasts.Open(list, PlanScores)" @onfocus="() => _forecasts.Open(list, PlanScores)"
                                                 @onchange="e => Arcana.SetAccessoryTargets(key, targets.Select((v,i) => i == index ? e.Value?.ToString() ?? v : v).ToArray())">
                                             <option value="">@(row.Retained ? row.Current!.Name : UiText.T("Automatisch"))</option>
-                                            @foreach (var stat in Soulcrest.Core.Combat.SkillGear.Options(kind, accessory?.Pool ?? 10).Concat(rolls.Select(r => r.Name)).Append(row.Target).Distinct().Where(x => x.Length > 0 && (x == row.Target || !targets.Contains(x))))
+                                            @foreach (var stat in _forecasts.Order(PlanScores, entry, Soulcrest.Core.Combat.SkillGear.Options(kind, accessory?.Pool ?? 10).Concat(rolls.Select(r => r.Name)).Append(row.Target).Distinct().Where(x => x.Length > 0 && (x == row.Target || !targets.Contains(x)))))
                                             {
-                                                <option value="@stat">@stat</option>
+                                                @SoulbindOption.Of(stat, stat, _forecasts.Choice(list, entry, row.Current, stat), stat == targets[index])
                                             }
                                         </select>
-                                        <small>@(row.Missing ? GearPresentation.Percent(row.Chance) : row.Current?.Value)</small>
+                                        <small>@(row.Missing ? GearPresentation.Percent(row.Chance) : row.Current?.Value)@if (PlanScores is not null && !row.Missing && row.Current is not null) { <CombatScoreTag Class="below" Share="PlanScores.Roll(row.Current)" /> }@if (change is not null) { <span class="cw-score-tag below" data-soulbind-target title="@change.Amount">@change.Score</span> }</small>
                                         @if (row.Missing && row.Current != null)
                                         {
-                                            <span class="sg-from">@row.Current.Name · @row.Current.Value</span>
+                                            <SoulbindSwap Current="row.Current" Share="PlanScores?.Roll(row.Current)" Forecast="change" />
                                         }
                                     </div>
                                 }
@@ -81,7 +95,7 @@
         }
         else if (SelectedSection == "stat-overview")
         {
-            <CombatStatOverviewView Snapshot="SavedStats ?? State" Saved="SavedStats is not null" />
+            <CombatStatOverviewView Snapshot="OverviewSnapshot" Saved="SavedStats is not null" Sources="StatSources" OpenSource="OpenSource" />
         }
         else if (SelectedSection == "skill-planner")
         {
@@ -89,7 +103,7 @@
         }
         else if (SelectedSection == "daevanion")
         {
-            <CurrentBoards Character="State" Draft="Arcana" />
+            <CurrentBoards Character="State" Draft="Arcana" InitialFamily="@_boardFamily" />
         }
         else if (SelectedSection == "arcana")
         {
@@ -97,16 +111,17 @@
         }
         else if (SelectedSection == "pantheon")
         {
-            <CombatPantheonView Snapshot="PantheonState" Faction="@Faction" />
+            <CombatPantheonView Snapshot="PantheonState" Scores="Scores" Faction="@Faction" Planner="PantheonPlans" StartWithCollection="_fromSource" />
         }
         else
         {
-            <CombatSourceCategoryView Section="@SelectedSection" Snapshot="State" SavedTitles="SavedTitles" SavedWings="SavedWings" AchievementState="AchievementState" Faction="@Faction" Favorites="Favorites" ToggleFavorite="ToggleFavorite"
+            <CombatSourceCategoryView Section="@SelectedSection" Snapshot="State" Scores="Scores" SavedTitles="SavedTitles" SavedWings="SavedWings" AchievementState="AchievementState" Faction="@Faction" Favorites="Favorites" ToggleFavorite="ToggleFavorite"
                 ToggleTitleFavorite="ToggleTitleFavorite" SelectedTitleId="_selectedTitleId" ShowTitle="ShowTitle" ShowAchievement="ShowAchievement" AchievementNavigation="_achievementNavigation" PetCollection="PetState" GenusState="GenusState"
                 GenusFavorites="_genusFavoriteState?.Favorites"
                 ToggleGenusFavorite="GenusFavoriteToggle"
                 GenusFavoriteError="@_genusFavoriteError" OpenPets="OpenPets" OpenPetCategory="OpenPetCategory" />
         }
+        </CascadingValue>
     </div>
     <CombatStatObservationData Snapshot="State" Enabled="DebugObservationEnabled" />
     <CombatSkillObservationData Snapshot="State" Enabled="DebugObservationEnabled" />
@@ -119,8 +134,15 @@
 @code {
     private void PlannerChanged()
     {
-        if (!_disposed) _ = InvokeAsync(StateHasChanged);
+        // The solver reports many steps in a row; one waiting render shows them all.
+        if (_disposed || Interlocked.Exchange(ref _plannerWaiting, 1) == 1) return;
+        _ = InvokeAsync(() =>
+        {
+            Volatile.Write(ref _plannerWaiting, 0);
+            if (!_disposed) StateHasChanged();
+        });
     }
+    private int _plannerWaiting;
     private ArcanaDraft? _arcana;
     private ArcanaDraft Arcana => _arcana ??= Provider.GetService(typeof(ArcanaDraft)) as ArcanaDraft ?? new();
     [Parameter] public AchievementViewState? AchievementState { get; set; }
@@ -142,12 +164,19 @@
     private GenusInsightSnapshot GenusState = GenusInsightSnapshot.Empty;
     private PantheonStateService? _pantheon;
     private PantheonSnapshot PantheonState = PantheonSnapshot.Empty;
+    private PantheonPlanService? _pantheonPlans;
+    private PantheonPlanService PantheonPlans => _pantheonPlans ??= Provider.GetService(typeof(PantheonPlanService)) as PantheonPlanService ?? new();
     private string? _genusFavoriteError;
     private IDisposable? _genusMenuLease;
     private ProgressService? _petProgress;
     private CombatPetsSnapshot PetState = CombatPetsSnapshot.Empty;
     private string _section = "stat-overview";
     private int? _selectedTitleId;
+    private string? _boardFamily;
+    /// <summary>Opened from a source of the Stat Overview: Pantheon then shows what is equipped instead of the calculator.</summary>
+    private bool _fromSource;
+    private ElementReference _heading;
+    private bool _showTop;
     private CombatAchievementNavigationRequest? _achievementNavigation;
     private string? _navigationProfile;
     private bool _disposed;
@@ -155,6 +184,51 @@
         Environment.GetEnvironmentVariable("SOULCREST_WEBVIEW_DEBUG_PORT"), out var port)
         && port is > 1024 and < 65536;
     private string SelectedSection => _section;
+    private (CharacterCombatSnapshot? Stats, CharacterCombatSnapshot State, ProfileTitleSnapshot? Titles, ProfileWingSnapshot? Wings, GenusInsightSnapshot Genus, CombatPetsSnapshot Pets, PantheonSnapshot Pantheon, Soulcrest.Core.Network.CharacterEquipmentItem[] Gear, (string, decimal)[] Arcana, string? Profile, CharacterStatSources Result)? _sources;
+    private CharacterCombatSnapshot? _overviewSnapshot;
+    /// <summary>The same object until a shown value really changes; every message of the game brings a new, mostly equal snapshot.</summary>
+    private CharacterCombatSnapshot OverviewSnapshot
+    {
+        get
+        {
+            var next = SavedStats ?? State;
+            if (_overviewSnapshot is not { } kept || !CharacterStatChange.Same(kept, next)
+                || !CharacterStatChange.SameMinute(kept.NativeStats.ObservedAt, next.NativeStats.ObservedAt)) _overviewSnapshot = kept = next;
+            return kept;
+        }
+    }
+    /// <summary>Kept until the content of a source changes: the Stat Overview calculates everything anew for new sources.</summary>
+    private CharacterStatSources StatSources
+    {
+        get
+        {
+            var (gear, arcana) = (Character.ReadGear(State), SavedArcana);
+            if (_sources is { } kept && CharacterStatChange.Same(kept.Stats, SavedStats) && CharacterStatChange.Same(kept.State, State) && CharacterStatChange.Same(kept.Titles, SavedTitles)
+                && CharacterStatChange.Same(kept.Wings, SavedWings) && CharacterStatChange.Same(kept.Genus, GenusState) && CharacterStatChange.Same(kept.Pets, PetState)
+                && CharacterStatChange.Same(kept.Pantheon, PantheonState) && kept.Gear.SequenceEqual(gear) && kept.Arcana.SequenceEqual(arcana) && kept.Profile == Character.SelectedProfile) return kept.Result;
+            var sources = CharacterStatSources.Create(SourceState, gear, SavedTitles, SavedWings, GenusState) with { Pantheon = PantheonState, Pets = PetState, SavedArcana = arcana };
+            _sources = (SavedStats, State, SavedTitles, SavedWings, GenusState, PetState, PantheonState, gear, arcana, Character.SelectedProfile, sources);
+            return sources;
+        }
+    }
+    private (string StatId, decimal Points)[] SavedArcana => (SavedStats ?? State).ClassId != Arcana.ClassId ? [] : [.. Enum.GetValues<Soulcrest.Core.Combat.ArcanaCard>().Select(card => Arcana.WornSet(card)).OfType<ArcanaSet>()
+            .SelectMany(set => new[] { set.Stat, set.SecondStat }.OfType<string>().Select(stat => (stat, (decimal)set.PointsPerStatAtPlusFive)))];
+    /// <summary>Saved values bring what was worn and learned with them; what the live state reports comes first.</summary>
+    private CharacterCombatSnapshot SourceState => SavedStats is not { } saved ? State : CharacterStatSources.WithSaved(State, saved);
+    private (CharacterStatSources Sources, CharacterStatScores? Result)? _scores;
+    /// <summary>Null while the stat values of this character are unknown. Kept until one of its sources changes.</summary>
+    private CharacterStatScores? Scores
+    {
+        get
+        {
+            var sources = StatSources;
+            if (_scores is not { } kept || !ReferenceEquals(kept.Sources, sources)) _scores = kept = (sources, CharacterStatScores.Create(SavedStats ?? State, sources));
+            return kept.Result;
+        }
+    }
+    /// <summary>A plan for another class has nothing to do with the values of this character.</summary>
+    private readonly SoulbindForecasts _forecasts = new();
+    private CharacterStatScores? PlanScores => SelectedSection is "gear" or "arcana" or "daevanion" && (SavedStats ?? State).ClassId == Arcana.ClassId ? Scores : null;
     protected override void OnInitialized()
     {
         State = Character.ViewSnapshot;
@@ -214,13 +288,34 @@
         _selectedTitleId = titleId;
         await SelectSection("titles");
     }
+    /// <summary>Opens the tab of a source from the Stat Overview, with the title or board itself when one was clicked.</summary>
+    private async Task OpenSource(Soulcrest.Core.Combat.CharacterStatSource source)
+    {
+        if (CombatWorkspaceCatalog.SectionOf(source.Kind) is not { } section) return;
+        // The clicked line is often far down the page, the new tab starts at its top.
+        _showTop = true;
+        if (section == "titles" && source.Id is { } title) { await ShowTitle(title); return; }
+        // A whole group must not reopen the title of an earlier click.
+        _selectedTitleId = null;
+        await SelectSection(section, section == "daevanion" && source.Id is { } board ? CharacterStatSources.BoardFamily(board) : null, true);
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+        if (!_showTop) return;
+        _showTop = false;
+        await _heading.FocusAsync();
+    }
     private async Task ShowAchievement(CombatAchievementNavigationRequest request)
     {
         _achievementNavigation = request;
         await SelectSection("achievements");
     }
-    private async Task SelectSection(string section)
+    private Task SelectSection(string section) => SelectSection(section, null);
+    private async Task SelectSection(string section, string? boardFamily, bool fromSource = false)
     {
+        _fromSource = fromSource;
+        _boardFamily = boardFamily;
         _section = CombatWorkspaceCatalog.NormalizeSection(section);
         Arcana.FocusSection(_section);
         UpdateGenusLease();
@@ -234,18 +329,51 @@
             && DeferUntilShown(Refresh)) return;
         RefreshNow();
     }
-    private void RefreshNow() { if (!_disposed) _ = InvokeAsync(() => { if (!_disposed) { State = Character.ViewSnapshot; SavedStats = ReadSavedStats(); FollowCharacter(); SavedTitles = Character.SavedTitles; SavedWings = Character.SavedWings; ResetNavigationOnProfileChange(); StateHasChanged(); } }); }
-    private CharacterCombatSnapshot? ReadSavedStats() => Character.StatOverview is { Saved: true } overview ? overview.Snapshot : null;
-    private void RefreshPets()
+    /// <summary>The page rests this long between two updates; in combat the character changes many times a second.</summary>
+    private static readonly TimeSpan UpdateRest = TimeSpan.FromMilliseconds(500);
+    private readonly object _updateGate = new();
+    private readonly List<Action> _updates = [];
+    private bool _updateQueued;
+    private long? _updatedAt;
+    /// <summary>
+    /// One waiting update takes over every source that changed meanwhile and reads the newest state. Queued one by one, they pile up
+    /// on the UI thread as soon as changes arrive faster than the page renders, and nothing reacts any more.
+    /// </summary>
+    private void QueueUpdate(Action update)
     {
-        if (DeferUntilShown(RefreshPets)) return;
-        if (!_disposed) _ = InvokeAsync(() =>
+        if (_disposed) return;
+        TimeSpan rest;
+        lock (_updateGate)
         {
-            if (_disposed || _petProgress is null) return;
-            PetState = CombatPetsPresentation.Create(_petProgress.ReadCollectionSnapshot());
-            StateHasChanged();
-        });
+            if (!_updates.Contains(update)) _updates.Add(update);
+            if (_updateQueued) return;
+            _updateQueued = true;
+            rest = _updatedAt is { } at ? UpdateRest - System.Diagnostics.Stopwatch.GetElapsedTime(at) : TimeSpan.Zero;
+        }
+        if (rest > TimeSpan.Zero) _ = Task.Delay(rest).ContinueWith(_ => InvokeAsync(RunUpdates), TaskScheduler.Default);
+        else _ = InvokeAsync(RunUpdates);
     }
+    private void RunUpdates()
+    {
+        Action[] updates;
+        lock (_updateGate) { updates = [.. _updates]; _updates.Clear(); _updateQueued = false; }
+        if (_disposed) return;
+        try
+        {
+            foreach (var update in updates) update();
+            StateHasChanged();
+        }
+        finally { lock (_updateGate) _updatedAt = System.Diagnostics.Stopwatch.GetTimestamp(); }
+    }
+    private void RefreshNow() => QueueUpdate(ReadCharacter);
+    private void ReadCharacter()
+    {
+        State = Character.ViewSnapshot; SavedStats = ReadSavedStats(); FollowCharacter();
+        SavedTitles = Character.SavedTitles; SavedWings = Character.SavedWings; ResetNavigationOnProfileChange();
+    }
+    private CharacterCombatSnapshot? ReadSavedStats() => Character.StatOverview is { Saved: true } overview ? overview.Snapshot : null;
+    private void RefreshPets() { if (!DeferUntilShown(RefreshPets)) QueueUpdate(ReadPets); }
+    private void ReadPets() { if (_petProgress is not null) PetState = CombatPetsPresentation.Create(_petProgress.ReadCollectionSnapshot()); }
     private void UpdateGenusLease()
     {
         if (_section == "genus-insight" && _genus is not null) { _genusMenuLease ??= _genus.ObserveMenu(); GenusState = _genus.ViewSnapshot; }
@@ -267,34 +395,23 @@
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
         { _genusFavoriteError = UiText.T("Favorit konnte nicht gespeichert werden. Bitte erneut versuchen."); }
     }
-    private void RefreshGenus()
+    private void RefreshGenus() { if (!DeferUntilShown(RefreshGenus)) QueueUpdate(ReadGenus); }
+    private void ReadGenus()
     {
-        if (DeferUntilShown(RefreshGenus)) return;
-        if (!_disposed) _ = InvokeAsync(() =>
-        {
-            if (_disposed || _genus is null) return;
-            GenusState = _genus.ViewSnapshot;
-            _genusFavoriteState = _genusFavorites?.Snapshot;
-            StateHasChanged();
-        });
+        if (_genus is null) return;
+        GenusState = _genus.ViewSnapshot;
+        _genusFavoriteState = _genusFavorites?.Snapshot;
     }
-    private void RefreshGenusFavorites()
+    private void RefreshGenusFavorites() { if (!DeferUntilShown(RefreshGenusFavorites)) QueueUpdate(ReadGenusFavorites); }
+    private void ReadGenusFavorites()
     {
-        if (DeferUntilShown(RefreshGenusFavorites)) return;
-        if (!_disposed) _ = InvokeAsync(() =>
-        {
-            if (_disposed || _genusFavorites is null) return;
-            _genusFavoriteState = _genusFavorites.Snapshot;
-            if (_genus is not null) GenusState = _genus.ViewSnapshot;
-            _genusFavoriteError = null;
-            StateHasChanged();
-        });
+        if (_genusFavorites is null) return;
+        _genusFavoriteState = _genusFavorites.Snapshot;
+        if (_genus is not null) GenusState = _genus.ViewSnapshot;
+        _genusFavoriteError = null;
     }
-    private void RefreshPantheon()
-    {
-        if (DeferUntilShown(RefreshPantheon)) return;
-        if (!_disposed) _ = InvokeAsync(() => { if (!_disposed && _pantheon is not null) { PantheonState = _pantheon.Snapshot; StateHasChanged(); } });
-    }
+    private void RefreshPantheon() { if (!DeferUntilShown(RefreshPantheon)) QueueUpdate(ReadPantheon); }
+    private void ReadPantheon() { if (_pantheon is not null) PantheonState = _pantheon.Snapshot; }
     public void Dispose()
     {
         _disposed = true; Arcana.Changed -= PlannerChanged; Character.Changed -= Refresh;

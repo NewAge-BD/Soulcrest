@@ -2430,7 +2430,7 @@
           "itemId": 532540275,
           "nameDe": "Besonderes Pet Ⅳ",
           "nameEn": "A Special Pet IV",
-          "conditionDe": "Steigere die Specia-Kenntnis auf Stufe 10",
+          "conditionDe": "Steigere die Spezial-Kenntnis auf Stufe 10",
           "conditionEn": "Reach Special Insight Level 10"
         }
       ]
@@ -2702,7 +2702,7 @@
           "itemId": 532560145,
           "nameDe": "Krieg dem Verbrechen Ⅳ",
           "nameEn": "War on Crime IV",
-          "conditionDe": "Besiege 2.000 Specia-Monster",
+          "conditionDe": "Besiege 2.000 Spezial-Monster",
           "conditionEn": "Defeat 2,000 Special Monsters"
         }
       ]
@@ -3080,7 +3080,7 @@
           "itemId": 532540281,
           "nameDe": "Schweigender Dartan",
           "nameEn": "Silent Dartan",
-          "conditionDe": "Besiege Feld-Boss Schweigender Dartan",
+          "conditionDe": "Besiege den Feldboss Schweigender Dartan",
           "conditionEn": "Defeat Field Boss Silent Dartan"
         }
       ]
@@ -3098,7 +3098,7 @@
           "itemId": 532540282,
           "nameDe": "Seelenherrscher Kashapa",
           "nameEn": "Soul Ruler Kashapa",
-          "conditionDe": "Besiege Feld-Boss Seelenherrscher Kashapa",
+          "conditionDe": "Besiege den Feldboss Seelenherrscher Kashapa",
           "conditionEn": "Defeat Field Boss Soul Ruler Kashapa"
         }
       ]
@@ -3116,7 +3116,7 @@
           "itemId": 532540283,
           "nameDe": "Legat Lagta",
           "nameEn": "High Commander Lagta",
-          "conditionDe": "Besiege Feld-Boss Legat Lagta",
+          "conditionDe": "Besiege den Feldboss Legat Lagta",
           "conditionEn": "Defeat Field Boss High Commander Lagta"
         }
       ]
@@ -3342,7 +3342,7 @@
           "itemId": 532540354,
           "nameDe": "[Insel der Ewigkeit] Ewiger Gartua",
           "nameEn": "[Eternal Isle] Eternal Gartua",
-          "conditionDe": "Besiege Feld-Boss Ewiger Gartua",
+          "conditionDe": "Besiege den Feldboss Ewiger Gartua",
           "conditionEn": "Defeat Field Boss Eternal Gartua"
         }
       ]
@@ -3613,7 +3613,7 @@
           "itemId": 532550273,
           "nameDe": "Odtropfen sammeln Ⅲ",
           "nameEn": "Odyle Flight Frenzy III",
-          "conditionDe": "Nimm am [Od-Flug-Fieber] teil (3-mal)",
+          "conditionDe": "Nimm an [Odtropfen sammeln] teil (3-mal)",
           "conditionEn": "Participate in [Odyle Flight Frenzy] 3 times"
         }
       ]
@@ -3685,8 +3685,8 @@
           "itemId": 532550276,
           "nameDe": "Shugo-Plopp-Party Ⅲ",
           "nameEn": "Nyerk Shooter III",
-          "conditionDe": "Nimm an [Beschütze die Shugo-Händler] teil (3-mal)",
-          "conditionEn": "Participate in [Defend Shugo Merchants] 3 times"
+          "conditionDe": "Nimm an [Shugo-Plopp-Party] teil (3-mal)",
+          "conditionEn": "Participate in [Nyerk Shooter] 3 times"
         }
       ]
     },
@@ -5078,7 +5078,7 @@
           "itemId": 532540299,
           "nameDe": "Meisterschmied Ⅱ",
           "nameEn": "Blacksmithing Specialist II",
-          "conditionDe": "Herstellung: Erreiche Schmiede-Fertigkeitsstufe Spezifisch 50",
+          "conditionDe": "Herstellung: Erreiche Schmiede-Fertigkeitsstufe 50 (Spezialisiert)",
           "conditionEn": "Reach Crafting: Professional Blacksmithing Proficiency Level 50"
         }
       ]
@@ -5132,7 +5132,7 @@
           "itemId": 532540301,
           "nameDe": "Schmuckmeister Ⅱ",
           "nameEn": "Handicrafting Specialist II",
-          "conditionDe": "Herstellung: Erreiche Schmuck-Fertigkeitsstufe Spezifisch 50",
+          "conditionDe": "Herstellung: Erreiche Schmuck-Fertigkeitsstufe 50 (Spezialisiert)",
           "conditionEn": "Reach Crafting: Professional Handicrafting Proficiency Level 50"
         }
       ]
@@ -5186,7 +5186,7 @@
           "itemId": 532540300,
           "nameDe": "Rüstungsmeister Ⅱ",
           "nameEn": "Armorsmithing Specialist II",
-          "conditionDe": "Herstellung: Erreiche Rüstungs-Fertigkeitsstufe Spezifisch 50",
+          "conditionDe": "Herstellung: Erreiche Rüstungs-Fertigkeitsstufe 50 (Spezialisiert)",
           "conditionEn": "Reach Crafting: Professional Armorsmithing Proficiency Level 50"
         }
       ]
@@ -5240,7 +5240,7 @@
           "itemId": 532540302,
           "nameDe": "Alchemie-Meister Ⅱ",
           "nameEn": "Alchemy Specialist II",
-          "conditionDe": "Herstellung: Erreiche Alchemie-Fertigkeitsstufe Spezifisch 50",
+          "conditionDe": "Herstellung: Erreiche Alchemie-Fertigkeitsstufe 50 (Spezialisiert)",
           "conditionEn": "Reach Crafting: Professional Alchemy Proficiency Level 50"
         }
       ]
@@ -5294,7 +5294,7 @@
           "itemId": 532540303,
           "nameDe": "Kochmeister Ⅱ",
           "nameEn": "Cooking Specialist II",
-          "conditionDe": "Herstellung: Erreiche Koch-Fertigkeitsstufe Spezifisch 50",
+          "conditionDe": "Herstellung: Erreiche Koch-Fertigkeitsstufe 50 (Spezialisiert)",
           "conditionEn": "Reach Crafting: Professional Cooking Proficiency Level 50"
         }
       ]
@@ -5355,7 +5355,7 @@
           "itemId": 532540304,
           "nameDe": "Meister der Essenzextraktion Ⅱ",
           "nameEn": "Essence Extraction Specialist II",
-          "conditionDe": "Erreiche Essenzextraktions-Fertigkeitsstufe Spezifisch 50",
+          "conditionDe": "Erreiche Essenzextraktions-Fertigkeitsstufe 50 (Spezialisiert)",
           "conditionEn": "Reach Professional Essence Extraction Proficiency Level 50"
         }
       ]
@@ -5398,7 +5398,7 @@
           "itemId": 503700015,
           "nameDe": "Shugo-Sammlung IV",
           "nameEn": "Shugo Collection IV",
-          "conditionDe": "Sammle 7 einzigartige Shugofesta-Gemälde",
+          "conditionDe": "Sammle 7 verschiedene Shugofesta-Gemälde",
           "conditionEn": "Collect 7 Types of Shugo Festival Artwork"
         }
       ]
@@ -5416,7 +5416,7 @@
           "itemId": 503700016,
           "nameDe": "Shugo-Sammlung VI",
           "nameEn": "Shugo Collection VI",
-          "conditionDe": "Sammle 10 einzigartige Shugofesta-Gemälde",
+          "conditionDe": "Sammle 10 verschiedene Shugofesta-Gemälde",
           "conditionEn": "Collect 10 Types of Shugo Festival Artwork"
         }
       ]
@@ -5432,9 +5432,9 @@
           "sourceId": 340102400,
           "stageId": 340102404,
           "itemId": 503700017,
-          "nameDe": "Gemälde des Eroberers Ⅳ",
+          "nameDe": "Gemälde des Eroberers IV",
           "nameEn": "Conqueror's Artwork IV",
-          "conditionDe": "Sammle 4 einzigartiges Expedition-Gemälde",
+          "conditionDe": "Sammle 4 verschiedene einzigartige Expeditionsgemälde",
           "conditionEn": "Collect 4 Types of Unique Expedition Artwork"
         }
       ]
@@ -5450,9 +5450,9 @@
           "sourceId": 340102400,
           "stageId": 340102406,
           "itemId": 503700018,
-          "nameDe": "Gemälde des Eroberers Ⅵ",
+          "nameDe": "Gemälde des Eroberers VI",
           "nameEn": "Conqueror's Artwork VI",
-          "conditionDe": "Sammle 6 einzigartige Expedition-Gemälde",
+          "conditionDe": "Sammle 6 verschiedene einzigartige Expeditionsgemälde",
           "conditionEn": "Collect 6 Types of Unique Expedition Artwork"
         }
       ]
@@ -5468,9 +5468,9 @@
           "sourceId": 340102500,
           "stageId": 340102504,
           "itemId": 503700019,
-          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅳ",
+          "nameDe": "Traumebene Ⅰ Albtraumstatue Ⅳ",
           "nameEn": "Nightmare Layer I Nightmare Statue IV",
-          "conditionDe": "Sammle 4 einzigartige Albtraumstatuen",
+          "conditionDe": "Sammle 4 verschiedene Albtraumstatuen",
           "conditionEn": "Collect 4 Unique Nightmare Statues"
         }
       ]
@@ -5486,9 +5486,9 @@
           "sourceId": 340102500,
           "stageId": 340102506,
           "itemId": 503700020,
-          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅵ",
+          "nameDe": "Traumebene Ⅰ Albtraumstatue Ⅵ",
           "nameEn": "Nightmare Layer I Nightmare Statue VI",
-          "conditionDe": "Sammle 6 einzigartige Albtraumstatuen",
+          "conditionDe": "Sammle 6 verschiedene Albtraumstatuen",
           "conditionEn": "Collect 6 Unique Nightmare Statues"
         }
       ]
@@ -5506,7 +5506,7 @@
           "itemId": 503700021,
           "nameDe": "Boss-Beute V",
           "nameEn": "Boss Loot V",
-          "conditionDe": "Sammle 9 einzigartige berüchtigte Feld-Monster- oder Bossgemälde",
+          "conditionDe": "Sammle 9 verschiedene Gemälde von Berüchtigten Feld-Monstern oder Bossen",
           "conditionEn": "Collect 9 Unique Field Monster, Boss Artwork"
         }
       ]
@@ -5524,7 +5524,7 @@
           "itemId": 503700022,
           "nameDe": "Boss-Beute VII",
           "nameEn": "Boss Loot VII",
-          "conditionDe": "Sammle 13 einzigartige berüchtigte Feld-Monster- oder Bossgemälde",
+          "conditionDe": "Sammle 13 verschiedene Gemälde von Berüchtigten Feld-Monstern oder Bossen",
           "conditionEn": "Collect 13 Unique Field Monster, Boss Artwork"
         }
       ]
@@ -5542,7 +5542,7 @@
           "itemId": 503700086,
           "nameDe": "Schritte eines Helden Ⅵ",
           "nameEn": "Hero's Footsteps VI",
-          "conditionDe": "Sammle 6 legendäre Expedition-Gemälde",
+          "conditionDe": "Sammle 6 verschiedene legendäre Expeditionsgemälde",
           "conditionEn": "Collect 6 Types of Heroic Expedition Artwork"
         }
       ]
@@ -5603,8 +5603,21 @@
     },
     {
       "id": 13051013,
-      "directGrantItemIds": [],
-      "routes": []
+      "directGrantItemIds": [
+        503700154
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 340102400,
+          "stageId": 340102408,
+          "itemId": 503700154,
+          "nameDe": "Gemälde des Eroberers Ⅷ",
+          "nameEn": "Conquering Boots Artwork VIII",
+          "conditionDe": "Sammle 10 verschiedene einzigartige Expeditionsgemälde",
+          "conditionEn": "Collect 10 Types of Unique Expedition Artwork"
+        }
+      ]
     },
     {
       "id": 13051014,
@@ -5617,17 +5630,30 @@
           "sourceId": 340102800,
           "stageId": 340102806,
           "itemId": 503700155,
-          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅵ",
+          "nameDe": "Traumebene Ⅱ Albtraumstatue Ⅵ",
           "nameEn": "Nightmare Layer II Nightmare Statue VI",
-          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 6 Arten",
-          "conditionEn": "Collect 6 Unique Nightmare Statues"
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraumstatuen: 6 Arten",
+          "conditionEn": "Collect 6 Unique Nightmare Layer II Nightmare Statues"
         }
       ]
     },
     {
       "id": 13051015,
-      "directGrantItemIds": [],
-      "routes": []
+      "directGrantItemIds": [
+        503700156
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 340102700,
+          "stageId": 340102708,
+          "itemId": 503700156,
+          "nameDe": "Schritte eines Helden Ⅷ",
+          "nameEn": "Hero's Footsteps VIII",
+          "conditionDe": "Sammle 10 verschiedene legendäre Expeditionsgemälde",
+          "conditionEn": "Collect 10 Types of Heroic Expedition Artwork"
+        }
+      ]
     },
     {
       "id": 14020001,
@@ -16505,7 +16531,7 @@
           "itemId": 532540312,
           "nameDe": "Besonderes Pet Ⅳ",
           "nameEn": "A Special Pet IV",
-          "conditionDe": "Steigere die Specia-Kenntnis auf Stufe 10",
+          "conditionDe": "Steigere die Spezial-Kenntnis auf Stufe 10",
           "conditionEn": "Reach Special Insight Level 10"
         }
       ]
@@ -16777,7 +16803,7 @@
           "itemId": 532560203,
           "nameDe": "Krieg dem Verbrechen Ⅳ",
           "nameEn": "War on Crime IV",
-          "conditionDe": "Besiege 2.000 Specia-Monster",
+          "conditionDe": "Besiege 2.000 Spezial-Monster",
           "conditionEn": "Defeat 2,000 Special Monsters"
         }
       ]
@@ -17047,7 +17073,7 @@
           "itemId": 532550377,
           "nameDe": "Bataillonswaffe Guruta (Drakan)",
           "nameEn": "Drakan Battalion Weapon Guruta",
-          "conditionDe": "Besiege Berüchtigtes Feld-Monster Drakan-Bataillonswaffe Guruta",
+          "conditionDe": "Besiege Berüchtigtes Feld-Monster Bataillonswaffe Guruta (Drakan)",
           "conditionEn": "Defeat Unique Field Monster Drakan Battalion Weapon Guruta"
         }
       ]
@@ -17155,7 +17181,7 @@
           "itemId": 532540318,
           "nameDe": "Schweigender Dartan",
           "nameEn": "Silent Dartan",
-          "conditionDe": "Besiege Feld-Boss Schweigender Dartan",
+          "conditionDe": "Besiege den Feldboss Schweigender Dartan",
           "conditionEn": "Defeat Field Boss Silent Dartan"
         }
       ]
@@ -17173,7 +17199,7 @@
           "itemId": 532540319,
           "nameDe": "Seelenherrscher Kashapa",
           "nameEn": "Soul Ruler Kashapa",
-          "conditionDe": "Besiege Feld-Boss Seelenherrscher Kashapa",
+          "conditionDe": "Besiege den Feldboss Seelenherrscher Kashapa",
           "conditionEn": "Defeat Field Boss Soul Ruler Kashapa"
         }
       ]
@@ -17191,7 +17217,7 @@
           "itemId": 532540320,
           "nameDe": "Legat Lagta",
           "nameEn": "High Commander Lagta",
-          "conditionDe": "Besiege Feld-Boss Legat Lagta",
+          "conditionDe": "Besiege den Feldboss Legat Lagta",
           "conditionEn": "Defeat Field Boss High Commander Lagta"
         }
       ]
@@ -17417,7 +17443,7 @@
           "itemId": 532540355,
           "nameDe": "[Insel der Unsterblichkeit] Unsterblicher Gartua",
           "nameEn": "[Immortal Isle] Immortal Gartua",
-          "conditionDe": "Besiege Feld-Boss Unsterblicher Gartua",
+          "conditionDe": "Besiege den Feldboss Unsterblicher Gartua",
           "conditionEn": "Defeat Field Boss Immortal Gartua"
         }
       ]
@@ -17688,7 +17714,7 @@
           "itemId": 532550348,
           "nameDe": "Odtropfen sammeln Ⅲ",
           "nameEn": "Odyle Flight Frenzy III",
-          "conditionDe": "Nimm am [Od-Flug-Fieber] teil (3-mal)",
+          "conditionDe": "Nimm an [Odtropfen sammeln] teil (3-mal)",
           "conditionEn": "Participate in [Odyle Flight Frenzy] 3 times"
         }
       ]
@@ -17760,8 +17786,8 @@
           "itemId": 532550351,
           "nameDe": "Shugo-Plopp-Party Ⅲ",
           "nameEn": "Nyerk Shooter III",
-          "conditionDe": "Nimm an [Beschütze die Shugo-Händler] teil (3-mal)",
-          "conditionEn": "Participate in [Defend Shugo Merchants] 3 times"
+          "conditionDe": "Nimm an [Shugo-Plopp-Party] teil (3-mal)",
+          "conditionEn": "Participate in [Nyerk Shooter] 3 times"
         }
       ]
     },
@@ -19153,7 +19179,7 @@
           "itemId": 532540336,
           "nameDe": "Meisterschmied Ⅱ",
           "nameEn": "Blacksmithing Specialist II",
-          "conditionDe": "Herstellung: Erreiche Schmiede-Fertigkeitsstufe Spezifisch 50",
+          "conditionDe": "Herstellung: Erreiche Schmiede-Fertigkeitsstufe 50 (Spezialisiert)",
           "conditionEn": "Reach Crafting: Professional Blacksmithing Proficiency Level 50"
         }
       ]
@@ -19207,7 +19233,7 @@
           "itemId": 532540338,
           "nameDe": "Schmuckmeister Ⅱ",
           "nameEn": "Handicrafting Specialist II",
-          "conditionDe": "Herstellung: Erreiche Schmuck-Fertigkeitsstufe Spezifisch 50",
+          "conditionDe": "Herstellung: Erreiche Schmuck-Fertigkeitsstufe 50 (Spezialisiert)",
           "conditionEn": "Reach Crafting: Professional Handicrafting Proficiency Level 50"
         }
       ]
@@ -19261,7 +19287,7 @@
           "itemId": 532540337,
           "nameDe": "Rüstungsmeister Ⅱ",
           "nameEn": "Armorsmithing Specialist II",
-          "conditionDe": "Herstellung: Erreiche Rüstungs-Fertigkeitsstufe Spezifisch 50",
+          "conditionDe": "Herstellung: Erreiche Rüstungs-Fertigkeitsstufe 50 (Spezialisiert)",
           "conditionEn": "Reach Crafting: Professional Armorsmithing Proficiency Level 50"
         }
       ]
@@ -19315,7 +19341,7 @@
           "itemId": 532540339,
           "nameDe": "Alchemie-Meister Ⅱ",
           "nameEn": "Alchemy Specialist II",
-          "conditionDe": "Herstellung: Erreiche Alchemie-Fertigkeitsstufe Spezifisch 50",
+          "conditionDe": "Herstellung: Erreiche Alchemie-Fertigkeitsstufe 50 (Spezialisiert)",
           "conditionEn": "Reach Crafting: Professional Alchemy Proficiency Level 50"
         }
       ]
@@ -19369,7 +19395,7 @@
           "itemId": 532540340,
           "nameDe": "Kochmeister Ⅱ",
           "nameEn": "Cooking Specialist II",
-          "conditionDe": "Herstellung: Erreiche Koch-Fertigkeitsstufe Spezifisch 50",
+          "conditionDe": "Herstellung: Erreiche Koch-Fertigkeitsstufe 50 (Spezialisiert)",
           "conditionEn": "Reach Crafting: Professional Cooking Proficiency Level 50"
         }
       ]
@@ -19430,7 +19456,7 @@
           "itemId": 532540341,
           "nameDe": "Meister der Essenzextraktion Ⅱ",
           "nameEn": "Essence Extraction Specialist II",
-          "conditionDe": "Erreiche Essenzextraktions-Fertigkeitsstufe Spezifisch 50",
+          "conditionDe": "Erreiche Essenzextraktions-Fertigkeitsstufe 50 (Spezialisiert)",
           "conditionEn": "Reach Professional Essence Extraction Proficiency Level 50"
         }
       ]
@@ -19473,7 +19499,7 @@
           "itemId": 503700023,
           "nameDe": "Shugo-Sammlung IV",
           "nameEn": "Shugo Collection IV",
-          "conditionDe": "Sammle 7 einzigartige Shugofesta-Gemälde",
+          "conditionDe": "Sammle 7 verschiedene Shugofesta-Gemälde",
           "conditionEn": "Collect 7 Types of Shugo Festival Artwork"
         }
       ]
@@ -19491,7 +19517,7 @@
           "itemId": 503700024,
           "nameDe": "Shugo-Sammlung VI",
           "nameEn": "Shugo Collection VI",
-          "conditionDe": "Sammle 10 einzigartige Shugofesta-Gemälde",
+          "conditionDe": "Sammle 10 verschiedene Shugofesta-Gemälde",
           "conditionEn": "Collect 10 Types of Shugo Festival Artwork"
         }
       ]
@@ -19507,9 +19533,9 @@
           "sourceId": 440102400,
           "stageId": 440102404,
           "itemId": 503700025,
-          "nameDe": "Gemälde des Eroberers Ⅳ",
+          "nameDe": "Gemälde des Eroberers IV",
           "nameEn": "Conqueror's Artwork IV",
-          "conditionDe": "Sammle 4 einzigartiges Expedition-Gemälde",
+          "conditionDe": "Sammle 4 verschiedene einzigartige Expeditionsgemälde",
           "conditionEn": "Collect 4 Types of Unique Expedition Artwork"
         }
       ]
@@ -19525,9 +19551,9 @@
           "sourceId": 440102400,
           "stageId": 440102406,
           "itemId": 503700026,
-          "nameDe": "Gemälde des Eroberers Ⅵ",
+          "nameDe": "Gemälde des Eroberers VI",
           "nameEn": "Conqueror's Artwork VI",
-          "conditionDe": "Sammle 6 einzigartige Expedition-Gemälde",
+          "conditionDe": "Sammle 6 verschiedene einzigartige Expeditionsgemälde",
           "conditionEn": "Collect 6 Types of Unique Expedition Artwork"
         }
       ]
@@ -19543,9 +19569,9 @@
           "sourceId": 440102500,
           "stageId": 440102504,
           "itemId": 503700027,
-          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅳ",
+          "nameDe": "Traumebene Ⅰ Albtraumstatue Ⅳ",
           "nameEn": "Nightmare Layer I Nightmare Statue IV",
-          "conditionDe": "Sammle 4 einzigartige Albtraumstatuen",
+          "conditionDe": "Sammle 4 verschiedene Albtraumstatuen",
           "conditionEn": "Collect 4 Unique Nightmare Statues"
         }
       ]
@@ -19561,9 +19587,9 @@
           "sourceId": 440102500,
           "stageId": 440102506,
           "itemId": 503700028,
-          "nameDe": "Traumebene Ⅰ Albtraum-Statue Ⅵ",
+          "nameDe": "Traumebene Ⅰ Albtraumstatue Ⅵ",
           "nameEn": "Nightmare Layer I Nightmare Statue VI",
-          "conditionDe": "Sammle 6 einzigartige Albtraumstatuen",
+          "conditionDe": "Sammle 6 verschiedene Albtraumstatuen",
           "conditionEn": "Collect 6 Unique Nightmare Statues"
         }
       ]
@@ -19581,7 +19607,7 @@
           "itemId": 503700029,
           "nameDe": "Boss-Beute V",
           "nameEn": "Boss Loot V",
-          "conditionDe": "Sammle 9 einzigartige berüchtigte Feld-Monster- oder Bossgemälde",
+          "conditionDe": "Sammle 9 verschiedene Gemälde von Berüchtigten Feld-Monstern oder Bossen",
           "conditionEn": "Collect 9 Unique Field Monster, Boss Artwork"
         }
       ]
@@ -19599,7 +19625,7 @@
           "itemId": 503700030,
           "nameDe": "Boss-Beute VII",
           "nameEn": "Boss Loot VII",
-          "conditionDe": "Sammle 13 einzigartige berüchtigte Feld-Monster- oder Bossgemälde",
+          "conditionDe": "Sammle 13 verschiedene Gemälde von Berüchtigten Feld-Monstern oder Bossen",
           "conditionEn": "Collect 13 Unique Field Monster, Boss Artwork"
         }
       ]
@@ -19617,7 +19643,7 @@
           "itemId": 503700087,
           "nameDe": "Schritte eines Helden Ⅵ",
           "nameEn": "Hero's Footsteps VI",
-          "conditionDe": "Sammle 6 legendäre Expedition-Gemälde",
+          "conditionDe": "Sammle 6 verschiedene legendäre Expeditionsgemälde",
           "conditionEn": "Collect 6 Types of Heroic Expedition Artwork"
         }
       ]
@@ -19678,8 +19704,21 @@
     },
     {
       "id": 23051013,
-      "directGrantItemIds": [],
-      "routes": []
+      "directGrantItemIds": [
+        503700157
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 440102400,
+          "stageId": 440102408,
+          "itemId": 503700157,
+          "nameDe": "Gemälde des Eroberers Ⅷ",
+          "nameEn": "Conquering Boots Artwork VIII",
+          "conditionDe": "Sammle 10 verschiedene einzigartige Expeditionsgemälde",
+          "conditionEn": "Collect 10 Types of Unique Expedition Artwork"
+        }
+      ]
     },
     {
       "id": 23051014,
@@ -19692,17 +19731,30 @@
           "sourceId": 440102800,
           "stageId": 440102806,
           "itemId": 503700158,
-          "nameDe": "Traumebene Ⅱ Albtraum-Statue Ⅵ",
+          "nameDe": "Traumebene Ⅱ Albtraumstatue Ⅵ",
           "nameEn": "Nightmare Layer II Nightmare Statue VI",
-          "conditionDe": "Sammle Traumebene Ⅱ Albtraum-Statuen: 6 Arten",
-          "conditionEn": "Collect 6 Unique Nightmare Statues"
+          "conditionDe": "Sammle Traumebene Ⅱ Albtraumstatuen: 6 Arten",
+          "conditionEn": "Collect 6 Unique Nightmare Layer II Nightmare Statues"
         }
       ]
     },
     {
       "id": 23051015,
-      "directGrantItemIds": [],
-      "routes": []
+      "directGrantItemIds": [
+        503700159
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 440102700,
+          "stageId": 440102708,
+          "itemId": 503700159,
+          "nameDe": "Schritte eines Helden Ⅷ",
+          "nameEn": "Hero's Footsteps VIII",
+          "conditionDe": "Sammle 10 verschiedene legendäre Expeditionsgemälde",
+          "conditionEn": "Collect 10 Types of Heroic Expedition Artwork"
+        }
+      ]
     },
     {
       "id": 24020001,
@@ -28155,6 +28207,151 @@
       "routes": []
     },
     {
+      "id": 34060175,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060176,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060177,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060178,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060179,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060180,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060181,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060182,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060183,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060184,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060185,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060186,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060187,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060188,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060189,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060190,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060191,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060192,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060193,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060194,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060195,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060196,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060197,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060198,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060199,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060200,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060201,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060202,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
+      "id": 34060203,
+      "directGrantItemIds": [],
+      "routes": []
+    },
+    {
       "id": 39000001,
       "directGrantItemIds": [
         532500001
@@ -28846,6 +29043,11 @@
           "conditionEn": "Receive 300 Helpful Mentor Commendations"
         }
       ]
+    },
+    {
+      "id": 39000063,
+      "directGrantItemIds": [],
+      "routes": []
     },
     {
       "id": 49000001,

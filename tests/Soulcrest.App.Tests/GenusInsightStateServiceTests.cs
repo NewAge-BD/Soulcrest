@@ -38,6 +38,8 @@ public sealed class GenusInsightStateServiceTests
         var statsDiagnosis = contributors.Single(item => item.FeatureIds.Contains("combat-stat-overview")).Collect("combat-stat-overview");
         Assert.Equal(191, statsDiagnosis.Facts["displayRuleCount"]);
         Assert.Equal(90, statsDiagnosis.Facts["tableInferredRuleCount"]);
+        Assert.IsType<int>(statsDiagnosis.Facts["valuesWithNamedOrigin"]);
+        Assert.Equal(12, statsDiagnosis.Facts["sourceKindsWithTab"]);
         Assert.Equal(before, fields.Select(field => field.GetValue(preset)).ToArray());
         Assert.Equal(beforeFile, File.ReadAllBytes(f.Path));
     }

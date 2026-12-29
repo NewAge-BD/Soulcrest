@@ -12,6 +12,7 @@
     {
         <div class="sp-alert" role="alert">@T("Plan konnte nicht gespeichert werden.")</div>
     }
+    @if (Scores is not null) { <CombatScoreSummary Items="ScoreItems" /> }
     @foreach (var id in DaevanionBoardPlanner.GroupIds)
     {
         var state = Planner.State(id);
@@ -31,6 +32,7 @@
                 {
                     <div class="bp-points">
                         <strong data-board-cost>@(state.Plan?.Cost.ToString() ?? "…") <small>/ @(state.Points?.ToString() ?? "?") @T("Punkte")</small></strong>
+                        @if (Scores is not null && state.Plan is { } scored) { <CombatScoreTag Share="Scores.Nodes(InRoute(group, scored.NodeIds))" /> }
                         <progress value="@Math.Min(state.Plan?.Cost ?? 0, state.Points ?? int.MaxValue)" max="@Math.Max(1, state.Points ?? Math.Min(DaevanionBoardPlanner.PointLimit(id), group.Boards.Sum(MaximumCost)))"></progress>
                         @if (state.Plan is { } done && state.Points is int all && all >= done.Cost) { <span data-board-left>@F("{0} übrig", all - done.Cost)</span> }
                     </div>
@@ -147,6 +149,13 @@
                             <small>@T("In der Route") <b data-stat-count>@count</b></small>
                             <small><b>@string.Join(" / ", nodes[0].Node.Effects.Select(e => "+" + DaevanionBoardPlanner.Amount(state, stat, e.StatId).ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo(Language)) + (e.DisplayAmount.En.EndsWith('%') ? " %" : "")))</b></small>
                         </div>
+                        @if (Scores is not null)
+                        {
+                            <div class="sp-total" data-node-score>
+                                @foreach (var (_, node) in nodes) { <small>@T("Je Node") <CombatScoreTag Share="Scores.Nodes([node])" /></small> }
+                                @if (count > 0) { <small>@T("Route") <CombatScoreTag Share="Scores.Nodes(InRoute(group, state.Plan!.NodeIds, stat))" /></small> }
+                            </div>
+                        }
                         @if (target > count && state.Plan is not null && !(state.Busy && max is null))
                         {
                             <small class="bp-short" role="status">@F("Mit den Punkten sind nur {0} erreichbar.", count)</small>
@@ -201,6 +210,13 @@
                                 @if (needed > 0) { <small data-skill-needed>Skill Planner <b>@needed</b></small> }
                                 @if (LevelWith(skill, count) is int level) { <small data-skill-node-level>Level <b>@level</b></small> }
                             </div>
+                            @if (Scores is not null)
+                            {
+                                <div class="sp-total" data-node-score>
+                                    <small>@T("Je Node") <CombatScoreTag Share="Scores.Nodes([nodes[0].Node])" /></small>
+                                    @if (count > 0) { <small>@T("Route") <CombatScoreTag Share="Scores.Nodes(InRoute(group, state.Plan!.NodeIds, key))" /></small> }
+                                </div>
+                            }
                             @if (target > count && state.Plan is not null && !(state.Busy && max is null))
                             {
                                 <small class="bp-short" role="status">@F("Mit den Punkten sind nur {0} erreichbar.", count)</small>
@@ -218,7 +234,27 @@
     [Parameter, EditorRequired] public DaevanionBoardPlanner Planner { get; set; } = null!;
     [Parameter] public EventCallback<string> OpenBoard { get; set; }
     [Parameter] public DaevanionDistributionService? Distribution { get; set; }
+    /// <summary>Null while the stat values are unknown or the plan is for another class.</summary>
+    [CascadingParameter] public CharacterStatScores? Scores { get; set; }
     private int _revision;
+    private static DaevanionNode[] InRoute(BoardPlanGroup group, IReadOnlySet<int> route, string? kind = null) => group.Boards.SelectMany(b => b.Nodes)
+        .Where(n => route.Contains(n.Id) && (kind is null || DaevanionStatPlanner.KeyOf(n) == kind)).ToArray();
+    private IReadOnlyList<CombatScoreSummaryItem> ScoreItems
+    {
+        get
+        {
+            var states = DaevanionBoardPlanner.GroupIds.Select(Planner.State).ToArray();
+            var active = CharacterStatSources.Known(Scores!.Sources.Snapshot.ActivatedBoards)?.Boards.Values.SelectMany(ids => ids).ToHashSet();
+            var own = active is null ? null : states.SelectMany(s => s.Group.Boards.Concat(s.Group.Locked)).SelectMany(b => b.Nodes).Where(n => active.Contains(n.Id)).ToArray();
+            var planned = states.Where(s => s.Plan is not null).SelectMany(s => InRoute(s.Group, s.Plan!.NodeIds)).ToArray();
+            int Real(IEnumerable<DaevanionNode> nodes) => nodes.Count(n => n.Kind != DaevanionNodeKind.Start);
+            return
+            [
+                new("active", T("Aktivierte Nodes"), own is null ? null : Scores.Nodes(own), false, own is null ? T("Dein Boardstand ist noch nicht erkannt.") : F("{0} Nodes", Real(own))),
+                new("planned", T("Geplante Routen"), planned.Length == 0 ? null : Scores.Nodes(planned), false, F("{0} Nodes", Real(planned)))
+            ];
+        }
+    }
     // "Ziel" is already translated as "Objective" for other views.
     private static string GoalLabel => Language == "de" ? "Ziel" : "Target";
     internal const string EstimatedLevels = "Geschätzt: Mindestens eine Stufe stammt aus einer Community-Tabelle und ist noch nicht im Spiel gemessen.";

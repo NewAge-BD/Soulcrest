@@ -1,0 +1,71 @@
+@implements IDisposable
+@using Soulcrest.App.Services
+@inject IServiceProvider Provider
+
+@if (_prices is not null)
+{
+    var state = _prices.Snapshot;
+    var rows = CombatWingPriceService.Rows(Route, state);
+    var total = CombatWingPriceService.Total(rows);
+    var status = CombatWingPriceService.Status(rows, state);
+    <section class="cw-wing-price" data-wing-price-status="@status">
+        <span>@UiText.T("Aktueller Marktpreis")@(state.ServerName is { } server ? " · " + server : "")</span>
+        @switch (status)
+        {
+            case CombatWingPriceStatus.Disabled: <p>@UiText.T("Online-Marktpreise sind ausgeschaltet.")</p> break;
+            case CombatWingPriceStatus.NoServer: <p>@UiText.T("Marktserver noch unbekannt")</p> break;
+            case CombatWingPriceStatus.ServerNotListed: <p role="status">@UiText.T("Der gespeicherte Marktserver steht nicht in der Serverliste. Bitte die Markteinstellungen im Loot-Tab prüfen.")</p> break;
+            case CombatWingPriceStatus.Loading: <p role="status">@UiText.T("Marktpreise werden geladen …")</p> break;
+            case CombatWingPriceStatus.Failed: <p role="status">@UiText.T("Marktpreise sind gerade nicht erreichbar.")</p> break;
+            default:
+                <dl>
+                    @foreach (var row in rows)
+                    {
+                        <div data-wing-price-item="@row.Material.ItemId">
+                            <dt>@(row.Material.Count > 1 ? row.Material.Count + "× " : "")@(UiText.Language == "de" ? row.Material.NameDe : row.Material.NameEn)
+                                @if (row.Material.Count > 1 && row.UnitPrice is { } unit) { <small>@UiText.F("je {0} Kina", Number(unit))</small> }</dt>
+                            <dd>@(row.Total is { } sum ? Number(sum) : UiText.T(row.Tradable ? "Kein Angebot" : "Nicht handelbar"))</dd>
+                        </div>
+                    }
+                    <div class="cw-wing-price-total" data-wing-price-total="@(total?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unknown")">
+                        <dt>@UiText.T("Gesamt")</dt><dd>@(total is { } value ? Number(value) + " Kina" : "—")</dd>
+                    </div>
+                </dl>
+                @if (rows.Select(row => state.Quotes.GetValueOrDefault(row.Material.ItemId)?.CapturedAt).Min() is { } at)
+                {
+                    <small>@UiText.F("Niedrigster Stückpreis, Stand {0}.", at.ToLocalTime().ToString("g", Culture)) <a href="https://aion2.exchange" target="_blank" rel="noreferrer">aion2.exchange</a></small>
+                }
+                break;
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public CombatWingRoute Route { get; set; } = null!;
+    private readonly CancellationTokenSource _closed = new();
+    private CombatWingPriceService? _prices;
+    private static System.Globalization.CultureInfo Culture => System.Globalization.CultureInfo.GetCultureInfo(UiText.Language == "de" ? "de-DE" : "en-GB");
+    private static string Number(decimal value) => value.ToString("N0", Culture);
+
+    protected override void OnInitialized() => _prices = Provider.GetService(typeof(CombatWingPriceService)) as CombatWingPriceService;
+    protected override void OnAfterRender(bool firstRender) { if (firstRender && _prices is not null) _ = Follow(_prices); }
+
+    /// <summary>Follows price, server and login while the wing is open; the service limits the actual requests.</summary>
+    private async Task Follow(CombatWingPriceService prices)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+            do
+            {
+                if (MainWindow?.IsVisible == false) continue; // nobody sees the price while minimized
+                await prices.RefreshAsync(_closed.Token);
+                await InvokeAsync(StateHasChanged);
+            }
+            while (await timer.WaitForNextTickAsync(_closed.Token));
+        }
+        catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException) { }
+    }
+
+    public void Dispose() { _closed.Cancel(); _closed.Dispose(); }
+}

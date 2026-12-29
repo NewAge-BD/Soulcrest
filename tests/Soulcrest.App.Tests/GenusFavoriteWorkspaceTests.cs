@@ -155,10 +155,20 @@ public sealed class GenusFavoriteWorkspaceTests
         [Parameter] public Action<CapturedWorkspace>? Captured { get; set; }
         protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
 #pragma warning disable BL0006 // Exercise the actual callbacks forwarded to the production category component.
+        // The tab content sits inside the cascading combat scores.
+        private void Content(RenderTreeBuilder tree)
+        {
+            using var page = new RenderTreeBuilder();
+            typeof(CombatScoreWorkspaceView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [page]);
+            var frames = page.GetFrames();
+            var content = Enumerable.Range(0, frames.Count).Select(index => frames.Array[index]).Single(frame =>
+                frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "ChildContent" && frame.AttributeValue is RenderFragment);
+            ((RenderFragment)content.AttributeValue)(tree);
+        }
         internal async Task Change<T>(string name, T value)
         {
             using var tree = new RenderTreeBuilder();
-            typeof(CombatScoreWorkspaceView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [tree]);
+            Content(tree);
             var frames = tree.GetFrames();
             var frame = Enumerable.Range(0, frames.Count).Select(index => frames.Array[index]).Single(frame =>
                 frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == name);
@@ -168,7 +178,7 @@ public sealed class GenusFavoriteWorkspaceTests
         internal IReadOnlyDictionary<string, object?> Forwarded()
         {
             using var tree = new RenderTreeBuilder();
-            typeof(CombatScoreWorkspaceView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [tree]);
+            Content(tree);
             var frames = tree.GetFrames();
             return Enumerable.Range(0, frames.Count).Select(index => frames.Array[index])
                 .Where(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName.Contains("GenusFavorite", StringComparison.Ordinal))

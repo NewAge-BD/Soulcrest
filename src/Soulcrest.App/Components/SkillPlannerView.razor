@@ -44,6 +44,7 @@
         }
         <div><small>@T("Ziellevel")</small><strong>@Draft.Build.Skills.Count(x => x.Value.Target.HasValue) <small>/ @Catalog.Skills.Count(s => s.ClassId == Draft.ClassId)</small></strong></div>
     </div>
+    <CombatScoreSummary Items="ScoreItems" />
     <div class="sp-target sp-cooldown sp-reduction" title="@(SavedHint + " " + T("Leer gilt der Wert deines Charakters. 0 rechnet ohne Reduktion."))">
         <label for="cooldown-reduction">@T("Abklingzeitreduktion") (%)</label>
         <input @key="@((Draft.CooldownReduction, _cooldownRevision))" id="cooldown-reduction" type="number" min="@(-ArcanaDraft.MaximumCooldownReduction)" max="@ArcanaDraft.MaximumCooldownReduction" step="any" data-cooldown-reduction
@@ -137,6 +138,25 @@
     [Parameter] public bool StigmaLive { get; set; }
     [Parameter] public SkillInfoCatalog Texts { get; set; } = SkillInfoCatalog.Default;
     private (DaevanionSkill Skill, int Level)? _info;
+    /// <summary>The totals of the cards below. Skill levels need no stat values.</summary>
+    private IReadOnlyList<CombatScoreSummaryItem> ScoreItems
+    {
+        get
+        {
+            CombatScoreSummaryItem Total(DaevanionSkillKind kind, string key, string label)
+            {
+                var totals = Catalog.Skills.Where(skill => skill.ClassId == Draft.ClassId && skill.Kind == kind).Select(skill =>
+                    CombatScoreWeights.SkillTotal(kind, Draft.Solution?.Levels[skill.Id].Total ?? Draft.Editing.For(skill.Id).Target ?? 1)).ToArray();
+                var notes = new List<string> { F("{0} Skills im Plan", totals.Length) };
+                if (totals.Any(total => total.Estimated)) notes.Add(T("teilweise geschätzt"));
+                if (totals.Any(total => !total.Complete)) notes.Add(T("Mindestwert"));
+                return new(key, T(label), new(totals.Sum(total => total.Score), 0), false, [.. notes]);
+            }
+            var stigma = StigmaCatalog.Default.ForClass(Draft.ClassId).Select(skill => StigmaCatalog.Default.Score(Draft.StigmaLevel(skill.Id))).ToArray();
+            return [Total(DaevanionSkillKind.Active, "active", "Aktive Skills"), Total(DaevanionSkillKind.Passive, "passive", "Passive Skills"),
+                new("stigma", T("Stigma-Skills"), new(stigma.Sum(), 0), false, F("{0} Skills im Plan", stigma.Count(score => score > 0)))];
+        }
+    }
     private static string Score((int Score, bool Estimated) value) => new DaevanionNodeScore(value.Score, value.Score, Estimated: value.Estimated).Text(Language);
     private static DaevanionCatalog Catalog => DaevanionCatalog.Default;
     private int _cooldownRevision;

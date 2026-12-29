@@ -2,6 +2,24 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.25.0 – 2026-12-29
+
+- **New:** Every tab of the Combat Score Calculator shows how much Combat Score your gear, titles, wings, pets and other
+  sources give. Estimated values are marked with ≈.
+- **New:** The Stat Overview shows where each value comes from. Click a source to open its tab.
+- **New:** Pantheon calculator. Enter the God Stats you want and get the best combination, optionally using only pieces you
+  own.
+- **New:** The Gear tab compares each soulbind with your target and shows how much Combat Score other stats would give.
+- **New:** Click a wing to see where it comes from and, if it can be traded, its current market price. Shop wings can be
+  hidden.
+- **Improved:** The Top 100 preset now uses the in-game rankings, including for the Brawler. They come from one EU server.
+- **Improved:** Soulcrest needs less performance while farming. Overlays only redraw when something changes, at up to 30
+  frames per second.
+- **Improved:** 30 new titles and current achievements.
+- **Fixed:** The Titles tab showed no owned bonuses as soon as you had a new, unknown title.
+- **Fixed:** The Black Cloud Merchant overlay disappeared when several pets were sold out.
+- **Fixed:** The extra slot of a new gear piece could not be planned in the Gear tab.
+
 ## 0.24.1 – 2026-12-25
 
 - **New:** Stigma skills in the Skill Planner. All 13 Stigma skills of your class with description, values per level and

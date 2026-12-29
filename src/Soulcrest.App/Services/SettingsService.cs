@@ -66,6 +66,8 @@ public sealed class AppSettings
     public bool AbyssKillFeedShowKills { get; set; } = true;
     public bool AbyssKillFeedShowDeaths { get; set; }
     public bool AbyssKillFeedShowAssists { get; set; } = true;
+    /// <summary>Wings tab without the purely cosmetic turquoise shop wings (user request 2026-12-27).</summary>
+    public bool HideShopWings { get; set; }
     public int AbyssRankOverlayX { get; set; } = 48;
     public int AbyssRankOverlayY { get; set; } = 220;
     public double AbyssRankOverlayScale { get; set; } = 1;
@@ -688,6 +690,8 @@ public sealed class SettingsService
         () => Current.AbyssKillFeedShowDeaths, value => Current.AbyssKillFeedShowDeaths = value, enabled);
     public void SetAbyssKillFeedShowAssists(bool enabled) => SetDropOption(
         () => Current.AbyssKillFeedShowAssists, value => Current.AbyssKillFeedShowAssists = value, enabled);
+    public void SetHideShopWings(bool enabled) => SetDropOption(
+        () => Current.HideShopWings, value => Current.HideShopWings = value, enabled);
     public void SetLootDropSoundEnabled(bool enabled) => SetDropOption(
         () => Current.LootDropSoundEnabled, value => Current.LootDropSoundEnabled = value, enabled);
     public void SetLootDropAnimationsEnabled(bool enabled) => SetDropOption(

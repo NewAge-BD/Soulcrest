@@ -22,6 +22,8 @@
     <EmbeddedResource Include="..\..\web\skill-planner\data\top-players.json" LogicalName="Soulcrest.TopPlayers.json" />
     <EmbeddedResource Include="..\..\data\combat\combat-catalog.json" LogicalName="Soulcrest.CombatCatalog.json" />
     <EmbeddedResource Include="..\..\data\combat\genus-insight-catalog.json" LogicalName="Soulcrest.GenusInsightCatalog.json" />
+    <EmbeddedResource Include="..\..\data\combat\gear-stats.json" LogicalName="Soulcrest.GearStats.json" />
+    <EmbeddedResource Include="..\..\data\combat\combat-score-model.json" LogicalName="Soulcrest.CombatScoreModel.json" />
     <EmbeddedResource Include="..\..\data\combat\pantheon.json" LogicalName="Soulcrest.PantheonCatalog.json" />
     <EmbeddedResource Include="..\..\data\instances\catalog.json" LogicalName="Soulcrest.InstanceCatalog.json" Condition="Exists('..\..\data\instances\catalog.json')" />
     <!-- Public builds (user decision 2026-10-28): numeric world kinds only, without names or evidence. -->

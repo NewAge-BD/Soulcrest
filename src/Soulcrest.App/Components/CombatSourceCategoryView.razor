@@ -54,25 +54,25 @@
     }
     else if (Key == "pets")
     {
-        <CombatPetsView State="PetCollection" OpenPets="OpenPets" OpenPetCategory="OpenPetCategory" />
+        <CombatPetsView State="PetCollection" Scores="Scores" OpenPets="OpenPets" OpenPetCategory="OpenPetCategory" />
     }
     else if (Key == "genus-insight")
     {
-        <CombatGenusInsightView State="GenusState" Favorites="GenusFavorites" ToggleFavorite="ToggleGenusFavorite" FavoriteError="@GenusFavoriteError" />
+        <CombatGenusInsightView State="GenusState" Scores="Scores" Favorites="GenusFavorites" ToggleFavorite="ToggleGenusFavorite" FavoriteError="@GenusFavoriteError" />
     }
     else if (Key == "titles")
     {
-        <CombatTitlesView Snapshot="Current" SavedTitles="SavedTitles" AchievementState="AchievementState" Favorites="Favorites"
+        <CombatTitlesView Snapshot="Current" Scores="Scores" SavedTitles="SavedTitles" AchievementState="AchievementState" Favorites="Favorites"
             ToggleTitleFavorite="ToggleTitleFavorite" SelectedTitleId="SelectedTitleId" ShowAchievement="ShowAchievement" />
     }
     else if (Key == "achievements")
     {
-        <CombatAchievementsView Snapshot="Current" AchievementState="AchievementState" Faction="@Faction" Favorites="Favorites" ToggleFavorite="ToggleFavorite"
+        <CombatAchievementsView Snapshot="Current" Scores="Scores" SavedTitles="SavedTitles" AchievementState="AchievementState" Faction="@Faction" Favorites="Favorites" ToggleFavorite="ToggleFavorite"
             Navigation="AchievementNavigation" ShowTitle="ShowTitle" />
     }
     else if (Key == "wings")
     {
-        <CombatWingsView Snapshot="Current" SavedWings="SavedWings" Faction="@Faction" />
+        <CombatWingsView Snapshot="Current" Scores="Scores" SavedWings="SavedWings" Faction="@Faction" />
     }
     else if (Key == "pantheon")
     {
@@ -122,6 +122,7 @@
     [Parameter] public EventCallback<int> ShowTitle { get; set; }
     [Parameter] public CharacterCombatSnapshot Snapshot { get; set; } = CharacterCombatSnapshot.Empty;
     [Parameter] public ProfileTitleSnapshot? SavedTitles { get; set; }
+    [Parameter] public CharacterStatScores? Scores { get; set; }
     [Parameter] public ProfileWingSnapshot? SavedWings { get; set; }
     [Parameter] public CombatPetsSnapshot PetCollection { get; set; } = CombatPetsSnapshot.Empty;
     [Parameter] public GenusInsightSnapshot GenusState { get; set; } = GenusInsightSnapshot.Empty;

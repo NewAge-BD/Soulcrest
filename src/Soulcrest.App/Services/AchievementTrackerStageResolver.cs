@@ -74,8 +74,11 @@ internal sealed class AchievementTrackerStageResolver
         }, allClaimed, pending);
     }
 
-    internal IEnumerable<int> PendingFamilies(AchievementOwnSnapshot snapshot) => !snapshot.IsLive
-        ? [] : snapshot.State.Progress.Families.Keys.Where(id => Resolve(snapshot, id).CompletedUnclaimed);
+    internal IEnumerable<int> PendingFamilies(AchievementOwnSnapshot snapshot) =>
+        PendingFamilies(snapshot, snapshot.State.Progress.Families.Keys);
+
+    internal IEnumerable<int> PendingFamilies(AchievementOwnSnapshot snapshot, IEnumerable<int> families) => !snapshot.IsLive
+        ? [] : families.Where(id => snapshot.State.Progress.Families.ContainsKey(id) && Resolve(snapshot, id).CompletedUnclaimed);
 
     internal bool IsCompletedUnclaimed(AchievementOwnSnapshot snapshot, int familyId, int stageId) => snapshot.IsLive
         && snapshot.State.Progress.Find(familyId)?.Find(stageId)?.Completed == true

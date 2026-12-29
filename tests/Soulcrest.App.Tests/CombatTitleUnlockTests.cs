@@ -21,12 +21,12 @@ public sealed class CombatTitleUnlockTests
     {
         var catalog = CombatTitleUnlockCatalog.Default;
         Assert.Equal(CombatTitleDisplayCatalog.Default.MetadataBuild, catalog.MetadataBuild);
-        Assert.Equal(1561, catalog.Titles.Count);
+        Assert.Equal(1591, catalog.Titles.Count);
         Assert.Equal(CombatTitleDisplayCatalog.Default.Titles.Keys.Order(), catalog.Titles.Keys.Order());
-        Assert.Equal(1481, catalog.Titles.Values.Sum(title => title.DirectGrantItemIds.Count));
+        Assert.Equal(1485, catalog.Titles.Values.Sum(title => title.DirectGrantItemIds.Count));
         var routes = catalog.Titles.Values.SelectMany(title => title.Routes).ToArray();
-        Assert.Equal(1710, routes.Length);
-        Assert.Equal(362, routes.Count(route => route.Kind == "AchievementRewardItem"));
+        Assert.Equal(1714, routes.Length);
+        Assert.Equal(366, routes.Count(route => route.Kind == "AchievementRewardItem"));
         Assert.Equal(134, routes.Count(route => route.Kind == "QuestRewardItem"));
         Assert.Equal(584, routes.Count(route => route.Kind == "SeasonRankingRewardItem"));
         Assert.Equal(630, routes.Count(route => route.Kind == "RankingCatalogReference"));
@@ -36,7 +36,7 @@ public sealed class CombatTitleUnlockTests
             Assert.NotNull(family);
             Assert.Contains(family.Stages, stage => stage.Id == route.StageId);
         }
-        Assert.Equal(80, catalog.Titles.Values.Count(title => title.DirectGrantItemIds.Count == 0));
+        Assert.Equal(106, catalog.Titles.Values.Count(title => title.DirectGrantItemIds.Count == 0));
         Assert.Equal(456, catalog.Titles.Values.Count(title => title.DirectGrantItemIds.Count > 0 && title.Routes.Count == 0));
         Assert.All(catalog.Titles.Values, title => Assert.All(title.Routes, route => Assert.Contains(route.ItemId, title.DirectGrantItemIds)));
         Assert.Null(catalog.Find(999));

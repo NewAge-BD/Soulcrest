@@ -17,6 +17,7 @@
             </div>
         </aside>
     }
+    <CombatScoreSummary Items="ScoreItems" />
     <nav class="cgi-categories" aria-label="@UiText.T("Genus-Kategorien")">
         @foreach (var genus in GenusInsightPresentation.Genera)
         {
@@ -45,7 +46,7 @@
                             @if (roll.IsLocked == true) { <span class="cgi-pinned" title="@UiText.T("Beim Analysieren gesperrt")" aria-label="@UiText.T("Beim Analysieren gesperrt")">🔒</span> }
                             @if (roll.IsActivated == false) { <small>@UiText.T("Nicht aktiv")</small> }
                         </span>
-                        <span class="cgi-slot-value">@Value(roll.Value, roll.Unit)</span>
+                        <span class="cgi-slot-value">@Value(roll.Value, roll.Unit)@if (Scores is not null && roll.Value is not null) { <CombatScoreTag Class="below" Gain="@(roll.IsActivated != true)" Share="SlotShare(roll)" /> }</span>
                         @if (quality is { } share)
                         {
                             <span class="cgi-meter" title="@UiText.T("Anteil am besten Wert, den dieser Stat hier erreichen kann.")">
@@ -65,7 +66,7 @@
             var rows = Rows(selected);
             <section class="cgi-options" data-genus-options="@(_genus + ":" + selected)">
                 <header><div><span class="cgi-eyebrow">@GenusInsightPresentation.GenusLabel(_genus) · @UiText.F("Slot {0}", selected)</span><h3>@UiText.T("Mögliche Stats")</h3></div><span class="cgi-count">@rows.Count</span></header>
-                <p class="cgi-note">@UiText.T("Markiere Wunschstats mit dem Stern. Sie stehen hier oben und erscheinen im Overlay. Danach folgen die Stats mit der höchsten Seltenheit.")</p>
+                <p class="cgi-note">@UiText.T("Markiere Wunschstats mit dem Stern. Sie stehen hier oben und erscheinen im Overlay. Danach folgen die Stats mit der höchsten Seltenheit.")@if (Scores is not null) { <text> @UiText.T("Der Combat Score gilt für den höchsten Wert der Seltenheit, verglichen mit einem leeren Slot.")</text> }</p>
                 @if (!string.IsNullOrEmpty(FavoriteError)) { <p class="cgi-error" role="alert">@FavoriteError</p> }
                 <div class="cgi-option-scroll"><table><thead><tr><th><span class="cgi-star" aria-label="@UiText.T("Favorit")">★</span></th><th>@UiText.T("Stat")</th>@for (byte rank = 1; rank <= 5; rank++) { <th style="color:@GenusInsightPresentation.RankColor(rank)">@GenusInsightPresentation.RankName(rank)</th> }</tr></thead><tbody>
                     @foreach (var stat in rows)
@@ -79,7 +80,7 @@
                             @for (byte rank = 1; rank <= 5; rank++)
                             {
                                 var range = Catalog.Range(_genus, selected, stat.StatId, rank);
-                                <td class="@(range is null ? "empty" : rolled && current.Rank == rank ? "current" : "")" data-genus-option-rank="@rank" style="@(range is null ? "" : "--rank:" + GenusInsightPresentation.RankColor(rank))">@(range is not null ? Range(range, stat.Unit) : "—")</td>
+                                <td class="@(range is null ? "empty" : rolled && current.Rank == rank ? "current" : "")" data-genus-option-rank="@rank" style="@(range is null ? "" : "--rank:" + GenusInsightPresentation.RankColor(rank))">@(range is not null ? Range(range, stat.Unit) : "—")@if (Scores is not null && range is not null) { <CombatScoreTag Class="below" Share="BestShare(current, stat, range)" /> }</td>
                             }
                         </tr>
                     }
@@ -95,7 +96,7 @@
         <div class="ct-passive-list">
             @foreach (var effect in State.AppliedEffects.OrderBy(effect => Label(effect.LabelDe, effect.LabelEn), StringComparer.CurrentCulture))
             {
-                <div class="ct-passive-total" data-genus-applied-stat="@effect.StatId"><span>@Label(effect.LabelDe, effect.LabelEn)</span><strong>@Value(effect.Value, effect.Unit)</strong></div>
+                <div class="ct-passive-total" data-genus-applied-stat="@effect.StatId"><span>@Label(effect.LabelDe, effect.LabelEn)</span><strong>@Value(effect.Value, effect.Unit)</strong>@if (Scores is not null) { <CombatScoreTag Class="row" Share="Scores.Removing([Bonus(effect.StatId, effect.Value, effect.Unit)])" /> }</div>
             }
         </div>
         @if (State.AppliedEffectsStatus != CombatKnowledgeStatus.Complete)
@@ -107,6 +108,20 @@
 
 @code {
     [Parameter] public GenusInsightSnapshot State { get; set; } = GenusInsightSnapshot.Empty;
+    /// <summary>Null while the stat values of this character are unknown.</summary>
+    [Parameter] public CharacterStatScores? Scores { get; set; }
+    private static CombatTitleDisplayEffect Bonus(string stat, decimal? value, string? unit) => new(stat, "", "", value, unit ?? "");
+    private static CombatTitleDisplayEffect[] Active(GenusInsightSlotView roll) => roll is { IsActivated: true, StatId: { } stat } ? [Bonus(stat, roll.Value, roll.Unit)] : [];
+    private CombatScoreShare? SlotShare(GenusInsightSlotView roll) => roll.StatId is not { } stat ? null : Scores?.Adding([Bonus(stat, roll.Value, roll.Unit)], Active(roll));
+    /// <summary>Compared with an empty slot, so every option of a slot can be compared with the current one.</summary>
+    private CombatScoreShare? BestShare(GenusInsightSlotView current, GenusInsightStatDefinition stat, GenusInsightRange range) =>
+        Scores?.Adding([Bonus(stat.StatId, range.Maximum, stat.Unit)], Active(current));
+    private IReadOnlyList<CombatScoreSummaryItem> ScoreItems => Scores is null ? [] :
+    [
+        new("applied", UiText.T("Alle angewendeten Effekte"), State.AppliedEffectsStatus == CombatKnowledgeStatus.Complete
+                ? Scores.Removing(State.AppliedEffects.Select(effect => Bonus(effect.StatId, effect.Value, effect.Unit))) : null, false,
+            State.Preset is { } applied ? UiText.F("Preset {0}", applied) : UiText.T("Aktives Preset noch unbekannt"))
+    ];
     [Parameter] public IReadOnlySet<GenusInsightFavoriteKey>? Favorites { get; set; }
     [Parameter] public EventCallback<GenusInsightFavoriteKey> ToggleFavorite { get; set; }
     [Parameter] public string? FavoriteError { get; set; }

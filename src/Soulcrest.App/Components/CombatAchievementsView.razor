@@ -15,7 +15,9 @@
         && Activity(state, id) is not null && Catalog.Find(id) is { HasNativeName: true }).ToHashSet();
     var recentCount = activityIds.Count(id => scopeIds?.Contains(id) ?? true); }
 
+@{ var titleScores = TitleScores; }
 <section class="ca-view" data-combat-achievements data-achievement-faction="@(Faction is Factions.Elyos or Factions.Asmodian ? Faction : "unknown")" data-achievement-category="@_category" data-achievement-group="@_group" data-achievement-view-source="@(AchievementState is null ? null : state.Source.ToString())" data-achievement-area="@(AchievementState is null ? null : AchievementArea.Normal.ToString())" data-achievement-progress-status="@(knownFamilyCount > 0 ? "Partial" : "Unknown")" data-achievement-known-family-count="@knownFamilyCount" data-achievement-catalog-count="@catalogCount">
+    <CombatScoreSummary Items="titleScores?.Summary(achievements: true) ?? []" />
     <nav class="ca-categories" aria-label="@UiText.T("Erfolgskategorien")">
         <button type="button" class="@(_category == "All" ? "selected" : "")" aria-pressed="@(_category == "All" ? "true" : "false")" data-achievement-category-filter="All" @onclick="@(() => SelectCategory("All"))">@UiText.T("Alle")</button>
         @foreach (var category in Catalog.Categories)
@@ -200,7 +202,7 @@
                             @if (stage is not null)
                             {
                                 <CombatAchievementTitleRewards FamilyId="achievement.Id" StageId="stage.Id" MetadataBuild="Catalog.MetadataBuild"
-                                    Catalog="TitleCatalog" UnlockCatalog="TitleUnlockCatalog" ShowTitle="ShowTitle" />
+                                    Catalog="TitleCatalog" UnlockCatalog="TitleUnlockCatalog" ShowTitle="ShowTitle" Scores="titleScores" />
                             }
                         </footer>
                     </article>
@@ -225,6 +227,21 @@
     [Parameter] public CharacterCombatSnapshot Snapshot { get; set; } = CharacterCombatSnapshot.Empty;
     [Parameter] public CombatAchievementDisplayCatalog Catalog { get; set; } = CombatAchievementDisplayCatalog.Default;
     [Parameter] public string? Faction { get; set; }
+    [Parameter] public ProfileTitleSnapshot? SavedTitles { get; set; }
+    /// <summary>Null while the stat values of this character are unknown.</summary>
+    [Parameter] public CharacterStatScores? Scores { get; set; }
+    private (CharacterStatScores? Scores, CharacterCombatSnapshot Snapshot, ProfileTitleSnapshot? Saved) _titleScoreKey = (null, CharacterCombatSnapshot.Empty, null);
+    private CombatTitleScores? _titleScores;
+    private CombatTitleScores? TitleScores
+    {
+        get
+        {
+            var key = (Scores, Snapshot, SavedTitles);
+            if (!ReferenceEquals(key.Scores, _titleScoreKey.Scores) || !ReferenceEquals(key.Snapshot, _titleScoreKey.Snapshot) || !ReferenceEquals(key.SavedTitles, _titleScoreKey.Saved))
+            { _titleScoreKey = key; _titleScores = CombatTitleScores.Create(Scores, Snapshot, SavedTitles, TitleCatalog); }
+            return _titleScores;
+        }
+    }
     [Parameter] public CombatAchievementFactionCatalog FactionCatalog { get; set; } = CombatAchievementFactionCatalog.Default;
     [Parameter] public AchievementViewState? AchievementState { get; set; }
     [Parameter] public AchievementDefinitionCatalog Definitions { get; set; } = AchievementDefinitionCatalog.Default;

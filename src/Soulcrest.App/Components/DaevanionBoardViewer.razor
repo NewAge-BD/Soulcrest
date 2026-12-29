@@ -32,6 +32,8 @@
 </div>
 
 @code {
+    /// <summary>Null while the stat values are unknown or the plan is for another class.</summary>
+    [CascadingParameter] public CharacterStatScores? Scores { get; set; }
     [Parameter, EditorRequired] public DaevanionBoard Board { get; set; } = null!;
     /// <summary>Planned nodes; null when nothing is planned on this kind of board.</summary>
     [Parameter] public IReadOnlySet<int>? Route { get; set; }
@@ -97,7 +99,18 @@
     public Task EditNode(int node, bool add) => _disposed || _shown?.Nodes.Any(n => n.Id == node) != true ? Task.CompletedTask
         : InvokeAsync(() => NodeEdited.InvokeAsync((node, add)));
 
-    private static string Tooltip(DaevanionNode node) => node.Title.For(Language) + (node.Kind == DaevanionNodeKind.Start ? "" : " · "
+    private string Tooltip(DaevanionNode node) => Describe(node) + (node.Kind == DaevanionNodeKind.Start || Score(node) is not { } share ? "" : " · " + CombatScoreShareText.Text(share));
+    // Equal inactive nodes add the same.
+    private readonly Dictionary<(string, bool), Soulcrest.Core.Combat.CombatScoreShare?> _scores = [];
+    private CharacterStatScores? _scored;
+    private Soulcrest.Core.Combat.CombatScoreShare? Score(DaevanionNode node)
+    {
+        if (Scores is null) return null;
+        if (!ReferenceEquals(_scored, Scores)) { _scores.Clear(); _scored = Scores; }
+        var key = (string.Join("|", node.Effects.Select(e => e.StatId + e.SkillId + e.Amount + e.LevelIncrement)), Actual?.Contains(node.Id) == true);
+        return _scores.TryGetValue(key, out var known) ? known : _scores[key] = Scores.Nodes([node]);
+    }
+    private static string Describe(DaevanionNode node) => node.Title.For(Language) + (node.Kind == DaevanionNodeKind.Start ? "" : " · "
         + string.Join(" · ", node.Effects.Select(e => e.ShortLabel.For(Language) + " " + e.DisplayAmount.For(Language))));
 
     public async ValueTask DisposeAsync()

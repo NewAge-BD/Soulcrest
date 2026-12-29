@@ -2,6 +2,25 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.25.0 – 2026-12-29
+
+- **Neu:** Alle Tabs des Combat Score Calculators zeigen, wie viel Combat Score deine Ausrüstung, Titel, Flügel, Pets
+  und weitere Quellen bringen. Geschätzte Werte sind mit ≈ markiert.
+- **Neu:** Der Stat Overview zeigt zu jedem Wert, woher er kommt. Ein Klick auf eine Quelle öffnet ihren Tab.
+- **Neu:** Pantheon-Rechner. Du gibst die gewünschten God Stats ein und bekommst die beste Kombination, auf Wunsch nur aus
+  Stücken, die du besitzt.
+- **Neu:** Der Gear-Tab vergleicht jeden Soulbind mit deinem Ziel und zeigt, wie viel Combat Score andere Stats bringen.
+- **Neu:** Ein Klick auf einen Flügel zeigt seine Herkunft und, wenn er handelbar ist, den aktuellen Marktpreis. Shop-Wings
+  lassen sich ausblenden.
+- **Verbessert:** Die Top-100-Vorlage nutzt jetzt die Ranglisten im Spiel, auch für den Faustkämpfer. Sie stammen von einem
+  EU-Server.
+- **Verbessert:** Soulcrest braucht beim Farmen weniger Leistung. Overlays zeichnen nur noch bei Änderungen und mit höchstens
+  30 Bildern pro Sekunde.
+- **Verbessert:** 30 neue Titel und aktuelle Erfolge.
+- **Behoben:** Im Titel-Tab fehlten die vorhandenen Boni, sobald du einen neuen, unbekannten Titel hattest.
+- **Behoben:** Das Overlay am Black Cloud Merchant verschwand, wenn mehrere Pets ausverkauft waren.
+- **Behoben:** Der zusätzliche Slot eines neuen Ausrüstungsteils ließ sich im Gear-Tab nicht planen.
+
 ## 0.24.1 – 2026-12-25
 
 - **Neu:** Stigma-Skills im Skill Planner. Alle 13 Stigma-Skills deiner Klasse mit Beschreibung, Werten je Level und

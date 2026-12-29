@@ -150,6 +150,7 @@ public sealed class AchievementOverlayForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        _presented = null;
         _inRecordings = null;
         ApplyCaptureVisibility();
         LayeredOverlayPresenter.Configure(this, true, .94);
@@ -236,15 +237,24 @@ public sealed class AchievementOverlayForm : Form
         base.OnMouseWheel(e);
         if (InteractionAllowed && !_locked) ScrollRows(-Math.Sign(e.Delta));
     }
+    private (nint Handle, Rectangle Bounds, System.Collections.Immutable.ImmutableArray<AchievementTrackerRow> Rows, OverlayThemeDefinition Theme, double Scale, int Scroll, string Language)? _presented;
+    /// <summary>How often the panel was really drawn; the timer asks four times a second, mostly without any change.</summary>
+    internal int PresentationCount { get; private set; }
     internal void RenderPanel()
     {
         if (_rendering || !IsHandleCreated || IsDisposed || Disposing || _suppressed || PresentationHidden || !_snapshot.HasContent) return;
         _rendering = true;
         try
         {
-            using var image = AchievementOverlayRenderer.Render(_snapshot.Rows, _theme, _scale, Height, _scrollOffset,
-                _settings.Current.LootNameLanguage, _icons);
-            LayeredOverlayPresenter.Present(this, image);
+            // The tracker keeps its rows until one changes, an animation included; the layered window keeps its pixels.
+            var next = (Handle, Bounds, _snapshot.Rows, _theme, _scale, _scrollOffset, _settings.Current.LootNameLanguage + "/" + UiText.Language);
+            if (_presented != next)
+            {
+                _presented = null;
+                using var image = AchievementOverlayRenderer.Render(_snapshot.Rows, _theme, _scale, Height, _scrollOffset,
+                    _settings.Current.LootNameLanguage, _icons);
+                if (LayeredOverlayPresenter.Present(this, image)) { _presented = next; PresentationCount++; }
+            }
             _lockButton.RefreshTarget();
         }
         finally { _rendering = false; }

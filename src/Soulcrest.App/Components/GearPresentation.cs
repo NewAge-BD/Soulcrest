@@ -37,18 +37,10 @@ public static class GearPresentation
             ? CombatScoreCalculatorPresentation.StatName(key) : $"Stat #{id}"
     };
 
-    // Numeric stone amounts are only shown for confirmed item/stat/grade combinations.
-    public static string StoneValue(CharacterMagicstone stone) => (stone.ItemId, stone.StatType, stone.Grade) switch
-    {
-        (531360003, 128, 2) => "+9",
-        (531360003, 193, 3) => "+130",
-        // Own guard compared with its in-game tooltip, 2026-12-23.
-        (531360004, 128, 2) => "+10",
-        (531360004, 199, 3) => "+80",
-        (531360004, 255, 1) => "+10",
-        (531360004, 193, 3) => "+160",
-        _ => $"◆{stone.Grade}"
-    };
+    /// <summary>The amount from the client table; it equals every tooltip compared so far. Only the grade when the stone is not in it.</summary>
+    public static string StoneValue(CharacterMagicstone stone) =>
+        CharacterStatScores.NameOf(stone.StatType) is { } name && GearStats.Default.Stone(stone, name) is { } raw
+            ? "+" + (CombatEffectCatalog.Default.GetStat(name)?.Unit == CombatStatUnit.Percent ? $"{raw / 100m:0.#}%" : StatValue(new(stone.StatType, raw))) : $"◆{stone.Grade}";
 
     /// <summary>Tooltip colour of a stone, confirmed for these grades on the same guard: green, blue, gold.</summary>
     public static string StoneRarity(CharacterMagicstone stone) => stone.Grade switch
@@ -68,6 +60,9 @@ public static class GearPresentation
     public sealed record Roll(string Name, string Value, int Skill = 0, bool Extra = false)
     {
         public string Target => Skill > 0 ? Skill.ToString() : Name;
+        /// <summary>Transmitted stat and amount, or the levels of a skill.</summary>
+        public ushort Stat { get; init; }
+        public int Raw { get; init; }
     }
 
     private static bool IsPercent(ushort id) => id is 28 or 32 or 44 or 47 or 70 or 74 or 146 or 147 or 158 or 159
@@ -76,6 +71,13 @@ public static class GearPresentation
     /// <summary>The same units as the Stat Overview: basis points for rates, hundredths for flight power.</summary>
     public static string StatValue(CharacterStatValue stat) => IsPercent(stat.StatType) ? $"{stat.Value / 100m:0.#}%"
         : stat.StatType == 298 ? $"{stat.Value / 100m:0}" : stat.Value.ToString();
+
+    /// <summary>Lowest and highest amount with one unit.</summary>
+    public static string RangeText(ushort id, int low, int high)
+    {
+        var (from, to) = (StatValue(new(id, low)), StatValue(new(id, high)));
+        return from == to ? from : from.TrimEnd('%') + "–" + to;
+    }
 
     /// <summary>Anonymous stat IDs of current rolls that still lack a name.</summary>
     public static string UnknownStats(IEnumerable<CharacterEquipmentDetail> details) => string.Join(",", details
@@ -90,9 +92,9 @@ public static class GearPresentation
     public static IEnumerable<Roll> Rolls(CharacterEquipmentDetail detail)
     {
         static Roll Attribute(CharacterStatValue stat, bool extra = false) =>
-            new(Stat(stat.StatType), StatValue(stat), Extra: extra);
+            new(Stat(stat.StatType), StatValue(stat), Extra: extra) { Stat = stat.StatType, Raw = stat.Value };
         static Roll Skill(CharacterSkillBonus bonus, bool extra = false) =>
-            new(CombatScoreCalculatorPresentation.SkillName(bonus.SkillId), $"Lv. +{bonus.Level}", bonus.SkillId, extra);
+            new(CombatScoreCalculatorPresentation.SkillName(bonus.SkillId), $"Lv. +{bonus.Level}", bonus.SkillId, extra) { Raw = bonus.Level };
         foreach (var stat in detail.SubStats) yield return Attribute(stat);
         foreach (var skill in detail.SubSkills) yield return Skill(skill);
         foreach (var stat in detail.SoulAdditionalSubStats) yield return Attribute(stat, true);
@@ -108,6 +110,14 @@ public static class GearPresentation
         if (item == null || lines.Count > item.Slots) return new("", lines.ToArray(), philosopher);
         while (lines.Count < item.Slots) lines.Add("-");
         return new(item.Name, lines.ToArray(), philosopher);
+    }
+
+    /// <summary>Moves a plan with fewer slots to the worn item and sets the first added slot. Chosen targets stay.</summary>
+    public static GearBinding Extend(GearBinding plan, SkillGearItem? worn, CharacterEquipmentDetail detail, string target)
+    {
+        int slots = Math.Max(plan.Lines.Length + 1, worn?.Slots ?? Rolls(detail).Count(roll => !roll.Extra));
+        var lines = plan.Lines.Append(target).Concat(Enumerable.Repeat("-", slots - plan.Lines.Length - 1)).ToArray();
+        return plan with { Item = worn != null && lines.Length == worn.Slots ? worn.Name : "", Lines = lines };
     }
 
     public static string PieceLabel(string key) => key switch

@@ -2124,6 +2124,30 @@
       ]
     },
     {
+      "id": 202,
+      "itemId": 514310202,
+      "nameDe": "Gemälde: Grimmhornhöhle des Zorns",
+      "nameEn": "Artwork: Wrathful Ferocious Horn Den",
+      "category": "Artwork",
+      "grade": 5,
+      "iconPath": "pantheon/p-f3de4753f031ad94dcd6.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Destiny",
+          "amount": 5
+        },
+        {
+          "statId": "Illusion",
+          "amount": 5
+        },
+        {
+          "statId": "Wisdom",
+          "amount": 5
+        }
+      ]
+    },
+    {
       "id": 204,
       "itemId": 503700137,
       "nameDe": "Gemälde: Wiege des Nichts (Zorn)",

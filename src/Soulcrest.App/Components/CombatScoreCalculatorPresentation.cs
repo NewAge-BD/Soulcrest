@@ -68,8 +68,8 @@ public static class CombatScoreCalculatorPresentation
         };
         return UiText.T(message);
     }
-    public static string Number(decimal? value) => value?.ToString("0.##", CultureInfo.GetCultureInfo(UiText.Language == "de" ? "de-DE" : "en-US")) ?? "—";
-    public static string ExactNumber(decimal? value) => value?.ToString("0.############################", CultureInfo.GetCultureInfo(UiText.Language == "de" ? "de-DE" : "en-US")) ?? "—";
+    public static string Number(decimal? value) => value?.ToString("0.##", CombatScoreShareText.Culture) ?? "—";
+    public static string ExactNumber(decimal? value) => value?.ToString("0.############################", CombatScoreShareText.Culture) ?? "—";
     public static string DisplayStatLabel(CharacterDisplayStatRow row) => UiText.Language == "de" ? row.LabelDe : row.LabelEn;
     public static string DisplayStatValue(CharacterDisplayStatRow row) => row.Value is null ? "—"
         : ExactNumber(row.Value) + (row.Unit == CombatStatUnit.Percent ? " %" : "");

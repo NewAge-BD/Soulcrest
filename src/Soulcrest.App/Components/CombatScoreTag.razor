@@ -1,0 +1,9 @@
+@* One estimated combat score share next to a bonus. *@
+<span class="cw-score-tag @Class @(Share is null ? "none" : "")" data-score-tag="@CombatScoreShareText.Machine(Share)" title="@CombatScoreShareText.Hint(Share)">@CombatScoreShareText.Text(Share, Gain)</span>
+
+@code {
+    [Parameter] public Soulcrest.Core.Combat.CombatScoreShare? Share { get; set; }
+    /// <summary>The bonus is not active yet.</summary>
+    [Parameter] public bool Gain { get; set; }
+    [Parameter] public string? Class { get; set; }
+}

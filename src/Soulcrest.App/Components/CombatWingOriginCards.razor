@@ -1,0 +1,42 @@
+@using Soulcrest.App.Services
+
+<section class="ct-unlock-cards" data-wing-origin="@WingId" data-wing-origin-status="@(Routes.Count > 0 ? "Referenced" : "Unknown")">
+    <h4>@UiText.T("Herkunft")</h4>
+    @if (Routes.Count == 0)
+    {
+        <p class="ct-source-note">@UiText.T("Die Herkunft dieser Flügel ist noch nicht bekannt.")</p>
+    }
+    else
+    {
+        @foreach (var route in Routes)
+        {
+            <article class="ct-unlock-reference" data-wing-origin-kind="@route.Kind">
+                <span>@UiText.T(Label(route.Kind))</span>
+                <h5>@Text(route.NameDe, route.NameEn)</h5>
+                @if (Text(route.DetailDe, route.DetailEn) is { } detail) { <p>@detail</p> }
+                @if (route.Price is { } price) { <p data-wing-origin-price="@price">@UiText.F("Preis: {0} {1}", price.ToString("N0", Culture), Text(route.CurrencyDe, route.CurrencyEn)!)</p> }
+                @if (route.Materials.Count > 0)
+                {
+                    <span>@UiText.T(route.Kind == "SubstanceMorph" ? "Per Konvertierung aus" : "Enthalten in")</span>
+                    <ul class="cw-origin-materials">@foreach (var material in route.Materials) { <li>@(material.Count > 1 ? material.Count + "× " : "")@Text(material.NameDe, material.NameEn)</li> }</ul>
+                }
+                @if (route.Kind == "SubstanceMorph") { <CombatWingPrice Route="route" @key="route" /> }
+            </article>
+        }
+        <p class="ct-source-note">@UiText.T("Laut Spieldaten. Ob ein Angebot gerade verfügbar ist, kann wechseln.")</p>
+    }
+</section>
+
+@code {
+    [Parameter] public int WingId { get; set; }
+    [Parameter] public int MetadataBuild { get; set; }
+    [Parameter] public CombatWingOriginCatalog Catalog { get; set; } = CombatWingOriginCatalog.Default;
+    private IReadOnlyList<CombatWingRoute> Routes => Catalog.MetadataBuild == MetadataBuild ? Catalog.Find(WingId)?.Routes ?? [] : [];
+    private static System.Globalization.CultureInfo Culture => System.Globalization.CultureInfo.GetCultureInfo(UiText.Language == "de" ? "de-DE" : "en-GB");
+    private static string? Text(string? de, string? en) => UiText.Language == "de" ? de : en;
+    private static string Label(string kind) => kind switch
+    {
+        "TradeShop" => "Tausch-Shop", "Quest" => "Questbelohnung", "Ascension" => "Aszensus",
+        "ClosetShop" => "Ingame-Shop", "ItemBox" => "Enthalten in", _ => "Fundort"
+    };
+}

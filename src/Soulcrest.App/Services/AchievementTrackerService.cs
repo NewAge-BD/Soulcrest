@@ -62,6 +62,10 @@ public sealed class AchievementTrackerService : IDisposable
     public event Action? Changed;
     public AchievementTrackerSnapshot Snapshot { get { lock (_stateGate) return _snapshot; } }
 
+    /// <summary>Families examined for open rewards so far; ordinary updates must only add the changed ones.</summary>
+    internal long PendingFamilyChecks { get; private set; }
+    internal IReadOnlyCollection<int> PendingFamilyIds { get { lock (_stateGate) return _pending.Keys.ToArray(); } }
+
     internal bool MatchesSourceInstance(Guid expected)
     {
         lock (_stateGate) return expected != Guid.Empty && _sourceInstance == expected;
@@ -155,9 +159,10 @@ public sealed class AchievementTrackerService : IDisposable
             RememberHistoricalIds(_own);
             return;
         }
-        var favorites = _favorites.Get(_own.Binding);
-        var titleFamilies = _titles.Resolve(_own, favorites.TitleIds).Where(target => target.FamilyId is not null)
-            .Select(target => target.FamilyId!.Value).ToHashSet();
+        // An update that repeats known values needs no work. Null means the difference is not provable.
+        var changed = ChangedFamilies(previous, batch);
+        if (changed is { Count: 0 }) return;
+        var (favorites, titleFamilies) = TrackedFamilies(_own);
         foreach (var activity in batch.Activities)
         {
             if (!_stages.IsEligible(activity.FamilyId, _own.State.MetadataBuild, favorites.Contains(activity.FamilyId) || titleFamilies.Contains(activity.FamilyId))
@@ -183,8 +188,9 @@ public sealed class AchievementTrackerService : IDisposable
         var claimed = batch.Milestones.Where(item => item.Kind == AchievementMilestoneKind.RewardClaimed
             && item.FamilyId is not null && _seenClaims.Add(item.Id) && item.NotificationEligible).Select(item => item.FamilyId!.Value).ToHashSet();
         if (_own.Raw is not null)
-            foreach (var (family, currentRow) in _own.Raw.Achievements)
+            foreach (var family in changed ?? _own.Raw.Achievements.Keys)
             {
+                if (!_own.Raw.Achievements.TryGetValue(family, out var currentRow)) continue;
                 var oldRow = previous.Raw?.Achievements.GetValueOrDefault(family);
                 if ((oldRow is null || oldRow.RewardedStep != currentRow.RewardedStep)
                     && _stages.HasNewQualifiedClaim(previous, _own, family)) claimed.Add(family);
@@ -194,15 +200,49 @@ public sealed class AchievementTrackerService : IDisposable
             _celebrations.Remove(family); _recent.Remove(family); _pending.Remove(family);
             _claimSuppressed.Add(family);
         }
-        SeedPending(_own);
+        SeedPending(_own, favorites, titleFamilies, changed);
+    }
+
+    /// <summary>
+    /// Families whose own facts differ from the previous live state. The complete list is only
+    /// evaluated for a boundary (world entry, character change, recovery) or when null is returned.
+    /// </summary>
+    private static HashSet<int>? ChangedFamilies(AchievementOwnSnapshot previous, AchievementChangeBatch batch)
+    {
+        var current = batch.Snapshot;
+        if (!previous.IsLive || previous.Raw is null || current.Raw is null
+            || previous.State.MetadataBuild != current.State.MetadataBuild
+            || current.State.Milestones.Length != previous.State.Milestones.Length + batch.Milestones.Length) return null;
+        var changed = new HashSet<int>();
+        foreach (var (family, row) in current.Raw.Achievements)
+            if (!previous.Raw.Achievements.TryGetValue(family, out var old) || !old.Equals(row)) changed.Add(family);
+        foreach (var family in previous.Raw.Achievements.Keys)
+            if (!current.Raw.Achievements.ContainsKey(family)) changed.Add(family);
+        foreach (var activity in batch.Activities) changed.Add(activity.FamilyId);
+        foreach (var milestone in batch.Milestones) if (milestone.FamilyId is { } family) changed.Add(family);
+        return changed;
+    }
+
+    private (AchievementFavoriteSnapshot Favorites, HashSet<int> TitleFamilies) TrackedFamilies(AchievementOwnSnapshot current)
+    {
+        var favorites = _favorites.Get(current.Binding);
+        return (favorites, _titles.Resolve(current, favorites.TitleIds).Where(target => target.FamilyId is not null)
+            .Select(target => target.FamilyId!.Value).ToHashSet());
     }
 
     private void SeedPending(AchievementOwnSnapshot current)
     {
-        var favorites = _favorites.Get(current.Binding);
-        var titleFamilies = _titles.Resolve(current, favorites.TitleIds).Where(target => target.FamilyId is not null)
-            .Select(target => target.FamilyId!.Value).ToHashSet();
-        foreach (var family in _stages.PendingFamilies(current))
+        var (favorites, titleFamilies) = TrackedFamilies(current);
+        SeedPending(current, favorites, titleFamilies, null);
+    }
+
+    private void SeedPending(AchievementOwnSnapshot current, AchievementFavoriteSnapshot favorites,
+        HashSet<int> titleFamilies, IReadOnlyCollection<int>? families)
+    {
+        if (!current.IsLive) return;
+        families ??= current.State.Progress.Families.Keys.ToArray();
+        PendingFamilyChecks += families.Count;
+        foreach (var family in _stages.PendingFamilies(current, families))
             if (!_claimSuppressed.Contains(family) && _stages.IsEligible(family, current.State.MetadataBuild,
                 favorites.Contains(family) || titleFamilies.Contains(family)))
                 _pending.TryAdd(family, new(current.ReceivedTimestamp, 0));

@@ -26,6 +26,8 @@ public sealed record CombatTitleRosterEstimateResult(CombatTitleRosterEstimateSt
 /// </summary>
 public sealed class CombatTitleRosterEstimate
 {
+    /// <summary>At most one of this many owned titles may be unknown.</summary>
+    private const int MaximumNewerShare = 20;
     private static readonly FrozenSet<int> Empty = Array.Empty<int>().ToFrozenSet();
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -66,12 +68,14 @@ public sealed class CombatTitleRosterEstimate
         var owned = ownedIds.ToHashSet();
         if (owned.Count == 0) return Unavailable(CombatTitleRosterEstimateReason.EmptyOwnership);
         if (owned.Any(id => id <= 0)) return Unavailable(CombatTitleRosterEstimateReason.InvalidOwnership);
-        if (!owned.IsSubsetOf(_knownIds)) return Unavailable(CombatTitleRosterEstimateReason.UnknownTitleId);
-        var matching = _groups.Where(group => owned.IsSubsetOf(group.ScopeIds)).ToArray();
+        // Titles newer than the catalog belong to no group. A few of them do not make the others ambiguous.
+        var newer = owned.Where(id => !_knownIds.Contains(id)).ToArray();
+        if (newer.Length * MaximumNewerShare > owned.Count) return Unavailable(CombatTitleRosterEstimateReason.UnknownTitleId);
+        var matching = _groups.Where(group => owned.Except(newer).All(group.ScopeIds.Contains)).ToArray();
         if (matching.Length == 0) return Unavailable(CombatTitleRosterEstimateReason.NoMatchingGroup);
         if (matching.Length != 1) return Unavailable(CombatTitleRosterEstimateReason.AmbiguousGroup);
         var group = matching[0];
-        var roster = group.BaseIds.Union(owned.Where(group.ConditionalOwnedIds.Contains)).ToFrozenSet();
+        var roster = group.BaseIds.Union(owned.Where(group.ConditionalOwnedIds.Contains)).Union(newer).ToFrozenSet();
         return new(CombatTitleRosterEstimateStatus.Estimated, CombatTitleRosterEstimateReason.CandidateReconstruction,
             group.Key, roster, roster.Except(owned).ToFrozenSet());
     }

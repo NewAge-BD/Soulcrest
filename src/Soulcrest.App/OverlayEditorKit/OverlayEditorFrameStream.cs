@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -17,6 +18,7 @@ internal sealed class OverlayEditorFrameStream : IDisposable
     private readonly CoreWebView2DevToolsProtocolEventReceiver _receiver;
     private readonly Action<Bitmap> _present;
     private readonly OverlayEditorFrameGate _gate = new();
+    private readonly OverlayEditorFramePacer _pacer = new();
     private TaskCompletionSource<Bitmap>? _next;
     private Size _expected;
 
@@ -68,6 +70,12 @@ internal sealed class OverlayEditorFrameStream : IDisposable
             var ticket = _gate.Ticket;
             var expected = _expected;
             var output = OutputSize;
+            var arrival = _pacer.Arrive();
+            // A regular update never waits. An animation frame waits for its turn, undecoded; only the newest one is shown.
+            if (_next is null && _pacer.Wait(Now()) is > 0 and var wait) await Task.Delay(TimeSpan.FromSeconds(wait));
+            if (_disposed) return;
+            if (_pacer.IsNewest(arrival)) _pacer.Show(Now());
+            else ticket = null;
             var frame = await Task.Run(() => Read(response, expected, ticket, _next is null ? output : null));
             session = frame.Session;
             if (frame.Image is null) return;
@@ -90,6 +98,8 @@ internal sealed class OverlayEditorFrameStream : IDisposable
             if (session is { } id && !_disposed) await AcknowledgeAsync(id);
         }
     }
+
+    private static double Now() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
     private static (int? Session, double Timestamp, Bitmap? Image) Read(string response, Size expected, long? ticket, Size? output)
     {
@@ -144,10 +154,30 @@ internal sealed class OverlayEditorFrameStream : IDisposable
     }
 }
 
+/// <summary>
+/// Limits animations to 30 images per second (user decision 2026-12-29). A frame that comes too early waits
+/// and is dropped when a newer one arrives, so the last image of an animation still reaches the window.
+/// </summary>
+internal sealed class OverlayEditorFramePacer
+{
+    internal const double PeriodSeconds = 1d / 30;
+    // Windows timers are too coarse for shorter waits; the fixed period keeps the average rate.
+    private const double ToleranceSeconds = .012;
+    private double _due;
+    private long _arrivals;
+
+    internal long Arrive() => ++_arrivals;
+    internal bool IsNewest(long arrival) => arrival == _arrivals;
+    internal double Wait(double now) => _due - now <= ToleranceSeconds ? 0 : _due - now;
+    // A late frame keeps the beat; only a real pause starts a new one.
+    // Frames with new values do not wait, so many of them must not push the next animation frame further and further away.
+    internal void Show(double now) => _due = (now - _due > PeriodSeconds ? now : Math.Min(_due, now + ToleranceSeconds)) + PeriodSeconds;
+}
+
 /// <summary>Binds streamed frames to one finished document revision and keeps their order.</summary>
 internal sealed class OverlayEditorFrameGate
 {
-    // 60 images per second; a fast monitor may offer more than the overlay needs.
+    // Rejects repeated or nearly simultaneous images; OverlayEditorFramePacer sets the rate.
     internal const double MinimumSpacingSeconds = .012;
     private long _generation;
     private bool _open;

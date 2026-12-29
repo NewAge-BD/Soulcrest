@@ -107,6 +107,11 @@ public static class CombatTitlesPresentation
         value is { } number && (unit is "Points" or "Percent")
             ? (number > 0 ? "+" : "") + number.ToString("0.##", Culture(language)) + (unit == "Percent" ? " %" : "") : "—";
 
+    /// <summary>The exact sum, else the proven part as a minimum, so one entry newer than the catalog cannot hide all others.</summary>
+    public static string PassiveTotal(decimal? value, decimal? knownSubtotal, string? unit, string language) =>
+        value is null && knownSubtotal is > 0 && (unit is "Points" or "Percent")
+            ? "≥ " + PassiveValue(knownSubtotal, unit, language) : PassiveValue(value, unit, language);
+
     public static string GradeClass(string? grade) => grade switch
     {
         "Common" => "ct-grade-common", "Rare" => "ct-grade-rare", "Legend" => "ct-grade-legend",

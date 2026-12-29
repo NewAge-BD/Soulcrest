@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Net;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -15,6 +16,7 @@ using Soulcrest.App.Services;
 using Soulcrest.Core.Combat;
 using Soulcrest.Core.Daevanion;
 using Soulcrest.Core.Network;
+using Soulcrest.Core.Pantheon;
 using Soulcrest.Core.Pets;
 using Xunit;
 
@@ -73,6 +75,957 @@ public sealed class CombatWorkspaceViewTests
         Assert.Contains("data-display-stat-value>—</strong>", Row(html, "FrontAttackDamage"));
         Assert.DoesNotContain("workspace-profile", html); Assert.DoesNotContain("FixtureHiddenIdentity", html);
         Assert.DoesNotContain("<input", html);
+    }
+
+    [Theory]
+    [InlineData("de", "Grundwert", "Macht", "Zerstörung", "+6,6 %", "Nicht zugeordnet")]
+    [InlineData("en", "Base value", "Might", "Destruction", "+6.6 %", "Not assigned")]
+    public async Task OpeningAttackShowsHowItsNumbersAddUp(string language, string baseLabel, string might, string destruction,
+        string percent, string other)
+    {
+        await using var fixture = new Fixture(language);
+        var html = System.Net.WebUtility.HtmlDecode(await fixture.Render(snapshot: DemoSnapshot()));
+
+        // 150 + (100 + 140) / 2 + 30 = 300; 60 Might and 66 Destruction are 6 % and 6.6 % of 25 %.
+        var row = Row(html, "Attack");
+        Assert.Contains("data-stat-breakdown=\"Attack\"", row);
+        Assert.Contains("data-breakdown-base=\"300\"", row);
+        Assert.Contains("data-breakdown-total=\"375\"", row);
+        foreach (var text in new[] { baseLabel, might, destruction, percent, other }) Assert.Contains(text, row);
+        Assert.Contains("data-breakdown-increase=\"other\"", row);
+        Assert.DoesNotContain("data-stat-breakdown", Row(html, "BackAttackDamage"));
+    }
+
+    [Theory]
+    [InlineData("de", "Ausrüstung", "Strahlender Streitkolben des Horndrachenkönigs +1,4 %", "+11 %")]
+    [InlineData("en", "Equipment", "Splendent Horned Dragon Lord Mace +1.4 %", "+11 %")]
+    public async Task OpeningAttackNamesTheGearBehindTheRemainder(string language, string gear, string piece, string rest)
+    {
+        await using var fixture = new Fixture(language);
+        var mace = SeasonTwoMace();
+        mace = mace with { Detail = mace.Detail with { SubStats = [new(425, 140)], SoulAdditionalSubStats = [] } };
+        var html = System.Net.WebUtility.HtmlDecode(await fixture.Render(snapshot: DemoSnapshot() with
+        {
+            Equipment = new(new([mace]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture")
+        }));
+
+        var row = Row(html, "Attack");
+        Assert.Contains("data-breakdown-increase=\"Gear\"", row);
+        foreach (var text in new[] { gear, piece, rest }) Assert.Contains(text, row);
+        Assert.Contains("data-breakdown-total=\"375\"", row);
+    }
+
+    [Theory]
+    [InlineData("de", "Zählt nicht zum Combat Score, nur die Skillstufe zählt")]
+    [InlineData("en", "Does not count for the combat score, only the skill level does")]
+    public async Task PassiveSkillSharesAreMarkedAsNotCounting(string language, string note)
+    {
+        var rule = CombatEffectCatalog.Default.PassiveEffects.First(rule => rule.StatId == "DefenseRatio" && rule.HasUnconditionalPassiveChain && rule.ValueAt(1) > 0);
+        await using var fixture = new Fixture(language);
+        var html = System.Net.WebUtility.HtmlDecode(await fixture.Render(snapshot: DemoSnapshot() with
+        {
+            Skills = ImmutableDictionary<int, OwnSkillLevel>.Empty.Add(rule.SkillId, new(rule.SkillId, 1, 1, null)), SkillStatus = NetworkCombatSourceStatus.Complete
+        }));
+        Assert.Contains("data-breakdown-increase=\"PassiveSkill\"", Row(html, "Defense"));
+        Assert.Contains(note, Row(html, "Defense"));
+        Assert.DoesNotContain(note, Row(html, "Attack"));
+    }
+
+    private static double Share(string row, string attribute) =>
+        double.Parse(Regex.Match(row, attribute + ".*?data-breakdown-score=\"(-?\\d+)\"", RegexOptions.Singleline).Groups[1].Value, CultureInfo.InvariantCulture);
+
+    [Theory]
+    [InlineData("de", "Errechneter Combat Score, Unsicherheit ±")]
+    [InlineData("en", "Calculated combat score, uncertainty ±")]
+    public async Task EveryValueAndEachOfItsPartsShowsItsCombatScore(string language, string hint)
+    {
+        var passive = DemoDefensePassive;
+        await using var fixture = new Fixture(language);
+        var snapshot = DemoSnapshot() with
+        {
+            Skills = ImmutableDictionary<int, OwnSkillLevel>.Empty.Add(passive, new(passive, 1, 1, null)), SkillStatus = NetworkCombatSourceStatus.Complete
+        };
+        var html = System.Net.WebUtility.HtmlDecode(await fixture.Render(snapshot: snapshot));
+
+        // Base 300 = 150 + 100 / 2 + 140 / 2 + 30: every flat part has the share of the attack that it makes up.
+        var attack = Row(html, "Attack");
+        Assert.Contains(hint, attack);
+        double max = Share(attack, "data-breakdown-flat=\"WeaponDamage\""), min = Share(attack, "data-breakdown-flat=\"WeaponMinDamage\""),
+            extra = Share(attack, "data-breakdown-flat=\"FixingDamage\""), total = Share(attack, "data-breakdown-total=\"375\"");
+        Assert.InRange(max / total, 50 / 300d - .002, 50 / 300d + .002);
+        Assert.InRange(min / total, 70 / 300d - .002, 70 / 300d + .002);
+        Assert.InRange(extra / total, 30 / 300d - .002, 30 / 300d + .002);
+        Assert.True(Share(attack, "data-breakdown-base=\"300\"") < total);
+        Assert.True(Share(attack, "data-breakdown-increase=\"Might\"") > 0);
+        Assert.Matches("data-stat-score=\"" + total + "\"", attack);
+        Assert.Equal(0, Share(Row(html, "Defense"), "data-breakdown-increase=\"PassiveSkill\""));
+        // Status effect values are rated zero and say so.
+        Assert.Matches("data-stat-score=\"0\" title=\"(Geht nach heutigem Stand nicht|Does not count)", Row(html, "Willpower"));
+    }
+
+    [Theory]
+    [InlineData("wings")]
+    [InlineData("titles")]
+    public async Task CardScoresFollowTheirLabelInsteadOfFloatingOverThePicture(string section)
+    {
+        await using var fixture = new Fixture("en");
+        var html = await fixture.Render(section, CollectionSnapshot(), Factions.Asmodian);
+        foreach (var part in new[] { "ct-card-equipped", "ct-card-owned" })
+            Assert.Matches("class=\"" + part + "\"[^>]*>(<!--.*?-->)*<span class=\"ct-effect-label\"[^>]*>[^<]*</span>(<!--.*?-->|\\s)*<span class=\"cw-score-tag beside", html);
+        var cards = Regex.Matches(html, "<article class=\"ct-title-card.*?</article>", RegexOptions.Singleline);
+        Assert.NotEmpty(cards);
+        Assert.All(cards, card => Assert.DoesNotContain("cw-score-tag effects", card.Value));
+    }
+
+    /// <summary>A collection with every third title and wing of one faction.</summary>
+    private static CharacterCombatSnapshot CollectionSnapshot()
+    {
+        var titles = CombatTitleDisplayCatalog.Default;
+        var estimate = CombatTitleRosterEstimate.Default;
+        var roster = titles.Titles.Keys.Order().Select(id => estimate.Estimate([id], true)).First(result => result.IsEstimated).RosterIds.Order().ToArray();
+        var worn = CombatTitlesPresentation.EffectSlots.ToImmutableDictionary(slot => slot.Key, slot => roster.First(id => titles.Find(id) is { EquippedEffects.Count: > 0 } title
+            && title.EquipCategory == slot.Category && title.Grade == "Unique" && title.EquippedEffects.Any(effect => CombatScoreFormula.Default.Uses(effect.StatId))));
+        var owned = roster.Where((_, index) => index % 3 == 0).Concat(worn.Values).ToImmutableHashSet();
+        var wings = CombatWingDisplayCatalog.Default.Entries.Values.Where(wing => wing.Race == "Dark").OrderBy(wing => wing.Id).ToArray();
+        var ownedWings = wings.Where((_, index) => index % 3 == 0).ToArray();
+        NetworkCombatDomain<T> Known<T>(T value) where T : class => new(value, NetworkCombatSourceStatus.Complete, true, At, 1, "fixture");
+        return DemoSnapshot() with
+        {
+            Titles = Known(new CharacterTitleState(owned, worn)), TitleOwnership = Known(owned),
+            WingOwnership = Known(new CharacterWingOwnership(ownedWings.ToImmutableDictionary(wing => wing.Id, _ => (byte)0))),
+            EquippedWing = Known(new CharacterWingEquipment(ownedWings.First(wing => wing.EquippedEffects!.Any(effect => CombatScoreFormula.Default.Uses(effect.StatId))).Id, 0, null))
+        };
+    }
+
+    private static double Total(string html, string key) =>
+        double.Parse(Regex.Match(html, "data-score-summary-item=\"" + key + "\" data-score-summary-value=\"(-?\\d+)\"").Groups[1].Value, CultureInfo.InvariantCulture);
+
+    [Theory]
+    [InlineData("de", "titles", "Besitzboni fehlender Titel", "fehlen würde")]
+    [InlineData("en", "titles", "Bonuses of missing titles", "would be missing")]
+    [InlineData("de", "achievements", "aus Erfolgen: ", "Besitzboni vorhandener Titel")]
+    [InlineData("en", "achievements", "from achievements: ", "Bonuses of owned titles")]
+    [InlineData("de", "wings", "Besitzboni fehlender Flügel", "Flügel im Katalog")]
+    [InlineData("en", "wings", "Bonuses of missing wings", "wings in the catalog")]
+    public async Task CollectionTabsShowTheCombatScoreOfWornOwnedAndMissingBonuses(string language, string section, string label, string note)
+    {
+        await using var fixture = new Fixture(language);
+        var html = await fixture.Render(section, CollectionSnapshot(), Factions.Asmodian);
+        Assert.Contains(label, html); Assert.Contains(note, html);
+        foreach (var key in new[] { "equipped", "owned", "missing" }) Assert.True(Total(html, key) > 0, key);
+        Assert.Matches("data-score-tag=\"\\d+\"[^>]*>(≈ )?\\+", html);
+
+        var unknown = await fixture.Render(section, CollectionSnapshot() with { NativeStats = NetworkCombatDomain<ImmutableDictionary<ushort, int>>.Unknown }, Factions.Asmodian);
+        Assert.Contains("data-score-summary", unknown);
+        Assert.DoesNotContain("data-score-summary-item", unknown); Assert.DoesNotContain("data-score-tag", unknown);
+    }
+
+    [Fact]
+    public async Task UnknownOwnershipNeverBecomesACombatScore()
+    {
+        await using var fixture = new Fixture("de");
+        foreach (var section in new[] { "titles", "wings", "achievements" })
+        {
+            var html = await fixture.Render(section, DemoSnapshot());
+            foreach (var key in new[] { "equipped", "owned", "missing" }) Assert.Contains("data-score-summary-item=\"" + key + "\" data-score-summary-value=\"\"", html);
+        }
+    }
+
+    [Fact]
+    public void CollectionScoresUseTransmittedUnitsAndCompareWornBonusesWithAnEmptySlot()
+    {
+        var snapshot = DemoSnapshot();
+        var scores = CharacterStatScores.Create(snapshot, CharacterStatSources.Create(snapshot, [], null, null, GenusInsightSnapshot.Empty))!;
+        static CombatTitleDisplayEffect Effect(string id, decimal value, string? unit) => new(id, id, id, value, unit);
+        CombatScoreShare Direct(string id, decimal raw)
+        {
+            var with = new Dictionary<string, decimal>(scores.Counted); with[id] = with.GetValueOrDefault(id) + raw;
+            return CombatScoreFormula.Default.Difference(scores.Counted, with);
+        }
+        Assert.Equal(Direct("PvEAmplifyDamage", 150), scores.Adding([Effect("PvEAmplifyDamage", 1.5m, "Percent")]));
+        Assert.Equal(Direct("SPMax", 12000), scores.Adding([Effect("SPMax", 120, "Points")]));
+        Assert.Equal(Direct("FixingDamage", 7), scores.Adding([Effect("FixingDamage", 7, "Points")]));
+        // The worn bonus itself, measured from an empty slot, is what taking it off costs.
+        CombatTitleDisplayEffect[] worn = [Effect("FixingDamage", 10, "Points")];
+        Assert.Equal(scores.Removing(worn)!.Value.Value, scores.Adding(worn, worn)!.Value.Value, 6);
+        Assert.Equal(new CombatScoreShare(0, 0), scores.Adding([Effect("PvPAddDamage", 10, "Points")]));
+        // Lower mana costs arrive as a negative increase.
+        Assert.Equal(Direct("MPUseIncrease", -150), scores.Adding([Effect("MPUseDecrease", 1.5m, "Percent")]));
+        // Unrated values, unknown amounts and unknown units have no proven contribution.
+        foreach (var none in new[] { Effect("SPRegen", 10, "Points"), Effect("FixingDamage", 10, null), new CombatTitleDisplayEffect("FixingDamage", "a", "a", null, "Points") })
+        { Assert.Null(scores.Adding([none])); Assert.Null(scores.Removing([none])); }
+    }
+
+    /// <summary>Worn gear and cards, all skills at level 10 and one path on a board.</summary>
+    private static CharacterCombatSnapshot SourceSnapshot()
+    {
+        NetworkCombatDomain<T> Known<T>(T value) where T : class => new(value, NetworkCombatSourceStatus.Complete, true, At, 1, "fixture");
+        var mace = ExampleMace() with { Detail = ExampleMace().Detail with { SubSkills = [new(DaevanionCatalog.Default.Skills.First(skill => skill.ClassId == "Cleric" && skill.Kind == DaevanionSkillKind.Active).Id, 1)] } };
+        var chalice = new CharacterEquipmentItem(810160001, ExampleMace().Detail with { EquipSlot = 41, Magicstones = [], SubStats = [], AdditionalSubStats = [], SoulAdditionalSubStats = [], ArcanaMainStats = [new(11, 25)] });
+        return DemoSnapshot() with
+        {
+            Equipment = Known(new CharacterEquipmentState([mace, ExampleEarrings(), chalice])),
+            Skills = DaevanionCatalog.Default.Skills.Where(skill => skill.ClassId == "Cleric").ToImmutableDictionary(skill => skill.Id, skill => new OwnSkillLevel(skill.Id, 10, 8, new(1, 0, 1, 0, 0))),
+            SkillStatus = NetworkCombatSourceStatus.Complete,
+            ActivatedBoards = Known(new CharacterDaevanionState(ImmutableDictionary<int, ImmutableHashSet<int>>.Empty.Add(71,
+                ImmutableHashSet.Create(710113, 710112, 710111, 710110, 710095, 710080, 710065, 710050, 710035))))
+        };
+    }
+    private static CharacterStatScores SourceScores(CharacterCombatSnapshot? snapshot = null)
+    {
+        var own = snapshot ?? SourceSnapshot();
+        return CharacterStatScores.Create(own, CharacterStatSources.Create(own, GearHistory.Equipped(own), null, null, GenusInsightSnapshot.Empty))!;
+    }
+    private static CombatPetsSnapshot ScoredPets() => new()
+    {
+        Status = CombatKnowledgeStatus.Complete, ObservedAt = At,
+        OwnedEffects = [new(new("HPMax", "Points"), "LP", "HP", 1150, 1150, CombatKnowledgeStatus.Complete), new(new("Critical", "Points"), "Kritischer Treffer", "Critical Hit", 78, 78, CombatKnowledgeStatus.Complete),
+            new(new("STR", "Points"), "Macht", "Might", 21, 21, CombatKnowledgeStatus.Complete), new(new("GroundVehicleSpeed", "Points"), "Boden-Tempo (Reittier)", "Mount Ground Move Speed", 90, 90, CombatKnowledgeStatus.Complete)],
+        MissingEffects = [new(new("HPMax", "Points"), "LP", "HP", 350, 350, CombatKnowledgeStatus.Complete), new(new("STR", "Points"), "Macht", "Might", 9, 9, CombatKnowledgeStatus.Complete)],
+        Categories = [new("cogni", 50, 100, 150, 66.7m, CombatKnowledgeStatus.Complete), new("fera", 50, 75, 150, 50, CombatKnowledgeStatus.Complete),
+            new("natura", 50, 60, 150, 40, CombatKnowledgeStatus.Complete), new("varian", 50, 45, 150, 30, CombatKnowledgeStatus.Complete)]
+    };
+    private static GenusInsightSnapshot ScoredGenus()
+    {
+        var catalog = Soulcrest.Core.GenusInsight.GenusInsightCatalog.Default;
+        var slots = Enumerable.Range(1, 9).Select(index =>
+        {
+            var slot = (byte)index;
+            var stat = Soulcrest.Core.GenusInsight.GenusInsightStatOrder.Rows(catalog, "cogni", slot, _ => false, row => row.LabelDe, StringComparer.Ordinal)
+                .Where(row => catalog.Range("cogni", slot, row.StatId, 4) is not null).OrderByDescending(row => CombatScoreFormula.Default.Uses(row.StatId)).Skip(index % 3).First();
+            var range = catalog.Range("cogni", slot, stat.StatId, 4)!;
+            return new GenusInsightSlotView { Slot = slot, StatId = stat.StatId, LabelDe = stat.LabelDe, LabelEn = stat.LabelEn, Unit = stat.Unit, Rank = 4,
+                Value = range.Maximum, Minimum = range.Minimum, Maximum = range.Maximum, IsActivated = true };
+        }).ToArray();
+        return new()
+        {
+            IsCurrent = true, ObservedAt = At, Preset = 1, Boards = [new("cogni", 10, slots)], AppliedEffectsStatus = CombatKnowledgeStatus.Complete,
+            AppliedEffects = slots.GroupBy(slot => slot.StatId!).Select(group => new GenusInsightAppliedEffect(group.Key, group.First().LabelDe, group.First().LabelEn, group.First().Unit!, group.Sum(slot => slot.Value))).ToArray()
+        };
+    }
+    private static PantheonSnapshot ScoredPantheon()
+    {
+        var items = Soulcrest.Core.Pantheon.PantheonCatalog.Default.Items.Where(item => item.IncludesFaction(Factions.Asmodian)).ToArray();
+        var worn = Soulcrest.Core.Pantheon.PantheonCatalog.Default.Slots.GroupBy(slot => slot.Category).SelectMany(group => group.Zip(items.Where(item => item.Category == group.Key && item.IconPath.Length > 0))).ToArray();
+        return new()
+        {
+            SourceKind = PantheonSourceKind.Live, ObservedAt = At, IsOwnershipKnown = true, OwnedIds = items.Where((_, index) => index % 2 == 0).Select(item => item.Id).Concat(worn.Select(pair => pair.Second.Id)).ToImmutableHashSet(),
+            Slots = worn.Select(pair => new PantheonSlotView(pair.First.Id, pair.First.Category, true, pair.Second.Id)).ToArray(), AreEffectsKnown = true,
+            EquippedEffects = worn.SelectMany(pair => pair.Second.Effects).GroupBy(effect => effect.StatId).Select(group => new Soulcrest.Core.Pantheon.PantheonGodEffect(group.Key, group.Sum(effect => effect.Amount))).ToArray()
+        };
+    }
+
+    [Theory]
+    [InlineData("de", "pets", "PetState", "owned", "Vorhandene Petboni")]
+    [InlineData("en", "pets", "PetState", "missing", "Missing Owned Effects")]
+    [InlineData("de", "genus-insight", "GenusState", "applied", "Preset 1")]
+    [InlineData("en", "genus-insight", "GenusState", "applied", "Preset 1")]
+    [InlineData("de", "pantheon", "PantheonState", "equipped", "Ausgerüstete Pantheon-Stücke")]
+    [InlineData("en", "pantheon", "PantheonState", "equipped", "Equipped Pantheon pieces")]
+    public async Task PetsGenusAndPantheonShowTheCombatScoreOfTheirBonuses(string language, string section, string state, string key, string label)
+    {
+        await using var fixture = new Fixture(language);
+        object value = section switch { "pets" => ScoredPets(), "genus-insight" => ScoredGenus(), _ => ScoredPantheon() };
+        await fixture.Render(section, SourceSnapshot(), Factions.Asmodian);
+        var html = await fixture.Show(state, value);
+        Assert.Contains(label, html); Assert.True(Total(html, key) > 0);
+        Assert.Matches("data-score-tag=\"[1-9]\\d*\"", await Pieces(SourceSnapshot()));
+        Assert.DoesNotContain("data-score-tag", await Pieces(SourceSnapshot() with { NativeStats = NetworkCombatDomain<ImmutableDictionary<ushort, int>>.Unknown }));
+
+        // Pantheon starts with its calculator; a source of the Stat Overview opens the collection with the single pieces.
+        async Task<string> Pieces(CharacterCombatSnapshot snapshot)
+        {
+            await fixture.Render(section == "pantheon" ? "stat-overview" : section, snapshot, Factions.Asmodian);
+            var shown = await fixture.Show(state, value);
+            if (section != "pantheon") return shown;
+            await fixture.OpenSource(new(CharacterStatSourceKind.Pantheon, null, 1));
+            shown = await fixture.Html();
+            Assert.Contains("data-pantheon-decor=", shown); Assert.DoesNotContain("data-pantheon-calculator", shown);
+            return shown;
+        }
+    }
+
+    [Fact]
+    public async Task ThePantheonCalculatorShowsTheCombatScoreOfItsCombinationAndTheDifference()
+    {
+        await using var fixture = new Fixture("en");
+        await fixture.Render("pantheon", SourceSnapshot(), Factions.Asmodian);
+        var html = await fixture.Show("PantheonState", ScoredPantheon());
+        Assert.True(Total(html, "best") > 0);
+        // Both ways lead to the same score, apart from the rounding of three shown numbers.
+        Assert.InRange(Total(html, "equipped") + Total(html, "change") - Total(html, "best"), -2, 2);
+        Assert.All(Regex.Matches(html, "<article[^>]*data-pantheon-plan-item=.*?</article>", RegexOptions.Singleline), item => Assert.Contains("data-score-tag=", item.Value));
+
+        html = await fixture.Show("PantheonState", ScoredPantheon() with { AreEffectsKnown = false, EquippedEffects = [] });
+        Assert.Contains("data-score-summary-item=\"best\" data-score-summary-value=\"\"", html);
+        Assert.Contains("data-score-summary-item=\"change\" data-score-summary-value=\"\"", html);
+
+        await fixture.Render("pantheon", SourceSnapshot() with { NativeStats = NetworkCombatDomain<ImmutableDictionary<ushort, int>>.Unknown }, Factions.Asmodian);
+        html = await fixture.Show("PantheonState", ScoredPantheon());
+        Assert.DoesNotContain("data-score-summary-item", html); Assert.DoesNotContain("data-score-tag", html);
+    }
+
+    [Fact]
+    public void TheSamePantheonCombinationChangesNothingAndAWeakerOneLowersTheScore()
+    {
+        var scores = SourceScores(); var worn = ScoredPantheon().EquippedEffects;
+        var same = worn.ToDictionary(effect => effect.StatId, effect => effect.Amount);
+        Assert.Equal(new CombatScoreShare(0, 0), PantheonCalculator.Compare(scores, same, worn).Change);
+        Assert.True(PantheonCalculator.Compare(scores, same.ToDictionary(pair => pair.Key, _ => 0), worn).Change!.Value.Value < 0);
+    }
+
+    public sealed class CountedGearValues : GearValues
+    {
+        public int Renders { get; private set; }
+        [Parameter] public Action<CountedGearValues>? Captured { get; set; }
+        public void Toggle(GearLevels.Kind kind) { ToggleSteps(kind); StateHasChanged(); }
+        public void Redraw() => StateHasChanged();
+        public Task Next(CharacterStatScores scores, CharacterEquipmentItem item)
+        {
+            Scores = scores; // Cascaded by the page.
+            return SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?> { ["Item"] = item, ["Captured"] = Captured }));
+        }
+        protected override void OnInitialized() => Captured?.Invoke(this);
+        protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder) { Renders++; base.BuildRenderTree(builder); }
+    }
+
+    [Fact]
+    public async Task APieceIsOnlyDrawnAgainForNewValuesAndItsLevelsOnlyWhileTheyAreOpen()
+    {
+        var services = new ServiceCollection(); services.AddLogging();
+        await using var provider = services.BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            CountedGearValues? view = null;
+            var (mace, scores) = (GearHistory.Equipped(SourceSnapshot())[0], SourceScores());
+            var root = await renderer.RenderComponentAsync<CountedGearValues>(ParameterView.FromDictionary(new Dictionary<string, object?>
+                { ["Item"] = mace, ["Captured"] = (Action<CountedGearValues>)(shown => view = shown) }));
+            await view!.Next(scores, mace);
+            var drawn = view.Renders;
+            // In combat the page around it is drawn many times a second with the same values.
+            for (var i = 0; i < 20; i++) { view.Redraw(); await view.Next(scores, mace with { }); }
+            Assert.Equal(drawn, view.Renders);
+            Assert.DoesNotContain("data-gear-step=\"", root.ToHtmlString());
+            view.Toggle(GearLevels.Kind.Enchant);
+            Assert.Equal(15, Regex.Count(root.ToHtmlString(), "data-gear-step=\""));
+            Assert.Contains("data-score-tag", root.ToHtmlString());
+            view.Toggle(GearLevels.Kind.Enchant);
+            Assert.DoesNotContain("data-gear-step=\"", root.ToHtmlString());
+            drawn = view.Renders;
+            await view.Next(SourceScores(), mace);
+            Assert.Equal(drawn + 1, view.Renders);
+        });
+    }
+
+    [Theory]
+    [InlineData("gear")]
+    [InlineData("titles")]
+    public async Task TheOtherTabsRestBetweenTwoUpdatesToo(string section)
+    {
+        await using var fixture = new Fixture("en", withPetProgress: true);
+        fixture.Publish(1200, 1);
+        await fixture.Render(section);
+        fixture.Publish(1201, 2);
+        await fixture.ShownSequence(2);
+        var before = fixture.View!.RenderRequests;
+        var watch = System.Diagnostics.Stopwatch.StartNew(); var sequence = 2;
+        while (watch.ElapsedMilliseconds < 1200) { fixture.Publish(1200 + sequence, ++sequence); await Task.Delay(5); }
+        Assert.InRange(fixture.View.RenderRequests - before, 1, 6);
+        await fixture.ShownSequence(sequence);
+    }
+
+    [Fact]
+    public async Task GearArcanaAndBoardsShowTheCombatScoreOnlyForTheOwnClass()
+    {
+        await using var fixture = new Fixture("de");
+        fixture.Arcana.Select("Cleric", null);
+        var gear = await fixture.Render("gear", SourceSnapshot());
+        Assert.Contains("data-gear-part=\"base\"", gear); Assert.Contains("data-gear-part=\"stones\"", gear); Assert.Contains("data-gear-steps=\"enchant\"", gear); Assert.DoesNotContain("data-gear-step=\"", gear); Assert.Contains("2 Teile, ohne Arcana", gear);
+        Assert.Equal(Math.Round(SourceScores().Gear(GearHistory.Equipped(SourceSnapshot()))!.Value.Value), Total(gear, "gear"));
+        var arcana = await fixture.Choose("arcana");
+        foreach (var key in new[] { "all", "god", "skills" }) Assert.True(Total(arcana, key) > 0, key);
+        Assert.Contains("data-set-effects-unrated", arcana);
+        var boards = await fixture.Choose("daevanion");
+        Assert.True(Total(boards, "active") > 0); Assert.Contains("data-node-score", boards);
+
+        fixture.Arcana.Select("Fighter", null);
+        foreach (var section in new[] { "gear", "arcana", "daevanion" })
+        {
+            var other = await fixture.Choose(section);
+            Assert.Contains("data-score-other-class", other); Assert.DoesNotContain("data-score-tag", other);
+        }
+    }
+
+    [Fact]
+    public async Task SkillPlannerAddsUpTheSkillsWithoutAnyStatValues()
+    {
+        await using var fixture = new Fixture("de");
+        var html = await fixture.Render("skill-planner", DemoSnapshot() with { NativeStats = NetworkCombatDomain<ImmutableDictionary<ushort, int>>.Unknown });
+        foreach (var key in new[] { "active", "passive", "stigma" }) Assert.Contains("data-score-summary-item=\"" + key + "\" data-score-summary-value=\"", html);
+        Assert.Contains("Skills im Plan", html);
+    }
+
+    [Fact]
+    public void AWholePieceCountsBaseStonesRollsAndSkillLevelsAndStaysUnknownWithoutOneOfThem()
+    {
+        var snapshot = SourceSnapshot();
+        var scores = SourceScores();
+        var mace = GearHistory.Equipped(snapshot)[0];
+        var rolls = GearPresentation.Rolls(mace.Detail).ToArray();
+        Assert.All(rolls, roll => Assert.NotNull(scores.Roll(roll)));
+        var parts = scores.Base(mace)!.Value.Value + rolls.Sum(roll => scores.Roll(roll)!.Value.Value) + mace.Detail.Magicstones.Sum(stone => scores.Stone(stone)?.Value ?? 0);
+        // The shares overlap, so the whole is close to its parts but not equal.
+        Assert.InRange(scores.Gear(mace)!.Value.Value / parts, 0.8, 1.2);
+        Assert.Equal(CombatScoreWeights.SkillStepOrEstimate(DaevanionSkillKind.Active, 10)!.Value.Score, scores.Roll(rolls.Single(roll => roll.Skill > 0))!.Value.Value);
+
+        Assert.Null(scores.Gear(mace with { ItemId = 110729999 }));
+        Assert.Null(SourceScores(snapshot with { SkillStatus = NetworkCombatSourceStatus.Unknown }).Gear(mace));
+    }
+
+    [Fact]
+    public void GodAttributesFollowTheirCurveAndNodesAreRatedAlikeWhetherActiveOrNot()
+    {
+        var scores = SourceScores();
+        // One point of Destruction raises attack by 0.1 percent.
+        var direct = new Dictionary<string, decimal>(scores.Counted);
+        foreach (var effect in CombatEffectCatalog.Default.GetPrimaryLevel("Destruction", GodValues.First(god => god.Id == "Destruction").Value + 1)!.Effects) direct[effect.StatId] = direct.GetValueOrDefault(effect.StatId) + effect.RawValue;
+        foreach (var effect in CombatEffectCatalog.Default.GetPrimaryLevel("Destruction", GodValues.First(god => god.Id == "Destruction").Value)!.Effects) direct[effect.StatId] -= effect.RawValue;
+        Assert.Equal(CombatScoreFormula.Default.Difference(scores.Counted, direct).Value, scores.Adding([("Destruction", 1m)])!.Value.Value, 6);
+
+        var nodes = DaevanionCatalog.Default.Boards.Where(board => board.ClassId == "Cleric").SelectMany(board => board.Nodes).ToArray();
+        DaevanionNode Single(string stat, string amount) => nodes.First(node => node.Effects is [{ } only] && only.StatId == stat && only.Amount == amount);
+        // A node shows percent, the formula counts hundredths of a percent.
+        Assert.Equal(scores.Adding([("CombatSpeed", 150m)])!.Value.Value, scores.Nodes([Single("CombatSpeed", "1.5")])!.Value.Value, 0.01);
+        Assert.Equal(scores.Adding([("HPMax", 100m)])!.Value.Value, scores.Nodes([Single("HPMax", "100")])!.Value.Value, 0.5);
+
+        var active = nodes.First(node => node.Id == 710065);
+        var twin = nodes.First(node => node.Id != active.Id && node.Effects.Select(e => (e.StatId, e.SkillId, e.Amount, e.LevelIncrement)).SequenceEqual(active.Effects.Select(e => (e.StatId, e.SkillId, e.Amount, e.LevelIncrement))));
+        Assert.InRange(scores.Nodes([active])!.Value.Value / scores.Nodes([twin])!.Value.Value, 0.97, 1.03);
+        // PvP values are rated zero.
+        Assert.Equal(new CombatScoreShare(0, 0), scores.Nodes([Single("PvPAddDamage", "3")]));
+    }
+
+    [Fact]
+    public void APieceSplitsIntoBaseLevelsAndStarsThatAddUp()
+    {
+        var scores = SourceScores();
+        var mace = GearHistory.Equipped(SourceSnapshot())[0];
+        var parts = GearLevels.Of(mace, scores);
+        Assert.Equal([GearLevels.Kind.Base, GearLevels.Kind.Enchant, GearLevels.Kind.Star], parts.Select(part => part.Kind));
+        Assert.Equal(scores.Base(mace)!.Value.Value, parts.Sum(part => part.Share!.Value.Value), 3);
+        Assert.Equal(["368–473", "100", "50", "50"], parts[0].Values.Select(value => value.Text));
+        Assert.Equal(["+174"], parts[1].Values.Select(value => value.Text));
+        Assert.Equal(["+73", "+5%"], parts[2].Values.Select(value => value.Text));
+        Assert.Equal((15, 15, 5, 5), (parts[1].Reached, parts[1].Steps.Count, parts[2].Reached, parts[2].Steps.Count));
+        foreach (var part in parts.Skip(1))
+        {
+            Assert.Equal(part.Share!.Value.Value, part.Steps.Sum(step => step.Share!.Value.Value), 3);
+            Assert.All(part.Steps, step => Assert.True(step.Reached && step.Share!.Value.Value > 0));
+        }
+
+        // A piece at +12 lists what the missing levels would add; its earlier parts stay the same kind of sum.
+        var lower = mace with { Detail = mace.Detail with { EnchantLevel = 12 } };
+        var open = GearLevels.Of(lower, scores);
+        Assert.Equal((12, 0), (open[1].Reached, open[2].Reached));
+        Assert.Equal([13, 14, 15], open[1].Steps.Where(step => !step.Reached).Select(step => step.Level));
+        Assert.All(open[2].Steps, step => Assert.True(!step.Reached && step.Share!.Value.Value > 0));
+        Assert.Empty(open[2].Values);
+
+        Assert.All(GearLevels.Of(mace, null).SelectMany(part => part.Values), value => Assert.Null(value.Share));
+        // The values of a step belong to the item, not to a character: they are put together once and then only read.
+        Assert.Same(parts[1].Steps[3].Text, GearLevels.Of(mace, null)[1].Steps[3].Text);
+        Assert.Same(GearStats.Default.Fixed(mace), GearStats.Default.Fixed(mace.ItemId, mace.Detail.EnchantLevel));
+        Assert.Empty(GearLevels.Of(mace with { ItemId = 110729999 }, scores));
+        Assert.Equal(scores.Removing(mace.Detail.Magicstones.Select(stone => (CharacterStatScores.NameOf(stone.StatType)!, (decimal)GearStats.Default.Stone(stone, CharacterStatScores.NameOf(stone.StatType)!)!.Value)))!.Value.Value,
+            scores.Stones(mace)!.Value.Value, 6);
+        Assert.Null(scores.Stones(mace with { Detail = mace.Detail with { Magicstones = [new(1, 128, 2)] } }));
+    }
+
+    [Theory]
+    [InlineData(210320011, 17, "+17 ", 0)]
+    [InlineData(210320011, 22, "+20 ", 2)]
+    [InlineData(110730105, 17, "+15 ", 2)]
+    public async Task HeadingCountsStarsOnlyAfterTheLastLevelOfTheItem(int itemId, byte level, string prefix, int stars)
+    {
+        await using var fixture = new Fixture("en");
+        var source = ExampleMace();
+        var html = await fixture.Render("gear", DemoSnapshot() with
+        {
+            Equipment = new(new([source with { ItemId = itemId, Detail = source.Detail with { EnchantLevel = level, EquipSlot = (byte)(itemId < 200000000 ? 1 : 3) } }]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture")
+        });
+        Assert.Contains(prefix, WebUtility.HtmlDecode(Regex.Match(html, "<div class=\"sg-head[^>]*data-item-level=\"[0-9]+\"[^>]*>\\s*<strong[^>]*>([^<]*)<").Groups[1].Value));
+        Assert.Equal(stars, Regex.Matches(html, "<i class=\"filled\"").Count);
+    }
+
+    [Fact]
+    public async Task MainStatsAndGodAttributesNameTheirSourcesAndTheirEffects()
+    {
+        var snapshot = SourceSnapshot();
+        var sources = CharacterStatSources.Create(snapshot, GearHistory.Equipped(snapshot), null, null, GenusInsightSnapshot.Empty) with { Pets = ScoredPets(), Pantheon = ScoredPantheon() };
+        Assert.Equal([(CharacterStatSourceKind.Gear, 32m), (CharacterStatSourceKind.Pets, 21m)], sources.Points("STR", 1).Select(source => (source.Kind, source.Percent)));
+        Assert.Contains(sources.Points("Time", 11), source => source is { Kind: CharacterStatSourceKind.Arcana, Percent: 25 });
+        // The cards on screen win over the remembered ones.
+        Assert.Equal(25, (sources with { SavedArcana = [("Time", 40)] }).Points("Time", 11).Where(source => source.Kind == CharacterStatSourceKind.Arcana).Sum(source => source.Percent));
+        Assert.Equal(40, (sources with { Snapshot = CharacterCombatSnapshot.Empty, SavedArcana = [("Time", 40)] }).Points("Time", 11).Where(source => source.Kind == CharacterStatSourceKind.Arcana).Sum(source => source.Percent));
+
+        await using var fixture = new Fixture("en");
+        await fixture.Render(snapshot: snapshot);
+        await fixture.Show("PetState", ScoredPets());
+        var html = await fixture.Markup();
+        var might = Row(html, "Might");
+        foreach (var part in new[] { "Gear", "Pets" }) Assert.Contains("data-attribute-source=\"" + part + "\"", might);
+        Assert.Contains("data-attribute-effect=\"DamageRatio\"", might); Assert.Contains("Splendent Ebony Dragon Lord Mace +32", WebUtility.HtmlDecode(might));
+        Assert.Contains("data-attribute-source=\"base\"", Row(html, "Justice")); Assert.DoesNotContain("data-attribute-source=\"base\"", might);
+        // The same gain the Attack row lists for Might.
+        string Cell(string row, string marker) => Regex.Match(row, marker + ".*?</tr>", RegexOptions.Singleline).Value;
+        var gain = Regex.Match(Cell(might, "data-attribute-effect=\"DamageRatio\""), "<td>([^<]+)</td><td class=\"score\"").Groups[1].Value;
+        Assert.NotEqual("", gain); Assert.Contains("<td>" + gain + "</td>", Cell(Row(html, "Attack"), "data-breakdown-increase=\"Might\""));
+        foreach (var effect in new[] { "CombatSpeed", "HardHitResist" }) Assert.Contains("data-attribute-effect=\"" + effect + "\"", Row(html, "Time"));
+        Assert.DoesNotContain("data-attribute-breakdown", Row(html, "Attack"));
+    }
+
+    [Fact]
+    public void AnUnknownDecorationHidesOnlyItsOwnPoints()
+    {
+        var pantheon = ScoredPantheon();
+        var time = PantheonCatalog.Default.Items.First(item => item.EffectAmount("Time") > 0);
+        var partly = pantheon with { AreEffectsKnown = false, EquippedEffects = [], Slots = [new(1, time.Category, true, time.Id), new(5, PantheonDecorCategory.Artwork, false, null)] };
+        var sources = CharacterStatSources.Empty with { Pantheon = partly };
+        Assert.Equal([(CharacterStatSourceKind.Pantheon, (int?)time.Id, (decimal)time.EffectAmount("Time"))], sources.Points("Time", 11).Select(source => (source.Kind, source.Id, source.Percent)));
+    }
+
+    [Fact]
+    public async Task ShownOriginsAddUpToTheirFlatPartIncludingHalvedWeaponDamage()
+    {
+        await using var fixture = new Fixture("en");
+        await fixture.Render(snapshot: SourceSnapshot());
+        var attack = Row(WebUtility.HtmlDecode(await fixture.Markup()), "Attack");
+        static decimal Shown(string row) => decimal.Parse(Regex.Replace(Regex.Matches(row, "<td[^>]*>(.*?)</td>", RegexOptions.Singleline)[1].Groups[1].Value.Replace('−', '-'), "[^0-9.-]", ""), CultureInfo.InvariantCulture);
+        var checkedParts = new List<string>();
+        string? part = null; decimal expected = 0, sum = 0; var origins = 0;
+        void Close() { if (part is not null && origins > 0) { Assert.InRange(sum - expected, -0.1m, 0.1m); checkedParts.Add(part); } }
+        foreach (Match match in Regex.Matches(attack, "<tr[^>]*data-breakdown-(flat|origin|base)=\"([^\"]*)\"[^>]*>.*?</tr>", RegexOptions.Singleline))
+        {
+            if (match.Groups[1].Value == "origin") { sum += Shown(match.Value); origins++; continue; }
+            Close(); part = match.Groups[1].Value == "flat" ? match.Groups[2].Value : null; expected = part is null ? 0 : Shown(match.Value); sum = 0; origins = 0;
+        }
+        Close();
+        Assert.Contains("WeaponDamage", checkedParts);
+    }
+
+    [Fact]
+    public void EverySourceExceptLevelAndFixedValuesHasAnExistingTab()
+    {
+        foreach (var kind in Enum.GetValues<CharacterStatSourceKind>())
+        {
+            var section = CombatWorkspaceCatalog.SectionOf(kind);
+            if (kind is CharacterStatSourceKind.Level or CharacterStatSourceKind.Base) Assert.Null(section);
+            else Assert.Contains(CombatWorkspaceCatalog.Sections, item => item.Id == section);
+        }
+        Assert.Null(CombatWorkspaceCatalog.SectionOf(null));
+    }
+
+    [Fact]
+    public async Task ShownSourcesLinkToTheirTabAndOpenTheClickedTitleOrBoard()
+    {
+        await using var fixture = new Fixture("en");
+        await fixture.Render(snapshot: SourceSnapshot());
+        await fixture.Show("PetState", ScoredPets());
+        var html = WebUtility.HtmlDecode(await fixture.Markup());
+        Assert.Matches("data-breakdown-origin=\"Pets\"[^>]*><th[^>]*><button[^>]*data-source-link=\"pets\"", Row(html, "HPMax"));
+        Assert.DoesNotMatch("data-(breakdown-origin|breakdown-increase|attribute-source)=\"(other|Level|Base|base)\"[^>]*><th[^>]*>\\s*<button", html);
+
+        await fixture.OpenSource(new(CharacterStatSourceKind.Pets, null, 0));
+        Assert.Equal("pets", fixture.ChangedSections[^1]);
+        var title = CombatTitleDisplayCatalog.Default.Titles.Keys.Min();
+        await fixture.OpenSource(new(CharacterStatSourceKind.OwnedTitle, title, 1));
+        Assert.Equal("titles", fixture.ChangedSections[^1]);
+        Assert.Equal(title, fixture.Field("_selectedTitleId"));
+        var board = DaevanionCatalog.Default.Boards.Last(item => item.ClassId == "Cleric");
+        await fixture.OpenSource(new(CharacterStatSourceKind.Daevanion, board.Id, 1));
+        Assert.Equal("daevanion", fixture.ChangedSections[^1]);
+        Assert.Equal(board.FamilyId, fixture.Field("_boardFamily"));
+        await fixture.OpenSource(new(CharacterStatSourceKind.Pantheon, null, 1));
+        Assert.Equal("pantheon", fixture.ChangedSections[^1]);
+        Assert.Equal(true, fixture.Field("_fromSource"));
+        await fixture.Choose("pantheon");
+        Assert.Equal(false, fixture.Field("_fromSource"));
+        // The tab bar still opens the planner, not the board of an earlier click.
+        await fixture.Choose("daevanion");
+        Assert.Null(fixture.Field("_boardFamily"));
+        var visits = fixture.ChangedSections.Count;
+        await fixture.OpenSource(new(CharacterStatSourceKind.Level, null, 1));
+        Assert.Equal(visits, fixture.ChangedSections.Count);
+    }
+
+    [Fact]
+    public async Task EveryPlainValueNamesItsSourcesOrSaysThatNoneIsKnown()
+    {
+        await using var fixture = new Fixture("en");
+        await fixture.Render(snapshot: SourceSnapshot());
+        await fixture.Show("PetState", ScoredPets());
+        var html = WebUtility.HtmlDecode(await fixture.Markup());
+        Assert.Contains("data-breakdown-origin=\"Pets\"", Row(html, "HPMax"));
+        Assert.All(RowIds(html).Select(id => Row(html, id)).Where(row => Regex.IsMatch(row, "data-display-value=\"-?[0-9.]*[1-9][0-9.]*\"")),
+            row => Assert.Matches("data-stat-breakdown|data-attribute-breakdown|data-breakdown-unknown", row));
+    }
+
+    [Fact]
+    public async Task ASingleBoardShowsTheCombatScoreInItsLegendOnlyWithScores()
+    {
+        await using var fixture = new Fixture("de");
+        fixture.Arcana.Select("Cleric", null);
+        await fixture.Render("daevanion", SourceSnapshot());
+        Assert.DoesNotContain("data-score-tag", await fixture.OpenBoard(SourceSnapshot(), "nezekan"));
+        var html = await fixture.OpenBoard(SourceSnapshot(), "nezekan", SourceScores());
+        Assert.Contains("data-score-tag", html);
+        Assert.Matches("[0-9] CP", html);
+    }
+
+    [Fact]
+    public void UnassignedPercentagesSuchAsBuffsDoNotCountOnceEverySourceIsKnown()
+    {
+        const ushort amplify = 425;
+        var stat = CombatScoreFormula.Default.NameOf(amplify)!;
+        var start = DemoSnapshot().NativeStats.Value![amplify];
+        var plain = WithStats();
+        var buffed = WithStats((amplify, start + 1000));
+        Assert.Equal(KnownScores(plain).Counted[stat], KnownScores(buffed).Counted[stat]);
+        // As soon as one possible source was not read, the same part may belong to it and the transmitted value stays.
+        var genus = Soulcrest.Core.GenusInsight.GenusInsightCatalog.Default.FindStat(stat) is not null;
+        Assert.Equal(genus ? start + 1000 : KnownScores(plain).Counted[stat], KnownScores(buffed, sources => sources with { Genus = GenusInsightSnapshot.Empty }).Counted[stat]);
+        foreach (var open in new[]
+        {
+            buffed with { Titles = NetworkCombatDomain<CharacterTitleState>.Unknown }, buffed with { EquippedWing = NetworkCombatDomain<CharacterWingEquipment>.Unknown },
+            buffed with { TitleOwnership = NetworkCombatDomain<ImmutableHashSet<int>>.Unknown }, buffed with { WingOwnership = NetworkCombatDomain<CharacterWingOwnership>.Unknown }
+        })
+        {
+            var scores = KnownScores(open);
+            Assert.Equal(start + 1000, scores.Counted[stat]);
+        }
+    }
+
+    [Fact]
+    public void AMissingGenusPetOrPantheonSourceKeepsExactlyTheStatsItCanGive()
+    {
+        var genus = Soulcrest.Core.GenusInsight.GenusInsightCatalog.Default.Stats.Keys.First(id => CombatScoreFormula.Default.Uses(id));
+        var known = KnownSources(WithStats());
+        Assert.True(known.AreSourcesKnown(genus));
+        Assert.False((known with { Genus = GenusInsightSnapshot.Empty }).AreSourcesKnown(genus));
+        Assert.True((known with { Genus = GenusInsightSnapshot.Empty }).AreSourcesKnown("HpPotionRate"));
+        Assert.True(known.AreSourcesKnown("HPMax"));
+        Assert.False((known with { Pets = CombatPetsSnapshot.Empty }).AreSourcesKnown("HPMax"));
+        Assert.True(known.AreSourcesKnown("Time"));
+        Assert.False((known with { Pantheon = PantheonSnapshot.Empty }).AreSourcesKnown("Time"));
+    }
+
+    [Fact]
+    public void ABoardTheGameDidNotListIsOnlyKnownWhenItsPointsAreAccountedFor()
+    {
+        NetworkCombatDomain<T> Partial<T>(T value) where T : class => new(value, NetworkCombatSourceStatus.Partial, true, At, 1, "fixture");
+        var all = WithStats();
+        var boards = DaevanionPoints.BoardsOf("Cleric", 1);
+        var stat = DaevanionCatalog.Default.Boards.Single(board => board.Id == boards[0]).Nodes.SelectMany(node => node.Effects).First(effect => effect.Kind == DaevanionEffectKind.StatBonus).StatId!;
+        var listed = all.ActivatedBoards.Value!.Boards.Remove(boards[0]);
+        var partial = all with { ActivatedBoards = Partial(new CharacterDaevanionState(listed)) };
+        Assert.True(KnownSources(all).AreSourcesKnown(stat));
+        Assert.False(KnownSources(partial).AreSourcesKnown(stat));
+        CharacterDaevanionPointState Points(ushort used) => new(ImmutableDictionary<byte, ushort>.Empty.Add(1, used), ImmutableDictionary<byte, ushort>.Empty);
+        Assert.False(KnownSources(partial with { NativePoints = Partial(Points(5)) }).AreSourcesKnown(stat));
+        Assert.True(KnownSources(partial with { NativePoints = Partial(Points(0)) }).AreSourcesKnown(stat));
+    }
+
+    private static CharacterStatSources KnownSources(CharacterCombatSnapshot own) =>
+        CharacterStatSources.Create(own, GearHistory.Equipped(own), null, null, new GenusInsightSnapshot { AppliedEffectsStatus = CombatKnowledgeStatus.Complete })
+            with { Pets = ScoredPets(), Pantheon = new PantheonSnapshot { AreEffectsKnown = true } };
+    private static CharacterStatScores KnownScores(CharacterCombatSnapshot own, Func<CharacterStatSources, CharacterStatSources>? change = null) =>
+        CharacterStatScores.Create(own, change is null ? KnownSources(own) : change(KnownSources(own)))!;
+
+    /// <summary>The demo character with changed transmitted values and every worn source read, but empty.</summary>
+    private static CharacterCombatSnapshot WithStats(params (ushort Id, int Raw)[] changes)
+    {
+        NetworkCombatDomain<T> Known<T>(T value) where T : class => new(value, NetworkCombatSourceStatus.Complete, true, At, 1, "fixture");
+        var snapshot = DemoSnapshot();
+        var raw = changes.Aggregate(snapshot.NativeStats.Value!, (values, change) => values.SetItem(change.Id, change.Raw));
+        return snapshot with
+        {
+            NativeStats = snapshot.NativeStats with { Value = raw },
+            DisplayStats = CharacterDisplayStatProjection.Evaluate(new()
+            {
+                ClientBuild = 26262663, ClassId = "Cleric", Generation = 7,
+                NativeStats = new(raw, CombatKnowledgeStatus.Complete, true, 7, At, "own-full-stat-list")
+            }),
+            Titles = Known(new CharacterTitleState([], ImmutableDictionary<byte, int>.Empty)),
+            EquippedWing = Known(new CharacterWingEquipment(0, 0, null)),
+            TitleOwnership = Known(ImmutableHashSet<int>.Empty), WingOwnership = Known(new CharacterWingOwnership(ImmutableDictionary<int, byte>.Empty)),
+            ActivatedBoards = Known(new CharacterDaevanionState(Enumerable.Range(1, 4).SelectMany(type => DaevanionPoints.BoardsOf("Cleric", (byte)type))
+                .ToImmutableDictionary(board => board, _ => ImmutableHashSet<int>.Empty)))
+        };
+    }
+
+    private static ushort NativeId(string stat) => (ushort)Enumerable.Range(1, 1000).First(id => CombatScoreFormula.Default.NameOf((ushort)id) == stat);
+
+    [Fact]
+    public void APercentageWithoutAnySourceDoesNotCountOnceAllWornSourcesAreKnown()
+    {
+        var potion = NativeId("HpPotionRate");
+        var known = WithStats((potion, 1000));
+        Assert.Equal(0, SourceScores(known).Counted["HpPotionRate"]);
+        // Titles that were not read may be the source, so nothing is claimed about the value.
+        Assert.Equal(1000, SourceScores(known with { Titles = NetworkCombatDomain<CharacterTitleState>.Unknown }).Counted["HpPotionRate"]);
+        Assert.Equal(1000, SourceScores(known with { IsFresh = false }).Counted["HpPotionRate"]);
+    }
+
+    [Fact]
+    public void AStaminaPassiveIsTakenOffInTheTransmittedUnit()
+    {
+        const int skill = 14730000;
+        var snapshot = WithStats((NativeId("SPMax"), 13000)) with
+        {
+            Skills = ImmutableDictionary<int, OwnSkillLevel>.Empty.Add(skill, new(skill, 2, 2, null)), SkillStatus = NetworkCombatSourceStatus.Complete
+        };
+        var points = CombatEffectCatalog.Default.PassiveEffects.First(rule => rule.SkillId == skill && rule.StatId == "SPMax").ValueAt(2)!.Value;
+        Assert.Equal(30, points);
+        Assert.Equal(13000 - 3000, SourceScores(snapshot).Counted["SPMax"]);
+    }
+
+    [Fact]
+    public async Task NothingMissingIsZeroInsteadOfUnknown()
+    {
+        var scores = SourceScores();
+        Assert.Equal(new CombatScoreShare(0, 0), scores.Adding(Array.Empty<CombatTitleDisplayEffect>()));
+        Assert.Equal(new CombatScoreShare(0, 0), scores.Removing([("HPMax", 0m)]));
+        Assert.Null(scores.Adding([("SPRegen", 10m)]));
+        Assert.Null(scores.Stone(new(1, 128, 2)));
+
+        await using var fixture = new Fixture("de");
+        await fixture.Render("pets", SourceSnapshot(), Factions.Asmodian);
+        var pets = ScoredPets();
+        var html = await fixture.Show("PetState", pets with { MissingEffects = [.. pets.MissingEffects.Select(effect => effect with { Value = 0, KnownSubtotal = 0 })] });
+        Assert.Matches("data-score-summary-item=\"missing\" data-score-summary-value=\"0\".*?title=\"Ändert den Combat Score zurzeit nicht\"[^>]*>0 CP", html.ReplaceLineEndings(" "));
+        html = await fixture.Show("PetState", CombatPetsSnapshot.Empty);
+        Assert.Contains("data-score-summary-item=\"missing\" data-score-summary-value=\"\"", html);
+    }
+
+    [Fact]
+    public async Task ScoresFollowChangedPetsPantheonAndArcana()
+    {
+        await using var fixture = new Fixture("en");
+        await fixture.Render("pets", SourceSnapshot(), Factions.Asmodian);
+        CharacterStatScores Scores() => (CharacterStatScores)typeof(CombatScoreWorkspaceView).GetProperty("Scores", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(fixture.View)!;
+        var before = Scores();
+        Assert.Same(before, Scores());
+        var pets = ScoredPets();
+        await fixture.Show("PetState", pets);
+        Assert.Same(pets, Scores().Sources.Pets);
+        var pantheon = ScoredPantheon();
+        await fixture.Show("PantheonState", pantheon);
+        Assert.Same(pantheon, Scores().Sources.Pantheon);
+        before = Scores();
+        Assert.Same(before, Scores());
+        var card = Enum.GetValues<ArcanaCard>()[0];
+        fixture.WornSets = new() { [card] = ArcanaSet.For(card)[0].Id };
+        Assert.NotSame(before, Scores());
+        Assert.NotEmpty(Scores().Sources.SavedArcana);
+    }
+
+    [Fact]
+    public async Task TheStatOverviewCalculatesOnlyAgainForNewValues()
+    {
+        await using var fixture = new Fixture("en");
+        var snapshot = SourceSnapshot(); var sources = CharacterStatSources.Create(snapshot, GearHistory.Equipped(snapshot), null, null, GenusInsightSnapshot.Empty);
+        var host = await fixture.RenderCountedOverview(snapshot, sources);
+        var rows = host.Overview!.Rows;
+        await fixture.Block(() => host.Again());
+        var builds = host.Overview.Builds;
+        for (var i = 0; i < 5; i++) await fixture.Block(() => host.Again());
+        Assert.Same(rows, host.Overview.Rows); Assert.Equal(builds, host.Overview.Builds);
+        await fixture.Block(() => host.Again(sources: sources with { Pets = ScoredPets() }));
+        Assert.Equal(builds + 1, host.Overview.Builds);
+        await fixture.Block(() => host.Again(snapshot with { CurrentCombatScore = 1 }));
+        Assert.Equal(builds + 2, host.Overview.Builds);
+        await fixture.Block(() => { UiText.Language = "de"; host.Again(); });
+        Assert.Equal(builds + 3, host.Overview.Builds);
+    }
+
+    [Fact]
+    public async Task RenderingThePageAgainKeepsTheStatSources()
+    {
+        await using var fixture = new Fixture("en");
+        await fixture.Render(snapshot: SourceSnapshot());
+        object Sources() => typeof(CombatScoreWorkspaceView).GetProperty("StatSources", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(fixture.View)!;
+        var before = Sources();
+        await fixture.SetFaction(Factions.Asmodian);
+        Assert.Same(before, Sources());
+        await fixture.Show("PetState", ScoredPets());
+        Assert.NotSame(before, Sources());
+    }
+
+    [Fact]
+    public async Task CharacterChangesDoNotPileUpWhileThePageIsBusy()
+    {
+        await using var fixture = new Fixture("en");
+        fixture.Publish(1200, 1);
+        await fixture.Render();
+        using var busy = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        var blocked = Task.Run(() => fixture.Block(() => { busy.Set(); release.Wait(TimeSpan.FromSeconds(30)); }));
+        Assert.True(busy.Wait(TimeSpan.FromSeconds(30)));
+        var before = fixture.View!.RenderRequests;
+        for (var i = 0; i < 50; i++) fixture.Publish(1300 + i, 2 + i);
+        release.Set();
+        await blocked;
+        await fixture.ShownSequence(51);
+        // One waiting refresh, plus one for a projection that finishes later.
+        Assert.InRange(fixture.View.RenderRequests - before, 1, 3);
+    }
+
+    [Fact]
+    public async Task EverySourceSharesOneWaitingUpdateAndTheOverviewRests()
+    {
+        await using var fixture = new Fixture("en", withPetProgress: true);
+        fixture.Publish(1200, 1);
+        await fixture.Render();
+        fixture.Publish(1201, 2);
+        await fixture.Block(() => { });
+        var view = fixture.View!; var before = view.RenderRequests;
+        void Raise(string method) => typeof(CombatScoreWorkspaceView).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, null);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (watch.ElapsedMilliseconds < 1200)
+        {
+            foreach (var method in new[] { "Refresh", "RefreshGenus", "RefreshGenusFavorites", "RefreshPantheon", "RefreshPets" }) Raise(method);
+            await Task.Delay(5);
+        }
+        // Without the shared rest this loop renders hundreds of times.
+        Assert.InRange(view.RenderRequests - before, 1, 6);
+        fixture.Publish(1400, 3);
+        await fixture.ShownSequence(3);
+    }
+
+    [Fact]
+    public async Task OnlyARealChangeMakesTheOverviewCalculateAgain()
+    {
+        await using var fixture = new Fixture("en", withPetProgress: true);
+        fixture.Publish(1200, 1);
+        await fixture.Render();
+        object Read(string property) => typeof(CombatScoreWorkspaceView).GetProperty(property, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(fixture.View)!;
+        await fixture.ShownSequence(1);
+        var (shown, sources) = (Read("OverviewSnapshot"), Read("StatSources"));
+        // Combat: new messages, new snapshot objects, same values.
+        for (var sequence = 2; sequence < 5; sequence++)
+        {
+            fixture.Publish(1200, sequence);
+            await fixture.ShownSequence(sequence);
+            Assert.Same(shown, Read("OverviewSnapshot"));
+            Assert.Same(sources, Read("StatSources"));
+        }
+        fixture.Publish(1300, 5);
+        await fixture.ShownSequence(5);
+        Assert.NotSame(shown, Read("OverviewSnapshot"));
+        Assert.NotSame(sources, Read("StatSources"));
+        // World entry (login, teleport, dungeon): the complete list replaces every value, also stats that are gone.
+        fixture.Source.CombatSnapshot = fixture.Source.CombatSnapshot with { Sequence = 6, Stats = new(ImmutableDictionary<ushort, int>.Empty.Add(196, 2000),
+            NetworkCombatSourceStatus.Complete, true, At.AddMinutes(5), 6, "own-full-stat-list") };
+        fixture.Source.Raise();
+        await fixture.ShownSequence(6);
+        var entered = (CharacterCombatSnapshot)Read("OverviewSnapshot");
+        Assert.Equal([new KeyValuePair<ushort, int>(196, 2000)], entered.NativeStats.Value!);
+        Assert.Equal(At.AddMinutes(5), entered.NativeStats.ObservedAt);
+        Assert.Same(entered, ((CharacterStatSources)Read("StatSources")).Snapshot);
+    }
+
+    [Fact]
+    public void EveryShownFactCountsAsAChange()
+    {
+        NetworkCombatDomain<T> Known<T>(T value) where T : class => new(value, NetworkCombatSourceStatus.Complete, true, At, 1, "fixture");
+        var before = SourceSnapshot() with { Titles = Known(new CharacterTitleState([1, 2], ImmutableDictionary<byte, int>.Empty.Add(1, 1))),
+            TitleOwnership = Known(ImmutableHashSet.Create(1, 2)), WingOwnership = Known(new CharacterWingOwnership(ImmutableDictionary<int, byte>.Empty.Add(1, 0))), EquippedWing = Known(new CharacterWingEquipment(1, 0, null)) };
+        var gear = before.Equipment.Value!.Items;
+        // Equal content in new objects, later times and running effects are no change.
+        Assert.True(CharacterStatChange.Same(before, before with
+        {
+            Sequence = before.Sequence + 9, ObservedAt = At.AddMinutes(3), Abnormals = NetworkCombatDomain<CharacterAbnormalState>.Unknown,
+            NativeStats = before.NativeStats with { Value = before.NativeStats.Value!.ToDictionary().ToImmutableDictionary(), Sequence = 99, ObservedAt = At.AddMinutes(3) },
+            Equipment = Known(new CharacterEquipmentState([.. gear])), TitleOwnership = Known(ImmutableHashSet.Create(2, 1)),
+            Titles = Known(new CharacterTitleState([2, 1], ImmutableDictionary<byte, int>.Empty.Add(1, 1))), Skills = before.Skills.ToDictionary().ToImmutableDictionary()
+        }));
+        var (stat, value) = before.NativeStats.Value!.First();
+        var skill = before.Skills.Values.First();
+        CharacterCombatSnapshot[] changed =
+        [
+            before with { CharacterLevel = (before.CharacterLevel ?? 1) + 1 }, before with { ClassId = "Templar" }, before with { ProfileId = "other" },
+            before with { IsFresh = !before.IsFresh }, before with { CurrentCombatScore = 1 },
+            before with { NativeStats = before.NativeStats with { Value = before.NativeStats.Value!.SetItem(stat, value + 1) } },
+            before with { NativeStats = before.NativeStats with { Status = NetworkCombatSourceStatus.Stale } },
+            before with { HpMaximum = Known(new NetworkCharacterResourceMaximum(1)) }, before with { MpMaximum = Known(new NetworkCharacterResourceMaximum(1)) },
+            before with { Equipment = Known(new CharacterEquipmentState(gear.RemoveAt(0))) },
+            before with { Equipment = Known(new CharacterEquipmentState(gear.SetItem(0, gear[0] with { Detail = gear[0].Detail with { EnchantLevel = 99 } }))) },
+            before with { Skills = before.Skills.SetItem(skill.SkillId, skill with { TotalLevel = skill.TotalLevel + 1 }) }, before with { SkillStatus = NetworkCombatSourceStatus.Stale },
+            before with { Titles = Known(before.Titles.Value! with { EquippedByCategory = ImmutableDictionary<byte, int>.Empty.Add(1, 2) }) },
+            before with { TitleOwnership = Known(ImmutableHashSet.Create(1, 2, 3)) },
+            before with { WingOwnership = Known(new CharacterWingOwnership(ImmutableDictionary<int, byte>.Empty.Add(1, 0).Add(2, 0))) },
+            before with { EquippedWing = Known(new CharacterWingEquipment(2, 0, null)) },
+            before with { ActivatedBoards = Known(new CharacterDaevanionState(before.ActivatedBoards.Value!.Boards.SetItem(71, [710113]))) }
+        ];
+        Assert.All(changed, snapshot => Assert.False(CharacterStatChange.Same(before, snapshot)));
+    }
+
+    [Fact]
+    public void TheLookupsFindTheSameTitlesWingsAndNodesAsTheCatalogs()
+    {
+        NetworkCombatDomain<T> Known<T>(T value) where T : class => new(value, NetworkCombatSourceStatus.Complete, true, At, 1, "fixture");
+        var (catalog, wings) = (CombatEffectCatalog.Default, CombatWingDisplayCatalog.Default);
+        var titles = CombatTitleDisplayCatalog.Default.Titles.Keys.ToArray();
+        var boards = DaevanionCatalog.Default.Boards.Where(board => board.ClassId == "Cleric").ToArray();
+        var snapshot = SourceSnapshot() with { ActivatedBoards = Known(new CharacterDaevanionState(boards.ToImmutableDictionary(board => board.Id, board => board.Nodes.Select(node => node.Id).ToImmutableHashSet()))) };
+        var sources = CharacterStatSources.Create(snapshot, [], null, null, GenusInsightSnapshot.Empty) with { OwnedTitles = titles, OwnedWings = wings.Entries.Keys.ToArray() };
+        decimal TitleSum(int id, string stat) => catalog.GetSource(CombatSourceKind.TitleOwned, id.ToString(CultureInfo.InvariantCulture), "Owned")?.Effects.Where(effect => effect.StatId == stat).Sum(effect => effect.Value) ?? 0;
+        var found = new HashSet<CharacterStatSourceKind>();
+        foreach (var stat in catalog.SourceEffects.SelectMany(source => source.Effects).Select(effect => effect.StatId).Where(stat => stat != "MPUseIncrease").Distinct())
+        {
+            var actual = sources.For(stat, 0).ToLookup(source => source.Kind);
+            Assert.Equal(titles.Select(id => (id, TitleSum(id, stat))).Where(row => row.Item2 != 0).Order(), actual[CharacterStatSourceKind.OwnedTitle].Select(source => (source.Id!.Value, source.Percent)).Order());
+            Assert.Equal(wings.Entries.Select(wing => (wing.Key, (wing.Value.OwnedEffects ?? []).Where(effect => effect.StatId == stat).Sum(effect => effect.Value ?? 0))).Where(row => row.Item2 != 0).Order(),
+                actual[CharacterStatSourceKind.OwnedWing].Select(source => (source.Id!.Value, source.Percent)).Order());
+            Assert.Equal(boards.Select(board => (board.Id, board.Nodes.SelectMany(node => node.Effects).Where(effect => effect.Kind == DaevanionEffectKind.StatBonus && CharacterStatSources.NodeStat(effect.StatId) == stat)
+                .Sum(effect => decimal.Parse(effect.Amount, CultureInfo.InvariantCulture)))).Where(row => row.Item2 != 0).Order(), actual[CharacterStatSourceKind.Daevanion].Select(source => (source.Id!.Value, source.Percent)).Order());
+            found.UnionWith(actual.Select(group => group.Key));
+        }
+        Assert.Superset(new HashSet<CharacterStatSourceKind> { CharacterStatSourceKind.OwnedTitle, CharacterStatSourceKind.OwnedWing, CharacterStatSourceKind.Daevanion }, found);
+    }
+
+    [Fact]
+    public async Task ATitleGroupDoesNotReopenAnEarlierTitle()
+    {
+        await using var fixture = new Fixture("en");
+        await fixture.Render(snapshot: SourceSnapshot());
+        await fixture.OpenSource(new(CharacterStatSourceKind.OwnedTitle, CombatTitleDisplayCatalog.Default.Titles.Keys.Min(), 1));
+        await fixture.Choose("stat-overview");
+        await fixture.OpenSource(new(CharacterStatSourceKind.WornTitle, null, 1));
+        Assert.Equal("titles", fixture.ChangedSections[^1]);
+        Assert.Null(fixture.Field("_selectedTitleId"));
+    }
+
+    [Fact]
+    public void SeventhBoardAndPassiveSkillsCountOnlyWhenTheyAreKnown()
+    {
+        var board = MarchutanBoard.For(DaevanionCatalog.Default.GetBoard("Cleric", "nezekan")!);
+        var node = board.Nodes.First(n => n.Effects.Any(effect => effect.StatId == "Endurance"));
+        var amount = decimal.Parse(node.Effects.First(effect => effect.StatId == "Endurance").Amount, CultureInfo.InvariantCulture);
+        var passive = CombatEffectCatalog.Default.PassiveEffects.First(rule => rule.SkillId == 17780000 && rule.StatId == "AmplifyCriticalDamage");
+        var known = DemoSnapshot() with
+        {
+            ActivatedBoards = new(new(ImmutableDictionary<int, ImmutableHashSet<int>>.Empty.Add(board.Id, [node.Id])),
+                NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"),
+            Skills = ImmutableDictionary<int, OwnSkillLevel>.Empty.Add(17780000, new(17780000, 21, 21, null)), SkillStatus = NetworkCombatSourceStatus.Complete
+        };
+        CharacterStatSource[] For(CharacterCombatSnapshot snapshot, string stat, ushort native) =>
+            [.. CharacterStatSources.Create(snapshot, [], null, null, GenusInsightSnapshot.Empty).For(stat, native)];
+
+        Assert.Equal([new(CharacterStatSourceKind.Daevanion, board.Id, amount)], For(known, "IronWall", 0));
+        Assert.Equal([new(CharacterStatSourceKind.PassiveSkill, 17780000, passive.ValueAt(21)!.Value)], For(known, "AmplifyCriticalDamage", 44));
+        Assert.Empty(For(known with { SkillStatus = NetworkCombatSourceStatus.Unknown }, "AmplifyCriticalDamage", 44));
+        Assert.Empty(For(known with { ActivatedBoards = known.ActivatedBoards with { IsFresh = false } }, "IronWall", 0));
     }
 
     [Theory]
@@ -165,7 +1118,9 @@ public sealed class CombatWorkspaceViewTests
         {
             var html = await fixture.Render("pantheon", snapshot: DemoSnapshot(), faction: faction);
             Assert.Contains("data-pantheon-source=\"unknown\"", html);
-            Assert.Equal(103, Regex.Matches(html, "data-pantheon-decor=").Count);
+            var chosen = Regex.Matches(html, "data-pantheon-plan-item=\"([0-9]+)\"").Select(match => int.Parse(match.Groups[1].Value)).ToArray();
+            Assert.Equal(17, chosen.Length);
+            Assert.All(chosen, id => Assert.True(Soulcrest.Core.Pantheon.PantheonCatalog.Default.Find(id)!.IncludesFaction(faction)));
             Assert.DoesNotContain("data-ownership=\"missing\"", html);
         }
     }
@@ -324,15 +1279,18 @@ public sealed class CombatWorkspaceViewTests
         Assert.Contains("data-display-value=\"1320\"", Row(html, "HPMax"));
 
         await fixture.Dispatch(() => fixture.Publish(1300, 2));
+        await fixture.ShownSequence(2);
         html = await fixture.Html();
         Assert.Contains("data-display-value=\"1430\"", Row(html, "HPMax"));
 
         await fixture.Dispatch(() => fixture.Publish(1300, 3, fresh: false));
+        await fixture.ShownSequence(3);
         html = await fixture.Html();
         Assert.Contains("data-display-status=\"Stale\"", Row(html, "HPMax"));
         Assert.Contains("data-display-value=\"\"", Row(html, "HPMax"));
 
         await fixture.Dispatch(() => { fixture.Source.Running = false; fixture.Source.Raise(); });
+        await fixture.ShownSequence(0);
         html = await fixture.Html();
         Assert.Contains("data-native-combat-score>—", html);
         Assert.Contains("data-display-value=\"\"", Row(html, "HPMax"));
@@ -831,6 +1789,8 @@ public sealed class CombatWorkspaceViewTests
             Assert.Equal((colour, value), (GearPresentation.StoneRarity(stone), GearPresentation.StoneValue(stone)));
         }
         Assert.Equal("", GearPresentation.StoneRarity(new(531360004, 128, 9)));
+        foreach (var (stat, value) in new[] { ("AmplifyBackAttack", "+1%"), ("AmplifyFrontAttack", "+1%"), ("PvPAmplifyDamage", "+2%") })
+            Assert.Equal(value, GearPresentation.StoneValue(new(511351003, NativeId(stat), 3)));
     }
 
     [Fact]
@@ -886,11 +1846,142 @@ public sealed class CombatWorkspaceViewTests
         });
     }
 
+    [Fact]
+    public async Task WornItemWithMoreSlotsThanThePlanCanBePlannedCompletely()
+    {
+        // Ancient Spirit Helm: five slots. The saved plan still belongs to the four slots of the previous helm.
+        var helm = SpiritHelm();
+        await using var fixture = new Fixture("en");
+        fixture.Arcana.Select("", "Cleric");
+        var plan = new GearBinding("Nuakum Helm", ["Double Chance", "Attack increase", "17730000", "17800000"], "Attack");
+        async Task Choose(string value)
+        {
+            await fixture.Arcana.Bind("helm", plan);
+            await fixture.UseGear<CapturedGear>(async view =>
+            {
+                view.ShowActive = false;
+                view.Worn = [helm];
+                await Fire(view.Build, "aria-label", "Helm · Accuracy", "onchange", new ChangeEventArgs { Value = value });
+            });
+        }
+        await Choose("Perfect Resist");
+        var saved = fixture.Arcana.Build.Gear["helm"];
+        Assert.Equal("Ancient Spirit Helm", saved.Item);
+        Assert.Equal([.. plan.Lines, "Perfect Resist", "Attack"], saved.All);
+        await Choose("confirm:Accuracy");
+        Assert.Equal([.. plan.Lines, "Accuracy", "Attack"], fixture.Arcana.Build.Gear["helm"].All);
+    }
+
+    private static CharacterEquipmentItem SpiritHelm() => ExampleMace() with { ItemId = 210320011, Detail = ExampleMace().Detail with
+    {
+        EquipSlot = 3, SubStats = [new(235, 1901), new(128, 34), new(318, 46)], SubSkills = [new(17730000, 1), new(17800000, 1)],
+        SoulAdditionalSubStats = [], SoulAdditionalSubSkills = []
+    } };
+
+    [Fact]
+    public void ASoulbindForecastComparesBothEndsOfTheRollWithTheWornOne()
+    {
+        var (scores, helm) = (SourceScores(), SpiritHelm());
+        var accuracy = GearPresentation.Rolls(helm.Detail).Single(roll => roll.Name == "Accuracy");
+        var loss = scores.Roll(accuracy)!.Value.Value;
+        var resist = SoulbindForecast.Of(scores, helm, accuracy, "Perfect Resist")!;
+        // Client table: 4.27 to 4.98 percent on this helm. Measured on 2026-12-29: 86 for 4.34 percent, 306 for Accuracy 46 with 9.3 percent more.
+        Assert.Equal("4.3–5%", resist.Amount.Replace(',', '.'));
+        Assert.InRange(resist.Low.Value, 80, 90);
+        Assert.InRange(resist.High.Value, 95, 105);
+        Assert.Equal((-1, "loss"), (resist.Sign, resist.Css));
+        Assert.Equal(CombatScoreShareText.Range(resist.Low.Value - loss, resist.High.Value - loss, true, false), resist.Difference);
+        Assert.Equal((0d, 0d), (SoulbindForecast.Of(scores, helm, accuracy, "Status Effect Resist")!.Low.Value, SoulbindForecast.Of(scores, helm, accuracy, "Willpower")!.High.Value));
+        Assert.Equal(1, SoulbindForecast.Of(scores, helm, accuracy, "Incoming Heal")!.Sign);
+        // Percent of attack works on the attack without the replaced flat attack.
+        var attack = accuracy with { Name = "Attack", Stat = 317, Raw = 30 };
+        var alone = SoulbindForecast.Of(scores, helm, null, "Attack increase")!;
+        Assert.True(SoulbindForecast.Of(scores, helm, attack, "Attack increase")!.High.Value < alone.High.Value);
+        Assert.Null(SoulbindForecast.Of(scores, helm, accuracy, "Move Speed"));
+        Assert.Null(SoulbindForecast.Of(scores, helm with { ItemId = 1 }, accuracy, "Perfect Resist"));
+        Assert.Equal("100 CP", SoulbindForecast.Of(scores, helm, accuracy, "17790000")!.Score);
+    }
+
+    [Fact]
+    public void EveryStatOfAKnownPieceHasARollRange()
+    {
+        foreach (var item in SkillGear.Items.Where(item => !item.Absent))
+            foreach (var id in item.Ids)
+                if (GearStats.Default.Rolls(id) is { } ranges)
+                    // Two old series can roll only a part of the list; the others have a range for every choice.
+                    Assert.True(item.Level == 45 || !item.Attributes.Except(ranges.Keys.Select(GearPresentation.Stat)).Any(), item.Name);
+        Assert.Equal([1901, 2193], GearStats.Default.Rolls(210320011)![235]);
+    }
+
+    [Fact]
+    public void ForecastsAreCalculatedOncePerStateAndOnlyForWhatIsShown()
+    {
+        var (scores, helm, forecasts) = (SourceScores(), SpiritHelm(), new SoulbindForecasts());
+        var accuracy = GearPresentation.Rolls(helm.Detail).Single(roll => roll.Name == "Accuracy");
+        string[] stats = ["HP", "Attack", "Perfect Resist"];
+        void Draw(CharacterStatScores now)
+        {
+            Assert.True(forecasts.Ordered(now, helm));
+            Assert.Equal(["Attack", "Perfect Resist", "HP"], forecasts.Order(now, helm, stats));
+            Assert.NotNull(forecasts.Row(now, helm, accuracy, "Attack"));
+            foreach (var stat in stats) forecasts.Choice("helm/1", helm, accuracy, stat);
+        }
+        for (int i = 0; i < 50; i++) Draw(scores);
+        Assert.Equal(3 + 1, forecasts.Calculations);
+        // The same item from another message counts as the same.
+        Assert.NotNull(forecasts.Row(scores, helm with { }, accuracy with { }, "Attack"));
+        Assert.Equal(4, forecasts.Calculations);
+        forecasts.Open("helm/1", scores);
+        for (int i = 0; i < 50; i++) Draw(scores);
+        Assert.Equal(4 + 3, forecasts.Calculations);
+        // New values of the character: the shown row only. The open list keeps its numbers.
+        var next = SourceScores();
+        for (int i = 0; i < 50; i++) Draw(next);
+        Assert.Equal(7 + 1, forecasts.Calculations);
+    }
+
+    [Fact]
+    public async Task OnlyTheSoulbindListUnderThePointerGetsNumbersAndNoneIsSortedAgain()
+    {
+        await using var fixture = new Fixture("en");
+        fixture.Arcana.Select("", "Cleric");
+        await fixture.Arcana.Bind("helm", new("Ancient Spirit Helm", ["Perfect Resist", "-", "-", "17730000", "17800000"]));
+        await fixture.UseGear<CapturedGear>(async view =>
+        {
+            view.ShowActive = false;
+            view.Worn = [SpiritHelm()];
+            view.Rated = SourceScores();
+#pragma warning disable BL0006
+            (string Value, string Text)[] Options(string list)
+            {
+                using var tree = new RenderTreeBuilder();
+                view.Build(tree);
+                var frames = tree.GetFrames().Array;
+                int at = Array.FindIndex(frames, frame => frame.FrameType == RenderTreeFrameType.Attribute && Equals(frame.AttributeValue, list));
+                while (frames[at].FrameType != RenderTreeFrameType.Element) at--;
+                return Enumerable.Range(at, frames[at].ElementSubtreeLength).Where(i => frames[i].FrameType == RenderTreeFrameType.Element && frames[i].ElementName == "option")
+                    .Select(i => (frames.Skip(i).Take(frames[i].ElementSubtreeLength).First(f => f.FrameType == RenderTreeFrameType.Attribute && f.AttributeName == "value").AttributeValue as string ?? "",
+                        string.Concat(frames.Skip(i).Take(frames[i].ElementSubtreeLength).Where(f => f.FrameType == RenderTreeFrameType.Text).Select(f => f.TextContent)))).ToArray();
+            }
+#pragma warning restore BL0006
+            var (first, second) = (Options("Helm · 1"), Options("Helm · 2"));
+            Assert.DoesNotContain(first.Concat(second), option => option.Text.Contains(" CP"));
+            await Fire(view.Build, "aria-label", "Helm · 1", "onpointerover", new Microsoft.AspNetCore.Components.Web.PointerEventArgs());
+            var opened = Options("Helm · 1");
+            Assert.Equal(first.Select(option => option.Value), opened.Select(option => option.Value));
+            Assert.Equal("Perfect Resist", opened.Single(option => option.Value == "Perfect Resist").Text);
+            Assert.Matches(@"^Attack · 22–32 · .* CP$", opened.Single(option => option.Value == "Attack").Text);
+            Assert.Equal(second, Options("Helm · 2"));
+        });
+    }
+
     public sealed class CapturedGear : SkillGearView
     {
         [Parameter] public Action<object> Captured { get; set; } = null!;
         protected override void OnInitialized() => Captured(this);
         internal CharacterEquipmentItem[] Worn { set => Equipped = value; }
+        internal bool ShowActive { set => Active = value; }
+        internal CharacterStatScores Rated { set => Scores = value; }
         internal void Build(RenderTreeBuilder tree) => BuildRenderTree(tree);
     }
 
@@ -1062,10 +2153,10 @@ public sealed class CombatWorkspaceViewTests
         }, omitsZeroKeys: true) with { ActivatedBoards = new(new(ImmutableDictionary<int, ImmutableHashSet<int>>.Empty.Add(71,
                 ImmutableHashSet.Create(710113, 710112, 710111, 710110, 710095, 710080, 710065, 710050, 710035))),
                 NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"),
-            Equipment = new(new([SeasonTwoMace(), ExampleEarrings()]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"), MarchutanPoints = 45, PointPools = [new(DaevanionBudgetPool.Normal, Total: 376, Status: NetworkCombatSourceStatus.Complete)] },
+            Equipment = new(new([SeasonTwoMace() with { Detail = SeasonTwoMace().Detail with { AdditionalSubStats = [new(425, 1140), new(426, 290)] } }, ExampleEarrings()]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"), Skills = ImmutableDictionary<int, OwnSkillLevel>.Empty.Add(DemoDefensePassive, new(DemoDefensePassive, 1, 1, null)), SkillStatus = NetworkCombatSourceStatus.Complete, MarchutanPoints = 45, PointPools = [new(DaevanionBudgetPool.Normal, Total: 376, Status: NetworkCombatSourceStatus.Complete)] },
             faction: Factions.Asmodian);
         var wwwroot = Path.Combine(repository, "src", "Soulcrest.App", "wwwroot");
-        var css = string.Join("\n", new[] { "css/app.css", "combat-score-calculator.css", "daevanion-calculator.css", "daevanion-board.css", "pantheon.css", "css/arcana.css", "css/skill-planner.css", "css/board-planner.css" }
+        var css = string.Join("\n", new[] { "css/app.css", "combat-score-calculator.css", "daevanion-calculator.css", "daevanion-board.css", "pantheon.css", "css/arcana.css", "css/skill-planner.css", "css/board-planner.css", "genus-insight.css" }
             .Select(file => File.ReadAllText(Path.Combine(wwwroot, file))));
         var baseUri = new Uri(wwwroot + Path.DirectorySeparatorChar).AbsoluteUri;
         Directory.CreateDirectory(folder);
@@ -1075,6 +2166,41 @@ public sealed class CombatWorkspaceViewTests
         var setup = await fixture.Markup();
         Assert.Contains("data-planner-setup", setup); Assert.DoesNotContain("workspace-profile", setup);
         File.WriteAllText(Path.Combine(folder, "workspace-planner-setup-" + language + ".html"), Page(setup));
+        await using (var collection = new Fixture(language))
+            foreach (var section in new[] { "titles", "wings", "achievements" })
+            {
+                await collection.Render(section, CollectionSnapshot(), Factions.Asmodian);
+                File.WriteAllText(Path.Combine(folder, "workspace-" + section + "-" + language + ".html"), Page(await collection.Markup()));
+            }
+        await using (var scored = new Fixture(language))
+        {
+            scored.Arcana.Select("Cleric", null);
+            foreach (var (section, field, state) in new (string, string, object)[] { ("pets", "PetState", ScoredPets()), ("genus-insight", "GenusState", ScoredGenus()), ("pantheon", "PantheonState", ScoredPantheon()) })
+            {
+                await scored.Render(section, SourceSnapshot(), Factions.Asmodian);
+                await scored.Show(field, state);
+                File.WriteAllText(Path.Combine(folder, "score-" + section + "-" + language + ".html"), Page(await scored.Markup()));
+            }
+            await scored.Render(snapshot: SourceSnapshot());
+            await scored.Show("PetState", ScoredPets());
+            await scored.Show("PantheonState", ScoredPantheon());
+            File.WriteAllText(Path.Combine(folder, "score-stat-overview-" + language + ".html"), Page(await scored.Markup()));
+            foreach (var section in new[] { "gear", "arcana", "daevanion", "skill-planner" })
+            {
+                await scored.Render(section, SourceSnapshot(), Factions.Asmodian);
+                if (section == "daevanion")
+                {
+                    foreach (var (stat, count) in new[] { ("Critical", 24), ("HPMax", 18), ("CombatSpeed", 2) }) scored.BoardPlanner.SetTarget("normal", stat, count);
+                    scored.BoardPlanner.SetPoints("normal", 200);
+                    await DaevanionBoardPlannerTests.Settled(scored.BoardPlanner, "normal");
+                    await Task.Delay(300);
+                }
+                File.WriteAllText(Path.Combine(folder, "score-" + section + "-" + language + ".html"), Page(await scored.Markup()));
+            }
+            await scored.OpenBoard(SourceSnapshot(), "nezekan", SourceScores());
+            await Task.Delay(1500);
+            File.WriteAllText(Path.Combine(folder, "score-board-" + language + ".html"), Page(await scored.LastBoard()));
+        }
         foreach (var section in new[] { "stat-overview", "gear", "daevanion", "pantheon", "skill-planner", "arcana" })
         {
             if (section is "skill-planner" or "gear" or "daevanion")
@@ -1137,6 +2263,9 @@ public sealed class CombatWorkspaceViewTests
                 + "<base href=\"" + WebUtility.HtmlEncode(baseUri) + "\"><style>" + css
                 + "\nhtml,body{height:auto}.cw-workspace,.dc-calculator{height:auto;overflow:visible}</style></head><body>" + html + "</body></html>";
     }
+
+    private static readonly int DemoDefensePassive = CombatEffectCatalog.Default.PassiveEffects
+        .First(rule => rule.StatId == "DefenseRatio" && CombatEffectCatalog.Default.GetSkill(rule.SkillId)?.ClassId == "Cleric" && rule.HasUnconditionalPassiveChain).SkillId;
 
     private static string[] RowIds(string html) => Regex.Matches(html, "data-display-stat=\"([^\"]+)\"")
         .Select(match => match.Groups[1].Value).ToArray();
@@ -1266,7 +2395,9 @@ public sealed class CombatWorkspaceViewTests
         private HtmlRootComponent _root;
         private CapturedWorkspace? _view;
         public Source Source { get; } = new();
-        public ArcanaDraft Arcana { get; } = new();
+        /// <summary>Sets of the worn cards, as the saved profile lists them.</summary>
+        public Dictionary<ArcanaCard, string>? WornSets { get; set; }
+        public ArcanaDraft Arcana { get; }
         public UiState Ui { get; } = new();
         public ProgressService? PetProgress { get; }
         public string PlanPath => Path.Combine(_directory, "plans.json");
@@ -1275,6 +2406,7 @@ public sealed class CombatWorkspaceViewTests
         public Fixture(string language, bool withPetProgress = false)
         {
             static LootTrackerCharacterSnapshot? Resolve(OwnCharacterContext _) => new("workspace-profile", "Unused");
+            Arcana = new() { WornSets = (_, _) => WornSets };
             _skills = new(Source, Resolve); _character = new(Source, _skills, Resolve);
             var services = new ServiceCollection(); services.AddLogging(); services.AddSingleton(_character);
             services.AddSingleton<INetworkCharacterCombatSource>(Source);
@@ -1317,16 +2449,45 @@ public sealed class CombatWorkspaceViewTests
             await use((TView)captured!);
         });
         public DaevanionBoardPlanner BoardPlanner { get; } = new();
-        public Task<string> OpenBoard(CharacterCombatSnapshot snapshot, string? family) => _renderer.Dispatcher.InvokeAsync(async () =>
+        internal Task<string> OpenBoard(CharacterCombatSnapshot snapshot, string? family, CharacterStatScores? scores = null) => _renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var root = await _renderer.RenderComponentAsync<CurrentBoards>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            { [nameof(CurrentBoards.Character)] = snapshot, [nameof(CurrentBoards.Draft)] = Arcana, [nameof(CurrentBoards.InitialFamily)] = family }));
+            RenderFragment boards = builder =>
+            {
+                builder.OpenComponent<CurrentBoards>(0);
+                builder.AddComponentParameter(1, nameof(CurrentBoards.Character), snapshot);
+                builder.AddComponentParameter(2, nameof(CurrentBoards.Draft), Arcana);
+                builder.AddComponentParameter(3, nameof(CurrentBoards.InitialFamily), family);
+                builder.CloseComponent();
+            };
+            var root = await _renderer.RenderComponentAsync<CascadingValue<CharacterStatScores>>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            { ["Value"] = scores, ["ChildContent"] = boards }));
             _board = root;
             return WebUtility.HtmlDecode(root.ToHtmlString());
         });
         private HtmlRootComponent _board;
         public CapturedWorkspace? View => _view;
         public Task<string> LastBoard() => _renderer.Dispatcher.InvokeAsync(_board.ToHtmlString);
+        /// <summary>Puts a source state into the open view that has no service in this fixture.</summary>
+        public Task<string> Show(string field, object state)
+        {
+            _view!.GetType().BaseType!.GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(_view, state);
+            return SetFaction(Factions.Asmodian);
+        }
+        public Task Block(Action action) => _renderer.Dispatcher.InvokeAsync(action);
+        /// <summary>The Stat Overview rests between two updates, so a change shows up a moment later.</summary>
+        public async Task ShownSequence(long sequence)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            while (((CharacterCombatSnapshot)Field("State")!).Sequence != sequence) await Task.Delay(20, timeout.Token);
+            await Block(() => { });
+        }
+        public Task<CountedOverviewHost> RenderCountedOverview(CharacterCombatSnapshot snapshot, CharacterStatSources sources) => _renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            CountedOverviewHost? host = null;
+            await _renderer.RenderComponentAsync<CountedOverviewHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            { ["Snapshot"] = snapshot, ["Sources"] = sources, ["Captured"] = (Action<CountedOverviewHost>)(view => host = view) }));
+            return host!;
+        });
         public Task<string> SetFaction(string? faction) => _renderer.Dispatcher.InvokeAsync(() =>
         { _view!.SetFaction(faction); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
         public Task Dispatch(Action action) => _renderer.Dispatcher.InvokeAsync(action);
@@ -1340,6 +2501,8 @@ public sealed class CombatWorkspaceViewTests
         public Task<string> Markup() => _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString);
         public Task<string> Choose(string section) => _renderer.Dispatcher.InvokeAsync(async () =>
         { await _view!.Click("data-combat-subtab", section); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
+        public Task OpenSource(CharacterStatSource source) => _renderer.Dispatcher.InvokeAsync(() => _view!.OpenFrom(source));
+        public object? Field(string name) => typeof(CombatScoreWorkspaceView).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_view);
         public Task InvokePetNavigation(string? genus = null) => _renderer.Dispatcher.InvokeAsync(() => _view!.InvokePetNavigation(genus));
         public void Publish(int flatHp, long sequence, bool fresh = true)
         {
@@ -1376,10 +2539,44 @@ public sealed class CombatWorkspaceViewTests
         public void Raise() => Changed?.Invoke();
     }
 
+    /// <summary>A parent that hands the Stat Overview its parameters again on every render, as the main page does.</summary>
+    public sealed class CountedOverviewHost : ComponentBase
+    {
+        [Parameter] public CharacterCombatSnapshot Snapshot { get; set; } = CharacterCombatSnapshot.Empty;
+        [Parameter] public CharacterStatSources Sources { get; set; } = CharacterStatSources.Empty;
+        [Parameter] public Action<CountedOverviewHost>? Captured { get; set; }
+        internal CountedOverview? Overview { get; private set; }
+        protected override void OnInitialized() => Captured?.Invoke(this);
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<CountedOverview>(0);
+            builder.AddComponentParameter(1, nameof(CombatStatOverviewView.Snapshot), Snapshot);
+            builder.AddComponentParameter(2, nameof(CombatStatOverviewView.Sources), Sources);
+            builder.AddComponentReferenceCapture(3, view => Overview = (CountedOverview)view);
+            builder.CloseComponent();
+        }
+        internal void Again(CharacterCombatSnapshot? snapshot = null, CharacterStatSources? sources = null)
+        { Snapshot = snapshot ?? Snapshot; Sources = sources ?? Sources; StateHasChanged(); }
+    }
+    public sealed class CountedOverview : CombatStatOverviewView
+    {
+        internal int Builds { get; private set; }
+        internal object? Rows => typeof(CombatStatOverviewView).GetField("AllRows", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(this);
+        protected override void BuildRenderTree(RenderTreeBuilder builder) { Builds++; base.BuildRenderTree(builder); }
+    }
+
     public sealed class CapturedWorkspace : CombatScoreWorkspaceView
     {
         [Parameter] public CharacterCombatSnapshot? InitialSnapshot { get; set; }
         [Parameter] public Action<CapturedWorkspace>? Captured { get; set; }
+        internal async Task OpenFrom(CharacterStatSource source)
+        {
+            await (Task)typeof(CombatScoreWorkspaceView).GetMethod("OpenSource", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [source])!;
+            StateHasChanged();
+        }
+        /// <summary>Every request to render this page again.</summary>
+        internal int RenderRequests { get; private set; }
+        protected override bool ShouldRender() { RenderRequests++; return base.ShouldRender(); }
         internal void SetFaction(string? faction) { Faction = faction; OnParametersSet(); StateHasChanged(); }
         protected override void OnInitialized()
         {
@@ -1391,8 +2588,12 @@ public sealed class CombatWorkspaceViewTests
 #pragma warning disable BL0006 // Exercise the production button callback, shared by pointer and native keyboard activation.
         public async Task InvokePetNavigation(string? genus)
         {
+            using var page = new RenderTreeBuilder();
+            typeof(CombatScoreWorkspaceView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [page]);
+            // The tab content sits inside the cascading combat scores.
+            var content = page.GetFrames().Array.Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "ChildContent" && frame.AttributeValue is RenderFragment);
             using var tree = new RenderTreeBuilder();
-            typeof(CombatScoreWorkspaceView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [tree]);
+            ((RenderFragment)content.AttributeValue)(tree);
             var frames = tree.GetFrames();
             var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Component
                 && frames.Array[i].ComponentType == typeof(CombatSourceCategoryView));

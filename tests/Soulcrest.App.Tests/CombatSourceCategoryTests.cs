@@ -50,6 +50,7 @@ public sealed class CombatSourceCategoryTests
             Assert.Contains("type=\"search\"", search);
             Assert.Contains("data-achievement-search", search);
         }
+        else if (section == "wings") Assert.Contains("data-wing-hide-shop", Assert.Single(inputs));
         else Assert.Empty(inputs);
         if (section == "titles")
         {

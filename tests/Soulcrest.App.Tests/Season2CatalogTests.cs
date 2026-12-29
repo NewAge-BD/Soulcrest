@@ -32,9 +32,9 @@ public sealed class Season2CatalogTests
         var stage = family.Stages[^1];
         Assert.Equal(stageId, stage.Id);
         Assert.Equal("Hero's Footsteps VIII", stage.NameEn);
-        Assert.Equal("Title: Hero's Path", Assert.Single(stage.Rewards).NameEn);
-        Assert.False(stage.HasCompleteRewards);
-        Assert.Equal(115000, family.TotalRewards.Single(reward => reward.NameEn == "Kina (Bound)").Quantity);
+        Assert.Contains(stage.Rewards, reward => reward.NameEn == "Title: Hero's Path" && reward.ItemId is not null);
+        Assert.Equal(30000, stage.Rewards.Single(reward => reward.NameEn == "Kina (Bound)").Quantity);
+        Assert.True(stage.HasCompleteRewards);
         Assert.True(CombatAchievementRewardScopes.Default.Allows(familyId, 8));
         Assert.False(CombatAchievementRewardScopes.Default.Allows(familyId, 9));
     }
@@ -52,11 +52,13 @@ public sealed class Season2CatalogTests
     }
 
     [Fact]
-    public void TheObservedThinIceStageHasItsGoalAndRewardWhileLaterStagesStayOpen()
+    public void EveryThinIceStageHasItsGoalAndReward()
     {
         var family = CombatAchievementDisplayCatalog.Default.Find(422101400)!;
-        Assert.Equal(new[] { true, false, false }, family.Stages.Select(stage => stage.HasCompleteRewards));
+        Assert.All(family.Stages, stage => Assert.True(stage.HasCompleteRewards));
+        // Stage one was confirmed in game; the later ones come from the same table.
         Assert.Equal(new[] { 2000L, 20L }, family.Stages[0].Rewards.Select(reward => (long)reward.Quantity!.Value));
+        Assert.Equal(new[] { 8000L, 85L, 1L }, family.Stages[2].Rewards.Select(reward => (long)reward.Quantity!.Value));
         var goals = AchievementProgressThresholdCatalog.Default.FindFamily(422101400)!;
         Assert.True(goals.ModelCurrentState);
         Assert.Equal(new[] { 1L, 2L, 3L }, goals.Stages.Select(stage => stage.Target));
@@ -76,19 +78,19 @@ public sealed class Season2CatalogTests
                 Assert.Equal(family.Stages.Select(stage => stage.Id), goals.Stages.Select(stage => stage.Id));
                 Assert.Contains(CombatTitleUnlockCatalog.Default.Titles.Values, title => title.Routes.Any(route => route.SourceId == family.Id));
             }
-            Assert.Equal(8, display.Achievements.Count(row => row.GroupId == side + 900408));
-            Assert.Equal(8, display.Achievements.Count(row => row.GroupId == side + 900409));
+            Assert.Equal(8, display.Achievements.Count(row => row.GroupId == side + 408));
+            Assert.Equal(8, display.Achievements.Count(row => row.GroupId == side + 409));
         }
     }
 
     [Fact]
-    public void UnknownStageRewardsAreNeverPresentedAsComplete()
+    public void EveryCollectionStageHasItsNameAndOwnRewards()
     {
         foreach (var family in CombatAchievementDisplayCatalog.Default.Achievements)
         {
-            Assert.Equal(family.TotalRewards.Count > 0, family.Stages.Any(stage => !stage.HasCompleteRewards));
-            Assert.All(family.Stages.Where(stage => !stage.HasCompleteRewards),
-                stage => Assert.All(stage.Rewards, reward => Assert.StartsWith("Title: ", reward.NameEn, StringComparison.Ordinal)));
+            Assert.Empty(family.TotalRewards);
+            Assert.All(family.Stages, stage => Assert.True(stage.HasCompleteRewards));
+            if (family.CategoryId is not null) Assert.Empty(family.UnknownStageIds);
         }
     }
 

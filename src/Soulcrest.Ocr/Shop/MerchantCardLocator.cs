@@ -22,6 +22,7 @@ public static class MerchantCardLocator
     ];
     private const int MinimumSeals = 8;
     private const int MaximumCandidates = 48;
+    private const int MaximumLayouts = 12;
     private const double PriceOffset = .872, PriceWidth = .476, PriceHeight = .094;
     private const double ReferencePriceWidth = 146;
     private sealed record Seal(Rect Bounds, Point2d Center);
@@ -80,7 +81,15 @@ public static class MerchantCardLocator
             var anchors = FindInPass(closed, edges, image.Size(), preferred, previousAnchors);
             if (anchors.Count == Slots.Length) return anchors;
         }
-        return [];
+        // User report 2026-12-28: a sold-out card's dim seal border has no edge of its own beside the
+        // bright header bar and glow, leaving its contour ragged. It still outshines the seal's fill;
+        // a local median, unlike a mean, is not raised by that narrow bar.
+        // This supplies seal candidates only; prices and card sides are verified on the same raw edges.
+        using var outlines = new Mat();
+        Cv2.MedianBlur(gray, outlines, Math.Max(3, (int)(image.Height * .004) * 2 + 1));
+        Cv2.Subtract(gray, outlines, outlines);
+        Cv2.Threshold(outlines, outlines, 4, 255, ThresholdTypes.Binary);
+        return FindInPass(outlines, edges, image.Size(), preferred, previousAnchors);
     }
 
     private static IReadOnlyList<MerchantCardAnchor> FindInPass(Mat closed, Mat edges, Size imageSize,
@@ -100,8 +109,20 @@ public static class MerchantCardLocator
                     anchor with { Confidence = verified[index].Confidence }).ToArray();
         }
         var seals = FindSeals(closed);
-        if (seals.Count is < MinimumSeals or > MaximumCandidates || FitLayout(seals, imageSize) is not { } layout) return [];
+        if (seals.Count is < MinimumSeals or > MaximumCandidates) return [];
+        // User report 2026-12-28: sold-out cards dim their seals. Once some are lost, small unrelated
+        // artwork can align with as many slots as the real shop, so the seal count alone cannot choose.
+        // Every distinct hypothesis must pass the same unchanged price and card-side checks.
+        foreach (var layout in FitLayouts(seals, imageSize))
+        {
+            var anchors = VerifyLayout(layout, edges, imageSize);
+            if (anchors.Count == Slots.Length) return anchors;
+        }
+        return [];
+    }
 
+    private static IReadOnlyList<MerchantCardAnchor> VerifyLayout(Layout layout, Mat edges, Size imageSize)
+    {
         // A small edge tolerance covers antialiasing and the measured rounded-coordinate differences.
         // Validate raw edges, not the closed image: morphology may repair a seal but cannot invent a price.
         using var nearbyEdges = NearbyEdges(edges, layout.Spacing);
@@ -245,9 +266,10 @@ public static class MerchantCardLocator
         return seals.OrderBy(seal => seal.Center.X).ToList();
     }
 
-    private static Layout? FitLayout(IReadOnlyList<Seal> seals, Size imageSize)
+    /// <summary>Distinct seal alignments, best first; a hypothesis is never evidence of a shop by itself.</summary>
+    private static IReadOnlyList<Layout> FitLayouts(IReadOnlyList<Seal> seals, Size imageSize)
     {
-        Layout? best = null;
+        var fits = new List<Layout>();
         for (var a = 0; a < seals.Count; a++)
         for (var b = a + 1; b < seals.Count; b++)
         for (var first = 0; first < Slots.Length; first++)
@@ -281,10 +303,28 @@ public static class MerchantCardLocator
                 count++;
                 error += Math.Sqrt(distance) / spacing;
             }
-            if (count < MinimumSeals || best is not null && (count < best.Count || count == best.Count && error >= best.Error)) continue;
-            best = preliminary with { Assignments = assignments, Count = count, Error = error };
+            if (count < MinimumSeals) continue;
+            fits.Add(preliminary with { Assignments = assignments, Count = count, Error = error });
         }
-        if (best is null) return null;
+        var distinct = new List<Layout>();
+        foreach (var fit in fits.OrderByDescending(fit => fit.Count).ThenBy(fit => fit.Error))
+        {
+            // Many seal pairs describe the same shop. Only a different position is another hypothesis.
+            if (distinct.Any(other => SameLayout(other, fit))) continue;
+            distinct.Add(fit);
+            if (distinct.Count == MaximumLayouts) break;
+        }
+        return distinct.Select(fit => Refine(fit, seals)).ToArray();
+    }
+
+    private static bool SameLayout(Layout first, Layout second)
+    {
+        var tolerance = Math.Pow(first.Spacing * .07, 2);
+        return Slots.All(slot => DistanceSquared(Position(first, slot), Position(second, slot)) <= tolerance);
+    }
+
+    private static Layout Refine(Layout best, IReadOnlyList<Seal> seals)
+    {
         // Refine a single shared scale and x/y translation from all independent observed seals.
         var modelMean = new Point2d();
         var observedMean = new Point2d();

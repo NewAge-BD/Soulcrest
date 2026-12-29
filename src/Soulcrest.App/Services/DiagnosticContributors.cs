@@ -387,6 +387,7 @@ public static class DiagnosticContributors
             "combat-daevanion" => Daevanion(), "combat-genus-insight" => Genus(),
             "combat-genus-favorites" => GenusInsightFavoriteDiagnostics.Capture(Existing<GenusInsightFavoriteService>(), DateTimeOffset.UtcNow),
             "combat-achievements" => Achievements(), "combat-pantheon" => Pantheon(),
+            "combat-pantheon-planner" => PantheonPlanner(),
             "combat-stat-overview" or "combat-wings" or "combat-gear" or "combat-pets" or "combat-titles" => Combat(),
             "overlay-editor" => Editor(), "overlay-hotkeys" => Hotkeys(),
             _ when id.StartsWith("widget-", StringComparison.Ordinal) => Widget(),
@@ -848,6 +849,18 @@ public static class DiagnosticContributors
                 ("observedAtUtc", snapshot.ObservedAt?.ToUniversalTime()));
         }
 
+        /// <summary>The collection tabs show a combat score only with a complete live or saved value list.</summary>
+        private static bool ScoreAvailable(CharacterCombatStateService character) => character.StatOverview.Snapshot.NativeStats is
+            { Value.Count: > 0, Status: Soulcrest.App.Network.NetworkCombatSourceStatus.Complete or Soulcrest.App.Network.NetworkCombatSourceStatus.Stale };
+
+        private static int ValuesWithNamedOrigin(CharacterCombatSnapshot snapshot)
+        {
+            var rows = snapshot.DisplayStats.Rows.ToDictionary(row => row.Id, StringComparer.Ordinal);
+            var sources = Components.CharacterStatSources.Create(snapshot, GearHistory.Current(snapshot) ? GearHistory.Equipped(snapshot) : [], null, null, GenusInsightSnapshot.Empty);
+            return rows.Values.Count(row => Soulcrest.Core.Combat.CharacterStatBreakdown.Create(row, rows, Soulcrest.Core.Combat.CombatEffectCatalog.Default, sources.For) is { } parts
+                && parts.Increases.Concat(parts.Flat.SelectMany(part => part.Origins)).Any(part => part.Kind is not null || part.AttributeId is not null));
+        }
+
         private DiagnosticResult Combat()
         {
             if (Existing<CharacterCombatStateService>() is not { } character) return Missing();
@@ -855,6 +868,9 @@ public static class DiagnosticContributors
             return id switch
             {
                 "combat-stat-overview" => Domain(snapshot.NativeStats, ("nativeStatCount", snapshot.NativeStats.Value?.Count),
+                    // Only sources of this snapshot: Pets, Pantheon and Genus Insight have their own diagnosis.
+                    ("valuesWithNamedOrigin", ValuesWithNamedOrigin(snapshot)),
+                    ("sourceKindsWithTab", Enum.GetValues<Soulcrest.Core.Combat.CharacterStatSourceKind>().Count(kind => Components.CombatWorkspaceCatalog.SectionOf(kind) is not null)),
                     ("displayRuleCount", Soulcrest.Core.Combat.CharacterDisplayStatProjection.Rules.Count),
                     ("tableInferredRuleCount", Soulcrest.Core.Combat.CharacterDisplayStatProjection.Rules.Count(rule =>
                         rule.Qualification == Soulcrest.Core.Combat.CharacterDisplayStatQualification.TableInferred)),
@@ -863,15 +879,31 @@ public static class DiagnosticContributors
                         && row.Qualification == Soulcrest.Core.Combat.CharacterDisplayStatQualification.TableInferred)),
                     ("omittedZeroValues", snapshot.DisplayStats.Rows.Count(row => row.Value is not null
                         && row.Inputs.Any(input => input.IsOmittedZero))),
+                    ("combatScoreInputs", snapshot.NativeStats.Value?.Keys.Count(key => Soulcrest.Core.Combat.CombatScoreFormula.Default.NameOf(key) is not null)),
+                    ("attributeValues", snapshot.DisplayStats.Rows.Count(row => row.Value is not null && Components.CharacterStatScores.CurveOf(row.Id) is not null)),
+                    ("arcanaCardsObserved", snapshot.Equipment.Value?.Items.Count(item => item.Detail.EquipSlot >= Components.CharacterStatSources.FirstArcanaSlot)),
+                    ("pantheonEffectsKnown", Existing<PantheonStateService>()?.Snapshot.AreEffectsKnown),
                     ("savedStatProfiles", Existing<ExplorationService>()?.SavedStatProfiles),
+                    ("savedStatSourceProfiles", Existing<ExplorationService>()?.SavedSourceProfiles),
                     ("savedStatStorageError", Existing<ExplorationService>()?.StatStorageError),
                     ("hpMaximumKnown", snapshot.HpMaximum.Value is not null), ("mpMaximumKnown", snapshot.MpMaximum.Value is not null),
                     ("evaluationAvailable", snapshot.Breakdown is not null), ("missingRequirements", snapshot.MissingRequirements.Count)),
                 "combat-wings" => Domain(snapshot.WingOwnership, ("ownedWings", snapshot.WingOwnership.Value?.Wings.Count),
                     ("catalogueWings", Components.CombatWingDisplayCatalog.Default.Count),
+                    ("combatScoreAvailable", ScoreAvailable(character)),
                     ("ownedWingsMissingInCatalogue", snapshot.WingOwnership.Value?.Wings.Keys.Count(id => Components.CombatWingDisplayCatalog.Default.Find(id) is null)),
-                    ("equipmentStatus", EnumValue(snapshot.EquippedWing.Status)), ("equipmentFresh", snapshot.EquippedWing.IsFresh)),
+                    ("equipmentStatus", EnumValue(snapshot.EquippedWing.Status)), ("equipmentFresh", snapshot.EquippedWing.IsFresh),
+                    ("shopWingsHidden", Settings?.HideShopWings),
+                    ("wingsWithOrigin", Components.CombatWingOriginCatalog.Default.Wings.Values.Count(wing => wing.Routes.Count > 0)),
+                    ("priceStatus", Existing<CombatWingPriceService>()?.Snapshot.Status.ToString()),
+                    ("pricedMaterials", Existing<CombatWingPriceService>()?.Snapshot.Quotes.Count),
+                    ("priceMaterials", CombatWingPriceService.MarketItems.Length)),
                 "combat-gear" => Domain(snapshot.Equipment, ("equipmentItems", snapshot.Equipment.Value?.Items.Length),
+                    ("combatScoreAvailable", ScoreAvailable(character)),
+                    ("piecesWithoutBaseValues", snapshot.Equipment.Value?.Items.Count(item => item.Detail.EquipSlot is > 0 and < 41 && Soulcrest.Core.Combat.GearStats.Default.Fixed(item) is null)),
+                    ("piecesWithoutRollRanges", snapshot.Equipment.Value?.Items.Count(item => item.Detail.EquipSlot is > 0 and < 41 && Soulcrest.Core.Combat.GearStats.Default.Rolls(item.ItemId) is null)),
+                    ("piecesWithoutEnhancementLevels", snapshot.Equipment.Value?.Items.Count(item => item.Detail.EquipSlot is > 0 and < 41 && Soulcrest.Core.Combat.GearStats.Default.Steps(item.ItemId) is null)),
+                    ("manaStonesWithoutValue", snapshot.Equipment.Value?.Items.Where(item => item.Detail.EquipSlot is > 0 and < 41).SelectMany(item => item.Detail.Magicstones).Count(stone => stone.ItemId != 0 && Components.GearPresentation.StoneValue(stone)[0] == '◆')),
                     ("plannedPieces", Existing<ArcanaDraft>()?.Build.Gear.Count),
                     ("plannedTargets", Existing<ArcanaDraft>()?.Build.Gear.Values.Sum(gear => gear.All.Count(line => line != "-"))),
                     ("philosopherSlotsActivated", Existing<ArcanaDraft>()?.Build.Gear.Values.Count(gear => gear.Philosopher is not (null or "-"))),
@@ -885,9 +917,10 @@ public static class DiagnosticContributors
                     ("soulbindRows", Existing<ArcanaDraft>()?.SoulbindHealth?.Rows), ("soulbindWidth", Existing<ArcanaDraft>()?.SoulbindHealth?.Width),
                     ("soulbindHeight", Existing<ArcanaDraft>()?.SoulbindHealth?.Height),
                     ("abnormalStatus", EnumValue(snapshot.Abnormals.Status)), ("abnormalsFresh", snapshot.Abnormals.IsFresh)),
-                "combat-pets" => Domain(snapshot.Pets, ("collectionAvailable", Existing<ProgressService>() is not null)),
+                "combat-pets" => Domain(snapshot.Pets, ("combatScoreAvailable", ScoreAvailable(character)), ("collectionAvailable", Existing<ProgressService>() is not null)),
                 "combat-titles" => Domain(snapshot.Titles, ("ownedTitles", snapshot.TitleOwnership.Value?.Count),
                     ("catalogueTitles", Components.CombatTitleDisplayCatalog.Default.Count),
+                    ("combatScoreAvailable", ScoreAvailable(character)),
                     ("ownedTitlesMissingInCatalogue", snapshot.TitleOwnership.Value?.Count(id => Components.CombatTitleDisplayCatalog.Default.Find(id) is null)),
                     ("ownershipStatus", EnumValue(snapshot.TitleOwnership.Status)), ("equippedCategories", snapshot.Titles.Value?.EquippedByCategory.Count)),
                 _ => throw new InvalidOperationException("Unexpected combat feature.")
@@ -1001,6 +1034,18 @@ public static class DiagnosticContributors
                 ("checkpointWrites", source.StorageActivity.Writes), ("fullHistoryReads", source.StorageActivity.FullReads),
                 ("trackerRows", tracker?.Rows.Length), ("trackerLive", tracker?.IsLive),
                 ("observedAtUtc", snapshot.State.ObservedAt?.ToUniversalTime()));
+        }
+
+        private DiagnosticResult PantheonPlanner()
+        {
+            if (Existing<PantheonPlanService>() is not { } planner) return Missing();
+            // The plan only exists after somebody opened the calculator; a diagnosis never starts one.
+            var health = planner.Health;
+            return Result(planner.StorageError || planner.Failed || health?.Reachable == false ? DiagnosticStatus.Warning
+                    : health is null ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy,
+                ("storageError", planner.StorageError), ("solverFailed", planner.Failed), ("goalsReachable", health?.Reachable), ("goals", health?.Goals),
+                ("availableDecorations", health?.Pool), ("chosenDecorations", health?.Chosen), ("ownedOnly", health?.OwnedOnly),
+                ("elapsedMs", health?.ElapsedMs), ("combatScoreAvailable", Existing<CharacterCombatStateService>() is { } character ? ScoreAvailable(character) : null));
         }
 
         private DiagnosticResult Pantheon()

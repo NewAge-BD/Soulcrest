@@ -1,0 +1,8 @@
+@code {
+    /// <summary>
+    /// One entry of a soulbind list with its difference to the soulbind of the slot. The chosen entry stays short, because the closed list
+    /// shows it. A fragment and no component, so that the option belongs to its select from the start.
+    /// </summary>
+    public static RenderFragment Of(string value, string name, SoulbindForecast? forecast, bool chosen = false) =>
+        @<option value="@value" class="@forecast?.Css">@name@(forecast is not null && !chosen ? $" · {forecast.Amount} · {forecast.Difference}" : "")</option>;
+}

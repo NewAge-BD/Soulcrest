@@ -264,6 +264,8 @@ Für den Loot-Tracker sind lesende HTTPS-GET-Anfragen an `aion2.exchange` erlaub
 Serverliste und gebündelte Preisreferenzen nach expliziter Markt- und Itemkennung.
 Seit Nutzerentscheid vom 10.11.2026 zusätzlich dokumentierte Preisverläufe desselben
 Markts/Items als 24h-Ersatzwerte für fehlende aktuelle Preise der Live-Marktmodule.
+Seit Nutzerauftrag vom 27.12.2026 auch für den Wings-Tab: Solange dort ein Flügel mit Marktpreis geöffnet ist, werden über denselben
+Client und Cache die Preise der festen Materialliste (versiegelte Flügel, Odyle) für den eigenen Markt abgefragt.
 Items mit aktuellem gültigem Preis benötigen keinen Verlaufsabruf. Übertragen werden dabei
 nur öffentliche Markt-/Itemkennungen und das feste UTC-Preisfenster, keine Sessionzeit.
 Es werden keine Charakter-, Profil-, Sitzungs-, Kampf- oder Verbindungsdaten und

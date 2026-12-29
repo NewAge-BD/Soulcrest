@@ -135,6 +135,81 @@ public sealed class CombatWingsViewTests
         Assert.Contains("data-wing-owned-count=\"1\"", html);
     }
 
+    [Fact]
+    public async Task ClickShowsTheOriginUntilClosedOrTheCharacterChanges()
+    {
+        await using var fixture = new Fixture();
+        var html = await fixture.Render(Snapshot([30201900]), catalog: CombatWingDisplayCatalog.Default);
+        Assert.DoesNotContain("data-wing-origin=", html);
+        html = await fixture.Click("data-wing-select-id", "30201900");
+        Assert.Contains("data-wing-detail-id=\"30201900\"", html);
+        Assert.Contains("aria-pressed=\"true\"", WingCard(html, 30201900));
+        Assert.Contains("Ferocious Horn Den", html); Assert.Contains("Conquest: Normal · Hard", html);
+        Assert.Contains("10× Radiant Odyle", html);
+        Assert.DoesNotContain("data-equipped-wing", html);
+        html = await fixture.Click("data-wing-select-id", "30202300");
+        Assert.Contains("data-wing-origin-status=\"Unknown\"", html);
+        html = await fixture.Click("data-wing-close-detail", "close");
+        Assert.DoesNotContain("data-wing-origin=", html); Assert.Contains("data-equipped-wing=", html);
+        await fixture.Click("data-wing-select-id", "30201900");
+        await fixture.Update(Snapshot([30201900]) with { ProfileId = "fixture-two" });
+        Assert.DoesNotContain("data-wing-origin=", await fixture.Html());
+    }
+
+    [Fact]
+    public async Task ShopWingSwitchHidesOnlyTurquoiseWingsAndIsRemembered()
+    {
+        using var stored = new CombatWingOriginTests.PriceFixture(); // restores the settings file
+        stored.Settings.Current.HideShopWings = false;
+        var catalog = CombatWingDisplayCatalog.Default; var snapshot = Snapshot([30201900]);
+        await using (var fixture = new Fixture(settings: stored.Settings))
+        {
+            var before = WingIds(await fixture.Render(snapshot, catalog: catalog));
+            Assert.Equal(54, before.Length);
+            await fixture.Click("data-wing-select-id", "30202300");
+            var html = await fixture.HideShop(true);
+            Assert.Equal(before.Where(id => catalog.Find(id)!.Grade != "Special"), WingIds(html));
+            Assert.Equal(31, WingIds(html).Length);
+            Assert.DoesNotContain("data-wing-origin=", html);
+            Assert.DoesNotContain("data-wing-grade=\"Special\"", await fixture.Click("data-wing-ownership-filter", "Missing"));
+        }
+        Assert.True(new SettingsService().Current.HideShopWings);
+        await using var reopened = new Fixture(settings: stored.Settings);
+        Assert.Equal(31, WingIds(await reopened.Render(snapshot, catalog: catalog)).Length);
+        Assert.Equal(54, WingIds(await reopened.HideShop(false)).Length);
+    }
+
+    [Fact]
+    public async Task FailedSaveIsReportedAndTheSwitchKeepsTheStoredValue()
+    {
+        using var stored = new CombatWingOriginTests.PriceFixture(); // restores the settings file
+        stored.Settings.SetHideShopWings(true); stored.Settings.SetHideShopWings(false); // the file exists
+        await using var fixture = new Fixture(settings: stored.Settings);
+        await fixture.Render(Snapshot([30201900]), catalog: CombatWingDisplayCatalog.Default);
+        await fixture.Click("data-wing-select-id", "30202300");
+        string html;
+        using (new FileStream(AppPaths.SettingsFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            html = await fixture.HideShop(true);
+        Assert.Contains("data-wing-hide-shop-error", html); Assert.Contains("data-wing-hide-shop=\"false\"", html);
+        Assert.Equal(54, WingIds(html).Length); Assert.Contains("data-wing-detail-id=\"30202300\"", html);
+        html = await fixture.HideShop(true);
+        Assert.DoesNotContain("data-wing-hide-shop-error", html); Assert.Equal(31, WingIds(html).Length);
+    }
+
+    [Fact]
+    public async Task SelectedWingShowsTheMarketTotal()
+    {
+        using var prices = new CombatWingOriginTests.PriceFixture();
+        await prices.Service.RefreshAsync();
+        await using var fixture = new Fixture(prices: prices.Service);
+        await fixture.Render(Snapshot([30201900]), catalog: CombatWingDisplayCatalog.Default);
+        var html = await fixture.Click("data-wing-select-id", "30201900");
+        Assert.Contains("data-wing-price-total=\"10709975\"", html);
+        Assert.Contains("10,709,975 Kina", html); Assert.Contains("1,022,998 Kina each", html);
+        html = await fixture.Click("data-wing-select-id", "30101200");
+        Assert.Contains("data-wing-price-total=\"unknown\"", html); Assert.Contains("No offer", html);
+    }
+
     [DiagnosticTheory]
     [Trait("Category", "Diagnostic")]
     [InlineData("de")]
@@ -150,9 +225,12 @@ public sealed class CombatWingsViewTests
         var owned = catalog.Entries.Values.Where(wing => wing.Race == active.Race && wing.Grade is "Common" or "Rare")
             .Take(5).Select(wing => wing.Id).Append(active.Id).Distinct().ToArray();
         var snapshot = Snapshot(owned) with { EquippedWing = new(new(active.Id, null, null), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture") };
-        await using var fixture = new Fixture(language);
+        using var prices = new CombatWingOriginTests.PriceFixture();
+        await prices.Service.RefreshAsync();
+        await using var fixture = new Fixture(language, prices.Service);
         await fixture.Render(snapshot, catalog: catalog, faction: active.Race == "Light" ? Factions.Elyos : Factions.Asmodian);
-        await fixture.Click("data-wing-ownership-filter", "Owned");
+        await fixture.HideShop(true);
+        await fixture.Click("data-wing-select-id", active.Race == "Light" ? "30201900" : "40201900");
         var markup = await fixture.Markup();
         Assert.DoesNotContain("fixture-one", markup);
         var wwwroot = Path.Combine(repository, "src", "Soulcrest.App", "wwwroot");
@@ -194,10 +272,10 @@ public sealed class CombatWingsViewTests
         private readonly HtmlRenderer _renderer;
         private HtmlRootComponent _root;
         private CapturedWings? _view;
-        public Fixture(string language = "en")
+        public Fixture(string language = "en", CombatWingPriceService? prices = null, SettingsService? settings = null)
         {
             UiText.Language = language;
-            var services = new ServiceCollection(); services.AddLogging(); _provider = services.BuildServiceProvider();
+            var services = new ServiceCollection(); services.AddLogging(); if (prices is not null) services.AddSingleton(prices); if (settings is not null) services.AddSingleton(settings); _provider = services.BuildServiceProvider();
             _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
         public Task<string> Render(CharacterCombatSnapshot snapshot, ProfileWingSnapshot? saved = null, CombatWingDisplayCatalog? catalog = null, string? faction = Factions.Elyos) => _renderer.Dispatcher.InvokeAsync(async () =>
@@ -214,6 +292,8 @@ public sealed class CombatWingsViewTests
         public Task<string> Markup() => _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString);
         public Task<string> Click(string attribute, string value) => _renderer.Dispatcher.InvokeAsync(async () =>
         { await _view!.Click(attribute, value); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
+        public Task<string> HideShop(bool hide) => _renderer.Dispatcher.InvokeAsync(() =>
+        { _view!.HideShop(hide); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
         public Task Update(CharacterCombatSnapshot snapshot, ProfileWingSnapshot? saved = null) => _renderer.Dispatcher.InvokeAsync(() => _view!.Update(snapshot, saved));
         public async ValueTask DisposeAsync() { await _renderer.DisposeAsync(); await _provider.DisposeAsync(); UiText.Language = _previousLanguage; }
     }
@@ -222,6 +302,11 @@ public sealed class CombatWingsViewTests
     {
         [Parameter] public Action<CapturedWings>? Captured { get; set; }
         protected override void OnInitialized() => Captured?.Invoke(this);
+        internal void HideShop(bool hide)
+        {
+            typeof(CombatWingsView).GetMethod("SetHideShopWings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [hide]);
+            StateHasChanged();
+        }
         internal void Update(CharacterCombatSnapshot snapshot, ProfileWingSnapshot? saved) { Snapshot = snapshot; SavedWings = saved; OnParametersSet(); StateHasChanged(); }
 #pragma warning disable BL0006 // Exercise the production callback used by pointer and keyboard activation.
         public async Task Click(string attribute, string value)

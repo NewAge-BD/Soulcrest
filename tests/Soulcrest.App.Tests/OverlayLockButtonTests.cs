@@ -150,6 +150,37 @@ public sealed class OverlayLockButtonTests
         Assert.Equal(0, toggles);
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task AnAnimatedTargetRedrawsTheGlyphOnlyWhenItLooksDifferent(bool timerStrip) => RunOnSta(() =>
+    {
+        using var target = CreateTarget(CreateBounds());
+        var relative = new Rectangle(14, 16, 32, 32);
+        using var button = new OverlayLockButton(target, () => relative, timerStrip ? OverlayLockButtonStyle.TimerStrip : OverlayLockButtonStyle.Default);
+        if (!timerStrip) button.SetTheme(OverlayThemeDefinition.All.First(theme => !theme.IsLegacy));
+        target.Show();
+        Assert.True(button.Visible);
+        void Redraws(Action change)
+        {
+            var before = button.PresentationCount;
+            change();
+            button.RefreshTarget();
+            Assert.True(button.PresentationCount > before);
+        }
+        var drawn = button.PresentationCount;
+        Assert.True(drawn > 0);
+        for (var frame = 0; frame < 60; frame++) button.RefreshTarget();
+        Assert.Equal(drawn, button.PresentationCount);
+        Redraws(() => button.SetLocked(false));
+        Redraws(() => relative = new Rectangle(14, 16, 40, 40));
+        Redraws(() => target.Location = new Point(target.Left + 9, target.Top + 9));
+        Redraws(() => { target.Hide(); target.Show(); });
+        Redraws(() => RecreateHandle(button));
+        if (!timerStrip) Redraws(() => button.SetTheme(OverlayThemeDefinition.All.Last(theme => !theme.IsLegacy)));
+        Assert.True(button.Visible);
+    });
+
     [Fact]
     public Task DisposingTargetAlsoDisposesItsNativeHotspot() => RunOnSta(() =>
     {

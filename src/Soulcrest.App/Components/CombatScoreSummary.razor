@@ -1,0 +1,19 @@
+@using Soulcrest.App.Services
+@using Soulcrest.Core.Combat
+
+<div class="cw-score-summary" data-score-summary>
+    @if (Items.Count == 0) { <p>@UiText.T("Der Combat Score braucht die Statwerte dieses Charakters. Logge dich einmal ein.")</p> }
+    @foreach (var item in Items)
+    {
+        <div data-score-summary-item="@item.Key" data-score-summary-value="@CombatScoreShareText.Machine(item.Share)">
+            <span>@item.Label</span>
+            <strong title="@(item.Share is { Value: 0, Deviation: 0 } ? UiText.T("Ändert den Combat Score zurzeit nicht") : CombatScoreShareText.Hint(item.Share))">@CombatScoreShareText.Text(item.Share, item.Gain)</strong>
+            @foreach (var note in item.Notes) { <small>@note</small> }
+        </div>
+    }
+    @if (Items.Count > 0) { <InfoTip>@UiText.T("Vorhandene Boni zeigen, wie viel Combat Score ohne sie fehlen würde. Fehlende Boni zeigen, wie viel dazukäme. Summen sind gemeinsam gerechnet und können deshalb leicht von den addierten Einzelwerten abweichen. Boni ohne belegten Beitrag, etwa PvP-Werte, zählen nicht mit. Die Zahlen sind aus eigenen Messungen geschätzt, ≈ steht bei besonders unsicheren Werten.")</InfoTip> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<CombatScoreSummaryItem> Items { get; set; } = [];
+}
