@@ -2,6 +2,12 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.25.2 – 2026-12-29
+
+- **Improved:** The Stat Overview lists each source on its own line with its amount and Combat Score. Lines and
+  highlights make it easier to read.
+- **Improved:** The Stat Overview responds faster, and expanded values stay open when you switch tabs.
+
 ## 0.25.1 – 2026-12-29
 
 - **Fixed:** A connection error that kept Soulcrest from detecting the character in some cases. The game connection is now

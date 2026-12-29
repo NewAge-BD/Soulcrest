@@ -46,6 +46,15 @@
     [Parameter] public CharacterStatSources Sources { get; set; } = CharacterStatSources.Empty;
     /// <summary>A source was clicked; its id is null when the whole kind was chosen.</summary>
     [Parameter] public EventCallback<CharacterStatSource> OpenSource { get; set; }
+    /// <summary>The opened values; the page keeps them while another tab is shown. Only their breakdown is calculated.</summary>
+    [Parameter] public HashSet<string> OpenRows { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>For the test that rules out needless work.</summary>
+    internal int Breakdowns { get; private set; }
+    private void ToggleRow(string id)
+    {
+        if (!OpenRows.Remove(id)) OpenRows.Add(id);
+        _changed = true;
+    }
     private System.Globalization.CultureInfo Culture => CombatScoreShareText.Culture;
     private IReadOnlyList<CharacterDisplayStatRow> AllRows = [];
     private IReadOnlyDictionary<string, CharacterDisplayStatRow> RowsById = new Dictionary<string, CharacterDisplayStatRow>();
@@ -107,12 +116,28 @@
     private static CharacterStatSource? GroupOf(CharacterStatSourceKind? kind) => kind is { } known ? new(known, null, 0) : null;
     /// <summary>Opens the tab of a source; sources without an own tab stay plain text.</summary>
     private RenderFragment SourceLink(string text, CharacterStatSource? source) => @<text>@if (source is not null && OpenSource.HasDelegate && CombatWorkspaceCatalog.SectionOf(source.Kind) is { } section) { <button type="button" class="cw-source-link" data-source-link="@section" data-source-id="@source.Id" title="@UiText.F("Tab „{0}“ öffnen", CombatWorkspaceCatalog.SectionLabel(section))" @onclick="() => OpenSource.InvokeAsync(source)">@text</button> } else { @text }</text>;
-    /// <summary>The strongest single sources by name; equal pieces such as two rings stay separate lines.</summary>
-    private IEnumerable<(string Text, CharacterStatSource? Source)> Names(IEnumerable<CharacterStatSource> sources, Func<decimal, string> amount)
+    /// <summary>
+    /// One line per named source, the strongest first, so that each name stands beside its own numbers; equal pieces such as two rings stay
+    /// separate. The combat score of the group is split by amount, therefore the lines add up to it without a calculation of their own. Only a
+    /// group that adds to several transmitted stats is rated once per stat: resting regeneration, for one, gives nothing, the general one does.
+    /// </summary>
+    private RenderFragment SourceRows(IReadOnlyCollection<CharacterStatSource> sources, CombatScoreShare? share, Func<decimal, string> amount, Func<decimal, string>? ratio = null, IReadOnlyList<(string StatId, decimal Raw)>? raw = null)
     {
         var named = sources.Where(source => source.Id is not null).ToArray();
-        foreach (var source in named.Take(ShownSources)) yield return (SourceName(source) + " " + amount(source.Percent), source);
-        if (named.Length > ShownSources) yield return (UiText.F("und {0} weitere", named.Length - ShownSources), GroupOf(named[0].Kind));
+        var shares = sources.GroupBy(source => source.StatId).ToDictionary(stat => stat.Key ?? "", stat => (Total: stat.Sum(source => source.Percent),
+            Share: stat.Key is null || Scores is null || share is null || raw is null ? share : Scores.Removing(raw.Where(amount => amount.StatId == stat.Key))), StringComparer.Ordinal);
+        // A single leftover gets its own line instead of "and 1 more".
+        var shown = named.Length <= ShownSources + 1 ? named.Length : ShownSources;
+        CombatScoreShare? Part(IEnumerable<CharacterStatSource> lines)
+        {
+            CombatScoreShare? sum = null;
+            foreach (var stat in lines.GroupBy(line => line.StatId ?? ""))
+                if (shares[stat.Key] is { Share: { } known, Total: not 0 and var total } && (double)(stat.Sum(line => line.Percent) / total) is var part)
+                    sum = new((sum?.Value ?? 0) + part * known.Value, (sum?.Deviation ?? 0) + Math.Abs(part) * known.Deviation);
+            return sum;
+        }
+        RenderFragment Line(string text, CharacterStatSource? source, decimal value, CombatScoreShare? part) => @<tr class="source" data-breakdown-source="@source?.Id"><th scope="row">@SourceLink(text, source)</th><td>@ratio?.Invoke(value)</td><td>@amount(value)</td>@if (Scores is not null) { @ScoreCell(part) }</tr>;
+        return @<text>@foreach (var source in named.Take(shown)) { @Line(SourceName(source), source, source.Percent, Part([source])) }@if (named.Length > shown) { @Line(UiText.F("und {0} weitere", named.Length - shown), GroupOf(named[0].Kind), named.Skip(shown).Sum(source => source.Percent), Part(named.Skip(shown))) }</text>;
     }
     private static string SourceName(CharacterStatSource source)
     {
@@ -135,10 +160,12 @@
         <tbody>
             @foreach (var part in parts.Flat)
             {
-                <tr data-breakdown-flat="@part.StatId"><th scope="row">@StatLabel(part.StatId)@(part.StatId is "WeaponDamage" or "WeaponMinDamage" ? " ÷ 2" : "")</th><td></td><td>@Amount(part.Amount)</td>@if (Scores is not null) { @ScoreCell(Scores.Of(part)) }</tr>
+                <tr class="flat" data-breakdown-flat="@part.StatId"><th scope="row">@StatLabel(part.StatId)@(part.StatId is "WeaponDamage" or "WeaponMinDamage" ? " ÷ 2" : "")</th><td></td><td>@Amount(part.Amount)</td>@if (Scores is not null) { @ScoreCell(Scores.Of(part)) }</tr>
                 @foreach (var origin in part.Origins)
                 {
-                    <tr class="origin" data-breakdown-origin="@(origin.Kind?.ToString() ?? "other")"><th scope="row">@SourceLink(OriginLabel(origin), GroupOf(origin.Kind))@foreach (var source in Names(origin.Sources, Signed)) { <small data-breakdown-source>@SourceLink(source.Text, source.Source)</small> }</th><td></td><td>@Signed(origin.Amount)</td>@if (Scores is not null) { @ScoreCell(OriginScore(row, origin)) }</tr>
+                    var share = Scores is null ? null : OriginScore(row, origin);
+                    <tr class="origin" data-breakdown-origin="@(origin.Kind?.ToString() ?? "other")"><th scope="row">@SourceLink(OriginLabel(origin), GroupOf(origin.Kind))</th><td></td><td>@Signed(origin.Amount)</td>@if (Scores is not null) { @ScoreCell(share) }</tr>
+                    @SourceRows(origin.Sources, share, Signed)
                 }
             }
             @if (!parts.IsSum)
@@ -147,15 +174,17 @@
             }
             @foreach (var part in parts.Increases)
             {
+                var share = Scores is null ? null : OriginScore(row, part);
                 <tr data-breakdown-increase="@(part.AttributeId ?? part.Kind?.ToString() ?? "other")">
                     <th scope="row">@SourceLink(OriginLabel(part), GroupOf(part.Kind))@if (part.Points is { } points) { <small>@UiText.F("{0} Punkte", Amount(points))</small> }
                         @if (part.Kind == CharacterStatSourceKind.PassiveSkill) { <small class="uncounted" data-breakdown-uncounted>@UiText.T("Zählt nicht zum Combat Score, nur die Skillstufe zählt")</small> }
-                        @foreach (var source in Names(part.Sources, parts.IsSum && !parts.IsPercentValue ? Signed : Percent)) { <small data-breakdown-source>@SourceLink(source.Text, source.Source)</small> }
                         @if (part.AttributeId is null && part.Kind is null && parts.IsSum && !parts.IsPercentValue) { <small>@UiText.T("Quellen, die gerade nicht bekannt sind oder sich seit dem Stand der Werte geändert haben")</small> }
                         else if (part.AttributeId is null && part.Kind is null && part.Percent > 0) { <small>@UiText.T(Scores?.CountsRest(row) == true ? "Eine mögliche Quelle ist noch nicht bekannt, deshalb zählt dieser Anteil mit. Nach dem nächsten Login ist die Zuordnung genauer." : "Zum Beispiel Buffs, Food und Schriftrollen. Zeitlich begrenzte Effekte zählen nicht zum Combat Score.")</small> }</th>
                     <td>@(parts.IsSum ? "" : Percent(part.Percent))</td><td>@(parts.IsPercentValue ? Percent(part.Percent) : Signed(part.Amount))</td>
-                    @if (Scores is not null) { @ScoreCell(OriginScore(row, part)) }
+                    @if (Scores is not null) { @ScoreCell(share) }
                 </tr>
+                @if (parts.IsPercentValue || parts.IsSum) { @SourceRows(part.Sources, share, parts.IsPercentValue ? Percent : Signed, raw: part.Raw) }
+                else { @SourceRows(part.Sources, share, value => part.Percent == 0 ? "" : Signed(part.Amount * value / part.Percent), Percent) }
             }
             <tr class="sum" data-breakdown-total="@Exact(parts.Total)"><th scope="row">@UiText.T("Ergebnis")</th><td>@(parts.IsSum ? "" : Percent(parts.TotalPercent))</td><td>@(parts.IsPercentValue ? DisplayStatValue(row) : Amount(parts.Total))</td>@if (Scores is not null) { @ScoreCell(Scores.Of(row)) }</tr>
         </tbody>
@@ -176,7 +205,10 @@
                 <tr class="part"><th scope="row" colspan="4">@UiText.T("Herkunft")</th></tr>
                 @foreach (var kind in sources.GroupBy(source => source.Kind))
                 {
-                    <tr data-attribute-source="@kind.Key"><th scope="row">@SourceLink(KindLabel(kind.Key), GroupOf(kind.Key))@foreach (var source in Names(kind, Signed)) { <small data-breakdown-source>@SourceLink(source.Text, source.Source)</small> }</th><td></td><td>@Signed(kind.Sum(source => source.Percent))</td>@if (Scores is not null) { @ScoreCell(Share(kind.Sum(source => source.Percent))) }</tr>
+                    var sum = kind.Sum(source => source.Percent);
+                    var share = Share(sum);
+                    <tr data-attribute-source="@kind.Key"><th scope="row">@SourceLink(KindLabel(kind.Key), GroupOf(kind.Key))</th><td></td><td>@Signed(sum)</td>@if (Scores is not null) { @ScoreCell(share) }</tr>
+                    @SourceRows([.. kind], share, Signed)
                 }
                 @if (fixedPoints > 0)
                 {
@@ -212,15 +244,22 @@
     private RenderFragment StatRow(CombatStatOverviewRowDefinition definition) => builder =>
     {
         var row = RowsById[definition.Id];
-        RenderFragment content = @<details class="cw-stat-row @DisplayStatStateClass(row)" data-display-stat="@definition.Id" data-display-value="@DisplayMachineValue(row.Value)" data-display-unrounded="@DisplayMachineValue(row.UnroundedValue)" data-display-status="@row.Status" data-display-qualification="@row.Qualification" data-display-stat-at="@(row.ObservedAt?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) ?? "")">
-            <summary>
+        RenderFragment content = @<details class="cw-stat-row @DisplayStatStateClass(row)" open="@OpenRows.Contains(definition.Id)" data-display-stat="@definition.Id" data-display-value="@DisplayMachineValue(row.Value)" data-display-unrounded="@DisplayMachineValue(row.UnroundedValue)" data-display-status="@row.Status" data-display-qualification="@row.Qualification" data-display-stat-at="@(row.ObservedAt?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) ?? "")">
+            <summary @onclick="() => ToggleRow(definition.Id)" @onclick:preventDefault="true">
                 @if (CombatWorkspaceCatalog.IconPath(definition.IconKey) is { } icon) { <img class="cw-stat-icon" src="@icon" alt="" /> }
                 <span class="cw-stat-name">@CombatWorkspaceCatalog.StatLabel(definition)</span>
                 <strong data-display-stat-value>@DisplayStatValue(row)</strong>
                 @if (Scores is not null && row.Value is not null) { var share = Scores.Of(row); <span class="cw-stat-score @(share is null ? "none" : "")" data-stat-score="@CombatScoreShareText.Machine(share)" title="@CombatScoreShareText.Hint(share)">@CombatScoreShareText.Text(share)</span> }
                 <span class="cw-status-dot @DisplayStatStateClass(row)" title="@DisplayStatStatus(row)" aria-label="@DisplayStatStatus(row)"></span>
             </summary>
-            <div class="cw-stat-proof">
+            @if (OpenRows.Contains(definition.Id)) { @Proof(definition, row) }
+        </details>;
+        content(builder);
+    };
+    private RenderFragment Proof(CombatStatOverviewRowDefinition definition, CharacterDisplayStatRow row) => builder =>
+    {
+        Breakdowns++;
+        RenderFragment content = @<div class="cw-stat-proof">
                 @if (CharacterStatBreakdown.Create(row, RowsById, CombatEffectCatalog.Default, Sources.For) is { } parts) { @Breakdown(parts, row, definition) }
                 else if (row.Value is { } own && own != 0 && CharacterStatScores.CurveOf(row.Id) is null) { <p data-breakdown-unknown>@UiText.T("Für diesen Wert ist noch keine Quelle bekannt.")</p> }
                 @if (CharacterStatScores.CurveOf(row.Id) is { } curve && row.Value is { } points && points == decimal.Truncate(points) && row.Inputs.Count > 0) { @Attribute(curve, points, row) }
@@ -231,8 +270,7 @@
                 @if (row.Value is null) { <p>@UiText.T("Für diesen Wert liegen noch keine bestätigten Eingaben oder Zuordnungen vor.")</p> }
                 @if (row.Value is not null && row.Inputs.Any(input => input.IsOmittedZero)) { <p>@UiText.T("Das Spiel sendet Werte von 0 nicht. Fehlende Teile zählen deshalb als 0.")</p> }
                 @if (!string.IsNullOrEmpty(row.Formula)) { <code>@row.Formula</code> }
-            </div>
-        </details>;
+            </div>;
         content(builder);
     };
 }

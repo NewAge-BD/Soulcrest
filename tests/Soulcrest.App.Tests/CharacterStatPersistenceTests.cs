@@ -285,6 +285,11 @@ public sealed class CharacterStatPersistenceTests
         Assert.DoesNotContain("data-wing-equipped-awaiting-current", wings);
     }
 
+    /// <summary>With every value of the Stat Overview opened.</summary>
+    public sealed class OpenedWorkspace : CombatScoreWorkspaceView
+    {
+        protected override void OnInitialized() { base.OnInitialized(); foreach (var row in CombatStatOverviewCatalog.ActiveMainGroups.Concat(CombatStatOverviewCatalog.ActiveSubGroups).SelectMany(group => group.Rows)) OpenStats.Add(row.Id); }
+    }
     private static async Task<string> Render(Fixture f, string? section = null)
     {
         var services = new ServiceCollection();
@@ -292,7 +297,7 @@ public sealed class CharacterStatPersistenceTests
         await using var provider = services.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () =>
-            (await renderer.RenderComponentAsync<CombatScoreWorkspaceView>(section is null ? ParameterView.Empty
+            (await renderer.RenderComponentAsync<OpenedWorkspace>(section is null ? ParameterView.Empty
                 : ParameterView.FromDictionary(new Dictionary<string, object?> { ["Section"] = section }))).ToHtmlString());
     }
 

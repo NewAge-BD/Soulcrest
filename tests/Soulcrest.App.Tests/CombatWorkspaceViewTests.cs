@@ -97,8 +97,8 @@ public sealed class CombatWorkspaceViewTests
     }
 
     [Theory]
-    [InlineData("de", "Ausrüstung", "Strahlender Streitkolben des Horndrachenkönigs +1,4 %", "+11 %")]
-    [InlineData("en", "Equipment", "Splendent Horned Dragon Lord Mace +1.4 %", "+11 %")]
+    [InlineData("de", "Ausrüstung", "Strahlender Streitkolben des Horndrachenkönigs</button></th><td>+1,4 %</td>", "+11 %")]
+    [InlineData("en", "Equipment", "Splendent Horned Dragon Lord Mace</button></th><td>+1.4 %</td>", "+11 %")]
     public async Task OpeningAttackNamesTheGearBehindTheRemainder(string language, string gear, string piece, string rest)
     {
         await using var fixture = new Fixture(language);
@@ -575,7 +575,7 @@ public sealed class CombatWorkspaceViewTests
         var html = await fixture.Markup();
         var might = Row(html, "Might");
         foreach (var part in new[] { "Gear", "Pets" }) Assert.Contains("data-attribute-source=\"" + part + "\"", might);
-        Assert.Contains("data-attribute-effect=\"DamageRatio\"", might); Assert.Contains("Splendent Ebony Dragon Lord Mace +32", WebUtility.HtmlDecode(might));
+        Assert.Contains("data-attribute-effect=\"DamageRatio\"", might); Assert.Matches("Splendent Ebony Dragon Lord Mace</button></th><td></td><td>\\+32</td><td class=\"score\"", WebUtility.HtmlDecode(might));
         Assert.Contains("data-attribute-source=\"base\"", Row(html, "Justice")); Assert.DoesNotContain("data-attribute-source=\"base\"", might);
         // The same gain the Attack row lists for Might.
         string Cell(string row, string marker) => Regex.Match(row, marker + ".*?</tr>", RegexOptions.Singleline).Value;
@@ -612,6 +612,87 @@ public sealed class CombatWorkspaceViewTests
         }
         Close();
         Assert.Contains("WeaponDamage", checkedParts);
+    }
+
+    [Fact]
+    public async Task EverySourceHasItsOwnLineAndTheLinesAddUpToTheirGroup()
+    {
+        await using var fixture = new Fixture("en");
+        await fixture.Render(snapshot: SourceSnapshot());
+        await fixture.Show("PetState", ScoredPets());
+        var html = WebUtility.HtmlDecode(await fixture.Html());
+        static decimal Number(string text) => decimal.TryParse(Regex.Replace(text.Replace('−', '-'), "[^0-9.-]", ""), NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : 0;
+        var groups = 0;
+        foreach (Match match in Regex.Matches(html, "<tr[^>]*data-(?:breakdown-origin|breakdown-increase|attribute-source)=[^>]*>(?:(?!</tr>).)*</tr>\\s*((?:<tr class=\"source\".*?</tr>\\s*)+)", RegexOptions.Singleline))
+        {
+            static string[] Cells(string row) => Regex.Matches(row, "<td[^>]*>(.*?)</td>", RegexOptions.Singleline).Select(cell => cell.Groups[1].Value).ToArray();
+            var group = Cells(match.Value[..match.Value.IndexOf("</tr>", StringComparison.Ordinal)]);
+            var lines = Regex.Matches(match.Groups[1].Value, "<tr.*?</tr>", RegexOptions.Singleline).Select(line => Cells(line.Value)).ToArray();
+            Assert.All(lines, line => Assert.Equal(3, line.Length));
+            for (int column = 0; column < 3; column++)
+                Assert.InRange(lines.Sum(line => Number(line[column])) - Number(group[column]), -.6m * lines.Length, .6m * lines.Length);
+            groups++;
+        }
+        Assert.True(groups > 5, groups.ToString());
+    }
+
+    [Fact]
+    public async Task ASourceOfAnUnratedStatGetsNoCombatScoreFromTheOtherSourcesOfItsGroup()
+    {
+        // Resting regeneration is the general one (rated) plus an own part that the combat score ignores.
+        static int Title(string stat, string without) => CombatEffectCatalog.Default.SourceEffects.Where(source => source is { SourceKind: CombatSourceKind.TitleOwned, Channel: "Owned" }
+            && source.Effects.Any(effect => effect.StatId == stat) && source.Effects.All(effect => effect.StatId != without)).Select(source => int.Parse(source.SourceId, CultureInfo.InvariantCulture)).First();
+        int rated = Title("HPRegen", "RestHPRegen"), unrated = Title("RestHPRegen", "HPRegen");
+        await using var fixture = new Fixture("en");
+        var values = GodValues.ToDictionary(god => god.NativeId, god => god.Value);
+        (values[194], values[195]) = (300, 200);
+        var html = WebUtility.HtmlDecode(await fixture.Render(snapshot: DemoSnapshot(values) with
+        { TitleOwnership = new(ImmutableHashSet.Create(rated, unrated), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture") }));
+        var row = Row(html, "RestHPRegen");
+        double Line(int id) => Share(row, "data-breakdown-source=\"" + id + "\"");
+        var group = Share(row, "data-breakdown-increase=\"OwnedTitle\"");
+        Assert.True(group > 0, row);
+        Assert.Equal(0, Line(unrated));
+        Assert.Equal(group, Line(rated));
+    }
+
+    [Fact]
+    public async Task OnlyOpenedValuesAreBrokenDown()
+    {
+        await using var fixture = new Fixture("en");
+        var snapshot = SourceSnapshot();
+        var host = await fixture.RenderCountedOverview(snapshot, CharacterStatSources.Create(snapshot, GearHistory.Equipped(snapshot), null, null, GenusInsightSnapshot.Empty));
+        Assert.Equal(0, host.Overview!.Breakdowns);
+        await fixture.Block(() => { host.Overview.OpenRows.Add("Attack"); host.Again(snapshot with { CurrentCombatScore = 1 }); });
+        Assert.Equal(1, host.Overview.Breakdowns);
+        // The same values again draw nothing, new values only the opened one.
+        for (var i = 0; i < 5; i++) await fixture.Block(() => host.Again());
+        Assert.Equal(1, host.Overview.Breakdowns);
+        await fixture.Block(() => host.Again(snapshot with { CurrentCombatScore = 2 }));
+        Assert.Equal(2, host.Overview.Breakdowns);
+    }
+
+    [Fact]
+    public async Task AClickOpensAndClosesTheBreakdownOfAValue()
+    {
+        await using var fixture = new Fixture("en");
+        var view = (await fixture.RenderCountedOverview(SourceSnapshot(), CharacterStatSources.Empty)).Overview!;
+#pragma warning disable BL0006
+        Task Click() => fixture.Block(() =>
+        {
+            using var tree = new RenderTreeBuilder();
+            view.Build(tree);
+            var frames = tree.GetFrames().Array;
+            var row = Array.FindIndex(frames, frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "data-display-stat" && Equals(frame.AttributeValue, "Attack"));
+            var click = frames.Skip(row).First(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onclick").AttributeValue;
+            _ = ((EventCallback)click).InvokeAsync();
+        });
+#pragma warning restore BL0006
+        await Click();
+        Assert.Equal(["Attack"], view.OpenRows);
+        Assert.Equal(1, view.Breakdowns);
+        await Click();
+        Assert.Empty(view.OpenRows);
     }
 
     [Fact]
@@ -2561,6 +2642,7 @@ public sealed class CombatWorkspaceViewTests
     public sealed class CountedOverview : CombatStatOverviewView
     {
         internal int Builds { get; private set; }
+        internal void Build(RenderTreeBuilder tree) => base.BuildRenderTree(tree);
         internal object? Rows => typeof(CombatStatOverviewView).GetField("AllRows", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(this);
         protected override void BuildRenderTree(RenderTreeBuilder builder) { Builds++; base.BuildRenderTree(builder); }
     }
@@ -2581,6 +2663,8 @@ public sealed class CombatWorkspaceViewTests
         protected override void OnInitialized()
         {
             base.OnInitialized();
+            // The breakdowns are only drawn for opened values; most tests read them.
+            foreach (var row in CombatStatOverviewCatalog.ActiveMainGroups.Concat(CombatStatOverviewCatalog.ActiveSubGroups).SelectMany(group => group.Rows)) OpenStats.Add(row.Id);
             if (InitialSnapshot is not null)
                 typeof(CombatScoreWorkspaceView).GetField("State", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(this, InitialSnapshot);
             Captured?.Invoke(this);

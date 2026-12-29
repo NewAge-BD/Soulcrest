@@ -2,6 +2,12 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.25.2 – 2026-12-29
+
+- **Verbessert:** Im Stat Overview steht jede Quelle in einer eigenen Zeile mit Menge und Combat Score. Linien und
+  Hervorhebungen helfen beim Lesen.
+- **Verbessert:** Der Stat Overview reagiert schneller, und aufgeklappte Werte bleiben beim Tabwechsel offen.
+
 ## 0.25.1 – 2026-12-29
 
 - **Behoben:** Verbindungsfehler, durch den Soulcrest den Charakter in manchen Fällen nicht erkannte. Die Spielverbindung

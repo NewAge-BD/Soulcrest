@@ -95,7 +95,7 @@
         }
         else if (SelectedSection == "stat-overview")
         {
-            <CombatStatOverviewView Snapshot="OverviewSnapshot" Saved="SavedStats is not null" Sources="StatSources" OpenSource="OpenSource" />
+            <CombatStatOverviewView Snapshot="OverviewSnapshot" Saved="SavedStats is not null" Sources="StatSources" OpenSource="OpenSource" OpenRows="OpenStats" />
         }
         else if (SelectedSection == "skill-planner")
         {
@@ -228,6 +228,8 @@
     }
     /// <summary>A plan for another class has nothing to do with the values of this character.</summary>
     private readonly SoulbindForecasts _forecasts = new();
+    /// <summary>Opened values of the Stat Overview, kept while another tab is shown.</summary>
+    protected HashSet<string> OpenStats { get; } = new(StringComparer.Ordinal);
     private CharacterStatScores? PlanScores => SelectedSection is "gear" or "arcana" or "daevanion" && (SavedStats ?? State).ClassId == Arcana.ClassId ? Scores : null;
     protected override void OnInitialized()
     {

@@ -11,7 +11,11 @@ public sealed record CharacterStatFlatPart(string StatId, decimal Amount)
 public enum CharacterStatSourceKind { Level, Base, Gear, Collection, Arcana, WornTitle, OwnedTitle, WornWing, OwnedWing, Pantheon, Pets, Genus, Daevanion, PassiveSkill }
 
 /// <summary>What one known source adds, in the unit the value is shown in; the id names the item, skill, title, wing or board.</summary>
-public sealed record CharacterStatSource(CharacterStatSourceKind Kind, int? Id, decimal Percent);
+public sealed record CharacterStatSource(CharacterStatSourceKind Kind, int? Id, decimal Percent)
+{
+    /// <summary>The transmitted stat it adds to; only set where a value is the sum of several, because the combat score may rate them differently.</summary>
+    public string? StatId { get; init; }
+}
 
 /// <summary>Percentage points from one attribute or one kind of source; without both it is the unassigned remainder.</summary>
 public sealed record CharacterStatIncreasePart(string? AttributeId, decimal? Points, decimal Percent, decimal Amount)
@@ -93,7 +97,7 @@ public sealed record CharacterStatBreakdown(IReadOnlyList<CharacterStatFlatPart>
                 .Select(part => part with
                 {
                     Percent = part.Percent * input.Coefficient, Amount = part.Amount * input.Coefficient, Raw = [(stat, part.Percent * scale)],
-                    Sources = [.. part.Sources.Select(source => source with { Percent = source.Percent * input.Coefficient })]
+                    Sources = [.. part.Sources.Select(source => source with { Percent = source.Percent * input.Coefficient, StatId = inputs.Count > 1 ? stat : null })]
                 }));
         }
         // A total in another unit than its inputs cannot be split.
