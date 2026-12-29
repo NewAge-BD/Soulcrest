@@ -85,7 +85,12 @@ internal static class DiagnosticSupportProbe
         facts.Add(("soulcrestElevated", elevated));
         try
         {
-            var games = Process.GetProcessesByName("AION2");
+            var games = Soulcrest.App.Capture.GameProcess.FindIds().Select(id =>
+            {
+                try { return Process.GetProcessById(id); }
+                catch (ArgumentException) { return null; } // ended since the search
+            }).OfType<Process>().ToArray();
+            facts.Add(("gameRecognizedBy", Soulcrest.App.Capture.GameProcess.Evidence.ToString().ToLowerInvariant()));
             var windows = 0; var minimized = 0; var windowQueries = 0; var elevationQueries = 0; var elevatedGames = 0;
             foreach (var game in games)
             {

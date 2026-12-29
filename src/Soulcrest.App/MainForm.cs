@@ -73,7 +73,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = $"Soulcrest – Aion 2 Pet-Begleiter (Tester {AppPaths.Version})";
+        Text = (AppPaths.IsTestBuild ? "[TEST] " : "") + $"Soulcrest – Aion 2 Pet-Begleiter (Tester {AppPaths.Version})";
         Size = new Size(1500, 950);
         MinimumSize = new Size(1000, 640);
         StartPosition = FormStartPosition.CenterScreen;
@@ -414,7 +414,7 @@ public sealed class MainForm : Form
     {
         if (_closing || _cleanupStarted || IsDisposed) return;
         if (InvokeRequired) { BeginInvoke(UpdateLanguage); return; }
-        Text = UiText.F("Soulcrest – Aion 2 Pet-Begleiter (Tester {0})", AppPaths.Version);
+        Text = (AppPaths.IsTestBuild ? "[TEST] " : "") + UiText.F("Soulcrest – Aion 2 Pet-Begleiter (Tester {0})", AppPaths.Version);
     }
 
     protected override void OnHandleCreated(EventArgs e)

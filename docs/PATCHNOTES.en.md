@@ -2,6 +2,12 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.25.1 – 2026-12-29
+
+- **Fixed:** A connection error that kept Soulcrest from detecting the character in some cases. The game connection is now
+  also found when a launcher is running or several network adapters are active.
+- **Improved:** The diagnostics show how the game is connected, without addresses.
+
 ## 0.25.0 – 2026-12-29
 
 - **New:** Every tab of the Combat Score Calculator shows how much Combat Score your gear, titles, wings, pets and other

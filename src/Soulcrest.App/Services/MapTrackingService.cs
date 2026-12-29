@@ -405,7 +405,7 @@ public sealed partial class MapTrackingService : IDisposable
         var gameWindowOnly = GameCaptureService.GrabbedGameWindowOnly;
         var frameAt = GameCaptureService.GrabbedFrameAt;
         return AcceptCaptureContext(gameWindowOnly,
-            !gameWindowOnly && string.Equals(UiResponsiveness.ForegroundProcess(), "AION2", StringComparison.OrdinalIgnoreCase),
+            !gameWindowOnly && Soulcrest.App.Capture.GameProcess.IsForeground(),
             frameAt == 0 ? TimeSpan.MaxValue : Stopwatch.GetElapsedTime(frameAt));
     }
     private readonly object _flowGate = new();

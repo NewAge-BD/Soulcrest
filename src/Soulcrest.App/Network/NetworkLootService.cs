@@ -103,8 +103,46 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
     private long _ownershipRevision;
     private Task _deviceLifecycleTask = Task.CompletedTask;
     internal Task DeviceLifecycleTask { get { lock (_gate) return _deviceLifecycleTask; } }
-    internal Func<CaptureTarget?> IncomingOwnershipReader { get; set; } = CaptureTarget.Find;
-    internal Func<CaptureTarget?> PeriodicOwnershipReader { get; set; } = CaptureTarget.Find;
+    private readonly CaptureRouteSelector _routes = new();
+    internal (int Candidates, long Switches, bool Confirmed) RouteDiagnostics => _routes.Diagnostics;
+    private readonly HashSet<(string Device, string Stream)> _readableStreams = [];
+    private GameSockets? _gameSockets;
+    internal GameSockets? GameSocketDiagnostics { get { lock (_gate) return _gameSockets; } }
+    /// <summary>Anonymous kind of the current capture route: loopback, adapter or null without a route.</summary>
+    internal string? RouteKind
+    {
+        get
+        {
+            lock (_gate) return _target is null ? null
+                : string.Equals(_target.Device, CaptureTarget.LoopbackDevice, StringComparison.OrdinalIgnoreCase) ? "loopback" : "adapter";
+        }
+    }
+    private Func<CaptureTarget?>? _incomingOwnershipReader, _periodicOwnershipReader;
+    // Only the periodic check may change the route; a first-packet probe stays on the current one.
+    internal Func<CaptureTarget?> IncomingOwnershipReader
+    {
+        get => _incomingOwnershipReader ?? (() => _routes.Current(CaptureTarget.FindAll()));
+        set => _incomingOwnershipReader = value;
+    }
+    internal Func<CaptureTarget?> PeriodicOwnershipReader
+    {
+        get => _periodicOwnershipReader ?? (() =>
+        {
+            var candidates = CaptureTarget.FindAll(out var sockets);
+            HashSet<(string, string)> readable;
+            lock (_gate)
+            {
+                _gameSockets = sockets;
+                // Only open connections count, so the set stays small and a closed one no longer proves its route.
+                _readableStreams.IntersectWith(candidates.SelectMany(route =>
+                    route.Connections!.Select(connection => (route.Device, connection.StreamKey))));
+                readable = [.. _readableStreams];
+            }
+            return _routes.Choose(candidates, route => route.Connections!.Any(connection =>
+                readable.Contains((route.Device, connection.StreamKey))), DateTimeOffset.UtcNow);
+        });
+        set => _periodicOwnershipReader = value;
+    }
     internal Func<DateTimeOffset> IncomingOwnershipUtcNow { get; set; } = () => DateTimeOffset.UtcNow;
     internal Func<TimeSpan, Task> IncomingOwnershipWait { get; set; } = delay => Task.Delay(delay);
     internal Task IncomingOwnershipTask { get { lock (_gate) return _incomingProbeTask; } }
@@ -276,6 +314,7 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
             }
             Running = true;
             Packets = Messages = 0;
+            _readableStreams.Clear();
             // Install before notifying subscribers: a reentrant Stop/Dispose must also dispose
             // this timer, rather than allowing the outer Start to install one after that stop.
             _check = new System.Threading.Timer(_ => CheckConnection(), null, TimeSpan.Zero, CheckEvery);
@@ -921,7 +960,12 @@ public sealed partial class NetworkLootService(ProgressService progress, Explora
             if (!Running || _target is not { } target) return;
             if (countPacket) Packets++;
             var messages = FeedOwn(_streams, raw, target);
-            Messages += messages.Count(message => message.Data.Length > 0);
+            foreach (var message in messages)
+                if (message.Data.Length > 0)
+                {
+                    Messages++;
+                    _readableStreams.Add((target.Device, message.Stream));
+                }
             Resyncs = _streams.Values.Sum(stream => stream.Messages.Resyncs);
             var generation = _generation;
             foreach (var received in messages)

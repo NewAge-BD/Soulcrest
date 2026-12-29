@@ -23,6 +23,8 @@ eine Bildschirmaufnahme- plus Overlay-Software.
 - Pixel des Aion-2-Fensters per Windows Graphics Capture lesen (Fenster per HWND und
   Prozess-ID gebunden; kein Rückfall auf eine Desktopaufnahme ohne ausdrückliche Wahl);
 - Fenstergeometrie, Monitor, DPI, Vordergrund- und Minimierungsstatus des Spielfensters lesen;
+- den laufenden Client an Prozessname, Fenstertitel oder Programmpfad erkennen (`GameProcess`, 2026-12-29). Der Pfad wird
+  nur gelesen, wenn Name und Fenster nichts ergeben, mit dem eingeschränkten Abfragerecht ohne Speicherzugriff;
 - eigene transparente Fenster zeichnen und globale Hotkeys für **eigene** Funktionen registrieren;
 - den Zustand von **Alt und Shift** beobachten, damit sich die Overlays mit gehaltener Taste bedienen
   lassen (Overlay-Interaktion, 2026-10-10): per Raw Input an das eigene Fenster und einen Low-Level-

@@ -209,7 +209,7 @@ public sealed unsafe class MonitorCapture : IDisposable, IGameWindowBoundsSource
         return null;
     }
 
-    /// <summary>Main window of the game process (AION2.exe), the largest visible one.</summary>
+    /// <summary>Main window of the game process (GameProcess), the largest visible one.</summary>
     internal static Rectangle? GameWindowBounds()
     {
         var window = FindGameWindow();
@@ -247,8 +247,11 @@ public sealed unsafe class MonitorCapture : IDisposable, IGameWindowBoundsSource
     private static GameWindowFinder.Match SearchGameWindow()
     {
         var best = (Window: (nint)0, Area: 0L, ProcessId: 0);
-        foreach (var process in Process.GetProcessesByName("AION2"))
+        foreach (var id in GameProcess.FindIds())
         {
+            Process process;
+            try { process = Process.GetProcessById(id); }
+            catch (ArgumentException) { continue; } // ended since the search
             using (process)
             {
                 var handle = process.MainWindowHandle;

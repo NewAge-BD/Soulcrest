@@ -1,11 +1,12 @@
 #Requires -Version 5.1
 [CmdletBinding()]
-param([string] $Version)
+param([string] $Version, [switch] $TestBuild)
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 if (-not $Version) { $Version = ([xml](Get-Content -LiteralPath "$repoRoot\Directory.Build.props" -Raw)).Project.PropertyGroup.Version }
-$setup = Join-Path $repoRoot "artifacts\installer\Soulcrest-$Version-Setup-win-x64.exe"
-$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{2946C774-E30B-4C98-A366-108062322891}_is1'
+$setup = Join-Path $repoRoot "artifacts\installer\Soulcrest-$(if ($TestBuild) { 'Test-' })$Version-Setup-win-x64.exe"
+$appId = if ($TestBuild) { '{7C1E5B0A-93D4-4E0F-8B52-6A1F0D2C9E47}' } else { '{2946C774-E30B-4C98-A366-108062322891}' }
+$uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$($appId)_is1"
 if (Test-Path $uninstallKey) { throw 'Soulcrest is already installed; isolated installation test skipped to preserve it.' }
 $testRoot = Join-Path $repoRoot ('artifacts\installer-validation\install-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 $installDir = Join-Path $testRoot 'app'
@@ -28,11 +29,11 @@ try {
     $env:SOULCREST_MAPDATA = $null
     $env:SOULCREST_SOURCE = $null
     $mutex = [Threading.Mutex]::new($false, ('Local\Soulcrest-' + [Environment]::UserName))
-    $available = $false
-    try {
+    $available = $TestBuild.IsPresent # the self-test of a test version runs beside an open Soulcrest
+    if (-not $available) { try {
         try { $available = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $available = $true }
         if ($available) { $mutex.ReleaseMutex() }
-    } finally { $mutex.Dispose() }
+    } finally { $mutex.Dispose() } } else { $mutex.Dispose() }
     if ($available) {
         $p = Start-Process -FilePath "$installDir\Soulcrest.exe" -ArgumentList '--smoke-test' -WorkingDirectory $installDir -WindowStyle Hidden -PassThru
         if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'App smoke test timed out.' }

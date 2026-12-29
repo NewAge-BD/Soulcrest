@@ -4,11 +4,22 @@ namespace Soulcrest.App.Services;
 
 public static class AppPaths
 {
+    /// <summary>
+    /// A test version for others (Build-Installer.ps1 -TestBuild). It is installed beside the released Soulcrest, keeps its
+    /// own data and never updates itself: the release would otherwise replace it before anything was tested.
+    /// </summary>
+    public static bool IsTestBuild { get; } = IsMarkedTestBuild(typeof(AppPaths).Assembly);
+
+    internal static bool IsMarkedTestBuild(Assembly assembly) => assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        .Any(data => data is { Key: "SoulcrestTestBuild", Value: "true" });
+
+    internal static string DataFolderName(bool testBuild) => testBuild ? "Soulcrest Test" : "Soulcrest";
+
     /// <summary>%LOCALAPPDATA%\Soulcrest; tests redirect it with SOULCREST_DATA so real user data stays untouched.</summary>
     public static string DataDirectory { get; } =
         Environment.GetEnvironmentVariable("SOULCREST_DATA") is { Length: > 0 } overridden
             ? overridden
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Soulcrest");
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataFolderName(IsTestBuild));
 
     public static string WebViewDirectory => Path.Combine(DataDirectory, "webview2");
     public static string BossTimersFile => Path.Combine(DataDirectory, "cache", "boss-timers.json");

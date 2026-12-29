@@ -588,6 +588,8 @@
   "Letzte Aufnahme": "Latest frame",
   "(Hauptbildschirm)": "(primary screen)",
   "Soulcrest läuft bereits.": "Soulcrest is already running.",
+  "Ein anderes Soulcrest läuft noch. Beende es zuerst und starte dann die Testversion.": "Another Soulcrest is still running. Close it first, then start the test version.",
+  "Testversion ohne Updates. Neue Testversionen kommen als eigene Datei.": "Test version without updates. New test versions come as a separate file.",
   "Ein unerwarteter Fehler ist aufgetreten. Soulcrest läuft weiter; Details stehen in logs\\errors.log.": "An unexpected error occurred. Soulcrest keeps running; details are in logs\\errors.log.",
   "Microsoft Edge WebView2 Runtime fehlt. Bitte von https://developer.microsoft.com/microsoft-edge/webview2/ installieren.": "Microsoft Edge WebView2 Runtime is missing. Install it from https://developer.microsoft.com/microsoft-edge/webview2/.",
   "x = {0} px (gelernt)": "x = {0} px (learned)",

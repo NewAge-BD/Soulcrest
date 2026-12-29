@@ -70,7 +70,7 @@ public sealed class UpdateService : IDisposable
     /// <summary>After the start: not in the desktop tester (it builds from source) or the self-test.</summary>
     public void StartAutomaticCheck()
     {
-        if (!_settings.Current.CheckUpdatesOnStart || SmokeTest.Enabled || AppPaths.SourceRoot is not null || Installed is null)
+        if (!_settings.Current.CheckUpdatesOnStart || SmokeTest.Enabled || AppPaths.SourceRoot is not null || AppPaths.IsTestBuild || Installed is null)
             return;
         _ = Task.Run(async () =>
         {
@@ -87,6 +87,12 @@ public sealed class UpdateService : IDisposable
 
     public async Task CheckAsync()
     {
+        if (AppPaths.IsTestBuild)
+        {
+            // A release would install beside this version and could not replace it.
+            Set(UpdateState.Idle, "Testversion ohne Updates. Neue Testversionen kommen als eigene Datei.");
+            return;
+        }
         if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
             return;
         try

@@ -20,6 +20,11 @@
     <PackageReference Include="SharpPcap" Version="6.3.1" />
   </ItemGroup>
 
+  <!-- Build-Installer.ps1 -TestBuild: a test version beside the installed Soulcrest (own data folder, no updates). -->
+  <ItemGroup Condition="'$(SoulcrestTestBuild)' == 'true'">
+    <AssemblyMetadata Include="SoulcrestTestBuild" Value="true" />
+  </ItemGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="Localization\en.json" />
     <EmbeddedResource Include="..\..\data\combat\title-labels.json" LogicalName="Soulcrest.CombatTitleLabels.json" Link="Data\title-labels.json" />

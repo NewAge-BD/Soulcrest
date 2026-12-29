@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using Soulcrest.App.Capture;
 
 namespace Soulcrest.App.Network;
 
@@ -31,38 +32,79 @@ public sealed record CaptureTarget(string Device, string Filter, IReadOnlySet<in
     public IReadOnlySet<CaptureEndpoint> RemoteEndpoints => Connections is { } connections
         ? connections.Select(connection => connection.RemoteEndpoint).ToHashSet() : new HashSet<CaptureEndpoint>();
 
-    public static CaptureTarget? Find()
+    /// <summary>All ways the running game may reach its server, most likely first; empty without a connection.</summary>
+    public static IReadOnlyList<CaptureTarget> FindAll()
     {
-        var gamePids = Process.GetProcessesByName("AION2").Select(p => { using (p) return p.Id; }).ToHashSet();
-        return gamePids.Count == 0 ? null : FromRows(gamePids, TcpTable.Read(), DeviceFor, ProcessName);
+        var gamePids = GameProcess.FindIds();
+        return gamePids.Count == 0 ? [] : CandidatesFromRows(gamePids, TcpTable.Read(), DeviceFor, ProcessName, DeviceOf);
+    }
+
+    /// <summary>The same, together with the socket counts for the diagnosis.</summary>
+    internal static IReadOnlyList<CaptureTarget> FindAll(out GameSockets sockets)
+    {
+        var gamePids = GameProcess.FindIds();
+        var table = gamePids.Count == 0 ? [] : TcpTable.Read();
+        sockets = gamePids.Count == 0 ? default : GameSockets.Read(gamePids, table);
+        return gamePids.Count == 0 ? [] : CandidatesFromRows(gamePids, table, DeviceFor, ProcessName, DeviceOf);
     }
 
     /// <summary>Pure target construction; duplicate/reordered TCP-table rows do not change the filter.</summary>
     internal static CaptureTarget? FromRows(IReadOnlySet<int> gamePids, IReadOnlyList<TcpTable.Row> table,
-        Func<IPAddress, string?> deviceFor, Func<int, string> processName)
+        Func<IPAddress, string?> deviceFor, Func<int, string> processName) =>
+        CandidatesFromRows(gamePids, table, deviceFor, processName).FirstOrDefault();
+
+    /// <summary>
+    /// One target per capture device. A direct connection that is not plain web traffic comes first: a launcher that
+    /// talks to the game on loopback must not hide it. A known relay (<see cref="IsKnownRelay"/>) carries the game itself and
+    /// stays first. Next to any loopback route, a direct route with web connections only is left out.
+    /// The adapter comes from the connection's own local address (<paramref name="deviceOf"/>). The route Windows would
+    /// choose now can differ with a VPN or split tunnel, so it is only the fallback and a later candidate.
+    /// </summary>
+    internal static IReadOnlyList<CaptureTarget> CandidatesFromRows(IReadOnlySet<int> gamePids, IReadOnlyList<TcpTable.Row> table,
+        Func<IPAddress, string?> deviceFor, Func<int, string> processName, Func<IPAddress, string?>? deviceOf = null)
     {
         var game = table.Where(r => gamePids.Contains(r.Pid) && r.Established).ToList();
+        var candidates = new List<CaptureTarget>();
+        var knownRelay = false;
 
         // Relay: a loopback connection whose other end belongs to another process.
         var relay = game.Where(r => IPAddress.IsLoopback(r.Remote.Address)
                 && table.Any(o => o.Local.Port == r.Remote.Port && IPAddress.IsLoopback(o.Local.Address) && !gamePids.Contains(o.Pid)))
             .ToList();
+        // A server on this computer reached through its own network address also stays on the loopback adapter.
+        var local = game.Where(r => !IPAddress.IsLoopback(r.Remote.Address) && r.Remote.Address.Equals(r.Local.Address)).ToList();
         if (relay.Count > 0)
         {
             var ports = relay.Select(r => r.Remote.Port).Distinct().Order().ToArray();
             var owner = table.First(o => o.Local.Port == relay[0].Remote.Port && !gamePids.Contains(o.Pid)).Pid;
             var name = processName(owner);
-            return Create(LoopbackDevice, relay, $"über lokalen Relay {name} (Port {string.Join(", ", ports)})");
+            knownRelay = relay.Any(r => IsKnownRelay(processName(table.First(o => o.Local.Port == r.Remote.Port && !gamePids.Contains(o.Pid)).Pid)));
+            candidates.Add(Create(LoopbackDevice, [.. relay, .. local], $"über lokalen Relay {name} (Port {string.Join(", ", ports)})"));
         }
+        else if (local.Count > 0)
+            candidates.Add(Create(LoopbackDevice, local, "lokaler Server (" + Endpoints(local) + ")"));
 
-        var remote = game.Where(r => !IPAddress.IsLoopback(r.Remote.Address)).ToList();
-        if (remote.Count == 0)
-            return null;
-        var device = deviceFor(remote[0].Remote.Address);
-        if (device is null)
-            return null;
-        return Create(device, remote, "direkt (" + string.Join(", ", remote.Select(r => r.Remote.ToString()).Distinct().Order()) + ")");
+        var remote = game.Where(r => !IPAddress.IsLoopback(r.Remote.Address) && !r.Remote.Address.Equals(r.Local.Address)).ToList();
+        var routed = remote.Select(r => r.Remote.Address).Distinct().ToDictionary(address => address, deviceFor);
+        var owned = remote.Select(r => r.Local.Address).Distinct().ToDictionary(address => address, address => deviceOf?.Invoke(address));
+        var routes = Group(r => owned[r.Local.Address] ?? routed[r.Remote.Address]);
+        foreach (var other in Group(r => routed[r.Remote.Address]))
+            if (!routes.Any(route => string.Equals(route.Device, other.Device, StringComparison.OrdinalIgnoreCase))) routes.Add(other);
+        var gameRoutes = routes.Where(route => route.Rows.Any(r => !GameSockets.IsWeb(r.Remote.Port))).ToList();
+        if (gameRoutes.Count == 0 && candidates.Count == 0) gameRoutes = routes.Take(1).ToList();
+        candidates.InsertRange(knownRelay ? 1 : 0, gameRoutes.Select(route => Create(route.Device, route.Rows, "direkt (" + Endpoints(route.Rows) + ")")));
+        return candidates;
+
+        List<(string Device, List<TcpTable.Row> Rows)> Group(Func<TcpTable.Row, string?> device) =>
+            remote.Where(r => device(r) is not null).GroupBy(r => device(r)!, StringComparer.OrdinalIgnoreCase)
+                .Select(group => (group.Key, group.ToList())).ToList();
     }
+
+    /// <summary>Relay programs seen carrying the game connection themselves (ExitLag, NETWORK_LOOT.md).</summary>
+    internal static bool IsKnownRelay(string processName) => processName.Contains("ExitLag", StringComparison.OrdinalIgnoreCase);
+
+    private static string Endpoints(IEnumerable<TcpTable.Row> rows) =>
+        string.Join(", ", rows.Select(r => r.Remote.ToString()).Distinct().Order());
 
     private static CaptureTarget Create(string device, IReadOnlyList<TcpTable.Row> rows, string description)
     {
@@ -95,6 +137,14 @@ public sealed record CaptureTarget(string Device, string Filter, IReadOnlySet<in
             return null;
         var adapter = NetworkInterface.GetAllNetworkInterfaces()
             .FirstOrDefault(n => n.Supports(NetworkInterfaceComponent.IPv4) && n.GetIPProperties().GetIPv4Properties()?.Index == index);
+        return adapter is null ? null : $@"\Device\NPF_{adapter.Id}";
+    }
+
+    /// <summary>Npcap device name of the interface that owns the local <paramref name="address"/>.</summary>
+    private static string? DeviceOf(IPAddress address)
+    {
+        var adapter = NetworkInterface.GetAllNetworkInterfaces()
+            .FirstOrDefault(n => n.GetIPProperties().UnicastAddresses.Any(unicast => unicast.Address.Equals(address)));
         return adapter is null ? null : $@"\Device\NPF_{adapter.Id}";
     }
 

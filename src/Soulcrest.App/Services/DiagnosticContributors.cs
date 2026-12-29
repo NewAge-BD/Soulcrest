@@ -565,13 +565,15 @@ public static class DiagnosticContributors
             return Result(updates.State == UpdateState.Failed ? DiagnosticStatus.Error
                 : updates.State == UpdateState.Idle ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy,
                 ("state", EnumValue(updates.State)), ("checkedAtUtc", updates.CheckedAt?.ToUniversalTime()),
-                ("availableVersions", updates.Available.Count), ("automaticCheck", Settings?.CheckUpdatesOnStart));
+                ("availableVersions", updates.Available.Count), ("automaticCheck", Settings?.CheckUpdatesOnStart), ("testBuild", AppPaths.IsTestBuild));
         }
 
         private DiagnosticResult Network()
         {
             if (Existing<NetworkLootService>() is not { } network) return Missing();
             var progress = network.ProgressDiagnostics;
+            var routes = network.RouteDiagnostics;
+            var sockets = network.GameSocketDiagnostics;
             var receptionWithoutDecodedMessages = network.Running && network.Packets > 0 && network.Messages == 0;
             var result = Result(Settings?.LootTrackingEnabled == false ? DiagnosticStatus.Disabled
                 : network.StatusIsError ? DiagnosticStatus.Error
@@ -584,7 +586,13 @@ public static class DiagnosticContributors
                 ("identityBound", progress.IdentityBound), ("identityBindings", progress.IdentityBindings),
                 ("contextResets", progress.ContextResets), ("rejectedMessages", progress.RejectedProgressMessages),
                 ("pendingMessages", progress.PendingMessages), ("pendingBytes", progress.PendingBytes),
-                ("pendingOverflow", progress.PendingOverflow), ("unboundSoulMessages", progress.UnboundSoulMessages));
+                ("pendingOverflow", progress.PendingOverflow), ("unboundSoulMessages", progress.UnboundSoulMessages),
+                ("routeCandidates", routes.Candidates), ("routeSwitches", routes.Switches), ("routeConfirmed", routes.Confirmed),
+                ("routeKind", network.RouteKind), ("gameTcp4", sockets?.Tcp4), ("gameTcp4NonWeb", sockets?.Tcp4NonWeb),
+                ("gameLoopback", sockets?.Loopback), ("gameTcp6", sockets?.Tcp6), ("gameTcp6NonWeb", sockets?.Tcp6NonWeb),
+                ("gameUdp", sockets?.Udp),
+                ("lastResetReason", progress.LastResetReason),
+                ("lastRejectedOpcode", progress.LastRejectedOpcode is { } opcode ? opcode.ToString("X4") : null));
             return result.Status == DiagnosticStatus.Warning && receptionWithoutDecodedMessages
                 ? result with { Summary = "Pakete werden empfangen, aber noch keine Nachrichten dekodiert. Prüfe Verbindungszuordnung und Nachrichtenrahmen." }
                 : result;

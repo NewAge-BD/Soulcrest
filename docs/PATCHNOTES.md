@@ -2,6 +2,12 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.25.1 – 2026-12-29
+
+- **Behoben:** Verbindungsfehler, durch den Soulcrest den Charakter in manchen Fällen nicht erkannte. Die Spielverbindung
+  wird jetzt auch gefunden, wenn ein Launcher mitläuft oder mehrere Netzwerkadapter aktiv sind.
+- **Verbessert:** Die Diagnose zeigt, über welchen Weg das Spiel verbunden ist, ohne Adressen.
+
 ## 0.25.0 – 2026-12-29
 
 - **Neu:** Alle Tabs des Combat Score Calculators zeigen, wie viel Combat Score deine Ausrüstung, Titel, Flügel, Pets

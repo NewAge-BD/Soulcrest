@@ -20,6 +20,14 @@ Ausgabe: `artifacts/installer/Soulcrest-<Version>-Setup-win-x64.exe` (vollständ
 liegt unter `artifacts/installer-build/<Zeitstempel>/payload`.
 Ohne `-Version` verwenden Build und Installationstest die Version aus `Directory.Build.props`.
 
+## Testversion für andere (2026-12-29)
+
+`./scripts/Build-Installer.ps1 -Compiler <ISCC.exe> -Version <X.Y.Z.N> -TestBuild` erzeugt nur
+`Soulcrest-Test-<Version>-Setup-win-x64.exe`. Die Testversion heißt „Soulcrest Test“, hat eine eigene AppId, eigene Verknüpfungen, den Ordner
+`%LOCALAPPDATA%\Programs\Soulcrest Test` und eigene Daten unter `%LOCALAPPDATA%\Soulcrest Test`. Sie sucht keine Updates, und ein Release
+ersetzt sie nicht. Gleichzeitig läuft nur ein Soulcrest; die Testversion bittet sonst, das andere zu beenden. Prüfen mit
+`./scripts/Test-Installer.ps1 -Version <X.Y.Z.N> -TestBuild`, auch neben einer normalen Installation.
+
 ## Update-Installer
 
 Derselbe Setup ohne `mapdata` (`/DUpdateOnly=1`). Er startet nur über einer bestehenden Installation

@@ -45,13 +45,17 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         _ = new SettingsService(); // load the saved language before startup messages
         Services.SmokeTest.Enabled = args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase);
-        using var instance = new Mutex(false, @"Local\Soulcrest-" + Environment.UserName);
+        using var instance = new Mutex(false,
+            // Only the invisible self-test of a test version may run beside an open Soulcrest.
+            (AppPaths.IsTestBuild && Services.SmokeTest.Enabled ? @"Local\SoulcrestTestSelfTest-" : @"Local\Soulcrest-") + Environment.UserName);
         bool acquired;
         try { acquired = instance.WaitOne(0); }
         catch (AbandonedMutexException) { acquired = true; }
         if (!acquired)
         {
-            MessageBox.Show(UiText.T("Soulcrest läuft bereits."), "Soulcrest", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(AppPaths.IsTestBuild
+                    ? UiText.T("Ein anderes Soulcrest läuft noch. Beende es zuerst und starte dann die Testversion.")
+                    : UiText.T("Soulcrest läuft bereits."), "Soulcrest", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 1;
         }
 

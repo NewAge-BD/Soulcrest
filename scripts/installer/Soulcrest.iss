@@ -19,19 +19,33 @@
   #define SetupName "Setup"
 #endif
 
+; TestBuild: a test version for others. Own AppId, folder and shortcuts, so it neither replaces the released Soulcrest
+; nor is replaced by it.
+#ifdef TestBuild
+  #define ProductName "Soulcrest Test"
+  #define FilePrefix "Soulcrest-Test"
+  #define DesktopFlags ""
+  #define ProductId "{{7C1E5B0A-93D4-4E0F-8B52-6A1F0D2C9E47}"
+#else
+  #define ProductName "Soulcrest"
+  #define FilePrefix "Soulcrest"
+  #define DesktopFlags "; Flags: unchecked"
+  #define ProductId "{{2946C774-E30B-4C98-A366-108062322891}"
+#endif
+
 [Setup]
-AppId={{2946C774-E30B-4C98-A366-108062322891}
-AppName=Soulcrest
+AppId={#ProductId}
+AppName={#ProductName}
 AppVersion={#AppVersion}
 AppPublisher=Soulcrest (privat)
-DefaultDirName={localappdata}\Programs\Soulcrest
-DefaultGroupName=Soulcrest
+DefaultDirName={localappdata}\Programs\{#ProductName}
+DefaultGroupName={#ProductName}
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041
 OutputDir={#OutputDir}
-OutputBaseFilename=Soulcrest-{#AppVersion}-{#SetupName}-win-x64
+OutputBaseFilename={#FilePrefix}-{#AppVersion}-{#SetupName}-win-x64
 Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern
@@ -48,17 +62,17 @@ Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"{#DesktopFlags}
 
 [Files]
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Soulcrest"; Filename: "{app}\Soulcrest.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\Soulcrest"; Filename: "{app}\Soulcrest.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\{#ProductName}"; Filename: "{app}\Soulcrest.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\{#ProductName}"; Filename: "{app}\Soulcrest.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Soulcrest.exe"; Description: "{cm:LaunchProgram,Soulcrest}"; Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\Soulcrest.exe"; Description: "{cm:LaunchProgram,{#ProductName}}"; Flags: nowait postinstall skipifsilent unchecked
 ; Started by the update search in Soulcrest ("/SILENT /RESTARTAPP"): open Soulcrest again afterwards.
 Filename: "{app}\Soulcrest.exe"; Flags: nowait; Check: RestartRequested
 

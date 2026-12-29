@@ -1,6 +1,7 @@
 #Requires -Version 5.1
 [CmdletBinding()]
-param([string] $Compiler, [string] $Version)
+# -TestBuild: a test version for others that is installed beside the released Soulcrest and never updates itself.
+param([string] $Compiler, [string] $Version, [switch] $TestBuild)
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 if (-not $Version) { $Version = ([xml](Get-Content -LiteralPath "$repoRoot\Directory.Build.props" -Raw)).Project.PropertyGroup.Version }
@@ -18,7 +19,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot read source revision.' }
 $sourceStatus = @(& git -C $repoRoot status --porcelain)
 & dotnet publish (Join-Path $repoRoot 'src\Soulcrest.App') -c Release -r win-x64 --self-contained true -o $payload --nologo `
     '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:EnableCompressionInSingleFile=true' `
-    '-p:PublishTrimmed=false' '-p:DebugType=none' "-p:Version=$Version" "-p:SourceRevisionId=$revision"
+    '-p:PublishTrimmed=false' '-p:DebugType=none' "-p:Version=$Version" "-p:SourceRevisionId=$revision" "-p:SoulcrestTestBuild=$($TestBuild.IsPresent.ToString().ToLowerInvariant())"
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
 & robocopy $mapData "$payload\mapdata" /E /COPY:DAT /DCOPY:T /MT:8 /R:1 /W:1 /NFL /NDL /NJH /NJS /NP
 if ($LASTEXITCODE -ge 8) { throw 'Copying the map data failed.' }
@@ -30,6 +31,17 @@ foreach ($file in 'Soulcrest.exe','wwwroot\index.html','mapdata\manifest.json','
     version=$Version; sourceRevision=$revision; sourceStatus=$sourceStatus; builtAt=(Get-Date).ToString('o');
     dotnet=(& dotnet --version); mapManifestSha256=(Get-FileHash "$payload\mapdata\manifest.json").Hash
 } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$payload\BUILD-INFO.json" -Encoding utf8
+if ($TestBuild) {
+    & $Compiler "/DPayloadDir=$payload" "/DOutputDir=$output" "/DAppVersion=$Version" '/DTestBuild=1' "$PSScriptRoot\installer\Soulcrest.iss"
+    if ($LASTEXITCODE -ne 0) { throw 'Test installer compilation failed.' }
+    $setup = Join-Path $output "Soulcrest-Test-$Version-Setup-win-x64.exe"
+    $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$hash  $([IO.Path]::GetFileName($setup))" | Set-Content -LiteralPath "$setup.sha256" -Encoding ascii
+    Copy-Item -LiteralPath "$payload\BUILD-INFO.json" -Destination "$output\BUILD-INFO.json" -Force
+    Write-Host "Test installer: $setup"
+    Write-Host "Payload:        $payload"
+    return
+}
 & $Compiler "/DPayloadDir=$payload" "/DOutputDir=$output" "/DAppVersion=$Version" "$PSScriptRoot\installer\Soulcrest.iss"
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
 # Update setup without the map data (about 100 MB instead of 420 MB) for installations whose map data
