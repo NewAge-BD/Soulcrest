@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Drawing;
-using System.Reflection;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Services;
@@ -298,16 +297,9 @@ public sealed class DetectedMapContextTests : IDisposable, IClassFixture<Detecte
     private static void LoadReferences(MapTrackingService tracking, bool fine = false)
     {
         if (TestPrerequisites.MapDataDirectory is null) return; // the tests that need the package are skipped
-        object? Private(string method, params object?[] arguments) => typeof(MapTrackingService)
-            .GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(tracking, arguments);
-        object Locators(string field) => typeof(MapTrackingService)
-            .GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tracking)!;
-        var map = ((IEnumerable)Private("LoadMaps")!).Cast<object>()
-            .FirstOrDefault(definition => (string)definition.GetType().GetProperty("Id")!.GetValue(definition)! == "verteron");
-        if (map is null) return;
-        Private("Load", map, map.GetType().GetProperty("CoarseZoom")!.GetValue(map), Locators("_coarse"), CancellationToken.None);
-        if (fine)
-            Private("Load", map, map.GetType().GetProperty("FineZoom")!.GetValue(map), Locators("_fine"), CancellationToken.None);
+        if (tracking.LoadMaps().FirstOrDefault(definition => definition.Id == "verteron") is not { } map) return;
+        tracking.Load(map, map.CoarseZoom, tracking._coarse, CancellationToken.None);
+        if (fine) tracking.Load(map, map.FineZoom, tracking._fine, CancellationToken.None);
     }
 
     /// <summary>

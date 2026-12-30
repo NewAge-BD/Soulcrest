@@ -18,7 +18,7 @@ public sealed partial class NetworkLootService
     public event Action<NetworkFarmDrop>? FarmDropGained;
 
     /// <summary>Called only after the common entry transaction has qualified this list and Own.</summary>
-    private void BindFarmDropBaseline(CurrencyInventoryList? list)
+    internal void BindFarmDropBaseline(CurrencyInventoryList? list)
     {
         BindStockBaseline(list, _kinaBaselineAt);
         ResetFarmDropContext();
@@ -137,7 +137,7 @@ public sealed partial class NetworkLootService
         DispatchFarmDrops();
     }
 
-    private void ProcessFarmPetSoulGain(string stream, int petNumber, int quantity, DateTimeOffset at)
+    internal void ProcessFarmPetSoulGain(string stream, int petNumber, int quantity, DateTimeOffset at)
     {
         if (petNumber <= 0 || quantity <= 0 || !TryGetFarmCharacter(stream, out var character)) return;
         EnsureFarmCharacter(character);

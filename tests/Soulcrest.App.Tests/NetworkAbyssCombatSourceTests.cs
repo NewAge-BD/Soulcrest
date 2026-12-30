@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -801,9 +800,9 @@ public sealed class NetworkAbyssCombatSourceTests
         internal NetworkLootService Network { get; }
         internal WorldContextService World { get; }
         internal List<NetworkAbyssCombatEvent> Events { get; } = [];
-        internal AbyssPlayerRegistry Registry => (AbyssPlayerRegistry)Field("_abyssPlayers").GetValue(Network)!;
+        internal AbyssPlayerRegistry Registry => Network._abyssPlayers;
         private Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)> Streams =>
-            (Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)>)Field("_streams").GetValue(Network)!;
+            Network.Capture._streams;
         internal Fixture()
         {
             Directory.CreateDirectory(_root);
@@ -813,7 +812,7 @@ public sealed class NetworkAbyssCombatSourceTests
                   {"id":21,"kind":"openWorld","category":"OpenWorld","sourceRefs":["synthetic"]}],"dungeons":[]}
                 """));
             Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])), worldContext: World);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             Network.CombatEvent += Events.Add;
         }
         internal void Send(byte[] message, int seconds = 0, string stream = Stream) =>
@@ -824,13 +823,11 @@ public sealed class NetworkAbyssCombatSourceTests
             return Main.StreamKey;
         }
         internal AbyssPlayerRegistry.Context RegistryContext(string stream) => new(Network.OwnCharacter!, stream,
-            Streams[Main].Messages, (long)Field("_generation").GetValue(Network)!,
-            (long)Field("_abyssCombatRevision").GetValue(Network)!, World.Snapshot);
-        private static FieldInfo Field(string name) => typeof(NetworkLootService).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+            Streams[Main].Messages, Network.Capture._generation,
+            Network._abyssCombatRevision, World.Snapshot);
         internal void ChangeCapture(int seconds)
         {
-            var field = typeof(NetworkLootService).GetField("_generation", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            field.SetValue(Network, (long)field.GetValue(Network)! + 1);
+            Network.Capture.NextGeneration();
             Network.ResetProgressContext("capture-closed", At.AddSeconds(seconds));
         }
         public void Dispose() { Network.Dispose(); Directory.Delete(_root, recursive: true); }

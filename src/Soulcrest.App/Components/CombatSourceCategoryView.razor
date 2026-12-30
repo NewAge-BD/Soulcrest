@@ -2,8 +2,8 @@
 @using Soulcrest.App.Services
 @using Soulcrest.Core.Combat
 @using Soulcrest.Core.Network
-@using static Soulcrest.App.Components.CombatSourceCategoryPresentation
-@using CpUi = Soulcrest.App.Components.CombatScoreCalculatorPresentation
+@using static Soulcrest.App.Combat.CombatSourceCategoryPresentation
+@using CpUi = Soulcrest.App.Combat.CombatScoreCalculatorPresentation
 
 <section class="cw-source-category @(Key is "titles" or "wings" or "pets" ? "ct-source-category" : "")" data-combat-source-category="@Key" data-source-observation-status="@(Key == "pets" ? PetCollectionStatus : Key == "genus-insight" ? GenusObservationStatus : ObservationStatus(Current, Key))">
     <header class="cw-source-header">

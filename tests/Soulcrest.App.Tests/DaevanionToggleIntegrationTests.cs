@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Drawing;
-using System.Reflection;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Network;
 using Soulcrest.App.Overlay;
@@ -97,12 +96,12 @@ public sealed class DaevanionToggleIntegrationTests
         using var f = new Fixture(); var initial = f.Publish(); f.Form.Present();
         var button = f.Form.ToggleWindow;
         var originalBounds = button.Bounds;
-        Mouse(button, "OnMouseDown");
+        button.PressMouse(Center(button));
         f.Network.ObserveIdentity("own", Fixture.Identity with { CharacterId = 102 }, DateTimeOffset.UnixEpoch);
         f.Publish(); f.Form.Present();
         Assert.Equal(originalBounds, button.Bounds);
         Assert.NotSame(initial.Context, f.Service.Snapshot!.Context);
-        Mouse(button, "OnMouseUp");
+        button.ReleaseMouse(Center(button));
         Assert.False(f.Settings.Current.DaevanionNodeContentVisible);
         Assert.True(button.Visible);
     });
@@ -124,7 +123,7 @@ public sealed class DaevanionToggleIntegrationTests
         finally { Directory.Delete(AppPaths.SettingsFile); }
     });
 
-    private static void Click(DaevanionToggleForm button) { Mouse(button, "OnMouseDown"); Mouse(button, "OnMouseUp"); }
+    private static void Click(DaevanionToggleForm button) => button.ClickAt(Center(button));
     private static int[] Pixels(Bitmap image)
     {
         var result = new int[image.Width * image.Height];
@@ -138,9 +137,7 @@ public sealed class DaevanionToggleIntegrationTests
         finally { image.UnlockBits(data); }
         return result;
     }
-    private static void Mouse(DaevanionToggleForm button, string method) => typeof(DaevanionToggleForm)
-        .GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!
-        .Invoke(button, [new MouseEventArgs(MouseButtons.Left, 1, button.Width / 2, button.Height / 2, 0)]);
+    private static Point Center(DaevanionToggleForm button) => new(button.Width / 2, button.Height / 2);
 
     private static Task OnSta(Action action)
     {
@@ -171,7 +168,7 @@ public sealed class DaevanionToggleIntegrationTests
             Directory.CreateDirectory(_root);
             Settings.Update(s => { s.DaevanionOverlayEnabled = true; s.DaevanionNodeContentVisible = false; s.OverlayLanguage = "en"; });
             Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             Service = new(Network, Settings, Capture, () => GameBounds);
             Network.ObserveIdentity("own", Identity, DateTimeOffset.UnixEpoch);
             Form = new(Service, Settings);

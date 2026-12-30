@@ -9,8 +9,6 @@ using Soulcrest.App.Network;
 
 namespace Soulcrest.App.Services;
 
-public sealed record DiagnosticHint(bool Severe, string Text);
-
 /// <summary>Selectable, bounded, passive feature diagnosis. Nothing is uploaded (2026-11-09).</summary>
 public sealed class DiagnosticsService : IDisposable
 {
@@ -31,7 +29,6 @@ public sealed class DiagnosticsService : IDisposable
     private readonly TimeSpan _timeout;
     private IDisposable? _recordingObservation;
     private IReadOnlyList<DiagnosticResult> _results = Array.Empty<DiagnosticResult>();
-    private IReadOnlyList<DiagnosticResult> _backgroundResults = Array.Empty<DiagnosticResult>();
     private long _request;
     private int _backgroundChecking;
     private bool _packaging;
@@ -55,9 +52,6 @@ public sealed class DiagnosticsService : IDisposable
 
     public IReadOnlyList<DiagnosticFeature> Features => DiagnosticFeatureCatalog.All;
     public IReadOnlyList<DiagnosticResult> Results => Volatile.Read(ref _results);
-    public IReadOnlyList<DiagnosticResult> BackgroundResults => Volatile.Read(ref _backgroundResults);
-    public IReadOnlyList<DiagnosticHint> Hints => Results.Where(result => result.Status is DiagnosticStatus.Warning or DiagnosticStatus.Error)
-        .Select(result => new DiagnosticHint(result.Status == DiagnosticStatus.Error, result.Summary)).ToArray();
     public DateTime? CheckedAt => Results.Count == 0 ? null : Results.Max(result => result.CheckedAt).LocalDateTime;
     public string ReportPath => Path.Combine(AppPaths.LogsDirectory, "diagnose.txt");
     public NetworkDiagnosticRecorderSnapshot Recording => _recorder?.Snapshot ?? NetworkDiagnosticRecorderSnapshot.Empty;
@@ -102,7 +96,6 @@ public sealed class DiagnosticsService : IDisposable
             string[] selected = ["system", "network", "capture"];
             var results = await CollectAsync(selected, CancellationToken.None).ConfigureAwait(false);
             if (_disposed) return;
-            Volatile.Write(ref _backgroundResults, results);
             if (Volatile.Read(ref _request) == 0)
             {
                 await PublishAsync(FormatReport(selected, results), results, 0, CancellationToken.None).ConfigureAwait(false);
@@ -337,15 +330,6 @@ public sealed class DiagnosticsService : IDisposable
         if (_recorder is not null) _recorder.Changed -= Notify;
     }
 
-    internal static string FormatKinaDiagnostics(NetworkKinaSnapshot? wallet, NetworkDailyMonsterKinaSnapshot? daily)
-    {
-        static string Value(long? amount) => amount?.ToString(CultureInfo.InvariantCulture) ?? "unknown";
-        // Only totals and freshness; no native identity, stack key, character name or endpoint.
-        return $"[Monsterloot-Netzwerkdiagnose]\nWalletReady: {wallet?.IsReady == true}; WalletRejected: {wallet?.FormatRejected == true}\n" +
-            $"WalletUnbound: {Value(wallet?.UnboundBalance)}; WalletBound: {Value(wallet?.BoundBalance)}\n" +
-            $"DailyReady: {daily?.IsReady == true}; DailyMonsterKina: {Value(daily?.Total)}; DailyObservedAtUtc: {daily?.At?.ToUniversalTime():O}\n";
-    }
-
     /// <summary>Formats one atomic counter snapshot; arbitrary strings cannot enter this diagnostic block.</summary>
     internal static string FormatNetworkProgressDiagnostics(NetworkProgressDiagnostics? snapshot)
     {
@@ -406,19 +390,6 @@ public sealed class DiagnosticsService : IDisposable
         writer.WriteLine("[Letzter abgeschlossener Gesamtbericht]");
         writer.WriteLine(fullReport ?? "Noch kein Gesamtbericht abgeschlossen. Der Aufnahmestatus oben ist davon unabhaengig.");
         if (error is not null) writer.WriteLine("Fehler der erweiterten Pruefung: " + error);
-    }
-
-    /// <summary>A kept picture (JPEG bytes), or a note that there is none yet.</summary>
-    internal static void AddPicture(ZipArchive zip, string name, byte[]? jpeg)
-    {
-        if (jpeg is { Length: > 0 })
-        {
-            using var entry = zip.CreateEntry($"bilder/{name}.jpg").Open();
-            entry.Write(jpeg);
-            return;
-        }
-        using var note = new StreamWriter(zip.CreateEntry($"bilder/{name}-fehlt.txt").Open());
-        note.Write("Seit dem Start von Soulcrest wurde kein Bild gespeichert.");
     }
 
     internal static string AddPreview(ZipArchive zip, string name, string? dataUrl)

@@ -32,7 +32,7 @@ public sealed class OverlayEditorBitmapRenderer : IOverlayEditorBitmapRenderer
     private bool _animated;
     private readonly List<string> _browserDiagnostics = [];
     private RenderHost? _host;
-    private TaskCompletionSource<BrowserView>? _initialized;
+    internal TaskCompletionSource<BrowserView>? _initialized;
     private OverlayEditorDocumentReadiness? _documentReady;
     private bool _disposed;
     private int _calls;

@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 using System.Net.Http;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Network;
 using Soulcrest.Core.Network;
 

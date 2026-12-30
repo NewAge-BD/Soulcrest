@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Drawing.Imaging;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Soulcrest.App.Overlay;
@@ -67,13 +66,13 @@ public sealed class OverlayThemeNativePresentationTests
         button.Toggled += () => toggles++;
         foreach (var theme in OverlayThemeDefinition.All.Concat([OverlayThemeDefinition.Aion2]))
         {
-            typeof(OverlayLockButton).GetField("_pressed", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(button, true);
+            button._pressed = true;
             button.SetTheme(theme);
             Assert.Equal(targetHandle, target.Handle);
             Assert.False(target.Visible);
             Assert.False(button.Visible);
             Assert.False(button.Locked);
-            Assert.False((bool)typeof(OverlayLockButton).GetField("_pressed", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(button)!);
+            Assert.False(button._pressed);
             Assert.False(button.Capture);
             Assert.Equal(0, toggles);
             var style = NativeMethods.GetWindowLongPtr(button.Handle, NativeMethods.GWL_EXSTYLE);
@@ -110,7 +109,7 @@ public sealed class OverlayThemeNativePresentationTests
         using var button = new OverlayLockButton(target, () => relative);
         button.SetTheme(OverlayThemeDefinition.Aion2);
         _ = button.Handle;
-        Assert.False((bool)typeof(OverlayLockButton).GetField("_creatingHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(button)!);
+        Assert.False(button._creatingHandle);
         relative = new Rectangle(4, 4, 28, 28);
         button.RefreshTarget();
         Assert.True(button.Visible);

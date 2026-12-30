@@ -117,8 +117,6 @@ internal static class TimerStripRenderer
         graphics.FillPath(brush, path);
     }
 
-    internal static string IconFile(string key) => TimerOverlayIcons.BundledFile(key);
-
     private static string IconId(AlertDisplayRow row) => row.IconId ?? (row.Key.StartsWith("event:catalog:", StringComparison.Ordinal)
         ? row.Key["event:catalog:".Length..] : row.Key.StartsWith("boss:", StringComparison.Ordinal) ? "boss" : "custom");
 

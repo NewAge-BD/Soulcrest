@@ -127,7 +127,7 @@ public sealed class SkillPlannerTests
     public void OneSlotCanFundEitherMilestoneButNotBoth()
     {
         var b = Ring();
-        Assert.Equal(0, SkillPlanner.Solve("Cleric", b)!.Bindings);
+        Assert.Equal(0, SkillPlanner.Solve("Cleric", b)!.Bindings());
         Assert.Equal(20, SkillPlanner.Solve("Cleric", b, Bolt)!.Levels[Bolt].Total);
         var pin = b.Set(Aura, b.For(Aura) with { Target = 20 });
         Assert.Equal(19, SkillPlanner.Solve("Cleric", pin, Bolt)!.Levels[Bolt].Total);
@@ -155,9 +155,9 @@ public sealed class SkillPlannerTests
         Assert.Equal(5, item.Slots);
         var piece = new GearBinding(name, ["Might", "Attack", "17120000", "17150000", "17060000"], "17040000");
         b.Gear["ring1"] = piece;
-        Assert.Equal(4, SkillPlanner.Solve("Cleric", b)!.Bindings);
+        Assert.Equal(4, SkillPlanner.Solve("Cleric", b)!.Bindings());
         b.Gear["ring1"] = piece with { Philosopher = "-" };
-        Assert.Equal(3, SkillPlanner.Solve("Cleric", b)!.Bindings);
+        Assert.Equal(3, SkillPlanner.Solve("Cleric", b)!.Bindings());
         b.Gear["ring1"] = piece with { Philosopher = "17150000" };
         Assert.Null(SkillPlanner.Solve("Cleric", b));
         b.Gear["ring1"] = piece with { Philosopher = "17740000" };
@@ -171,7 +171,7 @@ public sealed class SkillPlannerTests
             .ToDictionary(piece => piece, _ => new GearBinding("", ["Attack", "Might", "", "", ""]));
         var plan = new SkillBuild(new() { [Aura] = new(27) }, gear);
         var solution = SkillPlanner.Solve("Cleric", plan)!;
-        Assert.Equal(1, solution.Bindings);
+        Assert.Equal(1, solution.Bindings());
         Assert.Equal(30, SkillPlanner.Solve("Cleric", plan, Aura)!.Levels[Aura].Total);
         Assert.Equal(36, SkillPlanner.Solve("Cleric", SkillBuild.Empty with { Gear = gear }, 17740000)!.Levels[17740000].Total);
         Assert.All(solution.Gear.Values, lines => Assert.Equal(new[] { 0, 0 }, lines.Take(2)));
@@ -192,7 +192,7 @@ public sealed class SkillPlannerTests
         var gear = SkillGear.Passive.Concat(["ring1", "ring2"]).ToDictionary(k => k, k => new GearBinding("", ["", "", ""]));
         var build = new SkillBuild(ids.Zip(goals).ToDictionary(p => p.First * 10000, p => new SkillInput(p.Second)), gear);
         var plan = SkillPlanner.Solve("Elementalist", build)!;
-        Assert.Equal(36, plan.Bindings);
+        Assert.Equal(36, plan.Bindings());
         foreach (var id in plan.Levels.Keys)
         {
             var max = SkillPlanner.Solve("Elementalist", build, id)!;

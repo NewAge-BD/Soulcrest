@@ -326,8 +326,7 @@ public sealed class NetworkProgressSourceStatusTests
     public async Task RetainedExplorationBaselinesCannotConfirmAnUnboundRunningCapture()
     {
         await using var fixture = new Fixture("en");
-        foreach (var property in new[] { nameof(NetworkLootService.QuestBaselineAt), nameof(NetworkLootService.TeleportBaselineAt) })
-            typeof(NetworkLootService).GetProperty(property)!.SetValue(fixture.Network, At);
+        fixture.Network.QuestBaselineAt = fixture.Network.TeleportBaselineAt = At;
         Assert.True(fixture.Network.Running);
         Assert.False(fixture.Network.ProgressIsLive);
         Assert.Contains("data-progress-state=\"waiting\"", await fixture.Render("all"));
@@ -373,7 +372,7 @@ public sealed class NetworkProgressSourceStatusTests
                 new("cave", "altgard", "dungeon", 0, "Synthetic cave", null, QuestId: 2810001),
                 new("pillar", "altgard", "kibelisk", 1, "Synthetic pillar", null, TeleportId: 1052026)]);
             Network = new(Progress, Exploration);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddSingleton<SettingsService>();

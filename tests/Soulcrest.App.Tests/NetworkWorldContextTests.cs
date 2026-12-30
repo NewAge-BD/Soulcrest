@@ -23,7 +23,7 @@ public sealed class NetworkWorldContextTests
             Directory.CreateDirectory(_root);
             var progress = new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([]));
             Network = new(progress, worldContext: World);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
         }
         internal void Send(byte[] packet, int second = 0, string stream = "synthetic-own") =>
             Network.ProcessProgressMessage(stream, packet, At.AddSeconds(second));
@@ -59,7 +59,7 @@ public sealed class NetworkWorldContextTests
         Assert.Equal("chaotic-upper-reshanta", refined.SoulcrestMapId);
         Assert.Equal(MapTrackingMode.NetworkMap, EffectiveFeaturePolicy.TrackingMode(true, refined));
         Assert.False(EffectiveFeaturePolicy.ConfirmedInstance(refined));
-        Assert.Equal("Chaotic Upper Reshanta", InstanceCatalog.Default.FindDungeon(24)!.Names.En);
+        Assert.Equal("Chaotic Outer Reshanta", InstanceCatalog.Default.FindDungeon(24)!.Names.En);
     }
 
     [Theory]

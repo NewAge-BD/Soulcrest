@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,8 +18,8 @@ public sealed class OriginalKitOverlayPreviewTests
         await using var fixture = await Fixture.Create();
         Assert.False(fixture.Service.State.Previewing);
         Assert.Empty(fixture.Js.Calls);
-        for (var index = 0; index < 10; index++) await fixture.Snapshot(Snapshot("LIVE-LATEST", "obsidian"));
-        Assert.Contains("LIVE-LATEST", await fixture.Html());
+        for (var index = 0; index < 10; index++) await fixture.Show(Snapshot("LIVE-LATEST", "obsidian"));
+        Assert.Contains("LIVE-LATEST", await fixture.View.Markup());
         Assert.Empty(fixture.Js.Calls);
     }
 
@@ -29,23 +28,22 @@ public sealed class OriginalKitOverlayPreviewTests
     {
         await using var fixture = await Fixture.Create();
         await fixture.Service.SetPreviewAsync(true);
-        await fixture.AfterRender();
+        await fixture.Redraw();
         Assert.Equal(["soulcrestOverlayDialogs.showDialog", "soulcrestOverlayEditor.mount"], fixture.Js.Calls);
-        await fixture.AfterRender();
+        await fixture.Redraw();
         Assert.Equal(2, fixture.Js.Calls.Count);
-        await fixture.Snapshot(Snapshot("AP-LATEST", "obsidian") with { UiLanguage = "de" });
-        var html = await fixture.Html();
+        await fixture.Show(Snapshot("AP-LATEST", "obsidian") with { UiLanguage = "de" });
+        var html = await fixture.View.Markup();
         Assert.Contains("AP-LATEST", html);
         Assert.Contains("data-theme=\"obsidian\"", html);
-        await fixture.Close();
+        await fixture.View.Click("button");
         Assert.False(fixture.Service.State.Previewing);
-        await fixture.AfterRender();
+        await fixture.Redraw();
         Assert.Equal(["soulcrestOverlayDialogs.showDialog", "soulcrestOverlayEditor.mount", "soulcrestOverlayEditor.unmount", "soulcrestOverlayDialogs.closeDialog"], fixture.Js.Calls);
         await fixture.Service.SetPreviewAsync(true);
-        await fixture.AfterRender();
-        await fixture.DisposePreview();
+        await fixture.Redraw();
+        await fixture.View.Remove();
         var calls = fixture.Js.Calls.Count;
-        await fixture.AfterRender();
         Assert.Equal(calls, fixture.Js.Calls.Count);
     }
 
@@ -59,9 +57,8 @@ public sealed class OriginalKitOverlayPreviewTests
     {
         private readonly string _directory = Path.Combine(Path.GetTempPath(), "SoulcrestPreviewTests", Guid.NewGuid().ToString("N"));
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent _root;
-        private CapturedKitPreview _preview = null!;
+        private readonly ViewRenderer _renderer;
+        internal RenderedView View { get; private set; } = null!;
         internal OverlayService Service { get; }
         internal JsRuntime Js { get; } = new();
         private Fixture()
@@ -73,28 +70,21 @@ public sealed class OriginalKitOverlayPreviewTests
             services.AddSingleton<IJSRuntime>(Js);
             // Deliberately no presentation/capture service: the dialog must be presentation-only.
             _provider = services.BuildServiceProvider();
-            _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
+            _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>(), afterRender: true);
         }
         internal static async Task<Fixture> Create()
         {
             var fixture = new Fixture();
             await fixture.Service.SaveAsync(new() { Widgets = [OverlayCatalog.CreateWidget("abyss-points")] });
-            await fixture._renderer.Dispatcher.InvokeAsync(async () => fixture._root = await fixture._renderer.RenderComponentAsync<CapturedKitPreview>(
-                ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(CapturedKitPreview.Captured)] = (Action<CapturedKitPreview>)(view => fixture._preview = view) })));
+            fixture.View = await fixture._renderer.RenderAsync<OriginalKitOverlayPreview>();
             return fixture;
         }
-        internal Task Snapshot(OverlaySnapshot snapshot) => _renderer.Dispatcher.InvokeAsync(() => _preview.SetParametersAsync(
-            ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(OriginalKitOverlayPreview.Snapshot)] = snapshot })));
-        internal Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => _root.ToHtmlString());
-        // HtmlRenderer deliberately omits interactive post-render callbacks; invoke the actual
-        // component callback here against a JS stub to verify dialog transitions without WebView.
-        internal Task AfterRender() => _renderer.Dispatcher.InvokeAsync(_preview.AfterRender);
-        internal Task Close() => _renderer.Dispatcher.InvokeAsync(() => (Task)typeof(OriginalKitOverlayPreview)
-            .GetMethod("Close", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_preview, null)!);
-        internal Task DisposePreview() => _renderer.Dispatcher.InvokeAsync(() => _preview.DisposeAsync().AsTask());
+        /// <summary>The surrounding editor draws the preview again when the overlay state changes.</summary>
+        internal Task<string> Redraw() => View.Set();
+        internal Task<string> Show(OverlaySnapshot snapshot) => View.Set((nameof(OriginalKitOverlayPreview.Snapshot), snapshot));
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await _provider.DisposeAsync();
             if (Directory.Exists(_directory)) Directory.Delete(_directory, true);
         }
@@ -111,9 +101,3 @@ public sealed class OriginalKitOverlayPreviewTests
     }
 }
 
-public sealed class CapturedKitPreview : OriginalKitOverlayPreview
-{
-    [Parameter] public Action<CapturedKitPreview>? Captured { get; set; }
-    protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    public Task AfterRender() => base.OnAfterRenderAsync(false);
-}

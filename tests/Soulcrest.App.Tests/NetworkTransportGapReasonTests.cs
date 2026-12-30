@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Net;
-using System.Reflection;
 using System.Text;
 using PacketDotNet;
 using SharpPcap;
@@ -138,7 +137,7 @@ public sealed class NetworkTransportGapReasonTests
         var before = f.Network.ProgressDiagnostics;
 
         // Same adapter and already-covered endpoint: this path never creates a native handle.
-        Assert.True(f.Network.TryRetainCapture(Target(Other)));
+        Assert.True(f.Network.Capture.TryRetainCapture(Target(Other)));
 
         AssertReset(f, before, "ownership-removed");
         Assert.False(f.Streams.ContainsKey(World));
@@ -197,7 +196,7 @@ public sealed class NetworkTransportGapReasonTests
         var before = f.Network.ProgressDiagnostics;
         var petAt = f.Network.PetBaselineAt;
 
-        Assert.True(f.Network.TryRetainCapture(Target(World)));
+        Assert.True(f.Network.Capture.TryRetainCapture(Target(World)));
 
         AssertOwnUnchanged(f, before, petAt);
         Assert.False(f.Streams.ContainsKey(Other));
@@ -295,7 +294,7 @@ public sealed class NetworkTransportGapReasonTests
         public List<string> Gaps { get; } = [];
         public DateTimeOffset? BaselineAt { get; private set; }
         public Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)> Streams =>
-            (Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)>)Field("_streams").GetValue(Network)!;
+            Network.Capture._streams;
 
         public Fixture()
         {
@@ -304,9 +303,8 @@ public sealed class NetworkTransportGapReasonTests
                 new PetDefinition { Id = "fossa", En = "Fossa", Genus = "Fera", NumericId = "1004" }]));
             Network = new(Progress, new ExplorationService(Path.Combine(_folder, "exploration.json"), []));
             var target = Target(World, Other);
-            Field("_target").SetValue(Network, target);
-            Field("_installedCoverage").SetValue(Network, target.RemoteEndpoints);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Capture.Attach(target);
+            Network.Running = true;
             Network.BossStreamGap += Gaps.Add;
         }
 
@@ -332,8 +330,7 @@ public sealed class NetworkTransportGapReasonTests
             SendAt(connection, sequence, payload, flags);
         }
         public void SendAt(CaptureConnection connection, uint sequence, byte[] payload, byte flags = Ack) =>
-            Network.ProcessCapturedPacket(Capture(connection, sequence, payload, flags));
-        private static FieldInfo Field(string name) => typeof(NetworkLootService).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+            Network.Capture.ProcessCapturedPacket(Capture(connection, sequence, payload, flags));
         public void Dispose() { Network.Dispose(); Directory.Delete(_folder, recursive: true); }
     }
 }

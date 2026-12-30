@@ -132,5 +132,4 @@ public sealed record SkillSolution(Dictionary<int, SkillAllocation> Levels,
     Dictionary<string, int[]> Gear, Dictionary<ArcanaCard, ArcanaLine[]> Cards)
 {
     public int Points => Levels.Values.Sum(x => x.Cost);
-    public int Bindings => Levels.Values.Sum(x => x.Gear);
 }

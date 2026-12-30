@@ -112,7 +112,7 @@ public sealed class CharacterDisplayRollStatRulesTests
         Assert.Single(CharacterDisplayRollStatRules.Create(new HashSet<string>(
             CharacterDisplayRollStatRules.OutputIds.Except(["FrontAttackDamage"]))));
         Assert.Empty(CombatEffectCatalog.Default.NativeForwardRules);
-        Assert.Null(CombatEffectCatalog.Default.NormalizeNative(587, 17));
+        Assert.Null(CombatEffectCatalog.Default.GetNativeNormalized(587, 17));
     }
 
     [Fact]

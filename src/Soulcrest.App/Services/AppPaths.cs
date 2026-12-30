@@ -26,8 +26,6 @@ public static class AppPaths
     public static string AlertsFile => Path.Combine(DataDirectory, "alerts.json");
     public static string SettingsFile => Path.Combine(DataDirectory, "settings.json");
     public static string ProgressFile => Path.Combine(DataDirectory, "progress.json");
-    public static string EventsFile => Path.Combine(DataDirectory, "events.jsonl");
-    public static string PinsFile => Path.Combine(DataDirectory, "pins.json");
     public static string TargetsFile => Path.Combine(DataDirectory, "targets.json");
     public static string RoutesFile => Path.Combine(DataDirectory, "routes.soulroute");
     public static string LegacyRoutesFile => Path.Combine(DataDirectory, "routes.json");
@@ -40,8 +38,6 @@ public static class AppPaths
     public static string LearnedPetsFile => Path.Combine(LearnedDirectory, "learned-pets.json");
     public static string LearnedPortraitsDirectory => Path.Combine(LearnedDirectory, "portraits");
     public static string LearnedNamesFile => Path.Combine(LearnedDirectory, "learned-names.json");
-    /// <summary>Learned portraits that turned out to show another pet (kept for inspection, not used).</summary>
-    public static string RejectedPortraitsDirectory => Path.Combine(LearnedDirectory, "rejected");
 
     /// <summary>Repository root, set by the desktop tester launcher (SOULCREST_SOURCE).</summary>
     public static string? SourceRoot

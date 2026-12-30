@@ -263,8 +263,6 @@ internal sealed class LifeskillSessionState(string id)
     public int SchemaVersion { get; private set; }
     public long HarvestCount => _harvestCount;
     public bool HasAttempts => _harvestCount > 0 || _failedHarvestCount > 0;
-    public TimeSpan LastAttemptElapsed => _lastAttemptElapsed;
-    public DateTimeOffset? LastAttemptAt => _lastAttemptAt;
     public DateTimeOffset? LastLootAt => _lastLootAt;
     public DateOnly FarmDay => _farmDay;
     public int RouteSection => _routeSection;

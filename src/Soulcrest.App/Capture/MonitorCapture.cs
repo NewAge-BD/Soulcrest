@@ -78,7 +78,7 @@ public sealed unsafe class MonitorCapture : IDisposable, IGameWindowBoundsSource
     private readonly byte[]? _hdrLookup;
     private Windows.Graphics.SizeInt32 _poolSize;
 
-    private MonitorCapture(Rectangle bounds, nint monitor, nint window)
+    internal MonitorCapture(Rectangle bounds, nint monitor, nint window)
     {
         _monitorBounds = bounds;
         _window = window;

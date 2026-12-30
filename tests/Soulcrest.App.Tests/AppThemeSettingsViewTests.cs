@@ -1,9 +1,7 @@
 using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -77,8 +75,8 @@ public sealed class AppThemeSettingsViewTests
     {
         await using var fixture = new AppThemeUiFixture();
         await fixture.Render();
-        await fixture.ChangeExternally(AppThemeDefinition.DarkId);
-        Assert.Contains("app-theme-choice is-selected\" for=\"app-theme-graphite-dark\"", await fixture.Markup());
+        Assert.Contains("app-theme-choice is-selected\" for=\"app-theme-graphite-dark\"",
+            await fixture.View.Run(() => fixture.Settings.SetAppTheme(AppThemeDefinition.DarkId)));
     }
 }
 
@@ -87,9 +85,8 @@ internal sealed class AppThemeUiFixture : IAsyncDisposable
     private readonly byte[]? _backup = File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null;
     private readonly string _language = UiText.Language;
     private readonly ServiceProvider _provider;
-    private readonly HtmlRenderer _renderer;
-    private HtmlRootComponent _root;
-    private CapturedAppThemeSettings? _view;
+    private readonly ViewRenderer _renderer;
+    public RenderedView View { get; private set; } = null!;
     public SettingsService Settings { get; }
 
     public AppThemeUiFixture(string language = "en")
@@ -105,45 +102,19 @@ internal sealed class AppThemeUiFixture : IAsyncDisposable
         services.AddSingleton<SettingsService>();
         _provider = services.BuildServiceProvider();
         Settings = _provider.GetRequiredService<SettingsService>();
-        _renderer = new HtmlRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
+        _renderer = new ViewRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
     }
 
-    public async Task<string> Render()
-    {
-        _root = await _renderer.Dispatcher.InvokeAsync(async () =>
-            await _renderer.RenderComponentAsync<CapturedAppThemeSettings>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(CapturedAppThemeSettings.Captured)] = (Action<CapturedAppThemeSettings>)(view => _view = view)
-            })));
-        return await Markup();
-    }
+    public async Task<string> Render() => await (View = await _renderer.RenderAsync<AppThemeSettings>()).Html();
 
-    public async Task<string> Select(string theme)
-    {
-        await _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            var result = typeof(AppThemeSettings).GetMethod("ChangeTheme", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_view, [theme]);
-            if (result is Task task) await task;
-            await _view!.RefreshNow();
-        });
-        return await Markup();
-    }
-
-    public Task ChangeExternally(string theme) => _renderer.Dispatcher.InvokeAsync(() => Settings.SetAppTheme(theme));
-    public async Task<string> Markup() => WebUtility.HtmlDecode(await _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString));
+    public Task<string> Select(string theme) => View.Change("#app-theme-" + theme, "on");
 
     public async ValueTask DisposeAsync()
     {
-        await _renderer.DisposeAsync();
+        await _renderer.CloseAsync();
         await _provider.DisposeAsync();
         if (_backup is null) File.Delete(AppPaths.SettingsFile); else File.WriteAllBytes(AppPaths.SettingsFile, _backup);
         UiText.Language = _language;
     }
 }
 
-public sealed class CapturedAppThemeSettings : AppThemeSettings
-{
-    [Parameter] public Action<CapturedAppThemeSettings>? Captured { get; set; }
-    protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    public Task RefreshNow() => InvokeAsync(StateHasChanged);
-}

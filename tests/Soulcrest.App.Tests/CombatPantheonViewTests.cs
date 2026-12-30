@@ -3,11 +3,8 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
 using MouseEventArgs = Microsoft.AspNetCore.Components.Web.MouseEventArgs;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -37,10 +34,10 @@ public sealed class CombatPantheonViewTests
     {
         await using var fixture = new Fixture(language, faction);
         var html = await fixture.Render(PantheonSnapshot.Empty);
-        Assert.Equal(111, Ids(html).Length);
+        Assert.Equal(114, Ids(html).Length);
         Assert.Equal(17, Regex.Matches(html, "data-pantheon-slot=\"").Count);
         Assert.Equal(17, Regex.Matches(html, "data-slot-known=\"false\"").Count);
-        Assert.Equal(111, Regex.Matches(html, "data-ownership=\"unknown\"").Count);
+        Assert.Equal(114, Regex.Matches(html, "data-ownership=\"unknown\"").Count);
         Assert.DoesNotContain("data-ownership=\"missing\"", html);
         Assert.Contains("data-pantheon-effects-known=\"false\"", html);
         foreach (var filter in new[] { "owned", "missing" })
@@ -60,7 +57,7 @@ public sealed class CombatPantheonViewTests
             Regex.Matches(html, "<button[^>]*data-pantheon-category=\"([^\"]*)\"").Select(match => match.Groups[1].Value));
         foreach (var (category, count) in new[] { ("Colossus", 1), ("Statue", 4), ("Artwork", 12) })
             Assert.Contains("data-pantheon-slot-category=\"" + category + "\" data-slot-count=\"" + count + "\"", html);
-        Assert.Equal(111, Regex.Matches(html, "role=\"listitem\"").Count);
+        Assert.Equal(114, Regex.Matches(html, "role=\"listitem\"").Count);
         Assert.Contains("Pantheon Display Effect", html);
         Assert.DoesNotContain("src=\"\"", html);
         foreach (var item in fixture.Items.Where(item => string.IsNullOrWhiteSpace(item.IconPath)))
@@ -70,7 +67,7 @@ public sealed class CombatPantheonViewTests
         }
         html = await fixture.Click("data-pantheon-category", "Artwork");
         Assert.All(Ids(html), id => Assert.Equal(PantheonDecorCategory.Artwork, PantheonCatalog.Default.Find(id)!.Category));
-        Assert.Equal(85, Ids(html).Length);
+        Assert.Equal(88, Ids(html).Length);
     }
 
     [Fact]
@@ -90,7 +87,7 @@ public sealed class CombatPantheonViewTests
         Assert.Contains("data-pantheon-source=\"saved\"", html);
         Assert.DoesNotContain("private-fixture-profile", html);
         Assert.Single(Regex.Matches(html, "data-ownership=\"owned\""));
-        Assert.Equal(110, Regex.Matches(html, "data-ownership=\"missing\"").Count);
+        Assert.Equal(113, Regex.Matches(html, "data-ownership=\"missing\"").Count);
         Assert.Equal(2, Regex.Matches(html, "data-slot-known=\"true\"").Count);
         foreach (var (stat, amount) in new[] { ("Justice", 12), ("Time", 7) })
         {
@@ -112,7 +109,7 @@ public sealed class CombatPantheonViewTests
         });
         Assert.Single(Regex.Matches(html, "data-slot-known=\"true\""));
         Assert.Equal(16, Regex.Matches(html, "data-slot-known=\"false\"").Count);
-        Assert.Equal(111, Regex.Matches(html, "data-ownership=\"unknown\"").Count);
+        Assert.Equal(114, Regex.Matches(html, "data-ownership=\"unknown\"").Count);
         Assert.Contains("data-pantheon-effects-known=\"false\"", html);
         Assert.DoesNotContain("data-pantheon-effect=", html);
         Assert.Contains("data-pantheon-source=\"live\"", html);
@@ -159,7 +156,7 @@ public sealed class CombatPantheonViewTests
         var html = await fixture.Click("data-pantheon-filter", "owned");
         Assert.Equal(owned.Order(), Ids(html).Order());
         html = await fixture.Click("data-pantheon-filter", "missing");
-        Assert.Equal(108, Ids(html).Length); Assert.DoesNotContain(Ids(html), id => owned.Contains(id));
+        Assert.Equal(111, Ids(html).Length); Assert.DoesNotContain(Ids(html), id => owned.Contains(id));
         await fixture.Click("data-pantheon-filter", "all");
         html = await fixture.Click("data-pantheon-category", "Statue");
         Assert.Equal(22, Ids(html).Length);
@@ -226,9 +223,8 @@ public sealed class CombatPantheonViewTests
         private readonly string _previousLanguage = UiText.Language;
         private readonly string _faction;
         private readonly ServiceProvider _services;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
-        private CapturedView? _view;
+        private readonly ViewRenderer _renderer;
+        private RenderedView? _view;
         internal IReadOnlyList<PantheonDecor> Items => PantheonCatalog.Default.Items.Where(item => item.IncludesFaction(_faction)).ToArray();
         internal Fixture(string language, string faction)
         {
@@ -236,50 +232,17 @@ public sealed class CombatPantheonViewTests
             var services = new ServiceCollection(); services.AddLogging();
             _services = services.BuildServiceProvider(); _renderer = new(_services, _services.GetRequiredService<ILoggerFactory>());
         }
-        internal Task<string> Render(PantheonSnapshot snapshot) => _renderer.Dispatcher.InvokeAsync(async () =>
+        internal async Task<string> Render(PantheonSnapshot snapshot)
         {
-            _root = await _renderer.RenderComponentAsync<CapturedView>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(CombatPantheonView.Snapshot)] = snapshot, [nameof(CombatPantheonView.Faction)] = _faction,
-                // These tests cover the collection; the calculator is the default view.
-                [nameof(CombatPantheonView.StartWithCollection)] = true,
-                [nameof(CapturedView.Captured)] = (Action<CapturedView>)(view => _view = view)
-            }));
-            return WebUtility.HtmlDecode(_root.ToHtmlString());
-        });
-        internal Task<string> Click(string attribute, string value) => _renderer.Dispatcher.InvokeAsync(async () =>
-        { await _view!.Invoke(attribute, value, "onclick", new MouseEventArgs()); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        internal Task<string> Change(string attribute, string value, string callback = "onchange") => _renderer.Dispatcher.InvokeAsync(async () =>
-        { await _view!.Invoke(attribute, null, callback, new ChangeEventArgs { Value = value }); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        internal Task<string> Markup() => _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString);
-        public async ValueTask DisposeAsync() { await _renderer.DisposeAsync(); await _services.DisposeAsync(); UiText.Language = _previousLanguage; }
-    }
-
-    public sealed class CapturedView : CombatPantheonView
-    {
-        [Parameter] public Action<CapturedView>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-#pragma warning disable BL0006
-        internal async Task Invoke(string attribute, string? value, string callback, object args)
-        {
-            using var tree = new RenderTreeBuilder(); base.BuildRenderTree(tree); var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == attribute && (value is null || Equals(frames.Array[i].AttributeValue?.ToString(), value)));
-            while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-            object? handler = null;
-            for (var i = index + 1; i < frames.Count && frames.Array[i].FrameType == RenderTreeFrameType.Attribute; i++)
-                if (frames.Array[i].AttributeName == callback) handler = frames.Array[i].AttributeValue;
-            switch (handler)
-            {
-                case EventCallback<MouseEventArgs> mouse: await mouse.InvokeAsync((MouseEventArgs)args); break;
-                case EventCallback<ChangeEventArgs> change: await change.InvokeAsync((ChangeEventArgs)args); break;
-                case EventCallback untyped: await untyped.InvokeAsync(args); break;
-                case Action action: action(); break;
-                case Func<Task> function: await function(); break;
-                default: throw new InvalidOperationException("Pantheon callback missing.");
-            }
-            StateHasChanged();
+            // These tests cover the collection; the calculator is the default view.
+            _view = await _renderer.RenderAsync<CombatPantheonView>((nameof(CombatPantheonView.Snapshot), snapshot),
+                (nameof(CombatPantheonView.Faction), _faction), (nameof(CombatPantheonView.StartWithCollection), true));
+            return await _view.Html();
         }
-#pragma warning restore BL0006
+        internal Task<string> Click(string attribute, string value) => _view!.Click($"[{attribute}='{value}']");
+        internal Task<string> Change(string attribute, string value, string callback = "onchange") =>
+            callback == "oninput" ? _view!.Input($"[{attribute}]", value) : _view!.Change($"[{attribute}]", value);
+        internal Task<string> Markup() => _view!.Markup();
+        public async ValueTask DisposeAsync() { await _renderer.CloseAsync(); await _services.DisposeAsync(); UiText.Language = _previousLanguage; }
     }
 }

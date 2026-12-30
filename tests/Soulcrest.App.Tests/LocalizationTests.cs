@@ -130,13 +130,4 @@ public sealed class LocalizationTests
         }
         finally { UiText.Language = previous; }
     }
-
-    [Fact]
-    public void InterfaceSelectionPreservesTheLegacyGameLanguagePreference()
-    {
-        var settings = new AppSettings { UiLanguage = "de", NameLanguage = "de" };
-        Assert.Equal("auto", settings.EffectiveOcrLanguage);
-        settings.UiLanguage = settings.NameLanguage = "en";
-        Assert.Equal("auto", settings.EffectiveOcrLanguage);
-    }
 }

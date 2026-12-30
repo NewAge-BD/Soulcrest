@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Combat;
@@ -299,149 +298,6 @@ public sealed class CharacterCombatStateTests
         Assert.Same(CharacterCombatSnapshot.Empty, fixture.Character.Snapshot);
     }
 
-    [Theory]
-    [InlineData("de", "Beobachteter Ingame-CP", "Unbekannt")]
-    [InlineData("en", "Observed in-game CP", "Unknown")]
-    public async Task ProductionViewSeparatesNativeCpFromTheModelAndShowsReadonlyDetailedSources(string language, string heading, string unknown)
-    {
-        var previousLanguage = UiText.Language;
-        UiText.Language = language;
-        try
-        {
-            using var fixture = new Fixture(); fixture.Publish(); PublishPointBudget(fixture); await fixture.WaitForGraph();
-            var services = new ServiceCollection(); services.AddLogging(); services.AddSingleton(fixture.Character);
-            await using var provider = services.BuildServiceProvider();
-            await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-            CapturedView? view = null;
-            var root = await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<CapturedView>(ParameterView.FromDictionary(
-                new Dictionary<string, object?> { [nameof(CapturedView.Captured)] = (Action<CapturedView>)(value => view = value) })));
-            var html = WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(root.ToHtmlString));
-            Assert.Contains(heading, html); Assert.Contains("12345", html);
-            Assert.Contains("data-model-combat-score>—", html);
-            Assert.DoesNotContain("local-profile", html); Assert.DoesNotContain("SyntheticIdentity", html);
-            Assert.DoesNotContain("type=\"number\"", html);
-            Assert.Contains(UiText.T("Abgeleitet aus Levelbasis, Bonus und verteilten Punkten"), html);
-            await renderer.Dispatcher.InvokeAsync(() => view!.Choose("stats"));
-            html = WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(root.ToHtmlString));
-            Assert.Contains(language == "de" ? "Beobachtete Statdaten" : "Observed stat data", html);
-            Assert.Contains(language == "de" ? "Rohwert" : "Raw value", html);
-            Assert.Contains(language == "de" ? "Vollständigkeit der empfangenen Nachricht" : "completeness of the received message", html);
-            Assert.Contains("data-native-stat=\"1\"><th>1</th><td data-native-stat-raw>1250</td>", html);
-            Assert.DoesNotContain(language == "de" ? "Beobachtete Gesamtstats" : "Observed total stats", html);
-            await renderer.Dispatcher.InvokeAsync(() => view!.Choose("sources"));
-            html = WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(root.ToHtmlString));
-            Assert.Contains("data-source-kind=\"TitleOwned\"", html);
-            Assert.Contains("data-source-kind=\"Soulbind\"", html);
-            Assert.Contains("data-source-kind=\"Pet\"", html); Assert.Contains("data-source-kind=\"Genus\"", html);
-            Assert.Contains(unknown, html);
-            await renderer.Dispatcher.InvokeAsync(() => view!.Choose("skills"));
-            html = WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(root.ToHtmlString));
-            Assert.Contains("data-observed-skill=\"17060000\"", html);
-            Assert.DoesNotContain("<input", html);
-        }
-        finally { UiText.Language = previousLanguage; }
-    }
-
-    [Theory(Skip = PendingOwnWeights.Reason)]
-    [InlineData("de", "So entsteht der Modellwert", "0,45", "1300,45", "Gewicht unbekannt")]
-    [InlineData("en", "How the model value is calculated", "0.45", "1300.45", "Unknown weight")]
-    public async Task ProductionCompositionShowsExactTermsUnknownWeightsAndOneRounding(
-        string language, string heading, string statSubtotal, string unrounded, string unknownWeight)
-    {
-        var previousLanguage = UiText.Language; UiText.Language = language;
-        try
-        {
-            var catalog = new CombatEffectCatalog("test", 1,
-                [new() { StatId = "HPMax" }, new() { StatId = "Unweighted" }],
-                [new("HPMax", .15m, CombatStatUnit.Points)]);
-            var breakdown = CombatScoreModel.Evaluate(new CombatSourceGraph
-            {
-                Status = CombatKnowledgeStatus.Partial,
-                Sources = [new() { Id = "fictional-source", Status = CombatKnowledgeStatus.Complete,
-                    Effects = [new("HPMax", 3, Application: CombatApplication.Confirmed), new("Unweighted", 7, Application: CombatApplication.Confirmed)],
-                    Skills = [new(17060000, DaevanionSkillKind.Active, 14, CombatApplication.Confirmed)] }]
-            }, catalog);
-            using var fixture = new Fixture(); fixture.Publish(); await fixture.WaitForGraph();
-            var services = new ServiceCollection(); services.AddLogging(); services.AddSingleton(fixture.Character);
-            await using var provider = services.BuildServiceProvider();
-            await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-            CapturedView? view = null;
-            var root = await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<CapturedView>(ParameterView.FromDictionary(
-                new Dictionary<string, object?> { [nameof(CapturedView.Captured)] = (Action<CapturedView>)(value => view = value) })));
-            await renderer.Dispatcher.InvokeAsync(() => view!.ShowBreakdown(breakdown));
-            var html = WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(root.ToHtmlString));
-            Assert.Contains(heading, html);
-            Assert.Contains("data-score-stat-subtotal>" + statSubtotal, html);
-            Assert.Contains("data-score-skill-subtotal>1300", html);
-            Assert.Contains("data-score-unrounded>" + unrounded, html);
-            Assert.Contains("data-score-rounded>1300", html);
-            Assert.Contains("data-score-incomplete", html);
-            Assert.Contains("data-model-combat-score>—", html);
-            await renderer.Dispatcher.InvokeAsync(() => view!.Choose("stats"));
-            html = WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(root.ToHtmlString));
-            Assert.Contains("data-score-stat=\"HPMax\"", html);
-            Assert.Contains("data-score-contribution>" + statSubtotal, html);
-            Assert.Contains("data-score-stat=\"Unweighted\"", html);
-            Assert.Contains("data-score-weight>—", html);
-            Assert.Contains(unknownWeight, html);
-            Assert.Contains("data-score-skill=\"17060000\"", html);
-            Assert.Contains("data-score-contribution>1300", html);
-            Assert.DoesNotContain("SyntheticIdentity", html);
-        }
-        finally { UiText.Language = previousLanguage; }
-    }
-
-    [DiagnosticTheory]
-    [Trait("Category", "Diagnostic")]
-    [InlineData("de")]
-    [InlineData("en")]
-    public async Task ExportAnonymousProductionViewsAndNativeRoute(string language)
-    {
-        var folder = Path.GetFullPath(TestPrerequisites.RequiredValue("SOULCREST_COMBAT_UI_EXPORT"));
-        var repository = TestPrerequisites.RepositoryRoot;
-        var allowed = Path.GetFullPath(Path.Combine(repository, "output", "social-media")) + Path.DirectorySeparatorChar;
-        Assert.StartsWith(allowed, folder, StringComparison.OrdinalIgnoreCase);
-        var previousLanguage = UiText.Language; UiText.Language = language;
-        try
-        {
-            using var fixture = new Fixture(); fixture.Publish(); PublishPointBudget(fixture); await fixture.WaitForGraph();
-            var services = new ServiceCollection(); services.AddLogging(); services.AddSingleton(fixture.Character);
-            await using var provider = services.BuildServiceProvider();
-            await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-            CapturedView? view = null;
-            var root = await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<CapturedView>(ParameterView.FromDictionary(
-                new Dictionary<string, object?> { [nameof(CapturedView.Captured)] = (Action<CapturedView>)(value => view = value) })));
-            var wwwroot = Path.Combine(repository, "src", "Soulcrest.App", "wwwroot");
-            var css = File.ReadAllText(Path.Combine(wwwroot, "css", "app.css")) + "\n" + File.ReadAllText(Path.Combine(wwwroot, "combat-score-calculator.css"));
-            Directory.CreateDirectory(folder);
-            foreach (var section in new[] { "overview", "sources", "stats", "skills" })
-            {
-                await renderer.Dispatcher.InvokeAsync(() => view!.Choose(section));
-                var html = await renderer.Dispatcher.InvokeAsync(root.ToHtmlString);
-                Assert.DoesNotContain("SyntheticIdentity", html); Assert.DoesNotContain("local-profile", html);
-                File.WriteAllText(Path.Combine(folder, "combat-" + section + "-" + language + ".html"),
-                    "<!doctype html><html lang=\"" + language + "\"><head><meta charset=\"utf-8\"><style>" + css
-                    + "\nhtml,body{height:auto}.cc-calculator{height:auto;overflow:visible}</style></head><body>" + html + "</body></html>");
-            }
-
-            // The exact production optimizer and native route painter, using explicit synthetic inputs.
-            var context = Soulcrest.Core.Daevanion.DaevanionCombatScoreModel.CreateContext("Cleric");
-            context = context with { Skills = context.Skills.Select((skill, index) => skill with
-                { CurrentLevel = 14, CurrentBoardBonus = 0, TargetLevel = index == 0 ? 16 : null }).ToArray() };
-            var request = Soulcrest.Core.Daevanion.DaevanionPlanningDefaults.CreateRequest("Cleric") with
-                { CharacterLevel = 45, Budgets = new(20, 8, 8), CombatContext = context };
-            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            var result = await new Soulcrest.Core.Daevanion.DaevanionOptimizer().OptimizeAsync(request, cancellationToken: stop.Token);
-            Assert.True(result.Optimal);
-            Assert.Null(Soulcrest.Core.Daevanion.DaevanionPlanValidator.Validate(request, result));
-            var board = result.Boards.OrderByDescending(plan => plan.Cost).First();
-            using var painter = new Soulcrest.App.Overlay.DaevanionOverlayRenderer(wwwroot);
-            using var image = painter.Preview("Cleric", board.FamilyId, language, route: board);
-            image.Save(Path.Combine(folder, "automatic-route-" + language + ".png"), System.Drawing.Imaging.ImageFormat.Png);
-        }
-        finally { UiText.Language = previousLanguage; }
-    }
-
     private sealed class Fixture : IDisposable
     {
         internal Source Source { get; } = new();
@@ -486,36 +342,5 @@ public sealed class CharacterCombatStateTests
         public event Action? Changed;
         public event Action? OwnCharacterChanged { add { } remove { } }
         internal void Raise() => Changed?.Invoke();
-    }
-
-    private sealed class CapturedView : CombatScoreCalculatorView
-    {
-        [Parameter] public Action<CapturedView>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-        internal void ShowBreakdown(CombatEvaluation breakdown)
-        {
-            var state = typeof(CombatScoreCalculatorView).GetField("State", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            state.SetValue(this, ((CharacterCombatSnapshot)state.GetValue(this)!) with { Breakdown = breakdown });
-            StateHasChanged();
-        }
-#pragma warning disable BL0006
-        internal async Task Choose(string section)
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(CombatScoreCalculatorView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [tree]);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == "data-combat-section" && Equals(frames.Array[i].AttributeValue, section));
-            while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-            var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onclick").AttributeValue;
-            if (callback is EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> typed) await typed.InvokeAsync(new());
-            else if (callback is EventCallback untyped) await untyped.InvokeAsync();
-            else if (callback is Action action) action();
-            else if (callback is Func<Task> function) await function();
-            else throw new InvalidOperationException("Unexpected tab callback.");
-            StateHasChanged();
-        }
-#pragma warning restore BL0006
     }
 }

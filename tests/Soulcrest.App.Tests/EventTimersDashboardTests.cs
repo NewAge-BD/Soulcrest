@@ -1,11 +1,5 @@
-using System.Net;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -54,19 +48,19 @@ public sealed class EventTimersDashboardTests
         await fixture.Render();
         await fixture.ClickSummary("rift");
         await fixture.ClickSummary("invasion");
-        Assert.Equal(new[] { "invasion", "rift" }, Expanded(await fixture.Html()));
+        Assert.Equal(new[] { "invasion", "rift" }, Expanded(await fixture.View.Html()));
         fixture.Clock.UtcNow = fixture.Clock.UtcNow.AddSeconds(1);
         await fixture.Update();
-        Assert.Equal(new[] { "invasion", "rift" }, Expanded(await fixture.Html()));
-        Assert.Contains("00:54:59", await fixture.Html());
+        Assert.Equal(new[] { "invasion", "rift" }, Expanded(await fixture.View.Html()));
+        Assert.Contains("00:54:59", await fixture.View.Html());
         await fixture.SelectTimeline("abyss");
-        Assert.Equal(new[] { "abyss", "invasion", "rift" }, Expanded(await fixture.Html()));
+        Assert.Equal(new[] { "abyss", "invasion", "rift" }, Expanded(await fixture.View.Html()));
         Assert.Equal("abyss", Assert.Single(fixture.Selections));
         await fixture.ClickSummary("rift");
-        Assert.Equal(new[] { "abyss", "invasion" }, Expanded(await fixture.Html()));
+        Assert.Equal(new[] { "abyss", "invasion" }, Expanded(await fixture.View.Html()));
         Assert.Empty(fixture.Alerts.Items);
         Assert.Equal(0, fixture.SoundPlaybacks);
-        await fixture.Export(await fixture.Html(), "multiple-expanded");
+        await fixture.Export(await fixture.View.Html(), "multiple-expanded");
     }
 
     [Theory]
@@ -82,10 +76,10 @@ public sealed class EventTimersDashboardTests
         Assert.Contains(closes, row);
         Assert.Contains("00:05:00", row);
         await fixture.ClickSummary("rift");
-        await fixture.Export(await fixture.Html(), "rift-open");
+        await fixture.Export(await fixture.View.Html(), "rift-open");
         fixture.Clock.UtcNow = new(2026, 10, 12, 18, 10, 0, TimeSpan.Zero);
         await fixture.Update();
-        html = await fixture.Html();
+        html = await fixture.View.Html();
         row = Summary(html, "rift");
         Assert.DoesNotContain(openTitle, row);
         Assert.Contains(starts, row);
@@ -123,7 +117,7 @@ public sealed class EventTimersDashboardTests
         Assert.Contains("00:55:00", row);
         Assert.DoesNotContain("00:10:00", row);
         await fixture.ClickSummary("invasion");
-        html = await fixture.Html();
+        html = await fixture.View.Html();
         Assert.Contains("invasion", Expanded(html));
         var detailsAt = html.IndexOf("data-event-details=\"invasion\"", StringComparison.Ordinal);
         var details = html[detailsAt..html.IndexOf("</section>", detailsAt, StringComparison.Ordinal)];
@@ -164,11 +158,11 @@ public sealed class EventTimersDashboardTests
         await fixture.RenderDetails("shugo");
         Assert.Empty(fixture.Previews);
         Assert.Empty(fixture.Edits);
-        await fixture.ClickDetails("event-quick-reminders", 2);
+        await fixture.View.Click("[data-warning-value='5']");
         Assert.Empty(Assert.Single(fixture.ReminderChanges).WarningMinutes); // toggles the saved 5-minute warning off
-        await fixture.ClickDetails("event-detail-test");
+        await fixture.View.Click(".event-detail-test");
         Assert.Equal("shugo", Assert.Single(fixture.Previews));
-        await fixture.ClickDetails("event-detail-edit");
+        await fixture.View.Click(".event-detail-edit");
         Assert.Equal("shugo", Assert.Single(fixture.Edits));
         Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(fixture.Alerts.Items));
         Assert.Equal(0, fixture.SoundPlaybacks);
@@ -190,10 +184,8 @@ public sealed class EventTimersDashboardTests
         private readonly string _previousLanguage = UiText.Language;
         private readonly string _language;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
-        private CapturedEventDashboard? _dashboard;
-        private CapturedEventDetails? _details;
+        private readonly ViewRenderer _renderer;
+        public RenderedView View { get; private set; } = null!;
         public ManualTime Clock { get; } = new();
         public AlertsService Alerts { get; }
         public List<string> Selections { get; } = [];
@@ -217,116 +209,21 @@ public sealed class EventTimersDashboardTests
             _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
 
-        public async Task<string> Render()
-        {
-            _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<CapturedEventDashboard>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(CapturedEventDashboard.Captured)] = (Action<CapturedEventDashboard>)(component => _dashboard = component),
-                [nameof(EventTimersDashboard.WorkspaceMode)] = true,
-                [nameof(EventTimersDashboard.Timers)] = Alerts.EventTimers,
-                [nameof(EventTimersDashboard.Now)] = Clock.GetUtcNow(),
-                [nameof(EventTimersDashboard.SelectedEventChanged)] = EventCallback.Factory.Create<string>(this, Selections.Add)
-            })));
-            return await Html();
-        }
-
-        public Task Update() => _renderer.Dispatcher.InvokeAsync(() => _dashboard!.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?>
-        {
-            [nameof(EventTimersDashboard.Timers)] = Alerts.EventTimers,
-            [nameof(EventTimersDashboard.Now)] = Clock.GetUtcNow()
-        })));
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_root.ToHtmlString()));
-        // Test-only render-tree inspection invokes the callbacks emitted by the real Razor component.
-#pragma warning disable BL0006
-        public Task ClickSummary(string id) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            using var tree = Tree(_dashboard!);
-            var frames = tree.GetFrames();
-            var parent = Enumerable.Range(0, frames.Count).Single(index => frames.Array[index].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[index].AttributeName == "data-event-options" && Equals(frames.Array[index].AttributeValue, id));
-            while (frames.Array[parent].FrameType != RenderTreeFrameType.Element) parent--;
-            var end = parent + frames.Array[parent].ElementSubtreeLength;
-            var callback = Enumerable.Range(parent, end - parent).Where(index => frames.Array[index].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[index].AttributeName == "onclick").Select(index => frames.Array[index].AttributeValue).First();
-            await Click(callback);
-            await _dashboard!.RefreshNow();
-        });
-        public Task SelectTimeline(string id) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            using var tree = Tree(_dashboard!);
-            var frames = tree.GetFrames();
-            var parent = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == "data-event-timeline" && Equals(frames.Array[i].AttributeValue, id));
-            while (frames.Array[parent].FrameType != RenderTreeFrameType.Element) parent--;
-            var end = parent + frames.Array[parent].ElementSubtreeLength;
-            var callback = Enumerable.Range(parent, end - parent).Where(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == "onclick").Select(i => frames.Array[i].AttributeValue).First();
-            await Click(callback);
-            await _dashboard!.RefreshNow();
-        });
-#pragma warning restore BL0006
-        public async Task RenderDetails(string id)
-        {
-            _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<CapturedEventDetails>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(CapturedEventDetails.Captured)] = (Action<CapturedEventDetails>)(component => _details = component),
-                [nameof(EventTimerDetails.Timer)] = Alerts.EventTimers.Single(timer => timer.Definition.Id == id),
-                [nameof(EventTimerDetails.Embedded)] = true,
-                [nameof(EventTimerDetails.Id)] = "synthetic-details-" + id,
-                [nameof(EventTimerDetails.ReminderSaved)] = EventCallback.Factory.Create<EventAlert>(this, ReminderChanges.Add),
-                [nameof(EventTimerDetails.PreviewReminder)] = EventCallback.Factory.Create<string>(this, Previews.Add),
-                [nameof(EventTimerDetails.EditReminder)] = EventCallback.Factory.Create<string>(this, Edits.Add)
-            })));
-        }
-        // Keep the internal render-tree API limited to extracting actual rendered event handlers.
-#pragma warning disable BL0006
-        public Task ClickDetails(string className, int index = 0) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            using var detailTree = Tree(_details!);
-            ComponentBase target = _details!;
-            if (className == "event-quick-reminders")
-            {
-                var detailFrames = detailTree.GetFrames();
-                var child = Enumerable.Range(0, detailFrames.Count).Single(i => detailFrames.Array[i].FrameType == RenderTreeFrameType.Component
-                    && detailFrames.Array[i].ComponentType == typeof(AdvanceWarningPicker));
-                var parameters = new Dictionary<string, object?>();
-                for (var i = child + 1; i < child + detailFrames.Array[child].ComponentSubtreeLength; i++)
-                    if (detailFrames.Array[i].FrameType == RenderTreeFrameType.Attribute)
-                        parameters[detailFrames.Array[i].AttributeName] = detailFrames.Array[i].AttributeValue;
-                CaptureAdvanceWarningPicker? renderedPicker = null;
-                parameters[nameof(CaptureAdvanceWarningPicker.Captured)] = (Action<CaptureAdvanceWarningPicker>)(component => renderedPicker = component);
-                await _renderer.RenderComponentAsync<CaptureAdvanceWarningPicker>(ParameterView.FromDictionary(parameters));
-                target = renderedPicker!;
-            }
-            using var tree = Tree(target);
-            var frames = tree.GetFrames();
-            var attribute = Enumerable.Range(0, frames.Count).First(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == "class" && (frames.Array[i].AttributeValue?.ToString()?.Split(' ').Contains(className) ?? false));
-            var parent = attribute;
-            while (frames.Array[parent].FrameType != RenderTreeFrameType.Element) parent--;
-            var end = parent + frames.Array[parent].ElementSubtreeLength;
-            var callback = Enumerable.Range(parent, end - parent).Where(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == "onclick").Select(i => frames.Array[i].AttributeValue).ElementAt(index);
-            await Click(callback);
-        });
-        private static RenderTreeBuilder Tree(ComponentBase component)
-        {
-            var tree = new RenderTreeBuilder();
-            var type = component is EventTimersDashboard ? typeof(EventTimersDashboard) : component is AdvanceWarningPicker ? typeof(AdvanceWarningPicker) : typeof(EventTimerDetails);
-            type.GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(component, [tree]);
-            return tree;
-        }
-#pragma warning restore BL0006
-        private static async Task Click(object? callback)
-        {
-            switch (callback)
-            {
-                case EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> typed: await typed.InvokeAsync(new()); break;
-                case EventCallback untyped: await untyped.InvokeAsync(); break;
-                case MulticastDelegate handler: if (handler.DynamicInvoke() is Task task) await task; break;
-                default: throw new InvalidOperationException("Unexpected click callback: " + callback?.GetType().Name);
-            }
-        }
+        public async Task<string> Render() => await (View = await _renderer.RenderAsync<EventTimersDashboard>(
+            (nameof(EventTimersDashboard.WorkspaceMode), true),
+            (nameof(EventTimersDashboard.Timers), Alerts.EventTimers),
+            (nameof(EventTimersDashboard.Now), Clock.GetUtcNow()),
+            (nameof(EventTimersDashboard.SelectedEventChanged), EventCallback.Factory.Create<string>(this, Selections.Add)))).Html();
+        public Task Update() => View.Set((nameof(EventTimersDashboard.Timers), Alerts.EventTimers), (nameof(EventTimersDashboard.Now), Clock.GetUtcNow()));
+        public Task ClickSummary(string id) => View.Click($"[data-event-options='{id}'] .workspace-event-summary");
+        public Task SelectTimeline(string id) => View.ClickFirst($"[data-event-timeline='{id}'] button");
+        public async Task RenderDetails(string id) => View = await _renderer.RenderAsync<EventTimerDetails>(
+            (nameof(EventTimerDetails.Timer), Alerts.EventTimers.Single(timer => timer.Definition.Id == id)),
+            (nameof(EventTimerDetails.Embedded), true),
+            (nameof(EventTimerDetails.Id), "synthetic-details-" + id),
+            (nameof(EventTimerDetails.ReminderSaved), EventCallback.Factory.Create<EventAlert>(this, ReminderChanges.Add)),
+            (nameof(EventTimerDetails.PreviewReminder), EventCallback.Factory.Create<string>(this, Previews.Add)),
+            (nameof(EventTimerDetails.EditReminder), EventCallback.Factory.Create<string>(this, Edits.Add)));
         public async Task Export(string html, string state)
         {
             if (Environment.GetEnvironmentVariable("SOULCREST_ALERTS_UI_PREVIEW") is not { Length: > 0 } output) return;
@@ -335,7 +232,7 @@ public sealed class EventTimersDashboardTests
         }
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await _provider.DisposeAsync();
             Alerts.Dispose();
             UiText.Language = _previousLanguage;
@@ -347,16 +244,4 @@ public sealed class EventTimersDashboardTests
         public DateTimeOffset UtcNow { get; set; } = new(2026, 10, 12, 18, 5, 0, TimeSpan.Zero);
         public override DateTimeOffset GetUtcNow() => UtcNow;
     }
-}
-
-public sealed class CapturedEventDashboard : EventTimersDashboard
-{
-    [Parameter] public Action<CapturedEventDashboard>? Captured { get; set; }
-    protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    public Task RefreshNow() => InvokeAsync(StateHasChanged);
-}
-public sealed class CapturedEventDetails : EventTimerDetails
-{
-    [Parameter] public Action<CapturedEventDetails>? Captured { get; set; }
-    protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
 }

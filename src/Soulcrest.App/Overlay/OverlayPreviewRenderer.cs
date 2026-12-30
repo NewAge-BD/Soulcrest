@@ -51,12 +51,6 @@ public sealed class OverlayPreviewRenderer : IDisposable
             "genus-insight" => GenusInsightOverlayRenderer.Render(
                 OverlayEditorKit.GenusInsightOverlayExamples.Create(_now, "synthetic-genus-preview"), theme,
                 language: settings.LootNameLanguage, icons: _lootIcons),
-            "farm-loot" => LootOverlayRenderer.RenderPreview(FarmLootExample(settings.LootNameLanguage), theme.Id,
-                animationSeconds: 1.4, icons: _lootIcons, backgroundOpacity: settings.LootOverlayBackgroundOpacity),
-            "abyss-rank" => AbyssRankOverlayRenderer.RenderPreview(AbyssRankExample(includeKillFeed: true) with
-                { KillFeedEnabled = settings.AbyssKillFeedEnabled, ShowKills = settings.AbyssKillFeedShowKills,
-                    ShowDeaths = settings.AbyssKillFeedShowDeaths, ShowAssists = settings.AbyssKillFeedShowAssists }, theme.Id,
-                language: settings.LootNameLanguage, icons: _lootIcons),
             "boss" => Boss(settings, theme),
             "leveling" => Leveling(settings, theme),
             "alerts" => Timers(settings, theme, maximumWidth),
@@ -96,9 +90,9 @@ public sealed class OverlayPreviewRenderer : IDisposable
 
     internal static IReadOnlyList<AchievementTrackerRow> AchievementExamples()
     {
-        var catalog = Soulcrest.App.Components.CombatAchievementDisplayCatalog.Default;
+        var catalog = Soulcrest.App.Combat.CombatAchievementDisplayCatalog.Default;
         AchievementTrackerRow Row(int familyId, int ordinal, bool favorite, AchievementTrackerRowState state,
-            long? current, long? target, int raw, Soulcrest.App.Components.CombatAchievementProgressUnit unit)
+            long? current, long? target, int raw, Soulcrest.App.Combat.CombatAchievementProgressUnit unit)
         {
             var family = catalog.Find(familyId)!;
             var stage = family.Stages[ordinal - 1];
@@ -110,10 +104,10 @@ public sealed class OverlayPreviewRenderer : IDisposable
                 Rewards = stage.Rewards.Select(reward => new AchievementTrackerReward(reward.NameDe, reward.NameEn, reward.IconPath, reward.Quantity) { ItemId = reward.ItemId }).ToImmutableArray(),
             };
         }
-        return [Row(420101200, 2, true, AchievementTrackerRowState.InProgress, 10, 30, 10, Soulcrest.App.Components.CombatAchievementProgressUnit.Minutes),
-            Row(441100900, 2, false, AchievementTrackerRowState.Celebrating, 5, 20, 5, Soulcrest.App.Components.CombatAchievementProgressUnit.Count)
+        return [Row(420101200, 2, true, AchievementTrackerRowState.InProgress, 10, 30, 10, Soulcrest.App.Combat.CombatAchievementProgressUnit.Minutes),
+            Row(441100900, 2, false, AchievementTrackerRowState.Celebrating, 5, 20, 5, Soulcrest.App.Combat.CombatAchievementProgressUnit.Count)
                 with { CompletionProgress = .24, CelebratedStageId = catalog.Find(441100900)!.Stages[0].Id },
-            Row(411100100, 8, false, AchievementTrackerRowState.InProgress, 74600, 100000, 74600, Soulcrest.App.Components.CombatAchievementProgressUnit.Count)];
+            Row(411100100, 8, false, AchievementTrackerRowState.InProgress, 74600, 100000, 74600, Soulcrest.App.Combat.CombatAchievementProgressUnit.Count)];
     }
 
     internal static CraftingProgressSnapshot CraftingProgressExample()
@@ -141,32 +135,6 @@ public sealed class OverlayPreviewRenderer : IDisposable
     }
 
     private const int PetOverlayFormWidth = 360;
-    internal static AbyssRankOverlaySnapshot AbyssRankExample(bool includeKillFeed = false) => new(12_500, CharacterBound: true, Confirmed: true)
-    {
-        WorldContextVisible = true,
-        SessionId = "synthetic-abyss-session", SessionActive = true,
-        SessionNetRankPoints = 1_240, SessionRankPointsPerHour = 3_720,
-        KillFeed = includeKillFeed ?
-        [
-            new(new DateTimeOffset(2026, 10, 26, 12, 0, 2, TimeSpan.Zero), AbyssKillFeedKind.Kill, "Example opponent", 120) { Generation = 1, Sequence = 3 },
-            new(new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.Zero), AbyssKillFeedKind.Assist, "Example opponent", null) { Generation = 1, Sequence = 2 },
-            new(new DateTimeOffset(2026, 10, 26, 11, 59, 58, TimeSpan.Zero), AbyssKillFeedKind.Death, null, -45) { Generation = 1, Sequence = 1 }
-        ] : []
-    };
-
-    internal static LootOverlaySnapshot FarmLootExample(string language) => new("synthetic-session", true, 184_720, 684_720,
-    [
-        new("synthetic-crystal", MonsterLootItemCatalog.Default.Name(531900004, language), 24, LootOverlayDropKind.SoulCrystal)
-            { IconPath = MonsterLootIconCatalog.Default.ItemAsset(531900004) },
-        new("synthetic-helm", MonsterLootItemCatalog.Default.Name(210350009, language), 1)
-            { IconPath = MonsterLootIconCatalog.Default.ItemAsset(210350009) },
-        new("synthetic-life-crystal", MonsterLootItemCatalog.Default.Name(510116011, language), 12)
-            { IconPath = MonsterLootIconCatalog.Default.ItemAsset(510116011) },
-        new("synthetic-seed", MonsterLootItemCatalog.Default.Name(511490001, language), 3)
-            { IconPath = MonsterLootIconCatalog.Default.ItemAsset(511490001) }
-    ], CompletionScopeKey: "synthetic-character:synthetic-day")
-        { KinaIconPath = MonsterLootIconCatalog.Default.ItemAsset(930100001), SessionDailyKinaContribution = 184_720,
-            SessionElapsed = TimeSpan.FromMinutes(28), SessionKinaPerHour = 184_720 / TimeSpan.FromMinutes(28).TotalHours };
 
     private Bitmap Boss(AppSettings settings, OverlayThemeDefinition theme)
     {

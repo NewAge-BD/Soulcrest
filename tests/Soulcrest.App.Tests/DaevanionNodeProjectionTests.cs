@@ -38,7 +38,6 @@ public sealed class DaevanionNodeProjectionTests
         Assert.Equal(samePixels, DaevanionOverlayForm.HasSameContent(before, after));
         if (!samePixels) return;
         var originalPixels = Pixels(first);
-        Assert.Same(after, DaevanionOverlayForm.EquivalentCurrent(before, after));
         Assert.Same(after, DaevanionOverlayForm.ReconcileRendered(first, before, after, Point.Empty));
         Assert.Equal(originalPixels, Pixels(first));
         Assert.Equal(200, after.FrameAt);

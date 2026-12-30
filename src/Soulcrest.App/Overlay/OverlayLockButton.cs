@@ -12,7 +12,7 @@ internal enum OverlayLockButtonStyle { Default, TimerStrip }
 /// A small, separate mouse surface above an overlay. It remains clickable while its target is
 /// click-through, and follows the target's position, visibility, handle and disposal lifecycle.
 /// </summary>
-internal sealed class OverlayLockButton : Form
+internal sealed class OverlayLockButton : OverlayForm
 {
     private const int LogicalSize = 28, LogicalInset = 8, MaximumGlyphExtent = 1024;
     private readonly Form _target;
@@ -20,8 +20,8 @@ internal sealed class OverlayLockButton : Form
     private readonly Func<Rectangle>? _boundsProvider;
     private readonly ToolTip _tooltip = new() { InitialDelay = 350, ReshowDelay = 100, AutoPopDelay = 4000, ShowAlways = true };
     private OverlayThemeDefinition _theme = OverlayThemeDefinition.Legacy;
-    private bool _locked = true, _hover, _pressed, _targetHandleAvailable, _visibleInRecordings, _presenting, _changingTheme;
-    private bool _creatingHandle, _updatingShape, _recoveringRender;
+    internal bool _locked = true, _hover, _pressed, _targetHandleAvailable, _visibleInRecordings, _presenting, _changingTheme;
+    internal bool _creatingHandle, _updatingShape, _recoveringRender;
     private string? _error, _shownTooltip;
     private (nint Handle, Rectangle Bounds, OverlayThemeDefinition Theme, bool Locked, bool Hover, bool Pressed)? _presented;
     /// <summary>How often the glyph was really drawn; an animated target refreshes its button with every frame.</summary>
@@ -35,10 +35,6 @@ internal sealed class OverlayLockButton : Form
         _style = style;
         _boundsProvider = boundsProvider;
         _targetHandleAvailable = target.IsHandleCreated;
-        FormBorderStyle = FormBorderStyle.None;
-        StartPosition = FormStartPosition.Manual;
-        ShowInTaskbar = false;
-        TopMost = true;
         AutoScaleMode = AutoScaleMode.None;
         BackColor = Color.FromArgb(20, 29, 40);
         Cursor = Cursors.Hand;
@@ -143,16 +139,13 @@ internal sealed class OverlayLockButton : Form
         if (!Visible) Show(_target);
     }
 
-    protected override bool ShowWithoutActivation => true;
-
+    private protected override bool ClickThrough => false;
     protected override CreateParams CreateParams
     {
         get
         {
             var parameters = base.CreateParams;
-            parameters.ExStyle |= NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOPMOST;
-            parameters.ExStyle &= ~NativeMethods.WS_EX_TRANSPARENT;
-            if (!_theme.IsLegacy || _style == OverlayLockButtonStyle.TimerStrip) parameters.ExStyle |= NativeMethods.WS_EX_LAYERED;
+            if (_theme.IsLegacy && _style != OverlayLockButtonStyle.TimerStrip) parameters.ExStyle &= ~NativeMethods.WS_EX_LAYERED;
             return parameters;
         }
     }
@@ -173,16 +166,6 @@ internal sealed class OverlayLockButton : Form
         if (IsDisposed || Disposing || _changingTheme) return;
         UpdateWindowShape();
         RefreshAppearance();
-    }
-
-    protected override void WndProc(ref Message message)
-    {
-        if (message.Msg == NativeMethods.WM_MOUSEACTIVATE)
-        {
-            message.Result = NativeMethods.MA_NOACTIVATE;
-            return;
-        }
-        base.WndProc(ref message);
     }
 
     protected override void OnSizeChanged(EventArgs e)

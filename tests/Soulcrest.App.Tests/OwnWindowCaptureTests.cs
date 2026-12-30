@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Reflection;
 using System.Windows.Forms;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
@@ -42,8 +41,7 @@ public sealed class OwnWindowCaptureTests
         {
             nint handle = 0;
             form.Invoke(() => handle = form.Handle);
-            using var capture = (MonitorCapture)Activator.CreateInstance(typeof(MonitorCapture),
-                BindingFlags.Instance | BindingFlags.NonPublic, null, [Rectangle.Empty, (nint)0, handle], null)!;
+            using var capture = new MonitorCapture(Rectangle.Empty, (nint)0, handle);
             await ExpectColor(capture, red: true);
             form.Invoke(() => { form.Size = new System.Drawing.Size(480, 260); form.BackColor = Color.Blue; });
             await ExpectColor(capture, red: false);

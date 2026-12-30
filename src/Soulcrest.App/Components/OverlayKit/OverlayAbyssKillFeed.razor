@@ -31,7 +31,7 @@
                     {
                         <AssetImage Src="@rankAsset" Alt="@RankName(rankAsset)" Class="overlay-abyss-killfeed-icon" />
                     }
-                    <span class="overlay-abyss-killfeed-name">@AbyssRankOverlayRenderer.OpponentLabel(entry.OpponentName)</span>
+                    <span class="overlay-abyss-killfeed-name">@AbyssKillFeedPresentation.OpponentLabel(entry.OpponentName)</span>
                 </span>
             </div>
         }
@@ -45,8 +45,8 @@
 
     protected override void OnParametersSet() => Entries = Snapshot.Abyss is
         { CharacterBound: true, WorldContextVisible: true, ProfileId.Length: > 0, BindingGeneration: > 0 }
-        ? AbyssRankOverlayRenderer.KillFeedEntries(Snapshot.Abyss)
-            .Take(Math.Clamp(Widget.KillFeedRows, 1, AbyssRankOverlayRenderer.MaximumKillFeedEntries)).ToArray() : [];
+        ? AbyssKillFeedPresentation.Entries(Snapshot.Abyss)
+            .Take(Math.Clamp(Widget.KillFeedRows, 1, AbyssKillFeedPresentation.MaximumEntries)).ToArray() : [];
 
     private string Result(AbyssKillFeedKind kind) => T(kind switch
     {

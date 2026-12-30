@@ -4,7 +4,7 @@ using Soulcrest.App.Services;
 namespace Soulcrest.App.Overlay;
 
 /// <summary>A click-through highlight surface independent of the optional node artwork.</summary>
-internal sealed class DaevanionHighlightForm : Form
+internal sealed class DaevanionHighlightForm : OverlayForm
 {
     private readonly Func<DaevanionSnapshot?> _currentSource;
     private readonly Func<IReadOnlySet<string>> _selectedStats;
@@ -13,7 +13,7 @@ internal sealed class DaevanionHighlightForm : Form
     private readonly LayeredOverlaySurface _nativeSurface = new();
     private readonly DaevanionAnimationPacing _pacing = new();
     private readonly DaevanionAnimationTelemetry _telemetry = new();
-    private DaevanionSnapshot? _shown;
+    internal DaevanionSnapshot? _shown;
     private string _selection = "";
     private bool _recordings;
     private bool _disposing;
@@ -24,8 +24,7 @@ internal sealed class DaevanionHighlightForm : Form
     internal DaevanionHighlightForm(Func<DaevanionSnapshot?> currentSource, Func<IReadOnlySet<string>> selectedStats)
     {
         _currentSource = currentSource; _selectedStats = selectedStats;
-        FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
-        StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None;
+        AutoScaleMode = AutoScaleMode.None;
         _animation.Tick += (_, _) => Animate();
     }
 
@@ -102,7 +101,7 @@ internal sealed class DaevanionHighlightForm : Form
         }
     }
 
-    private Bitmap Raster(DaevanionSnapshot snapshot, IReadOnlySet<string> selected, Rectangle area, double phase)
+    internal Bitmap Raster(DaevanionSnapshot snapshot, IReadOnlySet<string> selected, Rectangle area, double phase)
     {
         // One working surface, never a retained frame history. Every frame is cleared and freshly painted.
         if (_surface is null || _surface.Size != area.Size)
@@ -178,7 +177,7 @@ internal sealed class DaevanionHighlightForm : Form
     private static double StopwatchPhase() => (System.Diagnostics.Stopwatch.GetTimestamp()
         / (double)System.Diagnostics.Stopwatch.Frequency / 2.4) % 1;
 
-    private void Animate()
+    internal void Animate()
     {
         if (_disposing || IsDisposed) return;
         var tickStarted = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -230,17 +229,6 @@ internal sealed class DaevanionHighlightForm : Form
         if (Visible && IsHandleCreated) SetWindowPos(Handle, new nint(-1), 0, 0, 0, 0, 0x0010 | 0x0001 | 0x0002);
     }
 
-    protected override bool ShowWithoutActivation => true;
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var parameters = base.CreateParams;
-            parameters.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_NOACTIVATE
-                | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_TOPMOST | NativeMethods.WS_EX_TRANSPARENT;
-            return parameters;
-        }
-    }
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
@@ -250,11 +238,6 @@ internal sealed class DaevanionHighlightForm : Form
     { _animation.Stop(); _pacing.Reset(); _nativeSurface.Reset(); _shown = null; _appliedRecordings = null; base.OnHandleDestroyed(e); }
     protected override void OnDpiChanged(DpiChangedEventArgs e) { e.Cancel = true; base.OnDpiChanged(e); }
     protected override void OnPaintBackground(PaintEventArgs e) { }
-    protected override void WndProc(ref Message message)
-    {
-        if (message.Msg == NativeMethods.WM_MOUSEACTIVATE) { message.Result = NativeMethods.MA_NOACTIVATE; return; }
-        base.WndProc(ref message);
-    }
 
     protected override void Dispose(bool disposing)
     {

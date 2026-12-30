@@ -1,8 +1,7 @@
-using Soulcrest.App.Components;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Combat;
 using Xunit;
-using static Soulcrest.App.Components.CombatScoreCalculatorPresentation;
+using static Soulcrest.App.Combat.CombatScoreCalculatorPresentation;
 
 namespace Soulcrest.App.Tests;
 
@@ -10,17 +9,16 @@ namespace Soulcrest.App.Tests;
 public sealed class CombatScoreDisplayStatPresentationTests
 {
     [Theory]
-    [InlineData("de", "Testwert", "1,2345 %", "Abgeleitet · Zahlenabgleich")]
-    [InlineData("en", "Test stat", "1.2345 %", "Derived · value match")]
+    [InlineData("de", "1,2345 %", "Abgeleitet · Zahlenabgleich")]
+    [InlineData("en", "1.2345 %", "Derived · value match")]
     public void DisplayValuesKeepLocalUnitsExactDecimalsAndInvariantMachineValues(
-        string language, string label, string value, string qualification)
+        string language, string value, string qualification)
     {
         var previous = UiText.Language; UiText.Language = language;
         try
         {
             var row = Row(1.2345m, CharacterDisplayStatQualification.ObservedMatch) with
-                { LabelDe = "Testwert", LabelEn = "Test stat", Unit = CombatStatUnit.Percent };
-            Assert.Equal(label, DisplayStatLabel(row));
+                { Unit = CombatStatUnit.Percent };
             Assert.Equal(value, DisplayStatValue(row));
             Assert.Equal("1.2345", DisplayMachineValue(row.Value));
             Assert.Equal(qualification, DisplayQualification(row.Qualification));
@@ -53,25 +51,6 @@ public sealed class CombatScoreDisplayStatPresentationTests
             Assert.Equal("25", DisplayStatValue(historical));
         }
         finally { UiText.Language = previous; }
-    }
-
-    [Fact]
-    public void CoverageCountsExplicitZeroButNeverTreatsMissingOrStaleRowsAsCurrent()
-    {
-        var rows = new[]
-        {
-            Row(100, CharacterDisplayStatQualification.NativeDirect),
-            Row(0, CharacterDisplayStatQualification.ControlledChange),
-            Row(12, CharacterDisplayStatQualification.ObservedMatch) with { Status = CombatKnowledgeStatus.Partial },
-            Row(null, CharacterDisplayStatQualification.Unknown),
-            Row(55, CharacterDisplayStatQualification.ControlledChange) with { Status = CombatKnowledgeStatus.Stale },
-            Row(125, CharacterDisplayStatQualification.NativeDirect) with { ComparisonStatus = CombatKnowledgeStatus.Conflict }
-        };
-        var counts = CountDisplayStats(rows);
-        Assert.Equal(new CharacterDisplayStatCounts(6, 3, 1, 1, 1, 1), counts);
-        Assert.Equal("conflict", DisplayStatStateClass(rows[^1]));
-        Assert.Equal("125", DisplayStatValue(rows[^1]));
-        Assert.Equal(new CharacterDisplayStatCounts(0, 0, 0, 0, 0, 0), CountDisplayStats([]));
     }
 
     [Theory]

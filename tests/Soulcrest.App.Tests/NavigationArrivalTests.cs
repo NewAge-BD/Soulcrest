@@ -12,7 +12,7 @@ public sealed class ProgressionKindsTests
     public void TheFormerSingleModeBecomesASelection(string mode, string[] kinds, bool closest)
     {
         // User request 2026-10-10: several progression targets at once; old settings keep their meaning.
-        var (actual, petsClosest) = SettingsService.ProgressionFromMode(mode);
+        var (actual, petsClosest) = SettingsRules.ProgressionFromMode(mode);
         Assert.Equal(kinds, actual);
         Assert.Equal(closest, petsClosest);
     }

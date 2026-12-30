@@ -48,27 +48,24 @@ public sealed partial class NetworkAbyssKinaSourceTests
     }
 
     [Fact]
-    public void UnanchoredPreOwnBoundListCannotCatchUpTheFirst406AndSpendingPreservesIncomeAndTheReducedComparison()
+    public void ALoginListWithoutAnEntryPrefixCountsTheFirst406AndSpendingKeepsTheReducedComparison()
     {
         using var f = new Fixture();
         // User comparison 2026-11-13: the observed list/preparation has no preceding entry transaction.
         f.Send(Packet(0x5611, w => { w.U16(528); w.V(1); w.Item(Bound(2_726)); w.Z(6); }), At.AddSeconds(-2));
         f.Send(Packet(0x3621, w => w.Z(46)), At.AddSeconds(-1)); f.Own();
-        Assert.Null(f.Network.KinaSnapshot.BoundBalance); Assert.Empty(f.Gains);
+        Assert.Equal(2_726, f.Network.KinaSnapshot.BoundBalance); Assert.Empty(f.Gains);
         f.Send(Changes(Bound(3_132)), At.AddSeconds(1));
-        Assert.Equal(3_132, f.Network.KinaSnapshot.BoundBalance);
-        Assert.False(f.Network.AbyssSnapshot.BoundKinaGainsQualified); Assert.Empty(f.Gains);
+        Assert.Equal(406, Assert.Single(f.Gains).BoundKina);
         f.Send(Changes(Bound(3_553)), At.AddSeconds(2));
-        var confirmed = Assert.Single(f.Gains);
-        Assert.Equal(421, confirmed.BoundKina); Assert.Equal(0, confirmed.UnboundKina);
+        Assert.Equal(new long[] { 406, 421 }, f.Gains.Select(gain => gain.BoundKina)); Assert.All(f.Gains, gain => Assert.Equal(0, gain.UnboundKina));
         Assert.True(f.Network.AbyssSnapshot.BoundKinaGainsQualified);
         f.Send(Changes(Bound(2_553) with { Increase = 0, Decrease = 9 }), At.AddSeconds(3));
         Assert.Equal(2_553, f.Network.KinaSnapshot.BoundBalance);
         Assert.True(f.Network.AbyssSnapshot.BoundKinaGainsQualified); Assert.Equal(At.AddSeconds(3), f.Network.AbyssSnapshot.BoundKinaGainsObservedAt);
-        Assert.Same(confirmed, Assert.Single(f.Gains)); Assert.Equal(421, f.Gains.Sum(gain => gain.BoundKina));
+        Assert.Equal(827, f.Gains.Sum(gain => gain.BoundKina));
         f.Send(Changes(Bound(2_554)), At.AddSeconds(4));
-        Assert.Equal(new long[] { 421, 1 }, f.Gains.Select(gain => gain.BoundKina));
-        Assert.Equal(422, f.Gains.Sum(gain => gain.BoundKina)); AssertNoOtherIncome(f);
+        Assert.Equal(new long[] { 406, 421, 1 }, f.Gains.Select(gain => gain.BoundKina)); AssertNoOtherIncome(f);
     }
 
     [Fact]

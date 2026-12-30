@@ -37,26 +37,6 @@ public static class BitmapMat
         return topDown;
     }
 
-    /// <summary>
-    /// BGR matrix into a 32-bit bitmap by a direct pixel copy (no PNG round trip: ~260 ms for a 2560×1440
-    /// screen with <see cref="ToBitmap"/>). Used for live captures.
-    /// </summary>
-    public static Bitmap ToBitmapFast(Mat bgr)
-    {
-        var bitmap = new Bitmap(bgr.Width, bgr.Height, PixelFormat.Format32bppArgb);
-        var data = bitmap.LockBits(new Rectangle(0, 0, bgr.Width, bgr.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
-        try
-        {
-            using var target = Mat.FromPixelData(bgr.Height, bgr.Width, MatType.CV_8UC4, data.Scan0, data.Stride);
-            Cv2.CvtColor(bgr, target, ColorConversionCodes.BGR2BGRA);
-        }
-        finally
-        {
-            bitmap.UnlockBits(data);
-        }
-        return bitmap;
-    }
-
     public static Bitmap ToBitmap(Mat bgr)
     {
         Cv2.ImEncode(".png", bgr, out var png);

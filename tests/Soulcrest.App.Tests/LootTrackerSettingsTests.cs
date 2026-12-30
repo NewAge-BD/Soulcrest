@@ -8,97 +8,31 @@ namespace Soulcrest.App.Tests;
 public sealed class LootTrackerSettingsTests
 {
     [Fact]
-    public void AutoShowIsOptInAndOnlyANewSessionRequestOverridesTheOverlayToggle()
-    {
-        WithSettings(() =>
-        {
-            var settings = new SettingsService();
-            settings.SetLootOverlayEnabled(false); settings.SetLootOverlayShowOnSessionStart(false);
-            Assert.False(settings.TryShowLootOverlayForSessionStart());
-            Assert.False(settings.Current.LootOverlayEnabled);
-            settings.SetLootOverlayShowOnSessionStart(true);
-            Assert.False(settings.Current.LootOverlayEnabled);
-            Assert.True(settings.TryShowLootOverlayForSessionStart());
-            Assert.True(new SettingsService().Current.LootOverlayEnabled);
-            Assert.False(settings.TryShowLootOverlayForSessionStart());
-            settings.SetLootOverlayEnabled(false);
-            Assert.False(new SettingsService().Current.LootOverlayEnabled);
-            Assert.True(settings.TryShowLootOverlayForSessionStart());
-        });
-    }
-
-    [Fact]
-    public void SessionOnlyIsOptInPersistsAndRollsBackWithoutChangingOtherTrackingOrDisplayPreferences()
-    {
-        WithSettings(() =>
-        {
-            var settings = new SettingsService();
-            Assert.False(new AppSettings().LootOverlayOnlyDuringSession);
-            settings.SetLootOverlayEnabled(true); settings.SetLootOverlayShowOnSessionStart(false);
-            var events = 0; settings.Changed += () => events++;
-            var before = JsonSerializer.Serialize(settings.Current);
-            settings.SetLootOverlayOnlyDuringSession(true);
-            Assert.True(new SettingsService().Current.LootOverlayOnlyDuringSession); Assert.Equal(1, events);
-            settings.SetLootOverlayOnlyDuringSession(true); Assert.Equal(1, events);
-            settings.SetLootOverlayOnlyDuringSession(false); Assert.Equal(2, events);
-            Assert.Equal(before, JsonSerializer.Serialize(settings.Current));
-            File.Delete(AppPaths.SettingsFile); Directory.CreateDirectory(AppPaths.SettingsFile);
-            try
-            {
-                var error = Record.Exception(() => settings.SetLootOverlayOnlyDuringSession(true));
-                Assert.True(error is IOException or UnauthorizedAccessException);
-                Assert.False(settings.Current.LootOverlayOnlyDuringSession); Assert.Equal(2, events);
-                Assert.Equal(before, JsonSerializer.Serialize(settings.Current));
-            }
-            finally { Directory.Delete(AppPaths.SettingsFile); }
-        });
-    }
-
-    [Fact]
-    public void BackgroundOpacityPersistsAndNormalizesWithoutChangingOtherOverlayPreferences()
-    {
-        WithSettings(() =>
-        {
-            var settings = new SettingsService();
-            settings.SetLootOverlayEnabled(false); settings.SetLootOverlayShowOnSessionStart(true);
-            settings.SetLootOverlayBackgroundOpacity(.35);
-            Assert.Equal(.35, new SettingsService().Current.LootOverlayBackgroundOpacity);
-            settings.SetLootOverlayBackgroundOpacity(double.NaN);
-            Assert.Equal(1, new SettingsService().Current.LootOverlayBackgroundOpacity);
-            settings.SetLootOverlayBackgroundOpacity(-2);
-            Assert.Equal(0, new SettingsService().Current.LootOverlayBackgroundOpacity);
-            Assert.False(settings.Current.LootOverlayEnabled);
-            Assert.True(settings.Current.LootOverlayShowOnSessionStart);
-        });
-    }
-
-    [Fact]
     public void FormerFalseDefaultMigratesOnceAndLaterOptOutSurvivesRestart()
     {
         WithSettings(() =>
         {
-            File.WriteAllText(AppPaths.SettingsFile, """{"SettingsRevision":5,"MonsterLootTrackingEnabled":false,"LootOverlayEnabled":false}""");
+            File.WriteAllText(AppPaths.SettingsFile, """{"SettingsRevision":5,"MonsterLootTrackingEnabled":false}""");
             var settings = new SettingsService();
             Assert.True(settings.Current.MonsterLootTrackingEnabled);
-            Assert.False(settings.Current.LootOverlayEnabled);
             Assert.Equal(1, settings.Current.MonsterLootAutoSessionRevision);
             settings.SetMonsterLootTrackingEnabled(false);
             var restarted = new SettingsService();
             Assert.False(restarted.Current.MonsterLootTrackingEnabled);
             Assert.Equal(1, restarted.Current.MonsterLootAutoSessionRevision);
-            restarted.SetLootOverlayEnabled(true);
+            restarted.SetLootDropAlertsEnabled(false);
             Assert.False(new SettingsService().Current.MonsterLootTrackingEnabled);
         });
     }
 
     [Fact]
-    public void FreshSettingsEnablePveWithoutEnablingOverlayAndPreserveGlobalNetworkOptOut()
+    public void FreshSettingsEnablePveAndPreserveGlobalNetworkOptOut()
     {
         WithSettings(() =>
         {
             File.Delete(AppPaths.SettingsFile);
             var fresh = new SettingsService();
-            Assert.True(fresh.Current.MonsterLootTrackingEnabled); Assert.False(fresh.Current.LootOverlayEnabled);
+            Assert.True(fresh.Current.MonsterLootTrackingEnabled);
             Assert.True(fresh.Current.LootDropAlertsEnabled); Assert.True(fresh.Current.LootDropSoundEnabled);
             Assert.Equal(.6, fresh.Current.LootDropSoundVolume);
             fresh.Update(current => { current.LootTrackingEnabled = false; current.MonsterLootTrackingEnabled = false; });
@@ -136,7 +70,7 @@ public sealed class LootTrackerSettingsTests
     }
 
     [Fact]
-    public void FailedIdleTimeoutSaveKeepsPriorStateAndDoesNotPublishAChange()
+    public void AFailedSaveKeepsThePriorValueAndDoesNotPublishAChange()
     {
         // TestDataFolder redirects this entire assembly before AppPaths is initialized.
         var userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Soulcrest");
@@ -150,7 +84,7 @@ public sealed class LootTrackerSettingsTests
         {
             JsonFile.Save(AppPaths.SettingsFile, new AppSettings
             {
-                LootTrackerIdleTimeoutMinutes = 7,
+                AchievementOverlayDisplaySeconds = 7,
                 LootTrackingEnabled = false,
                 NameLanguage = "en",
                 UiLanguage = "en",
@@ -162,10 +96,10 @@ public sealed class LootTrackerSettingsTests
             File.Delete(AppPaths.SettingsFile);
             Directory.CreateDirectory(AppPaths.SettingsFile);
 
-            var error = Record.Exception(() => settings.SetLootTrackerIdleTimeoutMinutes(9));
+            var error = Record.Exception(() => settings.SetAchievementOverlayDisplaySeconds(9));
 
             Assert.True(error is IOException or UnauthorizedAccessException);
-            Assert.Equal(7, settings.Current.LootTrackerIdleTimeoutMinutes);
+            Assert.Equal(7, settings.Current.AchievementOverlayDisplaySeconds);
             Assert.False(settings.Current.LootTrackingEnabled);
             Assert.Equal(before, JsonSerializer.Serialize(settings.Current));
             Assert.Equal(0, changes);

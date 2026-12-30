@@ -12,16 +12,16 @@ public sealed partial class PetOverlayForm
 
     private void ApplyTheme()
     {
-        if (_dragStart is not null || _resizing != Corner.None) return;
+        if (GestureActive) return;
         var requested = OverlayThemeDefinition.Resolve(_settings.Current.OverlayTheme);
         if (_theme.Id == requested.Id) return;
         _theme = requested;
         LayeredOverlayPresenter.Configure(this, !_theme.IsLegacy, .94);
         UpdateWindowShape();
-        _lockButton.SetTheme(_theme);
+        LockButton.SetTheme(_theme);
     }
 
-    private Rectangle LockBounds()
+    private protected override Rectangle LockBounds()
     {
         if (_theme.IsLegacy)
         {
@@ -37,13 +37,13 @@ public sealed partial class PetOverlayForm
     private void RenderPanel()
     {
         if (_theme.IsLegacy) { Invalidate(); return; }
-        if (_renderingTheme || !IsHandleCreated || IsDisposed || Disposing || PresentationHidden || _suppressed) return;
+        if (_renderingTheme || !IsHandleCreated || IsDisposed || Disposing || Hidden) return;
         _renderingTheme = true;
         try
         {
-            using var image = RenderLootBitmap(_focusRows, _lootRows, _tracker.Running, _locked, _levelUpRow, _theme, _scale);
+            using var image = RenderLootBitmap(_focusRows, _lootRows, _tracker.Running, Locked, _levelUpRow, _theme, _scale);
             LayeredOverlayPresenter.Present(this, image);
-            _lockButton?.RefreshTarget();
+            LockButton.RefreshTarget();
         }
         finally { _renderingTheme = false; }
     }

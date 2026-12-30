@@ -152,7 +152,7 @@ public sealed class OverlayEditorPresentationTests
     [InlineData(650_000L, 200_000L, .45, .2)]
     [InlineData(50_000L, 100_000L, 0, .05)]
     [InlineData(999_999L, long.MaxValue, 0, .999999)]
-    public void DailySessionSegmentMatchesNativePveProjectionAndClampsToConfirmedDailyTotal(
+    public void DailySessionSegmentEndsAtTheDailyFillAndClampsToTheConfirmedTotal(
         long daily, long income, double start, double width)
     {
         var state = ConfirmedDailyState(PveSession(income), daily);
@@ -160,12 +160,6 @@ public sealed class OverlayEditorPresentationTests
         Assert.Equal(start, progress.SessionStartFraction!.Value, 9);
         Assert.Equal(width, progress.SessionFraction!.Value, 9);
         Assert.Equal(progress.Fraction!.Value, progress.SessionStartFraction.Value + progress.SessionFraction.Value, 9);
-
-        var native = UnifiedLootOverlaySource.Project(state, AbyssProgressSnapshot.Empty, new());
-        var bounds = LootOverlayRenderer.SessionSegmentBounds(native);
-        var innerWidth = LootOverlayRenderer.DailyBar.Width - 2d;
-        Assert.Equal(start, (bounds.Left - LootOverlayRenderer.DailyBar.Left - 1) / innerWidth, 6);
-        Assert.Equal(width, bounds.Width / innerWidth, 6);
     }
 
     [Theory]
@@ -188,10 +182,8 @@ public sealed class OverlayEditorPresentationTests
         };
         var state = ConfirmedDailyState(session);
         var progress = Project(state).DailyProgress;
-        var native = UnifiedLootOverlaySource.Project(state, AbyssProgressSnapshot.Empty, new());
         Assert.Equal(expected, progress.SessionFraction is > 0);
         Assert.Equal(expected, progress.SessionStartFraction is not null);
-        Assert.Equal(expected, LootOverlayRenderer.SessionSegmentBounds(native).Width > 0);
     }
 
     [Theory]
@@ -219,7 +211,7 @@ public sealed class OverlayEditorPresentationTests
     }
 
     [Fact]
-    public void EditorAndNativeDailySegmentsUseOnlyCurrentDayPveBoundReceiptsOfTheMixedParent()
+    public void DailySegmentUsesOnlyCurrentDayPveBoundReceiptsOfTheMixedParent()
     {
         var session = PveSession() with
         {
@@ -242,16 +234,10 @@ public sealed class OverlayEditorPresentationTests
         };
         var state = ConfirmedDailyState(session);
         var editor = Project(state);
-        var native = UnifiedLootOverlaySource.Project(state, AbyssProgressSnapshot.Empty, new());
         Assert.Equal("700,000", editor.Metrics["bound-kina"].Value);
-        Assert.Equal(700_000, native.SessionKina);
-        Assert.Equal(1_400_000d, native.SessionKinaPerHour);
-        Assert.Equal(200_000, native.SessionDailyKinaContribution);
+        Assert.Equal("1,400,000", editor.Metrics["bound-kina-hour"].Value);
         Assert.Equal(.45, editor.DailyProgress.SessionStartFraction);
         Assert.Equal(.2, editor.DailyProgress.SessionFraction);
-        var bounds = LootOverlayRenderer.SessionSegmentBounds(native);
-        Assert.Equal(89.2, bounds.Width, 3);
-        Assert.Equal(MonsterLootIconCatalog.Default.ItemAsset(930100001), native.KinaIconPath);
     }
 
     [Theory]

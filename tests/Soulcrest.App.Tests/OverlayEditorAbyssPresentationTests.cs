@@ -98,7 +98,7 @@ public sealed class OverlayEditorAbyssPresentationTests
         Assert.Equal(kills, projected.ShowKills);
         Assert.Equal(deaths, projected.ShowDeaths);
         Assert.Equal(assists, projected.ShowAssists);
-        Assert.Equal(AbyssRankOverlayRenderer.KillFeedEntries(rank), projected.KillFeed);
+        Assert.Equal(AbyssKillFeedPresentation.Entries(rank), projected.KillFeed);
         Assert.Equal(before, JsonSerializer.Serialize(rank));
     }
 

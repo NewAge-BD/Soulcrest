@@ -1,5 +1,5 @@
 using System.Collections.Immutable;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
@@ -16,12 +16,12 @@ public sealed class ScreenshotCoverageTests
         var factions = CombatAchievementFactionCatalog.Default;
         var own = definitions.Definitions.Where(row => row.Area == AchievementArea.Normal
             && row.Role == AchievementRole.PlayerFacing && factions.IncludesFamily(row.Id, Factions.Asmodian)).ToArray();
-        Assert.Equal(358, own.Length);
+        Assert.Equal(361, own.Length);
         // Synthetic rows test projection coverage, not whether absent game rows are available or zero.
         var raw = new CharacterAchievementState(own.ToImmutableDictionary(row => row.Id,
             _ => new CharacterAchievement(0, 0, 0)), ImmutableDictionary<int, ImmutableArray<bool>>.Empty);
         var progress = new AchievementRuleEvaluator().Evaluate(raw, definitions.MetadataBuild, 1, 1);
-        Assert.Equal(358, progress.Families.Count);
+        Assert.Equal(361, progress.Families.Count);
         foreach (var definition in own)
         {
             var family = progress.Find(definition.Id)!;
@@ -29,7 +29,9 @@ public sealed class ScreenshotCoverageTests
             var current = family.Find(family.CurrentStageId!.Value)!;
             // Season 2: the counter kind of these nine new families has not been confirmed from own observations yet.
             var hasGoal = definition.Id is not (437100400 or 437100500 or 437100700 or 437100800
-                or 438100400 or 438100500 or 438100700 or 438100800 or 440102800);
+                or 438100400 or 438100500 or 438100700 or 438100800 or 440102800
+                // Outland (client 27758914): no own observation of the counter yet.
+                or 414100100 or 414100200 or 414100300);
             if (!hasGoal) { Assert.Null(current.Current); Assert.Null(current.Target); continue; }
             Assert.Equal(0, current.Current);
             Assert.True(current.Target > 0);

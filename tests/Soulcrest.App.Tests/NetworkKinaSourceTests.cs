@@ -36,14 +36,14 @@ public sealed class NetworkKinaSourceTests
     }
 
     [Fact]
-    public void SupportedAbyssModificationRefreshesOnlyTheAbsoluteWalletWithoutCreatingIncome()
+    public void ForeignChangesKeepTheLoginAbyssBalanceAndAnUnverifiedConnectionRevokesItWithoutIncome()
     {
         using var f = new Fixture();
         f.Login(Snapshot(Unbound(100), new ItemState(91, 930100003, 125_000)));
         f.Send(Changes(Change(new ItemState(91, 930100003, 126_000))), Foreign, 150);
         Assert.Equal(125_000, f.Network.AbyssSnapshot.AbyssPointBalance);
         f.Send(Changes(Change(new ItemState(91, 930100003, 126_000))), milliseconds: 200);
-        Assert.Equal(126_000, f.Network.AbyssSnapshot.AbyssPointBalance);
+        Assert.Null(f.Network.AbyssSnapshot.AbyssPointBalance);
         Assert.False(f.Network.AbyssSnapshot.AbyssPointGainsQualified);
         Assert.Null(f.Network.AbyssSnapshot.FarmedAbyssPoints);
         Assert.Empty(f.Gains);
@@ -586,7 +586,7 @@ public sealed class NetworkKinaSourceTests
             Progress = new(Path.Combine(_directory, "progress.json"), new PetCatalog([
                 new PetDefinition { Id = PetIdTable.Find(1004)!.CatalogId ?? PetCatalog.Slug(PetIdTable.Find(1004)!.En), En = PetIdTable.Find(1004)!.En, Genus = PetIdTable.Find(1004)!.Genus, NumericId = "1004" }]));
             Network = new(Progress);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, running);
+            Network.Running = running;
             Network.KinaGained += Gains.Add;
         }
         internal void Begin(OwnCharacterIdentity? identity = null, long milliseconds = 0) =>

@@ -11,7 +11,4 @@ public static class GenusInsightNativeBindings
 
     /// <summary>The observed wire slots 0..8 correspond to visible slots 1..9.</summary>
     public static int? SlotOffset => 1;
-
-    /// <summary>Visible preset 1 matches raw selected panel 1; this does not qualify live preset updates.</summary>
-    public static byte? PresetOffset => 0;
 }

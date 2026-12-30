@@ -54,10 +54,6 @@ public static partial class MapPetMarkers
             .Where(spawn => spawn.Items.Count > 0).ToArray();
     }
 
-    internal static MapMonsterDropCatalog LoadMonsterDropCatalog(string path) => Read(path).MonsterDrops ?? MapMonsterDropCatalog.Unknown;
-
-    internal static IReadOnlyList<MapMonsterDropSpawn> LoadMonsterDrops(string path) => LoadMonsterDropCatalog(path).Spawns;
-
     /// <summary>User request 2026-11-02: optional ID-based materials linked only to existing exact monster markers.</summary>
     private static MapMonsterDropCatalog ReadMonsterDrops(JsonElement root, IReadOnlyList<string> categories,
         IReadOnlyDictionary<int, MapResource> symbols)

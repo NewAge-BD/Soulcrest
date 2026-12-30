@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Globalization;
-using System.Reflection;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
@@ -117,7 +116,7 @@ public sealed class PetLevelUpOverlayTests
         fixture.Upgrade(1163, 1);
         Refresh(fixture.Form);
         var animation = Animation(fixture.Form);
-        var started = typeof(PetLevelUpAnimation).GetField("_startedAt", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(animation);
+        var started = animation._startedAt;
         var first = Assert.IsType<PetOverlayForm.LevelUpRow>(Current(fixture.Form));
         var settingsBefore = File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null;
         SetHidden(true);
@@ -126,16 +125,15 @@ public sealed class PetLevelUpOverlayTests
         fixture.Form.SetSuppressed(true);
         fixture.Form.SetSuppressed(false);
         Refresh(fixture.Form);
-        typeof(PetOverlayForm).GetMethod("AnimateLevelUp", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(fixture.Form, [null, EventArgs.Empty]);
+        fixture.Form.AnimateLevelUp(null, EventArgs.Empty);
         Assert.False(fixture.Form.Visible);
         Assert.Equal(first.PetId, Assert.IsType<PetOverlayForm.LevelUpRow>(Current(fixture.Form)).PetId);
-        Assert.Equal(started, typeof(PetLevelUpAnimation).GetField("_startedAt", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(animation));
+        Assert.Equal(started, animation._startedAt);
         SetHidden(false);
         Assert.True(fixture.Form.Visible);
         Assert.True(fixture.Form.Locked);
         Assert.Equal(first.PetId, Assert.IsType<PetOverlayForm.LevelUpRow>(Current(fixture.Form)).PetId);
-        Assert.Equal(started, typeof(PetLevelUpAnimation).GetField("_startedAt", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(animation));
+        Assert.Equal(started, animation._startedAt);
         var next = animation.Sample(Stopwatch.GetTimestamp() + (long)Math.Ceiling(PetLevelUpAnimation.DurationSeconds * Stopwatch.Frequency));
         Assert.Equal(Fixture.Id(1163), Assert.IsType<PetLevelUpAnimation.Frame>(next).Change.PetId);
         Assert.Empty(fixture.Progress.Recent());
@@ -158,10 +156,8 @@ public sealed class PetLevelUpOverlayTests
         Refresh(fixture.Form);
         SetHidden(true);
         // Use the same monotonic source as production instead of sleeping for 30 seconds.
-        typeof(PetLevelUpAnimation).GetField("_startedAt", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(Animation(fixture.Form), Stopwatch.GetTimestamp() - 31 * Stopwatch.Frequency);
-        typeof(PetOverlayForm).GetMethod("AnimateLevelUp", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(fixture.Form, [null, EventArgs.Empty]);
+        Animation(fixture.Form)._startedAt = Stopwatch.GetTimestamp() - 31 * Stopwatch.Frequency;
+        fixture.Form.AnimateLevelUp(null, EventArgs.Empty);
         Assert.Null(Current(fixture.Form));
         fixture.Upgrade(1163, 1);
         Refresh(fixture.Form);
@@ -183,24 +179,21 @@ public sealed class PetLevelUpOverlayTests
         using var fixture = new Fixture();
         fixture.Upgrade(1135, 2);
         Refresh(fixture.Form);
-        var themeField = typeof(PetOverlayForm).GetField("_theme", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var dragField = typeof(PetOverlayForm).GetField("_dragStart", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var clockField = typeof(PetLevelUpAnimation).GetField("_startedAt", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var started = clockField.GetValue(Animation(fixture.Form));
+        var started = Animation(fixture.Form)._startedAt;
         var before = File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null;
         var progressBefore = File.ReadAllBytes(Path.Combine(fixture.Folder, "progress.json"));
         var legacyHeight = fixture.Form.Height;
-        dragField.SetValue(fixture.Form, new Point(20, 20));
+        fixture.Form._dragStart = new Point(20, 20);
         var requestedTheme = OverlayThemeDefinition.Resolve(themeId);
         fixture.Settings.Current.OverlayTheme = requestedTheme.Id;
         Refresh(fixture.Form);
-        Assert.Same(OverlayThemeDefinition.Legacy, themeField.GetValue(fixture.Form));
+        Assert.Same(OverlayThemeDefinition.Legacy, fixture.Form._theme);
         Assert.Equal(legacyHeight, fixture.Form.Height);
-        dragField.SetValue(fixture.Form, null); // Release an unmodified synthetic gesture; no layout write.
+        fixture.Form._dragStart = null; // Release an unmodified synthetic gesture; no layout write.
         Refresh(fixture.Form);
-        Assert.Same(requestedTheme, themeField.GetValue(fixture.Form));
+        Assert.Same(requestedTheme, fixture.Form._theme);
         Assert.NotEqual(legacyHeight, fixture.Form.Height);
-        Assert.Equal(started, clockField.GetValue(Animation(fixture.Form)));
+        Assert.Equal(started, Animation(fixture.Form)._startedAt);
         Assert.Equal(2, Assert.IsType<PetOverlayForm.LevelUpRow>(Current(fixture.Form)).Level);
         Assert.Equal(before, File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null);
         Assert.Equal(progressBefore, File.ReadAllBytes(Path.Combine(fixture.Folder, "progress.json")));
@@ -464,29 +457,22 @@ public sealed class PetLevelUpOverlayTests
         Assert.True(fixture.Form.Visible);
     });
 
-    private static IReadOnlyList<PetOverlayForm.LootRow> Rows(PetOverlayForm form, bool focus) =>
-        (IReadOnlyList<PetOverlayForm.LootRow>)typeof(PetOverlayForm)
-            .GetField(focus ? "_focusRows" : "_lootRows", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
+    private static IReadOnlyList<PetOverlayForm.LootRow> Rows(PetOverlayForm form, bool focus) => focus ? form._focusRows : form._lootRows;
 
-    private static void Refresh(PetOverlayForm form) => typeof(PetOverlayForm)
-        .GetMethod("RefreshLayout", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, null);
-    private static PetOverlayForm.LevelUpRow? Cached(PetOverlayForm form) => (PetOverlayForm.LevelUpRow?)typeof(PetOverlayForm)
-        .GetField("_levelUpRow", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form);
+    private static void Refresh(PetOverlayForm form) => form.RefreshLayout();
+    private static PetOverlayForm.LevelUpRow? Cached(PetOverlayForm form) => form._levelUpRow;
     private static byte[] Paint(PetOverlayForm form)
     {
         using var image = new Bitmap(form.Width, form.Height);
         using (var graphics = Graphics.FromImage(image))
-            typeof(PetOverlayForm).GetMethod("OnPaint", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(form, [new System.Windows.Forms.PaintEventArgs(graphics, new Rectangle(Point.Empty, form.Size))]);
+            form.PaintOn(graphics);
         using var stream = new MemoryStream();
         image.Save(stream, ImageFormat.Png);
         return stream.ToArray();
     }
 
-    private static PetOverlayForm.LevelUpRow? Current(PetOverlayForm form) => (PetOverlayForm.LevelUpRow?)typeof(PetOverlayForm)
-        .GetMethod("CurrentLevelUp", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, null);
-    private static PetLevelUpAnimation Animation(PetOverlayForm form) => (PetLevelUpAnimation)typeof(PetOverlayForm)
-        .GetField("_levelUps", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
+    private static PetOverlayForm.LevelUpRow? Current(PetOverlayForm form) => form.CurrentLevelUp();
+    private static PetLevelUpAnimation Animation(PetOverlayForm form) => form._levelUps;
     private static void AssertUnshown(PetOverlayForm form)
     {
         Assert.False(form.IsHandleCreated);
@@ -559,7 +545,7 @@ public sealed class PetLevelUpOverlayTests
                 new Dictionary<int, int> { [number] = souls }), Context(++_sequence)));
         internal void AgeLoot(TimeSpan age)
         {
-            var recent = (List<LoggedSoul>)typeof(ProgressService).GetField("_recent", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Progress)!;
+            var recent = Progress._recent;
             for (var index = 0; index < recent.Count; index++) recent[index] = recent[index] with { At = DateTimeOffset.Now - age };
         }
         internal string Mark(int number, double x)

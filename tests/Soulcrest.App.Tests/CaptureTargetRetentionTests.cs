@@ -30,9 +30,9 @@ public sealed class CaptureTargetRetentionTests
 
         Assert.Equal(original.Filter, duplicate.Filter);
         Assert.Equal(original.Filter, extraPort.Filter);
-        Assert.True(NetworkLootService.SameConnection(original, duplicate));
-        Assert.False(NetworkLootService.SameConnection(original, extraPort));
-        Assert.True(NetworkLootService.CanRetainCapture(original, extraPort, original.RemoteEndpoints));
+        Assert.True(GameTrafficCapture.SameConnection(original, duplicate));
+        Assert.False(GameTrafficCapture.SameConnection(original, extraPort));
+        Assert.True(GameTrafficCapture.CanRetainCapture(original, extraPort, original.RemoteEndpoints));
         Assert.Equal(2, duplicate.Connections!.Count);
         Assert.Equal(3, extraPort.Connections!.Count);
         Assert.Equal(2, extraPort.RemoteEndpoints.Count);
@@ -63,7 +63,7 @@ public sealed class CaptureTargetRetentionTests
         Assert.Equal("tcp and ((host 127.0.0.1 and port 20000))", first.Filter);
         Assert.Equal(first.Filter, second.Filter);
         Assert.True(first.RemoteEndpoints.SetEquals(new[] { new CaptureEndpoint("127.0.0.1", 20000) }));
-        Assert.True(NetworkLootService.CanRetainCapture(first, second, first.RemoteEndpoints));
+        Assert.True(GameTrafficCapture.CanRetainCapture(first, second, first.RemoteEndpoints));
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class CaptureTargetRetentionTests
         var resets = fixture.SessionResets;
         var context = fixture.Streams[World];
 
-        Assert.True(fixture.Network.TryRetainCapture(Target(World, Web, AddedWeb)));
+        Assert.True(fixture.Network.Capture.TryRetainCapture(Target(World, Web, AddedWeb)));
         fixture.Send(World, Frame(Gain()));
 
         Assert.Equal(before + 2, fixture.Progress.Souls("fossa"));
@@ -101,7 +101,7 @@ public sealed class CaptureTargetRetentionTests
         fixture.Gaps.Clear();
         var baseline = fixture.Network.PetBaselineAt;
 
-        Assert.True(fixture.Network.TryRetainCapture(Target(World)));
+        Assert.True(fixture.Network.Capture.TryRetainCapture(Target(World)));
 
         Assert.Equal(new[] { Web.StreamKey }, fixture.Gaps);
         Assert.False(fixture.Streams.ContainsKey(Web));
@@ -119,7 +119,7 @@ public sealed class CaptureTargetRetentionTests
         fixture.SeedBaseline();
         var before = fixture.Progress.Souls("fossa");
 
-        Assert.True(fixture.Network.TryRetainCapture(Target(Web)));
+        Assert.True(fixture.Network.Capture.TryRetainCapture(Target(Web)));
 
         Assert.Equal(new[] { World.StreamKey }, fixture.Gaps);
         Assert.Null(fixture.Network.Character);
@@ -139,8 +139,8 @@ public sealed class CaptureTargetRetentionTests
         fixture.BeginWorld();
         var coverage = fixture.InstalledCoverage;
 
-        Assert.True(fixture.Network.TryRetainCapture(Target(World)));
-        Assert.True(fixture.Network.TryRetainCapture(Target(World, AddedWeb)));
+        Assert.True(fixture.Network.Capture.TryRetainCapture(Target(World)));
+        Assert.True(fixture.Network.Capture.TryRetainCapture(Target(World, AddedWeb)));
 
         Assert.Same(coverage, fixture.InstalledCoverage);
         Assert.Equal(2, coverage.Count);
@@ -155,8 +155,8 @@ public sealed class CaptureTargetRetentionTests
         fixture.BeginWorld();
         var expanded = Target(World, Web with { RemoteAddress = "203.0.113.1" });
 
-        Assert.True(fixture.Network.TryRetainCapture(expanded));
-        Assert.False(fixture.Network.TryRetainCapture(Target(World, Web) with { Device = "other-adapter" }));
+        Assert.True(fixture.Network.Capture.TryRetainCapture(expanded));
+        Assert.False(fixture.Network.Capture.TryRetainCapture(Target(World, Web) with { Device = "other-adapter" }));
         Assert.Same(expanded, fixture.CurrentTarget);
         Assert.Equal(3, fixture.InstalledCoverage.Count);
         Assert.Equal(Own.Name, fixture.Network.Character);
@@ -204,7 +204,7 @@ public sealed class CaptureTargetRetentionTests
         var before = fixture.Progress.Souls("fossa");
         var replacement = replacementKind == "pid" ? World with { GamePid = 43 } : World with { LocalPort = 50004 };
 
-        Assert.True(fixture.Network.TryRetainCapture(Target(replacement, Web)));
+        Assert.True(fixture.Network.Capture.TryRetainCapture(Target(replacement, Web)));
         Assert.Equal(new[] { World.StreamKey }, fixture.Gaps);
         Assert.Null(fixture.Network.Character);
         Assert.Null(fixture.Network.PetBaselineAt);
@@ -230,7 +230,7 @@ public sealed class CaptureTargetRetentionTests
         fixture.Send(World, frame[..10]);
         var context = fixture.Streams[World];
 
-        Assert.True(fixture.Network.TryRetainCapture(Target(World, Web, AddedWeb)));
+        Assert.True(fixture.Network.Capture.TryRetainCapture(Target(World, Web, AddedWeb)));
         fixture.Send(World, frame[10..]);
 
         Assert.Same(context.Messages, fixture.Streams[World].Messages);
@@ -240,7 +240,7 @@ public sealed class CaptureTargetRetentionTests
         var sequence = fixture.NextSequence(World);
         var gain = Frame(Gain());
         fixture.Send(World, gain);
-        fixture.Network.ProcessCapturedPacket(Capture(World, sequence, gain));
+        fixture.Network.Capture.ProcessCapturedPacket(Capture(World, sequence, gain));
         Assert.Equal(before + 2, fixture.Progress.Souls("fossa"));
         Assert.Single(fixture.Network.Recent);
         Assert.Empty(fixture.Gaps);
@@ -269,7 +269,7 @@ public sealed class CaptureTargetRetentionTests
         try
         {
             Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
-            refresh = Task.Run(() => { attempting.Set(); return fixture.Network.TryRetainCapture(Target(Web)); });
+            refresh = Task.Run(() => { attempting.Set(); return fixture.Network.Capture.TryRetainCapture(Target(Web)); });
             Assert.True(attempting.Wait(TimeSpan.FromSeconds(5)));
             Assert.False(refresh.IsCompleted);
         }
@@ -350,25 +350,23 @@ public sealed class CaptureTargetRetentionTests
         public CountingDeviceProxy HandleCalls { get; }
         public List<string> Gaps { get; } = [];
         public int SessionResets { get; private set; }
-        public long Generation => (long)Field("_generation").GetValue(Network)!;
-        public CaptureTarget CurrentTarget => (CaptureTarget)Field("_target").GetValue(Network)!;
-        public IReadOnlySet<CaptureEndpoint> InstalledCoverage => (IReadOnlySet<CaptureEndpoint>)Field("_installedCoverage").GetValue(Network)!;
+        public long Generation => Network.Capture._generation;
+        public CaptureTarget CurrentTarget => Network.Capture._target!;
+        public IReadOnlySet<CaptureEndpoint> InstalledCoverage => Network.Capture._installedCoverage;
         public Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)> Streams =>
-            (Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)>)Field("_streams").GetValue(Network)!;
+            Network.Capture._streams;
         public Fixture()
         {
             Directory.CreateDirectory(_folder);
             Progress = new(Path.Combine(_folder, "progress.json"), new PetCatalog([
                 new PetDefinition { Id = "fossa", En = "Fossa", Genus = "Fera", NumericId = "1004" }]));
             Network = new(Progress);
-            Network.CaptureDeviceFactory = _ => DispatchProxy.Create<ILiveDevice, CountingDeviceProxy>();
+            Network.Capture.CaptureDeviceFactory = _ => DispatchProxy.Create<ILiveDevice, CountingDeviceProxy>();
             var target = Target(World, Web);
             var handle = DispatchProxy.Create<ILiveDevice, CountingDeviceProxy>();
             HandleCalls = (CountingDeviceProxy)(object)handle;
-            Field("_target").SetValue(Network, target);
-            Field("_installedCoverage").SetValue(Network, target.RemoteEndpoints);
-            Field("_device").SetValue(Network, handle);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Capture.Attach(target, handle);
+            Network.Running = true;
             Network.BossStreamGap += Gaps.Add;
             Network.BossSessionReset += () => SessionResets++;
         }
@@ -383,10 +381,9 @@ public sealed class CaptureTargetRetentionTests
         public void Send(CaptureConnection connection, byte[] payload)
         {
             var sequence = NextSequence(connection);
-            Network.ProcessCapturedPacket(Capture(connection, sequence, payload));
+            Network.Capture.ProcessCapturedPacket(Capture(connection, sequence, payload));
             _sequences[connection] = sequence + (uint)payload.Length;
         }
-        private static FieldInfo Field(string name) => typeof(NetworkLootService).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
         public void Dispose()
         {
             Network.Dispose();

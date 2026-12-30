@@ -1,13 +1,9 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Net;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -62,12 +58,10 @@ public sealed class CraftingCalculatorViewTests
     public async Task PureViewEventsDeliverRecipeTargetAttemptsSearchAndSimulatedLevel()
     {
         await using var fixture = new Fixture("de");
-        CraftingCalculatorView? component = null;
         var selected = 0; var target = 0; var quantity = 0; var samples = 0; var query = ""; var profession = "";
         CraftingLevelSelection? level = null;
-        await fixture.Render<CaptureCalculator>(new()
+        await fixture.Render<CraftingCalculatorView>(new()
         {
-            [nameof(CaptureCalculator.Captured)] = (Action<CraftingCalculatorView>)(value => component = value),
             [nameof(CraftingCalculatorView.Catalog)] = Catalog(), [nameof(CraftingCalculatorView.State)] = State(),
             [nameof(CraftingCalculatorView.ProfessionChanged)] = EventCallback.Factory.Create<string>(this, value => profession = value),
             [nameof(CraftingCalculatorView.RecipeSelected)] = EventCallback.Factory.Create<int>(this, value => selected = value),
@@ -77,14 +71,14 @@ public sealed class CraftingCalculatorViewTests
             [nameof(CraftingCalculatorView.QueryChanged)] = EventCallback.Factory.Create<string>(this, value => query = value),
             [nameof(CraftingCalculatorView.LevelChanged)] = EventCallback.Factory.Create<CraftingLevelSelection>(this, value => level = value)
         });
-        await fixture.Event(component!, "data-crafting-profession", "Alchemy", "onclick", new MouseEventArgs());
-        await fixture.Event(component!, "data-crafting-recipe", "1", "onclick", new MouseEventArgs());
-        await fixture.Event(component!, "data-crafting-target-quantity", "true", "onchange", new ChangeEventArgs { Value = "17" });
-        await fixture.Event(component!, "type", "search", "oninput", new ChangeEventArgs { Value = "Werkstoff" });
-        await fixture.Event(component!, "aria-label", UiText.F("Rechenlevel für {0}", "Blacksmithing"), "onchange", new ChangeEventArgs { Value = "63" });
-        await fixture.Event(component!, "data-crafting-target-variant", "", nameof(ItemSelect.ValueChanged), 4);
+        await fixture.View.Click("[data-crafting-profession='Alchemy']");
+        await fixture.View.Click("[data-crafting-recipe='1']");
+        await fixture.View.Change("[data-crafting-target-quantity]", "17");
+        await fixture.View.Input("[type='search']", "Werkstoff");
+        await fixture.View.Change($"[aria-label='{UiText.F("Rechenlevel für {0}", "Blacksmithing")}']", "63");
+        await fixture.View.Choose("[data-crafting-target-variant]", 4);
         Assert.Equal("Alchemy", profession); Assert.Equal(1, selected); Assert.Equal(4, target);
-        await fixture.Event(component!, "data-crafting-simulation-samples", "true", "onchange", new ChangeEventArgs { Value = "2500" });
+        await fixture.View.Change("[data-crafting-simulation-samples]", "2500");
         Assert.Equal(2500, samples);
         Assert.Equal(17, quantity); Assert.Equal("Werkstoff", query); Assert.Equal(new("Blacksmithing", 63), level);
     }
@@ -93,10 +87,9 @@ public sealed class CraftingCalculatorViewTests
     public async Task TreeShowsNestedSchemaWhileSourceAndReplacementRemainExplicitCallbacks()
     {
         await using var fixture = new Fixture("en");
-        CraftingRecipeTree? component = null; CraftingSourceSelection? source = null; CraftingReplacementSelection? replacement = null;
-        var html = await fixture.Render<CaptureTree>(new()
+        CraftingSourceSelection? source = null; CraftingReplacementSelection? replacement = null;
+        var html = await fixture.Render<CraftingRecipeTree>(new()
         {
-            [nameof(CaptureTree.Captured)] = (Action<CraftingRecipeTree>)(value => component = value),
             [nameof(CraftingRecipeTree.Catalog)] = Catalog(), [nameof(CraftingRecipeTree.Recipe)] = Catalog().FindRecipe(1),
             [nameof(CraftingRecipeTree.State)] = State(), [nameof(CraftingRecipeTree.ExpandAll)] = true,
             [nameof(CraftingRecipeTree.SourceChanged)] = EventCallback.Factory.Create<CraftingSourceSelection>(this, value => source = value),
@@ -104,8 +97,8 @@ public sealed class CraftingCalculatorViewTests
         });
         Assert.Contains("data-crafting-node=\"2\"", html); Assert.Contains("data-crafting-combo=\"4\"", html);
         Assert.DoesNotContain("value=\"buy\"", html); Assert.Contains("data-crafting-owned-quantity=\"2\"", html); Assert.Contains("COMBO", html);
-        await fixture.Event(component!, "data-crafting-use-subrecipe", "2", "onclick", new MouseEventArgs());
-        await fixture.Event(component!, "data-crafting-replacement", "1:2", nameof(ItemSelect.ValueChanged), 5);
+        await fixture.View.Click("[data-crafting-use-subrecipe='2']");
+        await fixture.View.Choose("[data-crafting-replacement='1:2']", 5);
         Assert.Equal(new(2, 2), source); Assert.Equal(new(1, 2, 5), replacement);
     }
 
@@ -202,71 +195,26 @@ public sealed class CraftingCalculatorViewTests
             OutputItemId = 4, OutputQuantity = 1, SuccessRates = Enumerable.Repeat(.8m, 81).ToImmutableArray(), CraftingFee = 0, MechanicsQualified = true }
     ]);
 
-    public sealed class CaptureCalculator : CraftingCalculatorView
-    {
-        [Parameter] public Action<CraftingCalculatorView>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    }
-    public sealed class CaptureTree : CraftingRecipeTree
-    {
-        [Parameter] public Action<CraftingRecipeTree>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    }
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly string _previous;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
+        private readonly ViewRenderer _renderer;
+        public RenderedView View { get; private set; } = null!;
         public Fixture(string language)
         {
             _previous = UiText.Language; UiText.Language = language;
             _provider = new ServiceCollection().AddLogging().BuildServiceProvider();
             _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
-        public Task<string> Render<T>(Dictionary<string, object?> parameters) where T : IComponent => _renderer.Dispatcher.InvokeAsync(async () =>
-            (await _renderer.RenderComponentAsync<T>(ParameterView.FromDictionary(parameters))).ToHtmlString());
-#pragma warning disable BL0006
-        public Task Event<T>(IComponent component, string attribute, string value, string eventName, T args) => _renderer.Dispatcher.InvokeAsync(async () =>
+        public async Task<string> Render<T>(Dictionary<string, object?> parameters) where T : IComponent
         {
-            using var builder = new RenderTreeBuilder();
-            var declaring = component is CraftingCalculatorView ? typeof(CraftingCalculatorView) : typeof(CraftingRecipeTree);
-            declaring.GetMethod("BuildRenderTree", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(component, [builder]);
-            var frames = builder.GetFrames();
-            for (var index = 0; index < frames.Count; index++)
-            {
-                var match = frames.Array[index];
-                if (match.FrameType == RenderTreeFrameType.Component && match.ComponentType == typeof(ItemSelect))
-                {
-                    var attributes = new Dictionary<string, object?>();
-                    for (var next = index + 1; next < frames.Count && frames.Array[next].FrameType == RenderTreeFrameType.Attribute; next++)
-                        attributes[frames.Array[next].AttributeName] = frames.Array[next].AttributeValue;
-                    if (attributes.TryGetValue(attribute, out var found) && (value.Length == 0 || Convert.ToString(found, CultureInfo.InvariantCulture) == value)
-                        && attributes.TryGetValue(eventName, out var handler) && handler is EventCallback<T> selected)
-                    { await selected.InvokeAsync(args); return; }
-                }
-                if (match.FrameType != RenderTreeFrameType.Attribute || match.AttributeName != attribute
-                    || Convert.ToString(match.AttributeValue, CultureInfo.InvariantCulture) != value) continue;
-                var element = index;
-                while (element >= 0 && frames.Array[element].FrameType != RenderTreeFrameType.Element) element--;
-                if (element < 0) continue;
-                for (var eventIndex = element + 1; eventIndex < frames.Count && frames.Array[eventIndex].FrameType == RenderTreeFrameType.Attribute; eventIndex++)
-                {
-                    var frame = frames.Array[eventIndex];
-                    if (frame.AttributeName != eventName) continue;
-                    if (frame.AttributeValue is EventCallback<T> typed) await typed.InvokeAsync(args);
-                    else if (frame.AttributeValue is EventCallback callback) await callback.InvokeAsync(args);
-                    else if (frame.AttributeValue is MulticastDelegate handler)
-                    { if (handler.DynamicInvoke(handler.Method.GetParameters().Length == 0 ? [] : [args]) is Task task) await task; }
-                    else throw new InvalidOperationException("Unexpected crafting callback.");
-                    return;
-                }
-            }
-            throw new InvalidOperationException("Crafting event callback not found.");
-        });
-#pragma warning restore BL0006
+            View = await _renderer.RenderAsync<T>(parameters);
+            return await View.Markup();
+        }
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync(); await _provider.DisposeAsync(); UiText.Language = _previous;
+            await _renderer.CloseAsync(); await _provider.DisposeAsync(); UiText.Language = _previous;
         }
     }
 }

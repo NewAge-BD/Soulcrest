@@ -85,8 +85,7 @@ public sealed class OverlayEditorRankNativeRenderDiagnostic(ITestOutputHelper ou
                     }
                     // Model a DPI/viewport change between renders. The raster contract must recover
                     // without recreating a host or depending on another monitor being installed.
-                    var hostField = typeof(OverlayEditorBitmapRenderer).GetField("_initialized", BindingFlags.Instance | BindingFlags.NonPublic)!;
-                    var browser = await Assert.IsType<TaskCompletionSource<BrowserView>>(hostField.GetValue(renderer)).Task;
+                    var browser = await renderer._initialized!.Task;
                     foreach (var density in new[] { 1.25, 1.5, 2.0 })
                     {
                         await browser.CoreWebView2.CallDevToolsProtocolMethodAsync("Emulation.setDeviceMetricsOverride",
@@ -193,8 +192,7 @@ public sealed class OverlayEditorRankNativeRenderDiagnostic(ITestOutputHelper ou
         string[]? kinds = null)
     {
         kinds ??= Kinds;
-        var field = typeof(OverlayEditorBitmapRenderer).GetField("_initialized", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var initialized = Assert.IsType<TaskCompletionSource<BrowserView>>(field.GetValue(renderer));
+        var initialized = renderer._initialized!;
         var browser = await initialized.Task;
         var script = JsonSerializer.Serialize(kinds) + """
             .map(kind => {

@@ -1,5 +1,5 @@
 using System.Collections.Immutable;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 
 namespace Soulcrest.App.Services;
 

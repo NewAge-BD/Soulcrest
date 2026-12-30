@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Reflection;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Services;
@@ -181,11 +180,11 @@ public sealed class MapRecorderTrackingTests : IDisposable
         using var tracking = new MapTrackingService(Settings(), new ProgressService(), capture);
         var at = DateTimeOffset.UtcNow;
         Publish(tracking, invalid == "stale" ? at.AddSeconds(-3) : invalid == "future" ? at.AddSeconds(3) : at);
-        if (invalid == "world-map") Set(tracking, "_worldMapOpen", true);
-        if (invalid == "wrong-map") Set(tracking, nameof(MapTrackingService.DetectedMap), tracking.DetectedMap! with { MapId = "other" });
-        if (invalid == "generation") Set(tracking, nameof(MapTrackingService.Position), tracking.Position! with { ContextGeneration = -1 });
-        if (invalid == "negative") Set(tracking, nameof(MapTrackingService.Position), tracking.Position! with { X = -1 });
-        if (invalid == "nan") Set(tracking, nameof(MapTrackingService.Position), tracking.Position! with { Y = double.NaN });
+        if (invalid == "world-map") tracking._worldMapOpen = true;
+        if (invalid == "wrong-map") tracking.DetectedMap = tracking.DetectedMap! with { MapId = "other" };
+        if (invalid == "generation") tracking.Position = tracking.Position! with { ContextGeneration = -1 };
+        if (invalid == "negative") tracking.Position = tracking.Position! with { X = -1 };
+        if (invalid == "nan") tracking.Position = tracking.Position! with { Y = double.NaN };
         Assert.False(tracking.TryGetRecorderPositionSnapshot(out _));
         Assert.Equal(0, capture.Diagnostics.Grabs);
     }
@@ -199,7 +198,7 @@ public sealed class MapRecorderTrackingTests : IDisposable
         using var tracking = new MapTrackingService(settings, new ProgressService(), capture, world);
         world.ObserveOwn(100, 1, DateTimeOffset.UtcNow);
         Publish(tracking, DateTimeOffset.UtcNow);
-        var gate = typeof(MapTrackingService).GetField("_flowGate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tracking)!;
+        var gate = tracking._flowGate;
         Task? publication = null;
         Monitor.Enter(gate);
         try
@@ -222,21 +221,15 @@ public sealed class MapRecorderTrackingTests : IDisposable
 
     private static void Publish(MapTrackingService tracking, DateTimeOffset at)
     {
-        Set(tracking, nameof(MapTrackingService.Running), true);
-        Set(tracking, nameof(MapTrackingService.Found), true);
-        Set(tracking, nameof(MapTrackingService.Position), new PlayerPosition("synthetic", 100, 200, at)
-        { ContextGeneration = tracking.ContextGeneration });
-        Set(tracking, nameof(MapTrackingService.DetectedMap), new DetectedMapContext("synthetic", false, at)
-        { ContextGeneration = tracking.ContextGeneration });
-        Set(tracking, nameof(MapTrackingService.Placement), new MapPlacement("synthetic",
+        tracking.Running = true;
+        tracking.Found = true;
+        tracking.Position = new PlayerPosition("synthetic", 100, 200, at)
+        { ContextGeneration = tracking.ContextGeneration };
+        tracking.DetectedMap = new DetectedMapContext("synthetic", false, at)
+        { ContextGeneration = tracking.ContextGeneration };
+        tracking.Placement = new MapPlacement("synthetic",
             new MapFix(1, 0, 0, 0, 1, 0, 50, 60, 0.25, false), 1, new Rectangle(0, 0, 300, 200), new Point2d(150, 100))
-        { ContextGeneration = tracking.ContextGeneration });
-    }
-
-    private static void Set(MapTrackingService tracking, string name, object value)
-    {
-        if (name.StartsWith('_')) typeof(MapTrackingService).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tracking, value);
-        else typeof(MapTrackingService).GetProperty(name)!.SetValue(tracking, value);
+        { ContextGeneration = tracking.ContextGeneration };
     }
 
     public void Dispose()

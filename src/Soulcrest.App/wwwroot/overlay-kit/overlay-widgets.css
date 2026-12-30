@@ -71,7 +71,7 @@
 .overlay-editor .overlay-widget-items.is-card.without-icons .overlay-item-name,.overlay-editor .overlay-widget-items.is-card.without-icons .overlay-item-quantity{ grid-column: 1; }
 .overlay-editor .overlay-widget-items.is-grid.without-icons .overlay-item-name,.overlay-editor .overlay-widget-items.is-strip.without-icons .overlay-item-name{ inset: var(--loot-gap, 4px) calc(var(--loot-gap, 4px) * .75) auto; clip-path: none; width: auto; height: auto; white-space: nowrap; font-size: calc(9px * var(--widget-font-scale, 1) * var(--line-fit, 1)); line-height: 1.2; }
 .overlay-editor .overlay-widget-chart > .overlay-widget-label{ flex: 0 0 calc(17px * var(--widget-font-scale, 1)); }
-/* LootOverlayRenderer.PaintDailyBar: the same 24px track, palette and content layers. */
+/* Daily limit bar: 24px track with its fill, session share and caption layers. */
 .overlay-editor .overlay-daily-bar{position:relative;isolation:isolate;box-sizing:border-box;width:100%;height:calc(24px * var(--widget-font-scale,1));flex:0 0 auto;overflow:hidden;border:1px solid color-mix(in srgb,var(--daily-blue) 49%,transparent);background:rgba(11,20,30,.745);color:#fff}
 .overlay-editor .overlay-daily-fill{position:absolute;inset:0;background:linear-gradient(to right,#195294,var(--daily-blue));clip-path:inset(0 calc(100% - var(--daily-fill)) 0 0);pointer-events:none}
 .overlay-editor .overlay-daily-bar.is-complete{border-color:color-mix(in srgb,var(--daily-gold) 49%,transparent);color:#fff9db}
@@ -147,7 +147,7 @@
 @keyframes oe-abyss-rank-ribbon{from{background-position:120% 75%}to{background-position:-100% 35%}}
 @keyframes oe-abyss-rank-dust{from{opacity:.3;transform:translateY(2px)}to{opacity:.85;transform:translateY(-2px)}}
 
-/* Native AbyssRankOverlayRenderer point-tier content, inside the shared Kit canvas. */
+/* Abyss point-tier progress inside the shared Kit canvas. */
 .overlay-editor .overlay-abyss-progress{display:flex;flex-direction:column;gap:3px;min-width:0;flex:0 0 auto;color:var(--text,#e6e8ed)}
 .overlay-editor .overlay-abyss-stage-names{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;min-width:0;font-size:calc(10.5px * var(--rank-font-scale,1));line-height:1.15;font-weight:600}
 .overlay-editor .overlay-abyss-stage-names>span{min-width:0;white-space:nowrap;font-size:calc(10.5px * var(--rank-font-scale,1) * var(--line-fit,1))}

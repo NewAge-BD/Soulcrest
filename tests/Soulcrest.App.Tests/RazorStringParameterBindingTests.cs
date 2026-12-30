@@ -2,7 +2,6 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Soulcrest.App.Components;
-using Soulcrest.Core.Daevanion;
 using Xunit;
 
 namespace Soulcrest.App.Tests;
@@ -40,7 +39,7 @@ public sealed class RazorStringParameterBindingTests
 
     [Theory]
     [InlineData("""<MonsterSearchCard MapId="_mapId" />@code { private string _mapId = ""; }""", "_mapId")]
-    [InlineData("""<DaevanionBoardSvg Board="b" Language="Language" />@code { private string Language => UiText.Language; }""", "Language")]
+    [InlineData("""<PatchNotesView Language="Language" />@code { private string Language => UiText.Language; }""", "Language")]
     [InlineData("""@{ var replay = CurrentReplay; }<MonsterSearchCard MapId="replay.MapId" />""", "replay.MapId")]
     [InlineData("""@foreach (var current in items) { <MonsterSearchCard SpawnNote="@(_note ?? "")" MapId="current.Map.Id" Busy="_busy" /> }""", "current.Map.Id")]
     [InlineData("""<OverlaySettingsLink OverlayId="Language" />@code { [Parameter] public string Language { get; set; } = ""; }""", "Language")]
@@ -53,30 +52,13 @@ public sealed class RazorStringParameterBindingTests
     [Theory]
     [InlineData("""<MonsterSearchCard MapId="@_mapId" />@code { private string _mapId = ""; }""")]
     [InlineData("""<MonsterSearchCard MapId="@(_mapId)" SpawnNote="@(_note ?? "")" />""")]
-    [InlineData("""<DaevanionBoardSvg Language="de" />@code { private string Language => "de"; }""")]
+    [InlineData("""<PatchNotesView Language="de" />@code { private string Language => "de"; }""")]
     [InlineData("""<MonsterSearchCard MapId="altgard" />""")]
     [InlineData("""<MonsterSearchCard Busy="_busy" Monster="_focus" />@code { private bool _busy; }""")]
     [InlineData("""@foreach (var map in maps) { <span>@map</span> }<OverlaySettingsLink OverlayId="map" />""")]
     [InlineData("""@if (view.Boss is { } boss) { <b>@boss.Name</b> }<OverlaySettingsLink OverlayId="boss" />""")]
     public void ScannerAcceptsExplicitBindingsLiteralsAndNonStringParameters(string source) =>
         Assert.DoesNotContain(Scan(source, ComponentStringParameters(typeof(MapView).Assembly)), binding => binding.IsSuspicious);
-
-    /// <summary>Asserts the production SVG of one board in the requested UI language, not the English parameter default.</summary>
-    internal static void AssertDaevanionSvgLanguage(string html, DaevanionBoard board, string language)
-    {
-        var other = language == "de" ? "en" : "de";
-        var start = html.IndexOf("<svg", StringComparison.Ordinal);
-        Assert.True(start >= 0, "The view must render the production board SVG.");
-        var svg = html[start..(html.IndexOf("</svg>", start, StringComparison.Ordinal) + 6)];
-        Assert.Matches("^<svg[^>]*aria-label=\"" + Regex.Escape(board.Name.For(language)) + ": ", svg);
-        var localized = board.Nodes.Where(node => node.Title.For(language) != node.Title.For(other)).ToArray();
-        Assert.NotEmpty(localized); // Otherwise this board cannot distinguish the two languages.
-        foreach (var node in localized)
-        {
-            Assert.Contains("<title>" + node.Title.For(language) + " · ", svg);
-            Assert.DoesNotContain("<title>" + node.Title.For(other) + " · ", svg);
-        }
-    }
 
     internal sealed record Binding(string Component, string Parameter, string Value, int Line, bool IsSuspicious);
 

@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Drawing.Imaging;
 using System.Text;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Network;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
@@ -307,7 +307,7 @@ public sealed class AchievementPartialSourceTests
         {
             Directory.CreateDirectory(_root);
             Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             Store = new(Path.Combine(_root, "achievements"));
             Service = new(Network, Store, _ => Binding, () => Binding);
         }

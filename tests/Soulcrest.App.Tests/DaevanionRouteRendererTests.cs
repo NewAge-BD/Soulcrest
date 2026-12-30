@@ -27,8 +27,21 @@ public sealed class DaevanionRouteRendererTests
 
     private static readonly IReadOnlySet<int> Selected = new HashSet<int> { 1, 2, 3 };
     private static readonly (int FromNodeId, int ToNodeId)[] Edges = [(1, 2), (2, 3)];
-    private static Bitmap Render(DaevanionSnapshot source, bool edges = true) => new DaevanionRouteRenderer()
-        .Render(source.GameBounds.Size, source.Board, source.Detection, Selected, Edges, edges);
+    private static Bitmap Render(DaevanionSnapshot source, bool edges = true) =>
+        Route(source.GameBounds.Size, source.Board, source.Detection, Selected, Edges, edges);
+    private static Bitmap Route(Size size, DaevanionBoard board, DaevanionBoardDetection detection, IReadOnlySet<int> nodes,
+        IReadOnlyList<(int FromNodeId, int ToNodeId)> edges, bool connections, Point origin = default) =>
+        Draw(size, g => new DaevanionRouteRenderer().Paint(g, board, detection, nodes, edges, connections, origin));
+    private static Bitmap Changes(Size size, DaevanionBoard board, DaevanionBoardDetection detection, IReadOnlySet<int> added,
+        IReadOnlySet<int> removed, Point origin = default) =>
+        Draw(size, g => new DaevanionRouteRenderer().PaintChanges(g, board, detection, added, removed, origin));
+    private static Bitmap Draw(Size size, Action<Graphics> paint)
+    {
+        var image = new Bitmap(size.Width, size.Height);
+        using var graphics = Graphics.FromImage(image);
+        paint(graphics);
+        return image;
+    }
 
     [Fact]
     public void StaticBlueRouteMarksOnlySelectedNodesAndTheirOrthogonalGaps()
@@ -50,10 +63,10 @@ public sealed class DaevanionRouteRendererTests
     [Fact]
     public void LocalChangesHaveSolidGreenAndDashedOrangeRimsWithoutLinesOrNativeInteriorPaint()
     {
-        var source = Picture(); var renderer = new DaevanionRouteRenderer();
-        using var changes = renderer.RenderChanges(source.GameBounds.Size, source.Board, source.Detection,
+        var source = Picture();
+        using var changes = Changes(source.GameBounds.Size, source.Board, source.Detection,
             new HashSet<int> { 2 }, new HashSet<int> { 3 });
-        using var solid = renderer.RenderChanges(source.GameBounds.Size, source.Board, source.Detection,
+        using var solid = Changes(source.GameBounds.Size, source.Board, source.Detection,
             new HashSet<int> { 2, 3 }, new HashSet<int>());
         Assert.True(Count(changes, new(92, 16, 72, 72), IsAddition) > 100);
         Assert.True(Count(changes, new(168, 16, 72, 72), IsRemoval) > 50);
@@ -85,7 +98,7 @@ public sealed class DaevanionRouteRendererTests
                 anchor == last ? anchor with { Confidence = 0 } : anchor).ToArray() },
             _ => source.Detection with { Family = "ariel" }
         };
-        using var image = new DaevanionRouteRenderer().RenderChanges(source.GameBounds.Size, source.Board, detection,
+        using var image = Changes(source.GameBounds.Size, source.Board, detection,
             new HashSet<int>(), new HashSet<int> { 3 });
         Assert.Equal(0, Count(image, new(Point.Empty, image.Size), pixel => pixel.A > 0));
     }
@@ -94,7 +107,7 @@ public sealed class DaevanionRouteRendererTests
     public void UnknownStartAndConflictingEditIdsNeverProduceArtwork()
     {
         var source = Picture();
-        using var image = new DaevanionRouteRenderer().RenderChanges(source.GameBounds.Size, source.Board, source.Detection,
+        using var image = Changes(source.GameBounds.Size, source.Board, source.Detection,
             new HashSet<int> { 1, 2, 999 }, new HashSet<int> { 1, 2, 998 });
         Assert.Equal(0, Count(image, new(Point.Empty, image.Size), pixel => pixel.A > 0));
     }
@@ -102,10 +115,10 @@ public sealed class DaevanionRouteRendererTests
     [Fact]
     public void ChangeRimsUseThePhysicalOriginAndNeverBorrowHiddenStartVisibility()
     {
-        var source = Picture(); var renderer = new DaevanionRouteRenderer();
-        using var original = renderer.RenderChanges(source.GameBounds.Size, source.Board, source.Detection,
+        var source = Picture();
+        using var original = Changes(source.GameBounds.Size, source.Board, source.Detection,
             new HashSet<int> { 2 }, new HashSet<int>());
-        using var shifted = renderer.RenderChanges(source.GameBounds.Size, source.Board,
+        using var shifted = Changes(source.GameBounds.Size, source.Board,
             source.Detection with { StartVisible = false }, new HashSet<int> { 2 }, new HashSet<int>(), new(7, 11));
         for (var y = 11; y < original.Height; y++)
         for (var x = 7; x < original.Width; x++)
@@ -130,7 +143,6 @@ public sealed class DaevanionRouteRendererTests
             "duplicate" => source.Detection with { Nodes = [anchors[0], anchors[0], anchors[1]] },
             _ => source.Detection with { Family = "ariel" }
         } };
-        Assert.False(DaevanionRouteRenderer.HasCompleteFrame(source.Board, source.Detection));
         using var image = Render(source);
         Assert.Equal(0, image.GetPixel(90, 52).A);
         Assert.Equal(0, image.GetPixel(166, 52).A);
@@ -169,8 +181,8 @@ public sealed class DaevanionRouteRendererTests
     public void DiagonalUnknownAndUnselectedEdgesNeverReceiveArtwork()
     {
         var source = Picture();
-        var renderer = new DaevanionRouteRenderer();
-        using var image = renderer.Render(source.GameBounds.Size, source.Board, source.Detection,
+       
+        using var image = Route(source.GameBounds.Size, source.Board, source.Detection,
             Selected, [(1, 4), (2, 4), (1, 999), (1, 3)], true);
         Assert.Equal(0, image.GetPixel(90, 90).A);
         Assert.Equal(0, image.GetPixel(128, 90).A);
@@ -180,8 +192,8 @@ public sealed class DaevanionRouteRendererTests
     [Fact]
     public void ProjectionUsesTheSuppliedPhysicalOriginAtDifferentWindowPositions()
     {
-        var source = Picture(); var renderer = new DaevanionRouteRenderer();
-        using var image = renderer.Render(new(280, 200), source.Board, source.Detection, Selected, Edges, true, new(7, 11));
+        var source = Picture();
+        using var image = Route(new(280, 200), source.Board, source.Detection, Selected, Edges, true, new(7, 11));
         AssertBlue(image.GetPixel(83, 41));
         Assert.Equal(0, image.GetPixel(121, 41).A); // Shifted native interior remains untouched.
     }
@@ -203,11 +215,10 @@ public sealed class DaevanionRouteRendererTests
         var edges = board.Nodes.SelectMany(from => board.Nodes.Where(to => from.Id < to.Id
             && Math.Abs(from.Row - to.Row) + Math.Abs(from.Column - to.Column) == 1)
             .Select(to => (FromNodeId: from.Id, ToNodeId: to.Id))).ToArray();
-        Assert.True(DaevanionRouteRenderer.HasCompleteFrame(board, detection));
-        using var image = new DaevanionRouteRenderer().Render(new(15 * spacing + size, 15 * spacing + size), board,
+        using var image = Route(new(15 * spacing + size, 15 * spacing + size), board,
             detection, board.Nodes.Select(node => node.Id).ToHashSet(), edges, true);
         var split = board.Nodes.Count / 2;
-        using var changes = new DaevanionRouteRenderer().RenderChanges(image.Size, board, detection,
+        using var changes = Changes(image.Size, board, detection,
             board.Nodes.Take(split).Select(node => node.Id).ToHashSet(),
             board.Nodes.Skip(split).Select(node => node.Id).ToHashSet());
         foreach (var node in board.Nodes)
@@ -267,25 +278,8 @@ public sealed class DaevanionRouteRenderExploration
     }
 }
 
-public sealed class DaevanionRouteVisibilityTests
+public sealed class DaevanionRouteFrameTests
 {
-    [Fact]
-    public void PointerExitNeedsANewCompleteFrameRatherThanThePreviouslyVisibleBoard()
-    {
-        var now = Stopwatch.GetTimestamp(); var source = DaevanionRouteRendererTests.Picture(now - 10);
-        var policy = new DaevanionRouteVisibility();
-        Assert.True(policy.Observe(source, false, now));
-        Assert.False(policy.Observe(source, true, now + 10));
-        var capturedDuringHover = source with { FrameAt = now + 15 };
-        Assert.False(policy.Observe(capturedDuringHover, true, now + 20));
-        Assert.False(policy.Observe(capturedDuringHover, false, now + 30));
-        Assert.False(policy.Observe(capturedDuringHover, false, now + 40));
-        var incomplete = source with { FrameAt = now + 45, Detection = source.Detection with { StartVisible = false } };
-        Assert.False(policy.Observe(incomplete, false, now + 50));
-        var returned = source with { FrameAt = now + 55 };
-        Assert.True(policy.Observe(returned, false, now + 60));
-    }
-
     [Fact]
     public void CurrentStartVisibilitySurvivesStabilizationWithoutBorrowingTheOldStart()
     {
@@ -296,24 +290,6 @@ public sealed class DaevanionRouteVisibilityTests
         Assert.False(stability.Confirmed!.StartVisible);
         Assert.True(stability.Update("own", source.GameBounds, now - 10, source.Detection));
         Assert.True(stability.Confirmed!.StartVisible);
-    }
-
-    [Theory]
-    [InlineData("stale")]
-    [InlineData("future")]
-    [InlineData("start")]
-    [InlineData("node")]
-    public void MissingOrExpiredEvidenceNeverAuthorizesAConnection(string invalid)
-    {
-        var now = Stopwatch.GetTimestamp(); var source = DaevanionRouteRendererTests.Picture(now - 10);
-        source = invalid switch
-        {
-            "stale" => source with { FrameAt = now - Stopwatch.Frequency * 2 },
-            "future" => source with { FrameAt = now + 10 },
-            "start" => source with { Detection = source.Detection with { StartVisible = false } },
-            _ => source with { Detection = source.Detection with { Nodes = source.Detection.Nodes.Take(2).ToArray() } }
-        };
-        Assert.False(new DaevanionRouteVisibility().Observe(source, false, now));
     }
 
     [Theory]

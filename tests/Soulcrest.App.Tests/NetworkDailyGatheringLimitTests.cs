@@ -224,7 +224,7 @@ public sealed class NetworkDailyGatheringLimitTests
         {
             Directory.CreateDirectory(_root);
             Network = new(new ProgressService(Path.Combine(_root, "progress.json")));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
         }
 
         internal void Begin()

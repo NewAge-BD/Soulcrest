@@ -1,13 +1,9 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Net;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -75,18 +71,11 @@ public sealed class TransferCraftingViewTests
     public async Task ProtectedEquipmentRequiresAnExactChoiceBeforeItsOwnershipCanBeEntered()
     {
         await using var fixture = new Fixture("en");
-        TransferCraftingTree? tree = null;
         var parameters = TreeParameters(Catalog(), State(explicitChoice: false));
-        parameters[nameof(CaptureTree.Captured)] = (Action<TransferCraftingTree>)(value => tree = value);
-        var html = await fixture.Render<CaptureTree>(parameters);
+        var html = await fixture.Render<TransferCraftingTree>(parameters);
         Assert.Contains("data-transfer-selection-required", html);
         Assert.DoesNotContain("data-transfer-owned=\"2\"", html); Assert.DoesNotContain("data-transfer-owned=\"3\"", html);
-        var selectParameters = await fixture.SelectParameters(tree!, "data-transfer-replacement", "100:2");
-        ItemSelect? select = null;
-        selectParameters[nameof(CaptureSelect.Captured)] = (Action<ItemSelect>)(value => select = value);
-        var selectRoot = await fixture.RenderRoot<CaptureSelect>(selectParameters);
-        await fixture.Event(select!, "role", "combobox", "onclick", new MouseEventArgs());
-        var options = WebUtility.HtmlDecode(await fixture.Html(selectRoot));
+        var options = WebUtility.HtmlDecode(await fixture.View.OpenList("[data-transfer-replacement='100:2']"));
         Assert.Contains("role=\"listbox\"", options);
         Assert.Contains("from normal crafting", options); Assert.Contains("from transfer crafting", options);
         Assert.DoesNotContain("data-transfer-automatic-producer=\"200\"", html);
@@ -131,25 +120,23 @@ public sealed class TransferCraftingViewTests
     public async Task ExactEquipmentSelectionOwnershipAndCraftSourceHaveIndependentCallbacks()
     {
         await using var fixture = new Fixture("de");
-        TransferCraftingTree? tree = null;
         CraftingReplacementSelection? replacement = null; CraftingOwnershipSelection? ownership = null; CraftingSourceSelection? source = null;
         var parameters = TreeParameters(Catalog(ambiguous: true, materialRoutes: true), State() with
         {
             Acquisition = ImmutableDictionary<int, CraftingAcquisition>.Empty.Add(4, CraftingAcquisition.Craft),
             RecipeChoices = ImmutableDictionary<int, int>.Empty.Add(4, 500)
         });
-        parameters[nameof(CaptureTree.Captured)] = (Action<TransferCraftingTree>)(value => tree = value);
         parameters[nameof(TransferCraftingTree.ReplacementChanged)] = EventCallback.Factory.Create<CraftingReplacementSelection>(this, value => replacement = value);
         parameters[nameof(TransferCraftingTree.OwnershipChanged)] = EventCallback.Factory.Create<CraftingOwnershipSelection>(this, value => ownership = value);
         parameters[nameof(TransferCraftingTree.SourceChanged)] = EventCallback.Factory.Create<CraftingSourceSelection>(this, value => source = value);
-        await fixture.Render<CaptureTree>(parameters);
-        await fixture.Select(tree!, "data-transfer-replacement", "100:2", 3);
+        await fixture.Render<TransferCraftingTree>(parameters);
+        await fixture.View.Choose("[data-transfer-replacement='100:2']", 3);
         Assert.Equal(new CraftingReplacementSelection(100, 2, 3), replacement);
-        await fixture.Event(tree!, "data-transfer-owned", "2", "onchange", new ChangeEventArgs { Value = true });
+        await fixture.View.Change("[data-transfer-owned='2']", true);
         Assert.Equal(new CraftingOwnershipSelection(2, true), ownership);
-        await fixture.Select(tree!, "data-transfer-producer", "2", 201);
+        await fixture.View.Choose("[data-transfer-producer='2']", 201);
         Assert.Equal(new CraftingSourceSelection(2, 201), source);
-        await fixture.Event(tree!, "data-transfer-buy-deficit", "4", "onclick", new MouseEventArgs());
+        await fixture.View.ClickFirst("[data-transfer-buy-deficit='4']");
         Assert.Equal(new CraftingSourceSelection(4, null), source);
     }
 
@@ -231,24 +218,23 @@ public sealed class TransferCraftingViewTests
     public async Task RawMaterialStockAcceptsOnlyBoundedWholeQuantitiesAndKeepsGearOwnershipSeparate()
     {
         await using var fixture = new Fixture("en");
-        TransferCraftingTree? tree = null; CraftingOwnedQuantitySelection? stock = null;
+        CraftingOwnedQuantitySelection? stock = null;
         var state = State() with { OwnedItems = ImmutableDictionary<int, long>.Empty.Add(4, 23) };
         var parameters = TreeParameters(Catalog(), state);
-        parameters[nameof(CaptureTree.Captured)] = (Action<TransferCraftingTree>)(value => tree = value);
         parameters[nameof(TransferCraftingTree.OwnedQuantityChanged)] = EventCallback.Factory.Create<CraftingOwnedQuantitySelection>(this, value => stock = value);
-        var html = await fixture.Render<CaptureTree>(parameters);
+        var html = await fixture.Render<TransferCraftingTree>(parameters);
         Assert.Matches("data-transfer-owned-quantity=\"4\"[^>]*value=\"23\"", html);
         Assert.DoesNotContain("data-transfer-owned-quantity=\"2\"", html);
         Assert.Contains("data-transfer-owned=\"2\"", html);
-        await fixture.Event(tree!, "data-transfer-owned-quantity", "4", "onchange", new ChangeEventArgs { Value = "1000000000" });
+        await fixture.View.ChangeFirst("[data-transfer-owned-quantity='4']", "1000000000");
         Assert.Equal(new CraftingOwnedQuantitySelection(4, 1_000_000_000), stock);
         foreach (var invalid in new[] { "-1", "1000000001", "1.5", "" })
         {
             stock = null;
-            await fixture.Event(tree!, "data-transfer-owned-quantity", "4", "onchange", new ChangeEventArgs { Value = invalid });
+            await fixture.View.ChangeFirst("[data-transfer-owned-quantity='4']", invalid);
             Assert.Null(stock);
         }
-        await fixture.Event(tree!, "data-transfer-owned-quantity", "4", "onchange", new ChangeEventArgs { Value = "0" });
+        await fixture.View.ChangeFirst("[data-transfer-owned-quantity='4']", "0");
         Assert.Equal(new CraftingOwnedQuantitySelection(4, 0), stock);
     }
 
@@ -258,7 +244,7 @@ public sealed class TransferCraftingViewTests
     public async Task InvalidOwnedQuantitiesShowALocalAlertUntilAValidWholeQuantityIsEntered(bool transfer)
     {
         await using var fixture = new Fixture("en");
-        IComponent? tree = null; CraftingOwnedQuantitySelection? stock = null;
+        CraftingOwnedQuantitySelection? stock = null;
         var catalog = Catalog();
         var parameters = new Dictionary<string, object?>
         {
@@ -267,23 +253,21 @@ public sealed class TransferCraftingViewTests
             [nameof(CraftingRecipeTree.State)] = State(),
             [nameof(CraftingRecipeTree.OwnedQuantityChanged)] = EventCallback.Factory.Create<CraftingOwnedQuantitySelection>(this, value => stock = value)
         };
-        parameters["Captured"] = transfer ? (object)(Action<TransferCraftingTree>)(value => tree = value)
-            : (Action<CraftingRecipeTree>)(value => tree = value);
-        var root = transfer ? await fixture.RenderRoot<CaptureTree>(parameters) : await fixture.RenderRoot<CaptureNormalTree>(parameters);
+        _ = transfer ? await fixture.Render<TransferCraftingTree>(parameters) : await fixture.Render<CraftingRecipeTree>(parameters);
         var prefix = transfer ? "data-transfer" : "data-crafting";
-        Assert.DoesNotContain(prefix + "-owned-error", await fixture.Html(root));
+        Assert.DoesNotContain(prefix + "-owned-error", await fixture.View.Markup());
         foreach (var invalid in new[] { "-1", "1000000001", "2.5", "not-an-integer" })
         {
             stock = null;
-            await fixture.Event(tree!, prefix + "-owned-quantity", "4", "onchange", new ChangeEventArgs { Value = invalid });
-            var html = WebUtility.HtmlDecode(await fixture.Html(root));
+            await fixture.View.ChangeFirst($"[{prefix}-owned-quantity='4']", invalid);
+            var html = WebUtility.HtmlDecode(await fixture.View.Markup());
             Assert.Contains("role=\"alert\"", html);
             Assert.Contains(prefix + "-owned-error=\"4\"", html);
             Assert.Contains(UiText.T("Die vorhandene Menge muss eine ganze Zahl zwischen 0 und 1.000.000.000 sein."), html);
             Assert.Null(stock);
-            await fixture.Event(tree!, prefix + "-owned-quantity", "4", "onchange", new ChangeEventArgs { Value = "7" });
+            await fixture.View.ChangeFirst($"[{prefix}-owned-quantity='4']", "7");
             Assert.Equal(new CraftingOwnedQuantitySelection(4, 7), stock);
-            Assert.DoesNotContain(prefix + "-owned-error", await fixture.Html(root));
+            Assert.DoesNotContain(prefix + "-owned-error", await fixture.View.Markup());
         }
     }
 
@@ -307,14 +291,13 @@ public sealed class TransferCraftingViewTests
     public async Task RawMaterialCraftingUsesAnExplicitSubrecipeActionAndCanReturnToBuyingOnlyTheDeficit()
     {
         await using var fixture = new Fixture("en");
-        TransferCraftingTree? tree = null; CraftingSourceSelection? source = null;
+        CraftingSourceSelection? source = null;
         var parameters = TreeParameters(Catalog(materialRoutes: true), State());
-        parameters[nameof(CaptureTree.Captured)] = (Action<TransferCraftingTree>)(value => tree = value);
         parameters[nameof(TransferCraftingTree.SourceChanged)] = EventCallback.Factory.Create<CraftingSourceSelection>(this, value => source = value);
-        var html = await fixture.Render<CaptureTree>(parameters);
+        var html = await fixture.Render<TransferCraftingTree>(parameters);
         Assert.DoesNotContain("value=\"buy\"", html);
         Assert.Contains("data-transfer-use-subrecipe=\"4\"", html);
-        await fixture.Event(tree!, "data-transfer-use-subrecipe", "4", "onclick", new MouseEventArgs());
+        await fixture.View.ClickFirst("[data-transfer-use-subrecipe='4']");
         Assert.Equal(new CraftingSourceSelection(4, 500), source);
         var active = State() with
         {
@@ -322,9 +305,9 @@ public sealed class TransferCraftingViewTests
             RecipeChoices = ImmutableDictionary<int, int>.Empty.Add(4, 500)
         };
         parameters[nameof(TransferCraftingTree.State)] = active;
-        html = await fixture.Render<CaptureTree>(parameters);
+        html = await fixture.Render<TransferCraftingTree>(parameters);
         Assert.Contains("data-transfer-buy-deficit=\"4\"", html);
-        await fixture.Event(tree!, "data-transfer-buy-deficit", "4", "onclick", new MouseEventArgs());
+        await fixture.View.ClickFirst("[data-transfer-buy-deficit='4']");
         Assert.Equal(new CraftingSourceSelection(4, null), source);
     }
 
@@ -332,78 +315,73 @@ public sealed class TransferCraftingViewTests
     public async Task AmbiguousRawMaterialRoutesHaveNoAutomaticChoiceOrBuyOption()
     {
         await using var fixture = new Fixture("en");
-        TransferCraftingTree? tree = null; CraftingSourceSelection? source = null;
+        CraftingSourceSelection? source = null;
         var parameters = TreeParameters(Catalog(materialRoutes: true, multipleMaterialRoutes: true), State());
-        parameters[nameof(CaptureTree.Captured)] = (Action<TransferCraftingTree>)(value => tree = value);
         parameters[nameof(TransferCraftingTree.SourceChanged)] = EventCallback.Factory.Create<CraftingSourceSelection>(this, value => source = value);
-        var html = await fixture.Render<CaptureTree>(parameters);
+        var html = await fixture.Render<TransferCraftingTree>(parameters);
         Assert.Contains("data-transfer-material-producer=\"4\"", html);
         Assert.DoesNotContain("data-transfer-node=\"500\"", html); Assert.DoesNotContain("data-transfer-node=\"501\"", html);
         Assert.DoesNotContain("data-transfer-use-subrecipe=\"4\"", html); Assert.DoesNotContain("value=\"buy\"", html);
-        await fixture.Select(tree!, "data-transfer-material-producer", "4", 501);
+        await fixture.View.Choose("[data-transfer-material-producer='4']", 501);
         Assert.Equal(new CraftingSourceSelection(4, 501), source);
-        source = null;
-        await fixture.Select(tree!, "data-transfer-material-producer", "4", 200);
-        Assert.Null(source);
+        // A route for another item is not offered.
+        Assert.DoesNotContain("data-item-select-option=\"200\"", await fixture.View.OpenList("[data-transfer-material-producer='4']"));
     }
 
     [Fact]
     public async Task NormalRecipeTreeUsesTheSameStockInputAndExplicitSubrecipeActions()
     {
         await using var fixture = new Fixture("en");
-        CraftingRecipeTree? tree = null; CraftingOwnedQuantitySelection? stock = null; CraftingSourceSelection? source = null;
+        CraftingOwnedQuantitySelection? stock = null; CraftingSourceSelection? source = null;
         var catalog = Catalog(materialRoutes: true);
         var parameters = new Dictionary<string, object?>
         {
-            [nameof(CaptureNormalTree.Captured)] = (Action<CraftingRecipeTree>)(value => tree = value),
             [nameof(CraftingRecipeTree.Catalog)] = catalog, [nameof(CraftingRecipeTree.Recipe)] = catalog.FindRecipe(100),
             [nameof(CraftingRecipeTree.State)] = State() with { OwnedItems = ImmutableDictionary<int, long>.Empty.Add(4, 17) },
             [nameof(CraftingRecipeTree.OwnedQuantityChanged)] = EventCallback.Factory.Create<CraftingOwnedQuantitySelection>(this, value => stock = value),
             [nameof(CraftingRecipeTree.SourceChanged)] = EventCallback.Factory.Create<CraftingSourceSelection>(this, value => source = value)
         };
-        var html = await fixture.Render<CaptureNormalTree>(parameters);
+        var html = await fixture.Render<CraftingRecipeTree>(parameters);
         Assert.Matches("data-crafting-owned-quantity=\"4\"[^>]*value=\"17\"", html);
         Assert.DoesNotContain("value=\"buy\"", html);
-        await fixture.Event(tree!, "data-crafting-owned-quantity", "4", "onchange", new ChangeEventArgs { Value = "42" });
+        await fixture.View.ChangeFirst("[data-crafting-owned-quantity='4']", "42");
         Assert.Equal(new CraftingOwnedQuantitySelection(4, 42), stock);
-        await fixture.Event(tree!, "data-crafting-use-subrecipe", "4", "onclick", new MouseEventArgs());
+        await fixture.View.ClickFirst("[data-crafting-use-subrecipe='4']");
         Assert.Equal(new CraftingSourceSelection(4, 500), source);
         parameters[nameof(CraftingRecipeTree.State)] = State() with
         {
             Acquisition = ImmutableDictionary<int, CraftingAcquisition>.Empty.Add(4, CraftingAcquisition.Craft),
             RecipeChoices = ImmutableDictionary<int, int>.Empty.Add(4, 500)
         };
-        html = await fixture.Render<CaptureNormalTree>(parameters);
+        html = await fixture.Render<CraftingRecipeTree>(parameters);
         Assert.Contains("data-crafting-buy-deficit=\"4\"", html);
-        await fixture.Event(tree!, "data-crafting-buy-deficit", "4", "onclick", new MouseEventArgs());
+        await fixture.View.ClickFirst("[data-crafting-buy-deficit='4']");
         Assert.Equal(new CraftingSourceSelection(4, null), source);
         parameters[nameof(CraftingRecipeTree.Catalog)] = Catalog(materialRoutes: true, multipleMaterialRoutes: true);
         parameters[nameof(CraftingRecipeTree.State)] = State();
-        html = await fixture.Render<CaptureNormalTree>(parameters);
+        html = await fixture.Render<CraftingRecipeTree>(parameters);
         Assert.Contains("data-crafting-producer=\"4\"", html);
         Assert.DoesNotContain("data-crafting-node=\"500\"", html); Assert.DoesNotContain("data-crafting-node=\"501\"", html);
         Assert.DoesNotContain("data-crafting-use-subrecipe=\"4\"", html); Assert.DoesNotContain("value=\"buy\"", html);
-        await fixture.Select(tree!, "data-crafting-producer", "4", 501);
+        await fixture.View.Choose("[data-crafting-producer='4']", 501);
         Assert.Equal(new CraftingSourceSelection(4, 501), source);
-        source = null;
-        await fixture.Select(tree!, "data-crafting-producer", "4", 200);
-        Assert.Null(source);
+        // A route for another item is not offered.
+        Assert.DoesNotContain("data-item-select-option=\"200\"", await fixture.View.OpenList("[data-crafting-producer='4']"));
     }
 
     [Fact]
     public async Task QuantityEventsAndTreeBoundariesDoNotDependOnNormalCalculatorQuantityFields()
     {
         await using var fixture = new Fixture("en");
-        TransferCraftingView? view = null; var quantity = 0;
-        await fixture.Render<CaptureView>(new()
+        var quantity = 0;
+        await fixture.Render<TransferCraftingView>(new()
         {
-            [nameof(CaptureView.Captured)] = (Action<TransferCraftingView>)(value => view = value),
             [nameof(TransferCraftingView.Catalog)] = Catalog(), [nameof(TransferCraftingView.State)] = State(),
             [nameof(TransferCraftingView.QuantityChanged)] = EventCallback.Factory.Create<int>(this, value => quantity = value)
         });
-        await fixture.Event(view!, "id", "transfer-target-quantity", "onchange", new ChangeEventArgs { Value = "4" });
+        await fixture.View.Change("[id='transfer-target-quantity']", "4");
         Assert.Equal(4, quantity);
-        await fixture.Event(view!, "id", "transfer-target-quantity", "onchange", new ChangeEventArgs { Value = "0" });
+        await fixture.View.Change("[id='transfer-target-quantity']", "0");
         Assert.Equal(4, quantity);
         var parameters = TreeParameters(Catalog(), State());
         parameters[nameof(TransferCraftingTree.Ancestors)] = ImmutableHashSet.Create(100);
@@ -468,99 +446,24 @@ public sealed class TransferCraftingViewTests
         RequiredProficiency = 5, Ingredients = [new() { ItemId = 4, Quantity = materialQuantity }],
         SuccessRates = Enumerable.Repeat(.8m, 96).ToImmutableArray(), CraftingFee = 0, MechanicsQualified = true
     };
-    public sealed class CaptureView : TransferCraftingView
-    {
-        [Parameter] public Action<TransferCraftingView>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    }
-    public sealed class CaptureTree : TransferCraftingTree
-    {
-        [Parameter] public Action<TransferCraftingTree>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    }
-    public sealed class CaptureNormalTree : CraftingRecipeTree
-    {
-        [Parameter] public Action<CraftingRecipeTree>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    }
-    public sealed class CaptureSelect : ItemSelect
-    {
-        [Parameter] public Action<ItemSelect>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    }
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly string _previous;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
+        private readonly ViewRenderer _renderer;
+        public RenderedView View { get; private set; } = null!;
         public Fixture(string language)
         {
             _previous = UiText.Language; UiText.Language = language;
             _provider = new ServiceCollection().AddLogging().BuildServiceProvider();
             _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
-        public Task<string> Render<T>(Dictionary<string, object?> parameters) where T : IComponent => _renderer.Dispatcher.InvokeAsync(async () =>
-            (await _renderer.RenderComponentAsync<T>(ParameterView.FromDictionary(parameters))).ToHtmlString());
-        public Task<HtmlRootComponent> RenderRoot<T>(Dictionary<string, object?> parameters) where T : IComponent =>
-            _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<T>(ParameterView.FromDictionary(parameters)));
-        public Task<string> Html(HtmlRootComponent root) => _renderer.Dispatcher.InvokeAsync(root.ToHtmlString);
-        public Task Select(IComponent component, string attribute, string value, int selected) => _renderer.Dispatcher.InvokeAsync(async () =>
+        public async Task<string> Render<T>(Dictionary<string, object?> parameters) where T : IComponent
         {
-            var parameters = ReadSelectParameters(component, attribute, value);
-            Assert.IsType<EventCallback<int>>(parameters[nameof(ItemSelect.ValueChanged)]);
-            await ((EventCallback<int>)parameters[nameof(ItemSelect.ValueChanged)]!).InvokeAsync(selected);
-        });
-        public Task<Dictionary<string, object?>> SelectParameters(IComponent component, string attribute, string value) =>
-            _renderer.Dispatcher.InvokeAsync(() => ReadSelectParameters(component, attribute, value));
-#pragma warning disable BL0006
-        private static Dictionary<string, object?> ReadSelectParameters(IComponent component, string attribute, string value)
-        {
-            using var builder = new RenderTreeBuilder();
-            var type = component is CraftingRecipeTree ? typeof(CraftingRecipeTree) : typeof(TransferCraftingTree);
-            type.GetMethod("BuildRenderTree", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(component, [builder]);
-            var frames = builder.GetFrames();
-            for (var index = 0; index < frames.Count; index++)
-            {
-                if (frames.Array[index].FrameType != RenderTreeFrameType.Component || frames.Array[index].ComponentType != typeof(ItemSelect)) continue;
-                var parameters = new Dictionary<string, object?>();
-                for (var child = index + 1; child < frames.Count && frames.Array[child].FrameType == RenderTreeFrameType.Attribute; child++)
-                    parameters[frames.Array[child].AttributeName] = frames.Array[child].AttributeValue;
-                if (parameters.TryGetValue(attribute, out var candidate) && Convert.ToString(candidate, CultureInfo.InvariantCulture) == value) return parameters;
-            }
-            throw new InvalidOperationException("Item selection component not found.");
+            View = await _renderer.RenderAsync<T>(parameters);
+            return await View.Markup();
         }
-#pragma warning restore BL0006
-#pragma warning disable BL0006
-        public Task Event<T>(IComponent component, string attribute, string value, string eventName, T args) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            using var builder = new RenderTreeBuilder();
-            var type = component is ItemSelect ? typeof(ItemSelect) : component is TransferCraftingView ? typeof(TransferCraftingView)
-                : component is CraftingRecipeTree ? typeof(CraftingRecipeTree) : typeof(TransferCraftingTree);
-            type.GetMethod("BuildRenderTree", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(component, [builder]);
-            var frames = builder.GetFrames();
-            for (var index = 0; index < frames.Count; index++)
-            {
-                var match = frames.Array[index];
-                if (match.FrameType != RenderTreeFrameType.Attribute || match.AttributeName != attribute
-                    || Convert.ToString(match.AttributeValue, CultureInfo.InvariantCulture) != value) continue;
-                var element = index;
-                while (element >= 0 && frames.Array[element].FrameType != RenderTreeFrameType.Element) element--;
-                for (var eventIndex = element + 1; element >= 0 && eventIndex < frames.Count && frames.Array[eventIndex].FrameType == RenderTreeFrameType.Attribute; eventIndex++)
-                {
-                    var frame = frames.Array[eventIndex];
-                    if (frame.AttributeName != eventName) continue;
-                    if (frame.AttributeValue is EventCallback<T> typed) await typed.InvokeAsync(args);
-                    else if (frame.AttributeValue is EventCallback callback) await callback.InvokeAsync(args);
-                    else if (frame.AttributeValue is MulticastDelegate handler)
-                    { await new EventCallback((IHandleEvent)component, handler).InvokeAsync(args); }
-                    else throw new InvalidOperationException("Unexpected transfer callback.");
-                    return;
-                }
-            }
-            throw new InvalidOperationException("Transfer callback not found.");
-        });
-#pragma warning restore BL0006
         public async ValueTask DisposeAsync()
-        { await _renderer.DisposeAsync(); await _provider.DisposeAsync(); UiText.Language = _previous; }
+        { await _renderer.CloseAsync(); await _provider.DisposeAsync(); UiText.Language = _previous; }
     }
 }

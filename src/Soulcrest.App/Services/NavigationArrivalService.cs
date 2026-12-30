@@ -8,7 +8,7 @@ public sealed class NavigationArrivalService : IDisposable
     private readonly MapTrackingService _tracking;
     private readonly MapTargetsService _targets;
     private readonly SettingsService _settings;
-    private readonly object _gate = new();
+    internal readonly object _gate = new();
     private DateTimeOffset _lastPosition;
     private long _contextGeneration = -1;
     private long? _bindingGeneration;
@@ -21,7 +21,7 @@ public sealed class NavigationArrivalService : IDisposable
         _tracking = tracking; _targets = targets; _settings = settings;
         tracking.Changed += Check;
     }
-    private void Check()
+    internal void Check()
     {
         (PlayerPosition? Position, IReadOnlyList<string> Targets) candidate;
         lock (_gate) candidate = CheckCurrentPosition();

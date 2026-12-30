@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Reflection;
 using Soulcrest.App.Capture;
 using Xunit;
 
@@ -141,7 +140,7 @@ public sealed class CurrentGameWindowBoundsTests
     public async Task UnstartedServiceReadsNeitherPixelsNorCaptureLockOrThreadMetadata()
     {
         using var capture = new GameCaptureService();
-        var gate = typeof(GameCaptureService).GetField("_gate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(capture)!;
+        var gate = capture._gate;
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         var driver = Task.Run(() => { lock (gate) { entered.Set(); release.Wait(); } });

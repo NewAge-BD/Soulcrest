@@ -16,7 +16,7 @@ public sealed class AlertSoundPickerChannelTests
         var selections = new List<AlertSoundPicker.Selection>();
         var before = JsonSerializer.Serialize(fixture.Settings.Current);
         await fixture.RenderPicker(selections.Add, () => { previews++; return Task.FromResult(true); });
-        var html = await fixture.InvokePicker("Test");
+        var html = await fixture.View.Click(".alert-sound-test button");
         Assert.Equal(1, previews);
         Assert.Equal(0, fixture.SharedAudioCalls);
         Assert.Equal(0, fixture.DropAudioCalls);
@@ -31,7 +31,7 @@ public sealed class AlertSoundPickerChannelTests
     {
         await using var fixture = new LootAlertUiFixture();
         await fixture.RenderPicker(_ => { }, () => Task.FromResult(false), () => "Synthetic drop channel error");
-        var html = await fixture.InvokePicker("Test");
+        var html = await fixture.View.Click(".alert-sound-test button");
         Assert.Contains("Synthetic drop channel error", html);
         Assert.Contains("role=\"alert\"", html);
         Assert.Equal(0, fixture.SharedAudioCalls);
@@ -47,7 +47,7 @@ public sealed class AlertSoundPickerChannelTests
         var choices = new List<AlertSoundPicker.Selection>();
         await fixture.RenderPicker(choices.Add, () => Task.FromResult(true));
         fixture.Choice = new();
-        var html = await fixture.InvokePicker("Choose");
+        var html = await fixture.View.Click(".event-reminder-custom");
         Assert.Equal(1, fixture.PickerCalls);
         Assert.Empty(choices);
         Assert.Equal(libraryBefore, File.ReadAllBytes(fixture.AlertsFile));
@@ -64,9 +64,8 @@ public sealed class AlertSoundPickerChannelTests
         var choices = new List<AlertSoundPicker.Selection>();
         var previews = 0;
         await fixture.RenderPicker(choices.Add, () => { previews++; return Task.FromResult(true); }, disabled: true);
-        await fixture.InvokePicker("Select", new AlertSoundPicker.Selection("custom", fixture.SoundFile));
-        await fixture.InvokePicker("Choose");
-        await fixture.InvokePicker("Test");
+        foreach (var button in new[] { "[data-sound='off']", "[data-sound='standard']", ".event-reminder-custom", ".alert-sound-test button" })
+            Assert.True(await fixture.View.IsDisabled(button));
         Assert.Empty(choices);
         Assert.Equal(0, previews);
         Assert.Equal(0, fixture.PickerCalls);
@@ -79,7 +78,7 @@ public sealed class AlertSoundPickerChannelTests
     {
         await using var fixture = new LootAlertUiFixture();
         await fixture.RenderPicker(_ => { });
-        await fixture.InvokePicker("Test");
+        await fixture.View.Click(".alert-sound-test button");
         Assert.Equal(1, fixture.SharedAudioCalls);
         Assert.Equal(0, fixture.DropAudioCalls);
         Assert.Equal(0, fixture.PickerCalls);

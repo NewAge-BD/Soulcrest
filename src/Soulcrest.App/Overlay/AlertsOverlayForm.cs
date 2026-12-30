@@ -8,7 +8,7 @@ using Soulcrest.App.Services;
 namespace Soulcrest.App.Overlay;
 
 /// <summary>Native timer strip and shared safe window interaction for the separate reminder banners.</summary>
-public class AlertsOverlayForm : Form
+public class AlertsOverlayForm : InteractiveOverlayForm
 {
     internal const int PanelWidth = 340, HeaderHeight = 22, RowStride = 44, FooterHeight = 6, MaximumRows = 6;
     internal const int MinimumWidth = 240, MaximumWidth = 1000;
@@ -17,20 +17,14 @@ public class AlertsOverlayForm : Form
     private static readonly Color Border = Color.FromArgb(44, 59, 73);
     private static readonly Color Muted = Color.FromArgb(154, 173, 189);
     private readonly AlertsService _alerts;
-    private readonly SettingsService _settings;
     private readonly bool _notification;
     private readonly TimerIconCache _icons;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 500 };
-    private readonly OverlayLockButton _lockButton;
     private readonly ToolTip _tooltip = new() { InitialDelay = 300, ReshowDelay = 100, ShowAlways = true };
     private IReadOnlyList<AlertDisplayRow> _rows = [];
     private TimerStripLayout _stripLayout = TimerStripRenderer.Layout([]);
     private Point? _drag;
     private ResizeGesture? _resize;
-    private bool _manualInteraction, _altInteractionRequested, _blockAltUntilRelease;
-    private bool _locked = true, _inRecordings, _suppressed;
-    private bool _placementHidden, _foregroundSuppressed;
-    private bool PresentationHidden => _placementHidden || _foregroundSuppressed;
     private int _logicalWidth = PanelWidth;
     private double _renderScale = 1;
     private double _requestedScale = 1;
@@ -41,97 +35,18 @@ public class AlertsOverlayForm : Form
         : this(alerts, settings, notification: false, mapDataDirectory) { }
 
     protected AlertsOverlayForm(AlertsService alerts, SettingsService settings, bool notification, string? mapDataDirectory = null)
+        : base(settings, notification ? OverlayLockButtonStyle.Default : OverlayLockButtonStyle.TimerStrip)
     {
         _alerts = alerts;
-        _settings = settings;
         _notification = notification;
         _theme = OverlayThemeDefinition.Resolve(settings.Current.OverlayTheme);
         _icons = new TimerIconCache(notification ? null : mapDataDirectory ?? AppPaths.FindMapData());
         if (notification) _timer.Interval = 200;
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        TopMost = true;
-        StartPosition = FormStartPosition.Manual;
         BackColor = Surface;
         if (notification) Opacity = _theme.IsLegacy ? .95 : 1;
-        DoubleBuffered = true;
         AutoScaleMode = AutoScaleMode.None;
-        _lockButton = new OverlayLockButton(this, LockBounds,
-            notification ? OverlayLockButtonStyle.Default : OverlayLockButtonStyle.TimerStrip);
-        _lockButton.SetTheme(_theme);
-        _lockButton.Toggled += ToggleManualInteraction;
-        _lockButton.SetVisibleInRecordings(settings.Current.OverlaysInRecordings);
         _timer.Tick += (_, _) => RefreshPanel();
         _timer.Start();
-    }
-
-    public void SetSuppressed(bool suppressed)
-    {
-        // Notifications receive their own independently configured context policy from the host.
-        if (_suppressed == suppressed) return;
-        _suppressed = suppressed;
-        if (suppressed)
-        {
-            FinishGesture();
-            Capture = false;
-            Hide();
-            SetInteractionEnabled(false);
-        }
-        else RefreshPanel();
-    }
-
-    /// <summary>Hides live windows for placement without changing settings or executing pending actions.</summary>
-    public void SetPlacementHidden(bool hidden)
-    {
-        if (_placementHidden == hidden) return;
-        _placementHidden = hidden;
-        ApplyPresentationVisibility();
-    }
-
-    /// <summary>Temporarily hides presentation while retaining live content deadlines and user preferences.</summary>
-    public void SetForegroundSuppressed(bool suppressed)
-    {
-        if (_foregroundSuppressed == suppressed) return;
-        _foregroundSuppressed = suppressed;
-        ApplyPresentationVisibility();
-    }
-
-    private void ApplyPresentationVisibility()
-    {
-        if (PresentationHidden)
-        {
-            _drag = null;
-            _resize = null;
-            _tooltip.Hide(this);
-            _manualInteraction = false;
-            SetInteractionEnabled(false);
-            if (IsHandleCreated) Capture = false;
-            Hide();
-            _lockButton.Hide();
-        }
-        else
-        {
-            // A modifier held while leaving placement must be released before native input resumes.
-            _manualInteraction = false;
-            SetInteractionEnabled(false);
-            RefreshPanel();
-        }
-        _blockAltUntilRelease = true;
-    }
-
-    protected override void SetVisibleCore(bool value) => base.SetVisibleCore(value && !_suppressed && !PresentationHidden);
-    protected override bool ShowWithoutActivation => true;
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var cp = base.CreateParams;
-            cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TOOLWINDOW
-                | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOPMOST;
-            if (_locked) cp.ExStyle |= NativeMethods.WS_EX_TRANSPARENT;
-            else cp.ExStyle &= ~NativeMethods.WS_EX_TRANSPARENT;
-            return cp;
-        }
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -139,74 +54,9 @@ public class AlertsOverlayForm : Form
         base.OnHandleCreated(e);
         _presentedStrip = null;
         LayeredOverlayPresenter.Configure(this, !_notification || !_theme.IsLegacy, .95);
-        _inRecordings = _settings.Current.OverlaysInRecordings;
-        NativeMethods.SetCaptureVisibility(Handle, _inRecordings);
-        ApplyInteractionStyle();
     }
 
-    internal bool ManualInteractionEnabled => _manualInteraction;
     internal double OverlayScale => _renderScale;
-    internal void ToggleManualInteraction() => SetManualInteraction(_locked);
-    internal void ToggleManualInteractionFromHotkey() => SetManualInteraction(!_manualInteraction);
-
-    private void SetManualInteraction(bool enabled)
-    {
-        _manualInteraction = enabled && !PresentationHidden;
-        var alt = _altInteractionRequested || OverlayInteraction.IsAltHeld;
-        _blockAltUntilRelease = !enabled && alt;
-        SetInteractionEnabled(alt);
-    }
-
-    protected override void OnVisibleChanged(EventArgs e)
-    {
-        base.OnVisibleChanged(e);
-        if (Visible) return;
-        _manualInteraction = false;
-        _lockButton?.SetLocked(true);
-        SetInteractionEnabled(false);
-    }
-
-    private bool InteractionAllowed => !_suppressed && !PresentationHidden
-        && (_manualInteraction || (!_blockAltUntilRelease && OverlayInteraction.IsAltHeld));
-
-    public void SetInteractionEnabled(bool enabled)
-    {
-        _altInteractionRequested = enabled;
-        if (!enabled) _blockAltUntilRelease = false;
-        enabled = (_manualInteraction || (enabled && !_blockAltUntilRelease)) && !_suppressed && !PresentationHidden;
-        if (_lockButton is { } button && button.Locked != !enabled) button.SetLocked(!enabled);
-        if (_locked == !enabled)
-        {
-            // WinForms may capture a queued mouse-down before OnMouseDown rejects a relocked panel.
-            if (_locked && IsHandleCreated) Capture = false;
-            return;
-        }
-        _locked = !enabled;
-        if (_locked)
-        {
-            FinishGesture();
-            if (IsHandleCreated) Capture = false;
-        }
-        ApplyInteractionStyle();
-        Cursor = _locked ? Cursors.Default : Cursors.SizeAll;
-        RenderPanel();
-    }
-
-    private void ApplyInteractionStyle()
-    {
-        if (IsHandleCreated) NativeMethods.SetClickThrough(Handle, _locked);
-    }
-
-    protected override void WndProc(ref Message message)
-    {
-        if (message.Msg == NativeMethods.WM_MOUSEACTIVATE)
-        {
-            message.Result = NativeMethods.MA_NOACTIVATE;
-            return;
-        }
-        base.WndProc(ref message);
-    }
-
     protected override void OnSizeChanged(EventArgs e)
     {
         base.OnSizeChanged(e);
@@ -224,7 +74,7 @@ public class AlertsOverlayForm : Form
 
     internal void RefreshPanel()
     {
-        if (_suppressed || PresentationHidden || !IsHandleCreated || IsDisposed || SmokeTest.Enabled) return;
+        if (Hidden || !IsHandleCreated || IsDisposed || SmokeTest.Enabled) return;
         var settings = _settings.Current;
         if (_drag is null && _resize is null)
         {
@@ -235,9 +85,9 @@ public class AlertsOverlayForm : Form
                 LayeredOverlayPresenter.Configure(this, !_notification || !theme.IsLegacy, .95);
                 var oldRegion = Region; Region = null; oldRegion?.Dispose();
                 if (theme.IsLegacy && _notification) OnSizeChanged(EventArgs.Empty);
-                _lockButton.SetTheme(theme);
+                LockButton.SetTheme(theme);
                 NativeMethods.SetCaptureVisibility(Handle, settings.OverlaysInRecordings);
-                ApplyInteractionStyle();
+                NativeMethods.SetClickThrough(Handle, Locked);
             }
         }
         var now = _alerts.Now;
@@ -251,12 +101,7 @@ public class AlertsOverlayForm : Form
             Hide();
             return;
         }
-        if (_inRecordings != settings.OverlaysInRecordings)
-        {
-            _inRecordings = settings.OverlaysInRecordings;
-            NativeMethods.SetCaptureVisibility(Handle, _inRecordings);
-            _lockButton.SetVisibleInRecordings(_inRecordings);
-        }
+        ApplyRecordingVisibility();
         if (_drag is null && _resize is null)
         {
             _logicalWidth = Math.Clamp(_notification ? settings.AlertNotificationsWidth : settings.AlertsOverlayWidth,
@@ -268,7 +113,7 @@ public class AlertsOverlayForm : Form
         }
         RenderPanel();
         if (!Visible) Show();
-        _lockButton.RefreshTarget();
+        LockButton.RefreshTarget();
     }
 
     internal static bool PanelVisible(AppSettings settings, int rows) => settings.AlertsOverlayEnabled && rows > 0;
@@ -301,7 +146,7 @@ public class AlertsOverlayForm : Form
             var strip = FitStripBounds(available, location, _stripLayout.Size, _requestedScale);
             _renderScale = Math.Min(strip.Width / (double)_stripLayout.Size.Width, strip.Height / (double)_stripLayout.Size.Height);
             Bounds = strip;
-            _lockButton.RefreshTarget();
+            LockButton.RefreshTarget();
             return;
         }
         var height = LogicalHeight(_rows.Count, _theme);
@@ -309,7 +154,7 @@ public class AlertsOverlayForm : Form
         _requestedScale = double.IsFinite(scale) ? Math.Clamp(scale, .6, 2) : 1;
         _renderScale = Math.Min(fitted.Width / (double)width, fitted.Height / (double)height);
         Bounds = fitted;
-        _lockButton.RefreshTarget();
+        LockButton.RefreshTarget();
     }
 
     internal static Rectangle StripArea(Rectangle area, double scale) => new(area.Left, area.Top,
@@ -333,7 +178,7 @@ public class AlertsOverlayForm : Form
     internal int StripPresentationCount { get; private set; }
     private void RenderPanel()
     {
-        if (PresentationHidden) return;
+        if (Hidden) return;
         if (_notification)
         {
             if (_theme.IsLegacy) { Invalidate(); return; }
@@ -343,7 +188,7 @@ public class AlertsOverlayForm : Form
             {
                 graphics.Clear(Color.Transparent);
                 graphics.ScaleTransform((float)_renderScale, (float)_renderScale);
-                PaintNotifications(graphics, _rows, _alerts.Now, _locked, _logicalWidth, _theme);
+                PaintNotifications(graphics, _rows, _alerts.Now, Locked, _logicalWidth, _theme);
             }
             LayeredOverlayPresenter.Present(this, bitmap);
             return;
@@ -353,7 +198,7 @@ public class AlertsOverlayForm : Form
         var seconds = _settings.Current.TimerOverlayShowSeconds;
         var countdowns = string.Join('|', _stripLayout.Cells.Select(cell => TimerOverlayPresentation.Countdown(cell.Row, now, seconds)));
         if (_presentedStrip is { } shown && shown.Handle == Handle && shown.Bounds == Bounds && shown.Scale == _renderScale && shown.Theme == _theme
-            && shown.Locked == _locked && shown.Countdowns == countdowns && shown.Layout.Size == _stripLayout.Size
+            && shown.Locked == Locked && shown.Countdowns == countdowns && shown.Layout.Size == _stripLayout.Size
             && shown.Layout.Cells.SequenceEqual(_stripLayout.Cells)) return;
         _presentedStrip = null;
         var header = new NativeMethods.BitmapInfoHeader
@@ -368,7 +213,7 @@ public class AlertsOverlayForm : Form
                 graphics.Clear(Color.Transparent);
                 graphics.ScaleTransform((float)_renderScale, (float)_renderScale);
                 TimerStripRenderer.Paint(graphics, _stripLayout, now,
-                    seconds, _locked, _icons.Load, _theme);
+                    seconds, Locked, _icons.Load, _theme);
             }
             var screen = NativeMethods.GetDC(0);
             var memory = NativeMethods.CreateCompatibleDC(screen);
@@ -382,7 +227,7 @@ public class AlertsOverlayForm : Form
                 { BlendOp = NativeMethods.AC_SRC_OVER, SourceConstantAlpha = 255, AlphaFormat = NativeMethods.AC_SRC_ALPHA };
                 if (!NativeMethods.UpdateLayeredWindow(Handle, screen, ref target, ref size, memory, ref source, 0, ref blend, NativeMethods.ULW_ALPHA))
                     Trace.TraceWarning("Timer strip presentation failed (Win32 {0}).", Marshal.GetLastWin32Error());
-                else { _presentedStrip = (Handle, Bounds, _renderScale, _theme, _locked, countdowns, _stripLayout); StripPresentationCount++; }
+                else { _presentedStrip = (Handle, Bounds, _renderScale, _theme, Locked, countdowns, _stripLayout); StripPresentationCount++; }
             }
             finally
             {
@@ -394,7 +239,7 @@ public class AlertsOverlayForm : Form
         finally { NativeMethods.DeleteObject(dib); }
     }
 
-    private Rectangle LockBounds()
+    private protected override Rectangle LockBounds()
     {
         var size = Math.Max(10, (int)Math.Round(18 * _renderScale));
         var inset = Math.Max(1, (int)Math.Round(3 * _renderScale));
@@ -418,7 +263,7 @@ public class AlertsOverlayForm : Form
     {
         if (!_notification || !_theme.IsLegacy) return;
         e.Graphics.ScaleTransform((float)_renderScale, (float)_renderScale);
-        PaintNotifications(e.Graphics, _rows, _alerts.Now, _locked, _logicalWidth);
+        PaintNotifications(e.Graphics, _rows, _alerts.Now, Locked, _logicalWidth);
     }
 
     internal static void PaintNotifications(Graphics g, IReadOnlyList<AlertDisplayRow> rows, DateTimeOffset now,
@@ -581,10 +426,10 @@ public class AlertsOverlayForm : Form
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (!InteractionAllowed) { SetInteractionEnabled(OverlayInteraction.IsAltHeld); return; }
-        if (_locked || e.Button != MouseButtons.Left)
+        if (!AcceptsMouse()) return;
+        if (Locked || e.Button != MouseButtons.Left)
         {
-            if (_locked) Capture = false;
+            if (Locked) Capture = false;
             return;
         }
         if (IsResizePoint(e.Location)) _resize = new ResizeGesture(PointToScreen(e.Location), Size, _requestedScale);
@@ -595,7 +440,7 @@ public class AlertsOverlayForm : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (!InteractionAllowed) { SetInteractionEnabled(OverlayInteraction.IsAltHeld); return; }
+        if (!AcceptsMouse()) return;
         if (_drag is { } from) Location = new Point(Location.X + e.X - from.X, Location.Y + e.Y - from.Y);
         else if (_resize is { } resize)
         {
@@ -617,7 +462,7 @@ public class AlertsOverlayForm : Form
             var hit = _notification
                 ? e.Y / _renderScale >= (_theme.IsLegacy ? HeaderHeight : 24) && rowIndex >= 0 && rowIndex < Math.Min(_rows.Count, MaximumRows) ? _rows[rowIndex] : null
                 : _stripLayout.Cells.FirstOrDefault(cell => cell.Bounds.Contains((int)(e.X / _renderScale), (int)(e.Y / _renderScale)))?.Row;
-            var text = hit is not null ? RowTooltip(hit, _alerts.Now) : BossOverlayForm.HotkeyHint(_locked);
+            var text = hit is not null ? RowTooltip(hit, _alerts.Now) : BossOverlayForm.HotkeyHint(Locked);
             if (text != _tooltipText) { _tooltipText = text; _tooltip.SetToolTip(this, text); }
         }
     }
@@ -630,17 +475,11 @@ public class AlertsOverlayForm : Form
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
-        if (!InteractionAllowed) { SetInteractionEnabled(OverlayInteraction.IsAltHeld); return; }
+        if (!AcceptsMouse()) return;
         FinishGesture();
     }
 
-    protected override void OnMouseCaptureChanged(EventArgs e)
-    {
-        base.OnMouseCaptureChanged(e);
-        if (!Capture) FinishGesture();
-    }
-
-    private void FinishGesture()
+    private protected override void FinishGesture()
     {
         if (_drag is null && _resize is null) return;
         var resized = _resize is not null;
@@ -673,13 +512,20 @@ public class AlertsOverlayForm : Form
     {
         if (disposing)
         {
-            _lockButton.Toggled -= ToggleManualInteraction;
-            _lockButton.Dispose();
             _tooltip.Dispose();
             _icons.Dispose();
             _timer.Stop();
             _timer.Dispose();
         }
         base.Dispose(disposing);
+    }
+
+    internal override void RefreshOverlay() => RefreshPanel();
+    private protected override void RedrawOverlay() => RenderPanel();
+    private protected override void CancelGesture()
+    {
+        _drag = null;
+        _resize = null;
+        _tooltip.Hide(this);
     }
 }

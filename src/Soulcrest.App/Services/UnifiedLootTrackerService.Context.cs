@@ -87,7 +87,7 @@ public sealed partial class UnifiedLootTrackerService
             || !QualifiedWorld(observation.World, observation.Own, observation.At)
             || _durable is not { } durable || durable.Id != active.Id || observation.Own is null
             || !QualifiedDaily(_daily, observation.Own, observation.At)
-            || _daily.Total is not { } total || total < Overlay.LootOverlaySnapshot.DailyLimit) return;
+            || _daily.Total is not { } total || total < LootTrackerDailyKinaPresentation.DailyLimit) return;
         // A pure cap fact must not commit provisional walking or advance the activity clock.
         var marked = durable with { Mode = LootTrackerSessionMode.LimitedKina };
         _store.Append(marked); _durable = marked;

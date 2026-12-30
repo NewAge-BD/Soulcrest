@@ -7,7 +7,7 @@ using Soulcrest.Core.Network;
 
 namespace Soulcrest.App.Overlay;
 
-internal sealed class ArcanaOverlayForm : Form
+internal sealed class ArcanaOverlayForm : OverlayForm, IOverlayWindow
 {
     private readonly GameCaptureService _capture;
     private readonly NetworkLootService _network;
@@ -32,17 +32,13 @@ internal sealed class ArcanaOverlayForm : Form
         _draft = draft;
         _settings = settings;
         _profile = profile;
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        TopMost = true;
-        StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.None;
         _timer.Tick += Tick;
     }
 
-    internal void Start() => _timer.Start();
-    internal void SetPlacementHidden(bool hidden) { _placing = hidden; if (hidden) Clear(); }
-    internal void SetForegroundSuppressed(bool suppressed) { _suppressed = suppressed; if (suppressed) Clear(); }
+    public void Start() => _timer.Start();
+    public void SetPlacementHidden(bool hidden) { _placing = hidden; if (hidden) Clear(); }
+    public void SetForegroundSuppressed(bool suppressed) { _suppressed = suppressed; if (suppressed) Clear(); }
 
     private void Clear()
     {
@@ -169,18 +165,6 @@ internal sealed class ArcanaOverlayForm : Form
             _busy = false;
             if (!IsDisposed) _timer.Interval = _previous != null ||
                 (_current != null && !_finished && _draft.OverlayEnabled) ? 160 : 600;
-        }
-    }
-
-    protected override bool ShowWithoutActivation => true;
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var parameters = base.CreateParams;
-            parameters.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_NOACTIVATE
-                | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_TOPMOST | NativeMethods.WS_EX_TRANSPARENT;
-            return parameters;
         }
     }
 

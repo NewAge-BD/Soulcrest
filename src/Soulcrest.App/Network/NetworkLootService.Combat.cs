@@ -45,6 +45,8 @@ public sealed partial class NetworkLootService
         NetworkCharacterCombatSnapshot Combat, DateTimeOffset? Prepared = null)
     {
         internal NetworkCombatDomain<CharacterPantheonState> Pantheon { get; init; } = NetworkCombatDomain<CharacterPantheonState>.Unknown;
+        internal (CurrencyInventoryList List, DateTimeOffset? At)? Wallets { get; init; }
+        internal bool InventorySeen { get; init; }
     }
     private LoginLists? _loginLists;
     // 3656 names no owner. A login sends the first one 30-100 ms before its entry prefix or lists (own recordings,
@@ -91,7 +93,7 @@ public sealed partial class NetworkLootService
         if (!softEntry) _gearCarry = null;
         else if (_combatSnapshot.Character?.Identity is { } identity)
             _gearCarry = at is { } left && _identityStream is { } stream && !HoldsGear(_loginLists?.Combat)
-                ? new(stream, identity.CharacterId, identity.ServerId, _generation, left, _combatSnapshot.Equipment, _combatSnapshot.ArcanaPresets,
+                ? new(stream, identity.CharacterId, identity.ServerId, Capture.Generation, left, _combatSnapshot.Equipment, _combatSnapshot.ArcanaPresets,
                     _combatSnapshot.DaevanionBoards) : null;
     }
 
@@ -118,7 +120,7 @@ public sealed partial class NetworkLootService
     {
         var carry = _gearCarry;
         _gearCarry = null;
-        if (carry is null || HoldsGear(pending) || carry.Stream != _identityStream || carry.Capture != _generation
+        if (carry is null || HoldsGear(pending) || carry.Stream != _identityStream || carry.Capture != Capture.Generation
             || carry.CharacterId != own.Identity.CharacterId || carry.ServerId != own.Identity.ServerId
             || own.ObservedAt is not { } entered || entered < carry.At || entered - carry.At > EntryCandidateLifetime) return snapshot;
         return snapshot with
@@ -150,6 +152,19 @@ public sealed partial class NetworkLootService
             && at >= current.Last && at - current.Last <= LoginListGap
                 ? current : new LoginLists(stream, at, at, NetworkCharacterCombatSnapshot.Empty);
         _loginLists = held with { Last = at, Combat = ApplyCombatMessage(held.Combat, null, opcode, message, at, ++_progressSequence) };
+        // Two inventory lists in one login leave the balance open, like within an entry transaction.
+        if (opcode == 0x5611)
+            _loginLists = _loginLists with { InventorySeen = true,
+                Wallets = !held.InventorySeen && CurrencyInventoryMessage.TryParseList(message) is { } list ? (list, at) : null };
+    }
+
+    /// <summary>A balance that changes before its owner is confirmed is no longer a comparison base.</summary>
+    private void ObserveHeldWallets(string stream, ushort opcode, byte[] message)
+    {
+        if (opcode != 0x561B || _loginLists is not { Wallets: not null } held || held.Stream != stream) return;
+        if (CurrencyInventoryMessage.TryParseChanges(message) is not { } changes || changes.Items.Count != 0
+            || changes.AllChanges.Any(change => change.Item.ItemId == AbyssPointItemId))
+            _loginLists = held with { Wallets = null };
     }
 
     /// <summary>Absolute changes after a held list refine that list, never the previous character.</summary>
@@ -182,7 +197,7 @@ public sealed partial class NetworkLootService
         var preserveTitleOwnership = softEntry && entry is { } target && at is { } entered
             && _titleOwnershipCharacter is { } owner && owner.CharacterId == target.CharacterId
             && (target.ServerId is null || target.ServerId == owner.ServerId)
-            && _titleOwnershipStream == target.Stream && _titleOwnershipCaptureGeneration == _generation
+            && _titleOwnershipStream == target.Stream && _titleOwnershipCaptureGeneration == Capture.Generation
             && _titleOwnershipWitness is { IsFresh: true, ObservedAt: { } observed } && entered >= observed
             && (_titleOwnershipTransitionStartedAt is not { } started
                 || entered >= started && entered - started <= EntryCandidateLifetime);
@@ -222,7 +237,7 @@ public sealed partial class NetworkLootService
         var snapshot = same ? _combatSnapshot : NetworkCharacterCombatSnapshot.Empty;
         if (same && _titleOwnershipWitness is { } witness && _titleOwnershipCharacter is { } owner
             && owner.CharacterId == own.Identity.CharacterId && owner.ServerId == own.Identity.ServerId
-            && _titleOwnershipStream == _identityStream && _titleOwnershipCaptureGeneration == _generation)
+            && _titleOwnershipStream == _identityStream && _titleOwnershipCaptureGeneration == Capture.Generation)
             snapshot = snapshot with { TitleOwnership = witness };
         else ForgetTitleOwnershipWitness();
         _combatLastCharacter = (own.Identity.CharacterId, own.Identity.ServerId);
@@ -307,7 +322,7 @@ public sealed partial class NetworkLootService
             _titleOwnershipStream = stream;
             _titleOwnershipCharacter = (own.Identity.CharacterId, own.Identity.ServerId);
             _titleOwnershipWitness = current;
-            _titleOwnershipCaptureGeneration = _generation;
+            _titleOwnershipCaptureGeneration = Capture.Generation;
         }
         else ForgetTitleOwnershipWitness();
     }

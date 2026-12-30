@@ -1,11 +1,9 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Net;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -36,14 +34,13 @@ public sealed class CraftingDependencyMapViewTests
         var batches = new List<ImmutableArray<CraftingSourceSelection>>();
         var singles = 0;
         await using var fixture = new Fixture("de");
-        var captured = await fixture.Capture(new()
-        {
-            [nameof(MapView.Catalog)] = catalog, [nameof(MapView.State)] = SharedState(catalog, 0),
-            [nameof(MapView.SourcesChanged)] = EventCallback.Factory.Create<ImmutableArray<CraftingSourceSelection>>(this, value => batches.Add(value)),
-            [nameof(MapView.SourceChanged)] = EventCallback.Factory.Create<CraftingSourceSelection>(this, _ => singles++)
-        });
-        await fixture.Invoke(captured.Component, "ToggleAll");
-        await fixture.Invoke(captured.Component, "ChangeBatch", true);
+        await using var renderer = fixture.Interactive();
+        var view = await renderer.RenderAsync<MapView>(
+            (nameof(MapView.Catalog), catalog), (nameof(MapView.State), SharedState(catalog, 0)),
+            (nameof(MapView.SourcesChanged), EventCallback.Factory.Create<ImmutableArray<CraftingSourceSelection>>(this, value => batches.Add(value))),
+            (nameof(MapView.SourceChanged), EventCallback.Factory.Create<CraftingSourceSelection>(this, _ => singles++)));
+        await view.Click("[data-crafting-map-select-all]");
+        await view.Click("[data-crafting-map-bulk-craft]");
         Assert.Equal(new[] { new CraftingSourceSelection(IntermediateItemId, 200), new CraftingSourceSelection(SharedItemId, 300) },
             Assert.Single(batches).OrderBy(row => row.ItemId).ToArray());
         Assert.Equal(0, singles);
@@ -59,13 +56,11 @@ public sealed class CraftingDependencyMapViewTests
             RecipeChoices = ImmutableDictionary<int, int>.Empty, Result = null };
         var callbacks = 0;
         await using var fixture = new Fixture("de");
-        var captured = await fixture.Capture(new()
-        {
-            [nameof(MapView.Catalog)] = catalog, [nameof(MapView.State)] = state,
-            [nameof(MapView.SourceChanged)] = EventCallback.Factory.Create<CraftingSourceSelection>(this, _ => callbacks++)
-        });
-        await fixture.Invoke(captured.Component, "Craft", IntermediateItemId);
-        var html = WebUtility.HtmlDecode(await fixture.Html(captured.Output));
+        await using var renderer = fixture.Interactive();
+        var view = await renderer.RenderAsync<MapView>(
+            (nameof(MapView.Catalog), catalog), (nameof(MapView.State), state),
+            (nameof(MapView.SourceChanged), EventCallback.Factory.Create<CraftingSourceSelection>(this, _ => callbacks++)));
+        var html = await view.Click("[data-crafting-map-craft='" + IntermediateItemId + "']");
         Assert.Equal(0, callbacks);
         Assert.Contains("data-crafting-map-producer=\"" + IntermediateItemId + "\"", html);
         Assert.Contains(UiText.T("Wähle zuerst den genauen Herstellungsweg für dieses Teil aus."), html);
@@ -310,13 +305,6 @@ public sealed class CraftingDependencyMapViewTests
     private static ImmutableDictionary<string, int> Levels { get; } = CraftingCatalog.Professions
         .ToImmutableDictionary(profession => profession, _ => 100);
 
-    public sealed class CaptureMap : MapView
-    {
-        [Parameter] public Action<CaptureMap>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-        public void Refresh() => StateHasChanged();
-    }
-
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly string _previous;
@@ -331,20 +319,7 @@ public sealed class CraftingDependencyMapViewTests
         }
         public Task<string> RenderMap(CraftingCatalog catalog, CraftingCalculatorSnapshot state) => Render<Soulcrest.App.Components.CraftingDependencyMap>(catalog, state);
         public Task<string> RenderView(CraftingCatalog catalog, CraftingCalculatorSnapshot state) => Render<CraftingCalculatorView>(catalog, state);
-        public Task<(CaptureMap Component, HtmlRootComponent Output)> Capture(Dictionary<string, object?> parameters) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            CaptureMap? component = null;
-            parameters[nameof(CaptureMap.Captured)] = (Action<CaptureMap>)(value => component = value);
-            var output = await _renderer.RenderComponentAsync<CaptureMap>(ParameterView.FromDictionary(parameters));
-            return (component!, output);
-        });
-        public Task Invoke(CaptureMap component, string method, params object?[] args) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            var result = typeof(MapView).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(component, args);
-            if (result is Task task) await task;
-            component.Refresh();
-        });
-        public Task<string> Html(HtmlRootComponent output) => _renderer.Dispatcher.InvokeAsync(output.ToHtmlString);
+        public ViewRenderer Interactive() => new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         private Task<string> Render<T>(CraftingCatalog catalog, CraftingCalculatorSnapshot state) where T : IComponent =>
             _renderer.Dispatcher.InvokeAsync(async () =>
                 (await _renderer.RenderComponentAsync<T>(ParameterView.FromDictionary(new Dictionary<string, object?>

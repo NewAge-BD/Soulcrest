@@ -133,10 +133,9 @@ public sealed class AbyssRankNetworkIntegrationTests
         Assert.Equal(walletAt, f.Network.AbyssSnapshot.AbyssPointBalanceObservedAt);
         Assert.Equal(rankAt, f.Tracker.ProgressSnapshot.RankPointsObservedAt);
         Assert.Equal(new SavedAbyssValue(717_427, farmAt), f.Progress.Read(Fixture.Profile)!.FarmedAbyssPoints);
-        var overlay = UnifiedLootOverlaySource.Project(f.Loot.OverlayState, f.Tracker.ProgressSnapshot, new AppSettings());
-        Assert.Equal(717_427, overlay.FarmedAbyssPoints);
-        Assert.True(overlay.AbyssFarmConfirmed);
-        Assert.Equal(5, overlay.SessionAbyssPoints);
+        Assert.True(f.Tracker.ProgressSnapshot.FarmedAbyssPointsConfirmed);
+        var overlay = OverlayEditorPresentation.Project(f.Loot.OverlayState, null, null, f.Clock.GetUtcNow(), TimeZoneInfo.Utc, "en");
+        Assert.Equal("5", overlay.Metrics["abyss-points"].Value);
 
         await f.Loot.DeleteSessionAsync(session.Id);
         Assert.Empty(f.Loot.Snapshot.Sessions);
@@ -219,11 +218,11 @@ public sealed class AbyssRankNetworkIntegrationTests
         Assert.Equal(717_427, f.Tracker.ProgressSnapshot.FarmedAbyssPoints);
         Assert.True(f.Network.AbyssSnapshot.KinaGainsQualified);
         Assert.Equal(kinaAt, f.Network.AbyssSnapshot.KinaGainsObservedAt);
-        var overlay = UnifiedLootOverlaySource.Project(f.Loot.OverlayState, f.Tracker.ProgressSnapshot, new AppSettings());
+        var overlay = OverlayEditorPresentation.Project(f.Loot.OverlayState, null, null, f.Clock.GetUtcNow(), TimeZoneInfo.Utc, "en");
         // A proven older Unbound receipt stays Unbound; the current Bound display must not relabel it.
-        Assert.False(overlay.SessionKinaKnown);
-        Assert.Equal(0, overlay.SessionKina);
-        Assert.Null(overlay.SessionKinaPerHour);
+        Assert.Equal("99", overlay.Metrics["dropped-kina"].Value);
+        Assert.Equal("—", overlay.Metrics["bound-kina"].Value);
+        Assert.Equal("—", overlay.Metrics["bound-kina-hour"].Value);
     }
 
     [Fact]
@@ -598,9 +597,6 @@ public sealed class AbyssRankNetworkIntegrationTests
         Assert.Equal(900_000, f.Tracker.ProgressSnapshot.RankPoints);
 
         var expectedHourlyRate = 48 / session.Elapsed.TotalHours;
-        var native = UnifiedLootOverlaySource.Project(f.Loot.OverlayState, f.Tracker.ProgressSnapshot, new AppSettings());
-        Assert.Equal(48, native.SessionAbyssPoints);
-        Assert.Equal(expectedHourlyRate, native.SessionAbyssPointsRate);
         var widgets = OverlayEditorPresentation.Project(f.Loot.OverlayState, null, null,
             f.Clock.GetUtcNow(), TimeZoneInfo.Utc, "en");
         Assert.True(widgets.SessionActive);
@@ -732,11 +728,10 @@ public sealed class AbyssRankNetworkIntegrationTests
                     "mapIds": [23], "category": "Abyss", "instanceLayer": false, "sourceRefs": ["synthetic"] }] }
                 """);
             Network = new(new ProgressService(Path.Combine(_root, "pets.json"), new PetCatalog([])), worldContext: new(catalog));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             if (seedTransport)
             {
-                var streams = (Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)>)
-                    typeof(NetworkLootService).GetField("_streams", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Network)!;
+                var streams = Network.Capture._streams;
                 streams[Connection] = (new TcpReassembler(), new GameMessageStream(requireVerifiedSync: true));
             }
             var settings = new SettingsService();

@@ -36,7 +36,7 @@ public sealed class NetworkPetContinuityTests
                 new("cave", "altgard", "dungeon", 0, "Synthetic Cave", null, QuestId: 2810034),
                 new("pillar", "altgard", "kibelisk", 1, "Synthetic Pillar", null, TeleportId: 1052020)]);
             Network = new(Progress, Exploration);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             Network.SoulGained += Gains.Add;
         }
         internal void Send(byte[] message, int second, string stream = Game) => Network.ProcessProgressMessage(stream, message, At.AddSeconds(second));
@@ -202,7 +202,7 @@ public sealed class NetworkPetContinuityTests
             case "pet-stream": f.Network.ProcessProgressGap(Game); break;
             case "additional-pet-stream": f.Network.ProcessProgressGap("additional-native-owned-stream"); break;
             case "global-gap": f.Network.ProcessProgressGap("*"); break;
-            case "close": typeof(NetworkLootService).GetMethod("CloseDevice", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(f.Network, null); break;
+            case "close": f.Network.Capture.CloseDevice(); break;
             case "stop": f.Network.Stop(); break;
             default: f.Network.ResetProgressContext(); break;
         }
@@ -466,7 +466,7 @@ public sealed class NetworkPetContinuityTests
             case "gap": f.Network.ProcessProgressGap(Game); break;
             case "manual": f.Network.ResetProgressContext(); break;
             case "stop": f.Network.Stop(); break;
-            case "close": typeof(NetworkLootService).GetMethod("CloseDevice", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(f.Network, null); break;
+            case "close": f.Network.Capture.CloseDevice(); break;
         }
         Assert.True(fired);
         Assert.False(f.Network.ProgressDiagnostics.IdentityBound);

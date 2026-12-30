@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using System.Reflection;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Services;
 using Xunit;
@@ -30,7 +29,7 @@ public sealed class CaptureDiagnosticsTests
     public async Task DiagnosticsRemainReadableWhileCaptureLockIsHeld()
     {
         using var capture = new GameCaptureService();
-        var gate = typeof(GameCaptureService).GetField("_gate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(capture)!;
+        var gate = capture._gate;
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         var blockedDriver = Task.Run(() => { lock (gate) { entered.Set(); release.Wait(); } });
@@ -64,7 +63,7 @@ public sealed class CaptureDiagnosticsTests
     public async Task DisposeDoesNotWaitForeverForBlockedCapture()
     {
         var capture = new GameCaptureService();
-        var gate = typeof(GameCaptureService).GetField("_gate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(capture)!;
+        var gate = capture._gate;
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         var driver = Task.Run(() => { lock (gate) { entered.Set(); release.Wait(); } });

@@ -99,18 +99,50 @@ public sealed class NetworkAbyssPointSourceTests
     }
 
     [Fact]
-    public void KnownLoginWalletAcceptsTheSameAbsoluteVariantWithoutCountingItsDifference()
+    public void TheFirstGainAfterALoginCountsAgainstTheListedBalance()
     {
         using var f = new Fixture();
         f.Send(Packet(0x3620, w => { w.U16(0); w.V(Identity.EntityKey); w.Z(4); w.I64(Identity.CharacterId); }), At.AddSeconds(-3));
-        f.Send(Packet(0x5611, w => { w.U16(528); w.V(1); w.Item(new Change(47_690)); w.Z(6); }), At.AddSeconds(-2));
-        f.Send(Packet(0x3621, w => w.Z(46)), At.AddSeconds(-1)); f.Own();
-        Assert.Equal(47_690, f.Network.AbyssSnapshot.AbyssPointBalance);
+        f.Send(List(47_690), At.AddSeconds(-2)); f.Send(Prepare(), At.AddSeconds(-1)); f.Own();
+        Assert.Equal(47_690, f.Network.AbyssSnapshot.AbyssPointBalance); Assert.Empty(f.Gains);
         f.Send(Changes(new Change(47_702)), At.AddSeconds(1));
-        Assert.Equal(47_702, f.Network.AbyssSnapshot.AbyssPointBalance); AssertNoApIncome(f);
         f.Send(Changes(new Change(47_707)), At.AddSeconds(2));
-        Assert.Equal(5, Assert.Single(f.Gains).Amount); AssertNoFarmInference(f);
+        Assert.Equal(new long[] { 12, 5 }, f.Gains.Select(gain => gain.Amount)); AssertNoFarmInference(f);
     }
+
+    /// <summary>Observed 2026-12-30: entering the Abyss closes the connection; the next one sends the list without an entry prefix.</summary>
+    [Fact]
+    public void EnteringOverANewConnectionCountsEveryPointFromTheFirstGainOn()
+    {
+        using var f = new Fixture(); f.Own(); f.Send(Changes(new Change(75_684, Key: 5)), At.AddSeconds(1));
+        f.Network.ProcessProgressGap(OwnStream, "tcp-finished", At.AddSeconds(2));
+        f.Send(List(75_684), At.AddSeconds(5)); f.Send(Prepare(), At.AddSeconds(6)); f.Own(seconds: 10);
+        Assert.Equal(75_684, f.Network.AbyssSnapshot.AbyssPointBalance);
+        Assert.Equal(At.AddSeconds(5), f.Network.AbyssSnapshot.AbyssPointBalanceObservedAt); Assert.Empty(f.Gains);
+        f.Send(Changes(new Change(75_704)), At.AddSeconds(30));
+        f.Send(Changes(new Change(75_732)), At.AddSeconds(31));
+        Assert.Equal(75_732 - 75_684, f.Gains.Sum(gain => gain.Amount)); Assert.Equal(20, f.Gains[0].Amount);
+    }
+
+    [Theory]
+    [InlineData("second-list")] [InlineData("changed-before-own")] [InlineData("unreadable-change")]
+    [InlineData("no-prepare")] [InlineData("gap")]
+    public void AnUncertainLoginBalanceIsNeverUsedAsIncomeBase(string variant)
+    {
+        using var f = new Fixture();
+        f.Send(List(100), At.AddSeconds(-5));
+        if (variant == "second-list") f.Send(List(100), At.AddSeconds(-4));
+        if (variant == "changed-before-own") f.Send(Changes(new Change(105)), At.AddSeconds(-4));
+        if (variant == "unreadable-change") f.Send([0x1B, 0x56], At.AddSeconds(-4));
+        if (variant == "gap") f.Network.ProcessProgressGap(OwnStream, capturedAtUtc: At.AddSeconds(-4));
+        if (variant != "no-prepare") f.Send(Prepare(), At.AddSeconds(-3));
+        f.Own(); f.Send(Changes(new Change(112)), At.AddSeconds(1));
+        Assert.Equal(112, f.Network.AbyssSnapshot.AbyssPointBalance); Assert.Empty(f.Gains);
+        f.Send(Changes(new Change(113)), At.AddSeconds(2)); Assert.Equal(1, Assert.Single(f.Gains).Amount);
+    }
+
+    private static byte[] List(long points) => Packet(0x5611, w => { w.U16(528); w.V(1); w.Item(new Change(points)); w.Z(6); });
+    private static byte[] Prepare() => Packet(0x3621, w => w.Z(46));
 
     [Fact]
     public void PreOwnAndForeignRecordsCannotAuthorizeOrInvalidateTheOwnWallet()
@@ -381,9 +413,8 @@ public sealed class NetworkAbyssPointSourceTests
         internal Fixture()
         {
             Directory.CreateDirectory(_root); Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
-            var streams = (Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)>)typeof(NetworkLootService)
-                .GetField("_streams", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Network)!;
+            Network.Running = true;
+            var streams = Network.Capture._streams;
             streams[Connection] = (new TcpReassembler(), new GameMessageStream(requireVerifiedSync: true));
             Network.AbyssPointsGained += gain => { ApGains++; Gains.Add(gain); };
         }

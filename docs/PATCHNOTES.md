@@ -2,6 +2,20 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.26.1 – 2026-12-30
+
+- **Neu:** Die Karte der Mittleren Ebene von Reshanta zeigt jetzt 100 Spuren des Gebieters und 9 Drachenwinde.
+- **Neu:** Zehn neue Titel, die Outland-Erfolge und die drei Gemälde Scharfrichter Dhramos, Verräter Ducal und Verwüster Maraka
+  sind enthalten.
+- **Verbessert:** Die Beute der fünf Bosse auf der Mittleren Ebene, Texte von Skills und Erfolgen sowie neue Items sind auf dem aktuellen Spielstand.
+- **Behoben:** Auf der Karte des Äußeren Reshanta fehlten die meisten Pets. Jetzt sind es 12 statt 4.
+- **Behoben:** Im Abyss fehlten in der Session teils die ersten Abyss-Punkte und das erste Kina nach dem Betreten.
+- **Behoben:** Achievement- und Genus-Insight-Overlay sprangen an ihren alten Platz zurück, wenn sich beim Verschieben ein
+  Spielmenü öffnete.
+- **Behoben:** Eine früher aktivierte Daevanion-Route aus dem alten Rechner ließ sich nicht mehr ausschalten. Im Spiel
+  erscheint jetzt nur noch die Route aus „Im Spiel verteilen“.
+- **Verbessert:** Soulcrest ist intern aufgeräumt. Nicht mehr genutzte Teile sind entfernt.
+
 ## 0.26.0 – 2026-12-30
 
 - **Neu:** Live Gear. Der Skill Planner rechnet auf Wunsch mit deiner ausgerüsteten Ausrüstung und deinen eigenen

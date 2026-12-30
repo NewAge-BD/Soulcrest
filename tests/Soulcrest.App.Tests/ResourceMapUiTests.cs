@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Net;
-using System.Reflection;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,15 +40,12 @@ public sealed class ResourceMapUiTests
     {
         await using var fixture = new Fixture();
         var state = new CraftingCalculatorSnapshot { TargetAttempts = 17, OwnedItems = ImmutableDictionary<int, long>.Empty.Add(7, 4) };
-        CaptureCard? card = null;
-        await fixture.Render<CaptureCard>(new()
+        await fixture.Click<CraftingDependencyCard>("[data-show-resource-map='7']", new()
         {
-            [nameof(CaptureCard.Captured)] = (Action<CaptureCard>)(value => card = value),
             [nameof(CraftingDependencyCard.Catalog)] = Catalog,
             [nameof(CraftingDependencyCard.State)] = state,
             [nameof(CraftingDependencyCard.Node)] = new CraftingDependencyNode { ItemId = 7, IsActive = true }
         });
-        await fixture.Invoke(() => typeof(CraftingDependencyCard).GetMethod("ShowOnMap", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(card, null));
         var request = Assert.IsType<ResourceMapDialogRequest>(fixture.Resources.Pending);
         Assert.Equal(7, request.ItemId);
         Assert.False(request.EditingDefaults);
@@ -119,12 +115,6 @@ public sealed class ResourceMapUiTests
         [new CraftingItem { Id = 7, NameEn = "<synthetic ore>", NameDe = "<synthetic ore>" },
          new CraftingItem { Id = 8, NameEn = "Unknown source", NameDe = "Unbekannte Quelle" }], []);
 
-    public sealed class CaptureCard : CraftingDependencyCard
-    {
-        [Parameter] public Action<CaptureCard>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    }
-
     private sealed class Fixture : IDisposable, IAsyncDisposable
     {
         internal SettingsService Settings { get; } = new();
@@ -143,7 +133,12 @@ public sealed class ResourceMapUiTests
         }
         internal Task<string> Render<T>(Dictionary<string, object?> parameters) where T : IComponent => _renderer.Dispatcher.InvokeAsync(async () =>
             (await _renderer.RenderComponentAsync<T>(ParameterView.FromDictionary(parameters))).ToHtmlString());
-        internal Task Invoke(Action action) => _renderer.Dispatcher.InvokeAsync(action);
+        internal async Task Click<T>(string selector, Dictionary<string, object?> parameters) where T : IComponent
+        {
+            await using var renderer = new ViewRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
+            var view = await renderer.RenderAsync<T>(parameters.Select(parameter => (parameter.Key, parameter.Value)).ToArray());
+            await view.Click(selector);
+        }
         public void Dispose() { _renderer.DisposeAsync().AsTask().GetAwaiter().GetResult(); _provider.Dispose(); Resources.Dispose(); }
         public async ValueTask DisposeAsync() { await _renderer.DisposeAsync(); await _provider.DisposeAsync(); Resources.Dispose(); }
     }

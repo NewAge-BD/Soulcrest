@@ -1,8 +1,6 @@
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
 using Soulcrest.App.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +23,7 @@ public sealed class BossRushViewTests
     {
         var folder = Path.Combine(Path.GetTempPath(), "soulcrest-boss-map-" + Guid.NewGuid());
         Directory.CreateDirectory(Path.Combine(folder, "altgard"));
-        File.WriteAllText(Path.Combine(folder, "manifest.json"), """{"maps":[{"id":"altgard","label":"Altgard","group":"Asmodier"}]}""");
+        File.WriteAllText(Path.Combine(folder, "manifest.json"), """{"maps":[{"id":"altgard","label":"Altgard","group":"Asmodier"},{"id":"verteron","label":"Verteron","group":"Elyos"}]}""");
         File.WriteAllText(Path.Combine(folder, "altgard", "bosses.json"), """
             {"mapId":1110,"bosses":[
             {"spawnId":111001,"npcId":2400017,"en":"Melted Danar","de":"Geschmolzener Danar","x":100,"y":200,"icon":"icons/gamingtools/ui/resource/texture/portrait/portrait_256/ut_256_mob_dranavar_02_v01.png"},
@@ -75,9 +73,8 @@ public sealed class BossRushViewTests
             settings.Current.BossOverlayEnabled = true;
             var rush = provider.GetRequiredService<BossRushService>();
             var targets = provider.GetRequiredService<MapTargetsService>();
-            await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-            var emptyMarkup = await renderer.Dispatcher.InvokeAsync(async () =>
-                (await renderer.RenderComponentAsync<Soulcrest.App.Components.BossRushView>()).ToHtmlString());
+            await using var renderer = new ViewRenderer(provider, provider.GetRequiredService<ILoggerFactory>(), afterRender: true);
+            var emptyMarkup = await (await renderer.RenderAsync<Soulcrest.App.Components.BossRushView>()).Markup();
             Assert.Contains(language == "de" ? "Noch keine Bossliste vorhanden" : "No boss list yet", System.Net.WebUtility.HtmlDecode(emptyMarkup));
             ExportPreview("empty", language, emptyMarkup);
             const long now = 1791257500000;
@@ -94,9 +91,8 @@ public sealed class BossRushViewTests
             Assert.Equal(2, targets.BossNavigationTargets.Count(target => target.BossRole == "spawned"));
             Assert.All(targets.BossNavigationTargets, target => Assert.Null(target.After));
             Assert.DoesNotContain(targets.Targets, target => target.IsBossNavigation); // not a saved/arrival target
-            var bossRoot = await renderer.Dispatcher.InvokeAsync(async () =>
-                await renderer.RenderComponentAsync<Soulcrest.App.Components.BossRushView>());
-            var markup = await renderer.Dispatcher.InvokeAsync(bossRoot.ToHtmlString);
+            var bossRoot = await renderer.RenderAsync<Soulcrest.App.Components.BossRushView>();
+            var markup = await bossRoot.Markup();
             var html = System.Net.WebUtility.HtmlDecode(markup);
             Assert.Contains("Boss Rush Mode", html);
             Assert.Contains(language == "de" ? "Weitere Spawns auf der Karte" : "Additional spawns on the map", html);
@@ -133,21 +129,12 @@ public sealed class BossRushViewTests
             Assert.DoesNotContain(language == "de" ? "Overlay sperren" : "Lock overlay", html);
             Assert.DoesNotContain("<kbd>L</kbd>", html);
             Assert.DoesNotContain("boss-scale-field", html);
-            MapView? mapView = null;
-            var mapRoot = await renderer.Dispatcher.InvokeAsync(async () =>
-                await renderer.RenderComponentAsync<MapHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
-                {
-                    [nameof(MapHost.Capture)] = (Action<MapView>)(view => mapView = view),
-                })));
-            Assert.NotNull(mapView);
-            await ShowMap(renderer, mapView);
+            var mapRoot = await renderer.RenderAsync<MapView>();
             AssertBossTimerPayload(js, "altgard", rush.Schedule);
-            typeof(MapView).GetField("_mapId", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(mapView, "verteron");
-            await ShowMap(renderer, mapView);
+            await mapRoot.ChooseMap("verteron");
             AssertBossTimerPayload(js, "verteron", []);
-            typeof(MapView).GetField("_mapId", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(mapView, "altgard");
-            await ShowMap(renderer, mapView);
-            var mapMarkup = await renderer.Dispatcher.InvokeAsync(mapRoot.ToHtmlString);
+            await mapRoot.ChooseMap("altgard");
+            var mapMarkup = await mapRoot.Markup();
             Assert.Contains("boss-rush-tile", mapMarkup);
             Assert.Contains("checked", Element(mapMarkup, "input", "boss-rush-toggle"));
             Assert.DoesNotContain("checked", Element(mapMarkup, "input", "boss-rush-show-older-spawns"));
@@ -159,29 +146,29 @@ public sealed class BossRushViewTests
             Assert.Contains(language == "de" ? "Nur Bosse mit eingerichtetem Alert anzeigen" : "Show only Alert Bosses", mapHtml);
             Assert.Contains(language == "de" ? "Boss-Rush-Tab öffnen" : "Open Boss Rush tab", mapHtml);
             Assert.Contains(language == "de" ? "Aktivierte Boss-Alerts bleiben unabhängig davon eingeschaltet." : "Enabled boss alerts remain independent.", mapHtml);
-            await renderer.Dispatcher.InvokeAsync(() => settings.Update(s => s.BossRushShowOlderSpawns = true));
-            Assert.Contains("checked", Element(await renderer.Dispatcher.InvokeAsync(mapRoot.ToHtmlString), "input", "boss-rush-show-older-spawns"));
-            await renderer.Dispatcher.InvokeAsync(() => settings.Update(s => s.BossRushShowOlderSpawns = false));
-            await renderer.Dispatcher.InvokeAsync(() => settings.Update(s => s.BossRushOnlyUniqueGearBosses = s.BossRushOnlyAlertBosses = true));
-            var filteredMapMarkup = await renderer.Dispatcher.InvokeAsync(mapRoot.ToHtmlString);
+            await mapRoot.Run(() => settings.Update(s => s.BossRushShowOlderSpawns = true));
+            Assert.Contains("checked", Element(await mapRoot.Markup(), "input", "boss-rush-show-older-spawns"));
+            await mapRoot.Run(() => settings.Update(s => s.BossRushShowOlderSpawns = false));
+            await mapRoot.Run(() => settings.Update(s => s.BossRushOnlyUniqueGearBosses = s.BossRushOnlyAlertBosses = true));
+            var filteredMapMarkup = await mapRoot.Markup();
             Assert.Contains("checked", Element(filteredMapMarkup, "input", "boss-rush-only-unique-gear"));
             Assert.Contains("checked", Element(filteredMapMarkup, "input", "boss-rush-only-alert-bosses"));
-            var filteredHtml = System.Net.WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(bossRoot.ToHtmlString));
+            var filteredHtml = System.Net.WebUtility.HtmlDecode(await bossRoot.Markup());
             Assert.Contains(language == "de" ? "Keine Bosse für die gewählten Filter" : "No bosses match the selected filters", filteredHtml);
             Assert.DoesNotContain(language == "de" ? "Noch keine Bossliste vorhanden" : "No boss list yet", filteredHtml);
             Assert.Contains("data-boss=\"1110:111001\"", filteredHtml); // Configuration remains accessible with no matching navigation targets.
             ExportPreview("map-filters", language, filteredMapMarkup);
-            ExportPreview("filtered", language, await renderer.Dispatcher.InvokeAsync(bossRoot.ToHtmlString));
-            await renderer.Dispatcher.InvokeAsync(() => settings.Update(s => s.BossRushOnlyUniqueGearBosses = s.BossRushOnlyAlertBosses = false));
+            ExportPreview("filtered", language, await bossRoot.Markup());
+            await mapRoot.Run(() => settings.Update(s => s.BossRushOnlyUniqueGearBosses = s.BossRushOnlyAlertBosses = false));
             // A settings change from either tab immediately updates both switches without a language change.
             // Turning guidance off keeps the overlay preference and independently enabled alerts intact.
-            await renderer.Dispatcher.InvokeAsync(() => settings.Update(s =>
+            await mapRoot.Run(() => settings.Update(s =>
             {
                 s.BossRushEnabled = false;
                 s.BossAlertsEnabled = true;
             }));
-            var pausedMarkup = await renderer.Dispatcher.InvokeAsync(bossRoot.ToHtmlString);
-            var pausedMap = await renderer.Dispatcher.InvokeAsync(mapRoot.ToHtmlString);
+            var pausedMarkup = await bossRoot.Markup();
+            var pausedMap = await mapRoot.Markup();
             var pausedHtml = System.Net.WebUtility.HtmlDecode(pausedMarkup);
             Assert.DoesNotContain("checked", Element(pausedMap, "input", "boss-rush-toggle"));
             Assert.DoesNotContain("checked", Element(pausedMarkup, "input", "boss-rush-mode"));
@@ -189,19 +176,19 @@ public sealed class BossRushViewTests
             Assert.Contains(language == "de" ? "Boss Rush pausiert" : "Boss Rush paused", pausedHtml);
             Assert.Contains(language == "de" ? "Aktivierte Boss-Alerts bleiben eingeschaltet." : "Enabled boss alerts stay on.", pausedHtml);
             Assert.True(settings.Current.BossOverlayEnabled);
-            await ShowMap(renderer, mapView);
+            await mapRoot.ChooseMap("altgard");
             AssertBossTimerPayload(js, "altgard", rush.Schedule); // Guidance off retains the known schedule on the map.
             Assert.False(provider.GetRequiredService<TrackerService>().Running); // no capture is started by rendering/settings updates
             rush.PreviewAlert();
             Assert.Single(rush.Alerts); // preview remains available while navigation is off
             ExportPreview("paused", language, pausedMarkup);
-            await renderer.Dispatcher.InvokeAsync(() => settings.Update(s =>
+            await mapRoot.Run(() => settings.Update(s =>
             {
                 s.BossRushEnabled = true;
                 s.BossAlertsEnabled = false;
             }));
-            Assert.Contains("checked", Element(await renderer.Dispatcher.InvokeAsync(mapRoot.ToHtmlString), "input", "boss-rush-toggle"));
-            Assert.Contains("checked", Element(await renderer.Dispatcher.InvokeAsync(bossRoot.ToHtmlString), "input", "boss-rush-mode"));
+            Assert.Contains("checked", Element(await mapRoot.Markup(), "input", "boss-rush-toggle"));
+            Assert.Contains("checked", Element(await bossRoot.Markup(), "input", "boss-rush-mode"));
             Assert.Empty(rush.Alerts);
             // The first waiting boss starts independently at the player, even with a live boss.
             settings.Current.BossAlertsEnabled = true;
@@ -224,8 +211,7 @@ public sealed class BossRushViewTests
             settings.Current.BossOverlayCount = 12;
             Assert.Equal(2, rush.OverlaySpawns.Count);
             Assert.Equal(111002, rush.OverlaySpawns[0].Place.Boss.SpawnId);
-            var upcomingMarkup = await renderer.Dispatcher.InvokeAsync(async () =>
-                (await renderer.RenderComponentAsync<Soulcrest.App.Components.BossRushView>()).ToHtmlString());
+            var upcomingMarkup = await (await renderer.RenderAsync<Soulcrest.App.Components.BossRushView>()).Markup();
             ExportPreview("upcoming", language, upcomingMarkup);
             clock.Advance(16000);
             Assert.Empty(rush.Alerts);
@@ -250,10 +236,9 @@ public sealed class BossRushViewTests
             Assert.NotEmpty(targets.BossNavigationTargets);
             Assert.All(targets.BossNavigationTargets, target => { Assert.True(target.BossProvisional); Assert.True(target.BossFaded); Assert.Equal("#4ade80", target.Color); });
             Assert.Empty(rush.Alerts);
-            var cachedMarkup = System.Net.WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(async () =>
-                (await renderer.RenderComponentAsync<Soulcrest.App.Components.BossRushView>()).ToHtmlString()));
+            var cachedMarkup = System.Net.WebUtility.HtmlDecode(await (await renderer.RenderAsync<Soulcrest.App.Components.BossRushView>()).Markup());
             Assert.Contains(language == "de" ? "Gespeicherter Stand" : "Saved schedule", cachedMarkup);
-            await ShowMap(renderer, mapView);
+            await mapRoot.ChooseMap("altgard");
             AssertBossTimerPayload(js, "altgard", rush.Schedule);
             Assert.All(rush.Schedule, row => { Assert.True(row.Cached); Assert.True(row.Age.TotalSeconds >= 16); });
             ExportPreview("cached", language, cachedMarkup);
@@ -274,9 +259,6 @@ public sealed class BossRushViewTests
             Directory.Delete(folder, true);
         }
     }
-
-    private static Task ShowMap(HtmlRenderer renderer, MapView view) => renderer.Dispatcher.InvokeAsync(async () =>
-        await (Task)typeof(MapView).GetMethod("ShowMap", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [null])!);
 
     private static void AssertBossTimerPayload(NoJs js, string map, IReadOnlyList<BossRushEntry> expected)
     {
@@ -318,17 +300,6 @@ public sealed class BossRushViewTests
         public override long GetTimestamp() => _stamp;
         public override DateTimeOffset GetUtcNow() => DateTimeOffset.FromUnixTimeMilliseconds(1791257500000 + _stamp);
         public void Advance(long ms) => _stamp += ms;
-    }
-
-    private sealed class MapHost : ComponentBase
-    {
-        [Parameter] public Action<MapView> Capture { get; set; } = default!;
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<MapView>(0);
-            builder.AddComponentReferenceCapture(1, value => Capture((MapView)value));
-            builder.CloseComponent();
-        }
     }
 
     private sealed class NoJs : IJSRuntime

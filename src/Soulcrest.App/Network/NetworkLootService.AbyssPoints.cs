@@ -10,20 +10,22 @@ public sealed partial class NetworkLootService
     private OwnCharacterContext? _abyssCharacter;
     private DateTimeOffset? _abyssAt;
     private bool _abyssPointRejected;
-    private bool _abyssPointModificationSeen, _abyssPointGainsQualified;
+    private bool _abyssPointGainsQualified;
     private long _abyssPointRevision;
     private long? _abyssPointCaptureGeneration;
 
-    private void BindAbyssBaseline(EntryCandidate? candidate)
+    /// <summary>The complete login list states the balance, so the first gain after it already counts.</summary>
+    private void BindAbyssBaseline(CurrencyInventoryList? list, DateTimeOffset? observedAt, string stream)
     {
-        if (candidate is not { KinaRejected: false, FarmInventoryRejected: false, KinaList: { } list } || _ownCharacter is null) return;
+        if (list is null || _ownCharacter is null) return;
         var wallets = list.AllItems.Where(item => item.ItemId == AbyssPointItemId).ToArray();
         if (wallets is not [{ Container: CurrencyInventoryMessage.WalletContainer, InstanceKey: > 0, HasEquipmentData: false } wallet]) return;
         if (list.AllItems.Count(item => item.InstanceKey == wallet.InstanceKey) != 1) return;
         _abyssWallet = wallet;
         _abyssCharacter = _ownCharacter;
-        _abyssAt = candidate.KinaAt;
-        _abyssPointCaptureGeneration = _generation;
+        _abyssAt = observedAt;
+        _abyssPointCaptureGeneration = Capture.Generation;
+        _abyssPointTransport = AbyssPointTransport(stream);
         _abyssSequence++;
     }
 
@@ -50,14 +52,14 @@ public sealed partial class NetworkLootService
         }
         // User request 2026-11-24: count observed positive own-wallet differences for every
         // source. Reason bytes remain opaque; they do not classify rewards, spending or combat.
-        var priorModification = _abyssPointModificationSeen ? _abyssWallet : null;
+        var previous = _abyssWallet;
         if (changes.AllChanges.Count(change => change.Item.InstanceKey == record.Item.InstanceKey) != 1
             || own.ObservedAt is not { } ownAt || ownAt == default || at == default || at < ownAt
             || at > DateTimeOffset.UtcNow || _abyssAt is { } previousAt && at < previousAt
             || _abyssWallet is { } before && (!ReferenceEquals(_abyssCharacter, own)
                 || before.InstanceKey != record.Item.InstanceKey)
-            || priorModification is not null && (_abyssAt is null
-                || _abyssPointCaptureGeneration != _generation
+            || previous is not null && (_abyssAt is null
+                || _abyssPointCaptureGeneration != Capture.Generation
                 || !ReferenceEquals(_abyssCharacter, own)
                 || _abyssPointTransport is not { } transport || !ReferenceEquals(transport, AbyssPointTransport(stream))))
         {
@@ -67,19 +69,17 @@ public sealed partial class NetworkLootService
         }
         // Non-increasing observations update the base without negative income or new farm budget.
         // Both absolute counts are nonnegative I64 values, so their signed difference fits I64.
-        var amount = priorModification is not null ? Math.Max(0, record.Item.Count - priorModification.Count) : 0;
-        var captureGeneration = _generation;
+        var amount = previous is not null ? Math.Max(0, record.Item.Count - previous.Count) : 0;
+        var captureGeneration = Capture.Generation;
         var revision = _abyssPointRevision;
         _abyssWallet = record.Item;
         _abyssCharacter = own;
         _abyssAt = at;
         _abyssPointCaptureGeneration = captureGeneration;
         _abyssPointTransport = AbyssPointTransport(stream);
-        _abyssPointCarryStartedAt = null;
-        _abyssPointGainsQualified = priorModification is not null;
-        _abyssPointModificationSeen = true;
+        _abyssPointGainsQualified = previous is not null;
         var sequence = ++_abyssSequence;
-        // Only a positive difference between two qualified own modifications is income.
+        // Only a positive difference to a confirmed own balance is income.
         // This is independent of the unknown cumulative farm counter and any kill attribution.
         if (amount > 0)
         {
@@ -96,13 +96,13 @@ public sealed partial class NetworkLootService
     }
 
     private bool AbyssPointBindingMatches(OwnCharacterContext own, string stream, long captureGeneration, long revision) =>
-        Running && _generation == captureGeneration && _progressGeneration == own.Generation
+        Running && Capture.Generation == captureGeneration && _progressGeneration == own.Generation
         && _abyssPointRevision == revision && !_abyssPointRejected && _identityStream == stream
         && ReferenceEquals(_ownCharacter, own) && ReferenceEquals(_abyssCharacter, own);
 
     private void ResetAbyssWallet()
     {
-        RevokeAbyssPointContinuity();
+        RevokeWalletContinuity();
         _abyssPointRejected = true;
         ClearAbyssWallet();
     }
@@ -120,8 +120,7 @@ public sealed partial class NetworkLootService
         _abyssAt = null;
         _abyssPointCaptureGeneration = null;
         _abyssPointTransport = null;
-        _abyssPointCarryStartedAt = null;
-        _abyssPointModificationSeen = _abyssPointGainsQualified = false;
+        _abyssPointGainsQualified = false;
         _abyssPointRevision++;
         _abyssSequence++;
     }

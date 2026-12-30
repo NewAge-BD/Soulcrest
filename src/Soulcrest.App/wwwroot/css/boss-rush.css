@@ -39,28 +39,13 @@
 .boss-dashboard .boss-command-empty h3 { font-size: 16px; }
 .boss-dashboard .boss-command-empty p { font-size: 11px; max-width: 34rem; }
 .boss-dashboard .boss-empty-mark { width: 30px; height: 30px; margin: 0 0 2px; font-size: 19px; }
-.boss-dashboard .boss-settings .boss-panel-heading h3 { margin-top: 4px; font-size: 15px; }
 .boss-dashboard .boss-settings .boss-panel-kicker { font-size: 9px; }
 .boss-dashboard .boss-settings .opt-toggle { font-size: 11px; }
-.boss-dashboard .boss-setting-grid { gap: 13px; padding: 13px; border-color: var(--line); background: var(--bg); }
 .boss-dashboard .boss-field { gap: 10px; font-size: 11px; }
 .boss-dashboard .boss-field input[type=number] { width: 62px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
 .boss-dashboard .boss-scale-field > span { gap: 12px; }
 .boss-dashboard .boss-field output { width: 43px; font-size: 11px; }
-.boss-dashboard .boss-overlay-help { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 10px; }
-.boss-dashboard .boss-overlay-help .info-tip { margin-left: auto; }
-.boss-dashboard .boss-overlay-help kbd { padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); font: inherit; }
 .boss-dashboard .boss-alert-help { display: flex; justify-content: flex-end; margin: 10px 0; }
-.boss-dashboard .boss-alert-actions { gap: 12px; }
-.boss-dashboard .boss-alert-actions .opt-toggle { max-width: 15rem; }
-.boss-dashboard .boss-alert-actions .btn { padding: 7px 10px; font-size: 10px; }
-.boss-dashboard .boss-alert-card .boss-setting-grid { margin: 13px 0; }
-.boss-dashboard .boss-alert-details { margin-top: 12px; padding-top: 13px; }
-.boss-dashboard .boss-alert-details > summary { font-size: 12px; }
-.boss-dashboard .boss-alert-details > summary .note { font-size: 10px; }
-.boss-dashboard .boss-alert-details .boss-field { margin: 14px 0 10px; }
-.boss-dashboard .boss-alert-card.compact-selection .boss-choices { grid-template-columns: minmax(0, 1fr); gap: 7px; max-height: 20rem; }
-.boss-dashboard .boss-alert-card.compact-selection .alerts-boss-choice > label { min-height: 44px; font-size: 11px; }
 .boss-dashboard .event-boss-live { min-width: 0; }
 .boss-dashboard .alerts-section-heading { margin: 0 0 12px; gap: 12px; }
 .boss-dashboard .alerts-section-heading h3 { margin: 4px 0 0; font-size: 16px; }
@@ -111,7 +96,6 @@
     .boss-dashboard { padding: 20px; }
     .boss-dashboard .boss-dashboard-columns { grid-template-columns: minmax(0, 1fr); }
     .boss-dashboard .boss-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .boss-dashboard .boss-alert-card.compact-selection .boss-choices { max-height: 17rem; }
 }
 @media (max-width: 760px) {
     .boss-dashboard { padding: 18px 14px 28px; }

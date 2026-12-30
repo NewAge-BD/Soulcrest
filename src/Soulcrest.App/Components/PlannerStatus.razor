@@ -1,5 +1,5 @@
 @using Soulcrest.Core.Combat
-@using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
+@using static Soulcrest.App.Combat.CombatScoreCalculatorPresentation
 @using static Soulcrest.App.Services.UiText
 
 @if (Draft.Problem != null || Draft.StorageError)
@@ -17,21 +17,6 @@
 @if (Draft.Checking)
 {
     <small role="status">@T("Verteilung wird geprüft …")</small>
-}
-@if (Draft.Solution != null && Draft.BoardDifferences.Any())
-{
-    <div class="sp-alert" role="status">
-        <b>Daevanion · @T("Ziellevel") → @T("Route")</b>
-        @foreach (int id in Draft.BoardDifferences)
-        {
-            <span>@SkillName(id) +@Draft.Solution.Levels[id].Board → +@Draft.BoardResult[id]</span>
-        }
-        <button class="btn" disabled="@Draft.Checking" @onclick="Draft.UseBoard">@T("Neu berechnen")</button>
-    </div>
-}
-else if (Draft.BoardResult.Count > 0 && Draft.Build.Skills.Values.Any(s => s.Target != null || s.Board != null))
-{
-    <p class="sp-summary" role="status">@T("Die verglichenen Board-Level stimmen mit dem Plan überein.")</p>
 }
 @if (Draft.Solution is { } plan && Section is not ("skill-planner" or "arcana" or "daevanion") && Draft.Build.Skills.Count > 0)
 {

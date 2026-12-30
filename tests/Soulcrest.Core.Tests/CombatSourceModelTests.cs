@@ -74,7 +74,7 @@ public sealed class CombatSourceModelTests
         Assert.Equal(137100001, assassinHp.AbnormalId); Assert.True(assassinHp.HasUnconditionalPassiveChain);
         Assert.Equal(CombatApplication.Unknown, assassinHp.Application);
         Assert.Contains("Dagger", assassinHp.AllowedWeaponTypes);
-        Assert.Null(catalog.NormalizeNative(1, 100)); // UI table order is not a qualified wire enum.
+        Assert.Null(catalog.GetNativeNormalized(1, 100)); // UI table order is not a qualified wire enum.
         Assert.All(catalog.StatDefinitions, row => Assert.True(row.RawDivisor > 0));
         var alias = catalog.SourceEffects.First(source => source.Aliases.Count != 0);
         Assert.Same(alias, catalog.GetSource(alias.SourceKind, alias.Aliases[0], alias.Channel));
@@ -95,9 +95,9 @@ public sealed class CombatSourceModelTests
         Assert.Equal(100m, result.Sources.Single(row => row.SourceId == "flat").ModelLoss);
         Assert.Equal(20m, result.Sources.Single(row => row.SourceId == "percent").ModelLoss);
         Assert.Equal(220m, result.Sources.Sum(row => row.ModelLoss));
-        var replacement = CombatScoreModel.Counterfactual(graph, ["flat"],
-            [Source("flat", new CombatEffect("HPMax", 50, Application: CombatApplication.Confirmed))], catalog);
-        Assert.Equal(-50m, replacement.ModelDelta);
+        var replaced = graph with { Sources = [graph.Sources[0], graph.Sources[2],
+            Source("flat", new CombatEffect("HPMax", 50, Application: CombatApplication.Confirmed))] };
+        Assert.Equal(170m, CombatScoreModel.Evaluate(replaced, catalog).ModelTotal);
     }
 
     [Fact]
@@ -206,7 +206,6 @@ public sealed class CombatSourceModelTests
         Assert.Null(evaluation.Sources.Single(row => row.SourceId == "base").ModelLoss);
         Assert.Equal(100m, Assert.Single(evaluation.Sources.Single(row => row.SourceId == "base").Effects).Value);
         Assert.All(evaluation.Sources, source => Assert.Empty(source.StatContributions));
-        Assert.Null(CombatScoreModel.Counterfactual(partial, ["base"], [], Catalog()).ModelDelta);
         Assert.Null(evaluation.Sources.Single(row => row.SourceId == "missing").ModelLoss);
         Assert.Throws<ArgumentException>(() => CombatScoreModel.Freeze(inactive with { Sources = [inactive.Sources[0], inactive.Sources[0]] }));
         var frozen = CombatScoreModel.Freeze(inactive);
@@ -342,7 +341,7 @@ public sealed class CombatSourceModelTests
         Assert.Equal(100m, catalog.GetNativeNormalized(10, 10000)!.Value);
         Assert.Equal(10m, catalog.GetNativeNormalized(10, 10000, CombatNativeValueDomain.EquipmentOptions)!.Value);
         Assert.Null(catalog.GetNativeNormalized(10, 10000, CombatNativeValueDomain.GenusEffects));
-        Assert.Null(catalog.NormalizeNative(11, 1000, CombatNativeValueDomain.EquipmentOptions));
+        Assert.Null(catalog.GetNativeNormalized(11, 1000, CombatNativeValueDomain.EquipmentOptions));
         var graph = Graph(Source("base", new CombatEffect("HPMax", 100, Application: CombatApplication.Confirmed)),
             Source("increase", new CombatEffect("HPMax", 10, CombatEffectOperation.IncreasePercent, CombatApplication.Confirmed))) with
         {

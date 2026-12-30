@@ -95,7 +95,7 @@ public sealed class NetworkStockSourceTests
         {
             Directory.CreateDirectory(_directory);
             Network = new(new ProgressService(Path.Combine(_directory, "progress.json"), new PetCatalog([])), worldContext: new(WorldContextTestCatalog.Create()));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             Network.ItemReceived += Receipts.Add;
         }
         internal void Login(params Item[] items)

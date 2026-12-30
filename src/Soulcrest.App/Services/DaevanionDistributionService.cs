@@ -222,7 +222,7 @@ public sealed class DaevanionDistributionService : IDisposable
     private int? Total(string group)
     {
         var snapshot = _character.Snapshot;
-        int? Pool(DaevanionBudgetPool pool) => DaevanionLiveInputResolver.OwnedPoints(snapshot.PointPools.FirstOrDefault(p => p.Pool == pool));
+        int? Pool(DaevanionBudgetPool pool) => DaevanionPointPools.OwnedPoints(snapshot.PointPools.FirstOrDefault(p => p.Pool == pool));
         return group switch
         {
             "normal" => Pool(DaevanionBudgetPool.Normal), "ariel" => Pool(DaevanionBudgetPool.Ariel),

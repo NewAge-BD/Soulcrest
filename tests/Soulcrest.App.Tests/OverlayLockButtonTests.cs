@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Runtime.InteropServices;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
@@ -25,8 +24,8 @@ public sealed class OverlayLockButtonTests
         Assert.NotEqual((nint)0, NativeMethods.GetWindowLongPtr(target.Handle, NativeMethods.GWL_EXSTYLE)
             & NativeMethods.WS_EX_TRANSPARENT);
         AssertButtonStyle(button);
-        Assert.Equal(button.Handle, WindowFromPoint(Center(button)));
-        Assert.Equal(behind.Handle, WindowFromPoint(target.PointToScreen(new Point(30, 60))));
+        Assert.Equal(button.Handle, WindowHit.At(Center(button)));
+        Assert.Equal(behind.Handle, WindowHit.At(target.PointToScreen(new Point(30, 60))));
 
         var foreground = GetForegroundWindow();
         Assert.Equal((nint)NativeMethods.MA_NOACTIVATE,
@@ -98,14 +97,14 @@ public sealed class OverlayLockButtonTests
         Assert.Same(target, button.Owner);
         Assert.False(button.Locked);
         AssertButtonStyle(button);
-        Assert.Equal(button.Handle, WindowFromPoint(Center(button)));
+        Assert.Equal(button.Handle, WindowHit.At(Center(button)));
 
         var oldButton = button.Handle;
         RecreateHandle(button);
         Assert.NotEqual(oldButton, button.Handle);
         Assert.True(button.Visible);
         AssertButtonStyle(button);
-        Assert.Equal(button.Handle, WindowFromPoint(Center(button)));
+        Assert.Equal(button.Handle, WindowHit.At(Center(button)));
     });
 
     [Fact]
@@ -207,7 +206,7 @@ public sealed class OverlayLockButtonTests
         target.Location = new Point(target.Left + 1, target.Top + 1);
         Assert.False(target.IsDisposed);
         Assert.True(target.Visible);
-        Assert.Equal(behind.Handle, WindowFromPoint(location));
+        Assert.Equal(behind.Handle, WindowHit.At(location));
     });
 
     [Fact]
@@ -302,8 +301,8 @@ public sealed class OverlayLockButtonTests
         Assert.Null(button.Region);
         Assert.NotEqual((nint)0, NativeMethods.GetWindowLongPtr(button.Handle, NativeMethods.GWL_EXSTYLE) & NativeMethods.WS_EX_LAYERED);
         AssertButtonStyle(button);
-        Assert.Equal(button.Handle, WindowFromPoint(Center(button)));
-        Assert.Equal(behind.Handle, WindowFromPoint(button.PointToScreen(new Point(0, 0))));
+        Assert.Equal(button.Handle, WindowHit.At(Center(button)));
+        Assert.Equal(behind.Handle, WindowHit.At(button.PointToScreen(new Point(0, 0))));
         Assert.Equal((nint)NativeMethods.MA_NOACTIVATE,
             SendMessage(button.Handle, NativeMethods.WM_MOUSEACTIVATE, target.Handle, 0));
         var toggles = 0;
@@ -313,14 +312,14 @@ public sealed class OverlayLockButtonTests
         SendMessage(button.Handle, 0x0202, 0, MousePoint(inside));
         Assert.Equal(1, toggles);
         Assert.False(button.Locked);
-        Assert.Equal(button.Handle, WindowFromPoint(Center(button)));
+        Assert.Equal(button.Handle, WindowHit.At(Center(button)));
         RecreateHandle(target);
         RecreateHandle(button);
         Assert.True(button.Visible);
         Assert.False(button.Locked);
         AssertButtonStyle(button);
-        Assert.Equal(button.Handle, WindowFromPoint(Center(button)));
-        Assert.Equal(behind.Handle, WindowFromPoint(button.PointToScreen(new Point(0, 0))));
+        Assert.Equal(button.Handle, WindowHit.At(Center(button)));
+        Assert.Equal(behind.Handle, WindowHit.At(button.PointToScreen(new Point(0, 0))));
         SendMessage(button.Handle, 0x0201, 1, MousePoint(inside));
         target.Hide();
         Assert.False(button.Capture);
@@ -399,8 +398,7 @@ public sealed class OverlayLockButtonTests
         Assert.NotEqual((nint)0, style & NativeMethods.WS_EX_TOPMOST);
     }
 
-    private static void RecreateHandle(Control control) => typeof(Control)
-        .GetMethod("RecreateHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(control, null);
+    private static void RecreateHandle(Control control) => control.RecreateHandle();
 
     private static Point Center(Form form) => form.PointToScreen(new Point(form.ClientSize.Width / 2, form.ClientSize.Height / 2));
     private static nint MousePoint(Point point) => (nint)((uint)(ushort)point.X | (uint)(ushort)point.Y << 16);
@@ -418,8 +416,6 @@ public sealed class OverlayLockButtonTests
         return completion.Task;
     }
 
-    [DllImport("user32.dll")]
-    private static extern nint WindowFromPoint(Point point);
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);

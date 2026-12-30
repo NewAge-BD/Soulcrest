@@ -121,7 +121,7 @@ public sealed class UiState
         // Keep existing settings links working after their former top-level tab was removed.
         if (tab == "overlay")
         {
-            OverlayEditorSection = OverlaySection is "farm-loot" or "abyss-rank" ? "templates" : "static";
+            OverlayEditorSection = "static";
             tab = "overlay-editor";
         }
         Tab = tab == "petscan" ? "pets" : tab;

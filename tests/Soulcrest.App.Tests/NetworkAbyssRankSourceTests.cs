@@ -349,7 +349,7 @@ public sealed class NetworkAbyssRankSourceTests
         {
             Directory.CreateDirectory(_root);
             Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, running);
+            Network.Running = running;
             Network.RankPointsChanged += RankChanges.Add;
         }
         internal void Send(byte[] message, DateTimeOffset? at = null, string stream = "synthetic-rank-own") =>

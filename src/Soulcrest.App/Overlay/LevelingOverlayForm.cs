@@ -10,7 +10,7 @@ internal sealed record LevelingOverlaySnapshot(string RouteId, string RouteName,
 internal enum LevelingOverlayAction { None, Drag, Back, Next, Cancel }
 
 /// <summary>Independent leveling HUD with a directly clickable lock and temporary Alt interaction.</summary>
-public sealed class LevelingOverlayForm : Form
+public sealed class LevelingOverlayForm : InteractiveOverlayForm
 {
     internal const int PanelWidth = 360;
     internal const int HeaderHeight = 88;
@@ -24,179 +24,31 @@ public sealed class LevelingOverlayForm : Form
     private static readonly Color Accent = Color.FromArgb(167, 139, 250);
     private readonly MapTargetsService _targets;
     private readonly ExplorationService _exploration;
-    private readonly SettingsService _settings;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
-    private LevelingOverlaySnapshot? _snapshot;
+    internal LevelingOverlaySnapshot? _snapshot;
     private Point? _drag;
-    private LevelingOverlayAction _pressed, _hover;
-    private string? _pressedRouteId, _pressedCharacterId;
-    private RouteProgress? _pressedProgress;
-    private readonly OverlayLockButton _lockButton;
-    private bool _manualInteraction;
-    private bool _altInteractionRequested, _blockAltUntilRelease;
-    private bool _locked = true, _inRecordings, _suppressed;
-    private bool _placementHidden, _foregroundSuppressed;
+    internal LevelingOverlayAction _pressed, _hover;
+    internal string? _pressedRouteId, _pressedCharacterId;
+    internal RouteProgress? _pressedProgress;
     private OverlayThemeDefinition _theme = OverlayThemeDefinition.Legacy;
     private double _renderScale = 1;
     private bool _rendering;
-    private bool PresentationHidden => _placementHidden || _foregroundSuppressed;
 
-    public LevelingOverlayForm(MapTargetsService targets, ExplorationService exploration, SettingsService settings)
+    public LevelingOverlayForm(MapTargetsService targets, ExplorationService exploration, SettingsService settings) : base(settings)
     {
         _targets = targets;
         _exploration = exploration;
-        _settings = settings;
         _theme = OverlayThemeDefinition.Resolve(settings.Current.OverlayTheme);
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        TopMost = true;
-        StartPosition = FormStartPosition.Manual;
         BackColor = Surface;
         Opacity = .97;
-        DoubleBuffered = true;
-        _lockButton = new OverlayLockButton(this, LockBounds);
-        _lockButton.SetTheme(_theme);
-        _lockButton.Toggled += ToggleManualInteraction;
-        _lockButton.SetVisibleInRecordings(_settings.Current.OverlaysInRecordings);
         _timer.Tick += (_, _) => RefreshPanel();
         _timer.Start();
-    }
-
-    protected override bool ShowWithoutActivation => true;
-
-    /// <summary>Temporarily hides the HUD while preserving the route, character and saved layout.</summary>
-    public void SetSuppressed(bool suppressed)
-    {
-        if (_suppressed == suppressed) return;
-        _suppressed = suppressed;
-        if (suppressed)
-        {
-            ResetInteraction();
-            SetInteractionEnabled(false);
-            Hide();
-        }
-        else RefreshPanel();
-    }
-
-    /// <summary>Hides live windows for placement without changing settings or executing pending actions.</summary>
-    public void SetPlacementHidden(bool hidden)
-    {
-        if (_placementHidden == hidden) return;
-        _placementHidden = hidden;
-        ApplyPresentationVisibility();
-    }
-
-    /// <summary>Temporarily hides presentation while retaining live content deadlines and user preferences.</summary>
-    public void SetForegroundSuppressed(bool suppressed)
-    {
-        if (_foregroundSuppressed == suppressed) return;
-        _foregroundSuppressed = suppressed;
-        ApplyPresentationVisibility();
-    }
-
-    private void ApplyPresentationVisibility()
-    {
-        if (PresentationHidden)
-        {
-            _drag = null;
-            ResetInteraction();
-            _manualInteraction = false;
-            SetInteractionEnabled(false);
-            if (IsHandleCreated) Capture = false;
-            Hide();
-            _lockButton.Hide();
-        }
-        else
-        {
-            // A modifier held while leaving placement must be released before native input resumes.
-            _manualInteraction = false;
-            SetInteractionEnabled(false);
-            RefreshPanel();
-        }
-        _blockAltUntilRelease = true;
-    }
-
-    protected override void SetVisibleCore(bool value) => base.SetVisibleCore(value && !_suppressed && !PresentationHidden);
-
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var cp = base.CreateParams;
-            cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TOOLWINDOW
-                | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOPMOST;
-            if (_locked) cp.ExStyle |= NativeMethods.WS_EX_TRANSPARENT;
-            else cp.ExStyle &= ~NativeMethods.WS_EX_TRANSPARENT;
-            return cp;
-        }
     }
 
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        _inRecordings = _settings.Current.OverlaysInRecordings;
-        NativeMethods.SetCaptureVisibility(Handle, _inRecordings);
-        _lockButton?.SetVisibleInRecordings(_inRecordings);
-        ApplyInteractionStyle();
         LayeredOverlayPresenter.Configure(this, !_theme.IsLegacy, .97);
-    }
-
-    internal bool ManualInteractionEnabled => _manualInteraction;
-
-    internal void ToggleManualInteraction() => SetManualInteraction(_locked);
-
-    // A hotkey can itself contain Alt: toggle the persistent choice, not its temporary Alt unlock.
-    internal void ToggleManualInteractionFromHotkey() => SetManualInteraction(!_manualInteraction);
-
-    private void SetManualInteraction(bool enabled)
-    {
-        // An explicit lock wins over an already active Alt signal until its next release.
-        _manualInteraction = enabled && !PresentationHidden;
-        var alt = _altInteractionRequested || OverlayInteraction.IsAltHeld;
-        _blockAltUntilRelease = !enabled && alt;
-        SetInteractionEnabled(alt);
-    }
-
-    protected override void OnVisibleChanged(EventArgs e)
-    {
-        base.OnVisibleChanged(e);
-        if (Visible) return;
-        _manualInteraction = false;
-        _lockButton?.SetLocked(true);
-        SetInteractionEnabled(false);
-    }
-
-    private bool InteractionAllowed => !_suppressed && !PresentationHidden && (_manualInteraction || (!_blockAltUntilRelease && OverlayInteraction.IsAltHeld));
-
-    /// <summary>Temporary interaction state; releasing Alt cancels any pending button action.</summary>
-    public void SetInteractionEnabled(bool enabled)
-    {
-        _altInteractionRequested = enabled;
-        if (!enabled) _blockAltUntilRelease = false;
-        enabled = (_manualInteraction || (enabled && !_blockAltUntilRelease)) && !_suppressed && !PresentationHidden;
-        if (_lockButton is { } button && button.Locked != !enabled) button.SetLocked(!enabled);
-        if (_locked == !enabled) return;
-        _locked = !enabled;
-        if (_locked) ResetInteraction();
-        ApplyInteractionStyle();
-        Cursor = Cursors.Default;
-        InvalidatePanel();
-    }
-
-    private void ApplyInteractionStyle()
-    {
-        if (!IsHandleCreated) return;
-        NativeMethods.SetClickThrough(Handle, _locked);
-    }
-
-    protected override void WndProc(ref Message message)
-    {
-        if (message.Msg == NativeMethods.WM_MOUSEACTIVATE)
-        {
-            message.Result = NativeMethods.MA_NOACTIVATE;
-            return;
-        }
-        base.WndProc(ref message);
     }
 
     protected override void OnSizeChanged(EventArgs e)
@@ -219,9 +71,9 @@ public sealed class LevelingOverlayForm : Form
         previous?.Dispose();
     }
 
-    private void RefreshPanel()
+    internal void RefreshPanel()
     {
-        if (_suppressed || PresentationHidden || !IsHandleCreated || IsDisposed || SmokeTest.Enabled) return;
+        if (Hidden || !IsHandleCreated || IsDisposed || SmokeTest.Enabled) return;
         var settings = _settings.Current;
         ApplyRequestedTheme();
         var id = _targets.ActiveLevelingRouteId;
@@ -239,12 +91,7 @@ public sealed class LevelingOverlayForm : Form
             Hide();
             return;
         }
-        if (_inRecordings != settings.OverlaysInRecordings)
-        {
-            _inRecordings = settings.OverlaysInRecordings;
-            NativeMethods.SetCaptureVisibility(Handle, _inRecordings);
-        _lockButton?.SetVisibleInRecordings(_inRecordings);
-        }
+        ApplyRecordingVisibility();
         var scale = Scale(settings.LevelingOverlayScale);
         var logicalSize = Measure(snapshot!.Window.Count, _theme).Size;
         _renderScale = scale;
@@ -265,7 +112,7 @@ public sealed class LevelingOverlayForm : Form
             Location = ClampLocation(desired, Size, area);
         }
         if (!Visible) Show();
-        _lockButton?.RefreshTarget();
+        LockButton.RefreshTarget();
         InvalidatePanel();
     }
 
@@ -277,11 +124,11 @@ public sealed class LevelingOverlayForm : Form
         _theme = requested;
         LayeredOverlayPresenter.Configure(this, !_theme.IsLegacy, .97);
         UpdateWindowShape();
-        _lockButton.SetTheme(_theme);
+        LockButton.SetTheme(_theme);
         _hover = LevelingOverlayAction.None;
     }
 
-    private Rectangle LockBounds()
+    private protected override Rectangle LockBounds()
     {
         if (_theme.IsLegacy)
         {
@@ -297,7 +144,7 @@ public sealed class LevelingOverlayForm : Form
     private void InvalidatePanel()
     {
         if (_theme.IsLegacy) { Invalidate(); return; }
-        if (_rendering || !IsHandleCreated || IsDisposed || PresentationHidden || _snapshot is not { } snapshot || Width <= 0 || Height <= 0) return;
+        if (_rendering || !IsHandleCreated || IsDisposed || Hidden || _snapshot is not { } snapshot || Width <= 0 || Height <= 0) return;
         _rendering = true;
         try
         {
@@ -306,7 +153,7 @@ public sealed class LevelingOverlayForm : Form
             {
                 graphics.Clear(Color.Transparent);
                 graphics.ScaleTransform((float)_renderScale, (float)_renderScale);
-                PaintPanel(graphics, snapshot, _locked, _hover, _pressed, _theme);
+                PaintPanel(graphics, snapshot, Locked, _hover, _pressed, _theme);
             }
             LayeredOverlayPresenter.Present(this, bitmap);
         }
@@ -322,7 +169,7 @@ public sealed class LevelingOverlayForm : Form
         if (_snapshot is not { } snapshot) return;
         var scale = (float)Scale(_settings.Current.LevelingOverlayScale);
         e.Graphics.ScaleTransform(scale, scale);
-        PaintPanel(e.Graphics, snapshot, _locked, _hover, _pressed, _theme);
+        PaintPanel(e.Graphics, snapshot, Locked, _hover, _pressed, _theme);
     }
 
     internal static double Scale(double value) => double.IsFinite(value) ? Math.Clamp(value, .7, 1.6) : 1;
@@ -601,9 +448,9 @@ public sealed class LevelingOverlayForm : Form
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (!InteractionAllowed) { SetInteractionEnabled(OverlayInteraction.IsAltHeld); return; }
+        if (!AcceptsMouse()) return;
         if (e.Button != MouseButtons.Left) return;
-        var action = HitTest(LogicalPoint(e.Location), _locked, _snapshot, _theme);
+        var action = HitTest(LogicalPoint(e.Location), Locked, _snapshot, _theme);
         if (action == LevelingOverlayAction.Drag) _drag = e.Location;
         else if (action != LevelingOverlayAction.None)
         {
@@ -619,10 +466,10 @@ public sealed class LevelingOverlayForm : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (!InteractionAllowed) { SetInteractionEnabled(OverlayInteraction.IsAltHeld); return; }
+        if (!AcceptsMouse()) return;
         if (_drag is { } from)
             Location = new Point(Location.X + e.X - from.X, Location.Y + e.Y - from.Y);
-        _hover = HitTest(LogicalPoint(e.Location), _locked, _snapshot, _theme);
+        _hover = HitTest(LogicalPoint(e.Location), Locked, _snapshot, _theme);
         Cursor = _hover == LevelingOverlayAction.Drag ? Cursors.SizeAll
             : _hover != LevelingOverlayAction.None ? Cursors.Hand : Cursors.Default;
         InvalidatePanel();
@@ -638,13 +485,13 @@ public sealed class LevelingOverlayForm : Form
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
-        if (!InteractionAllowed) { SetInteractionEnabled(OverlayInteraction.IsAltHeld); return; }
+        if (!AcceptsMouse()) return;
         if (e.Button != MouseButtons.Left) return;
         var action = _pressed;
         var routeId = _pressedRouteId;
         var characterId = _pressedCharacterId;
         var progress = _pressedProgress;
-        var released = HitTest(LogicalPoint(e.Location), _locked, _snapshot, _theme);
+        var released = HitTest(LogicalPoint(e.Location), Locked, _snapshot, _theme);
         ResetInteraction();
         if (action == released && CanApplyAction(routeId, characterId, _targets.ActiveLevelingRouteId, _exploration.ActiveId,
             progress, routeId is null ? null : _targets.GetRouteProgress(routeId)))
@@ -657,12 +504,6 @@ public sealed class LevelingOverlayForm : Form
             }
         }
         RefreshPanel();
-    }
-
-    protected override void OnMouseCaptureChanged(EventArgs e)
-    {
-        base.OnMouseCaptureChanged(e);
-        if (!Capture) ResetInteraction();
     }
 
     private void ResetInteraction()
@@ -689,12 +530,20 @@ public sealed class LevelingOverlayForm : Form
     {
         if (disposing)
         {
-            _lockButton.Toggled -= ToggleManualInteraction;
-            _lockButton.Dispose();
             _timer.Stop();
             _timer.Dispose();
             ResetInteraction();
         }
         base.Dispose(disposing);
+    }
+
+    private protected override Cursor UnlockedCursor => Cursors.Default;
+    internal override void RefreshOverlay() => RefreshPanel();
+    private protected override void RedrawOverlay() => InvalidatePanel();
+    private protected override void FinishGesture() => ResetInteraction();
+    private protected override void CancelGesture()
+    {
+        _drag = null;
+        ResetInteraction();
     }
 }

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
 

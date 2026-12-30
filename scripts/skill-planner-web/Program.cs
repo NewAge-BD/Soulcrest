@@ -140,7 +140,7 @@ static object References()
             cards = ids.ToDictionary(id => id, id => SkillPlanner.Solve(job, build, id, maximizeArcana: true)!.Levels[id].Arcana);
         }
         int? kept = solution is null ? null : solution.Gear.Sum(g => build.Held?.GetValueOrDefault(g.Key)?.Count(id => id > 0 && g.Value.Contains(id)) ?? 0);
-        skills.Add(new { job, build = Web(build), gear = solution?.Bindings, kept, maxima, cards });
+        skills.Add(new { job, build = Web(build), gear = solution?.Levels.Values.Sum(level => level.Gear), kept, maxima, cards });
     }
     for (int seed = 0; seed < 27; seed++)
     {

@@ -46,7 +46,7 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
     private NetworkDailyMonsterKinaSnapshot _daily = new(null, null, null, 0);
     private SavedDailyMonsterKina? _cachedDaily;
     private long _dailyGeneration = -1, _dailySequence = -1;
-    private volatile bool _dailyConfirmed, _available, _overlayCandidate, _statusError;
+    private volatile bool _dailyConfirmed, _available, _statusError;
     private volatile string _status = "Loot-Verlauf wird geladen …";
     private bool _storageIssue, _cleanupPending;
     private long _gatheringWarningVersion;
@@ -113,7 +113,6 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
     public LootTrackerSnapshot Snapshot => Volatile.Read(ref _snapshot);
     public UnifiedLootOverlayState OverlayState => Volatile.Read(ref _overlayState);
     public bool SourceAvailable => _available;
-    public bool OverlayCandidate => _overlayCandidate;
     public string Status => _status;
     public bool StatusIsError => _statusError;
     public LootRecordingFaultSnapshot? RecordingFault => Volatile.Read(ref _recordingFault);
@@ -419,7 +418,7 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
             && (_settings.Current.MonsterLootTrackingEnabled && _farm.Running
                 || _settings.Current.LifeskillTrackingEnabled && _gathering.Running && _gathering.GatheringVerified
                 || _settings.Current.AbyssTrackingEnabled && _abyss.Running);
-        _overlayCandidate = _available && _active is not null && ReferenceEquals(own, _own)
+        var overlayCandidate = _available && _active is not null && ReferenceEquals(own, _own)
             && (_active.Kind == LootTrackerSessionKind.Abyss) == IsAbyss(world);
         if (_available && QualifiedWorld(world, own, now)) _lease ??= _acquire?.Invoke();
         else { _lease?.Dispose(); _lease = null; }
@@ -431,7 +430,7 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
             && _settings.Current.LootTrackingEnabled && _farm.Running;
         var currentProfile = own is null ? null : ValidCharacter(_bind(own))?.ProfileId;
         var overlayDaily = own is not null && ReferenceEquals(_daily.Character, own) ? _daily : new(null, null, null, 0);
-        Volatile.Write(ref _overlayState, new(_overlayCandidate ? _active! with { Elapsed = Elapsed(_time.GetTimestamp()) } : null,
+        Volatile.Write(ref _overlayState, new(overlayCandidate ? _active! with { Elapsed = Elapsed(_time.GetTimestamp()) } : null,
             _available, overlayDaily, _cachedDaily?.ProfileId == currentProfile ? _cachedDaily : null, _dailyConfirmed, now)
             { WaitingForWorldContext = waitingForWorldContext });
         _statusError = _storageIssue || Volatile.Read(ref _fatal) != 0 || _gatheringWarning is not null;

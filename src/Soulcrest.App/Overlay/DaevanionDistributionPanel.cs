@@ -197,7 +197,7 @@ public sealed record DaevanionPanelLayout(Rectangle Bounds, Rectangle Button, fl
 }
 
 /// <summary>Click-through picture of the panel. It never takes focus and never covers a click for the game.</summary>
-internal sealed class DaevanionDistributionPanelForm : Form
+internal sealed class DaevanionDistributionPanelForm : OverlayForm
 {
     private (DaevanionPanelContent Content, IReadOnlyList<DaevanionPanelRow> Rows, Rectangle Bounds)? _shown;
     private bool? _recordings;
@@ -205,15 +205,9 @@ internal sealed class DaevanionDistributionPanelForm : Form
 
     internal DaevanionDistributionPanelForm()
     {
-        FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; ShowInTaskbar = false; TopMost = true;
         AutoScaleMode = AutoScaleMode.None;
     }
-    protected override bool ShowWithoutActivation => true;
-    protected override CreateParams CreateParams
-    {
-        get { var cp = base.CreateParams; cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TRANSPARENT
-            | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_TOPMOST; return cp; }
-    }
+
     protected override void OnPaintBackground(PaintEventArgs e) { }
     protected override void OnDpiChanged(DpiChangedEventArgs e) { e.Cancel = true; base.OnDpiChanged(e); }
 

@@ -127,7 +127,7 @@ public sealed class GlobalPetStatusViewTests
             _provider = services.BuildServiceProvider();
             _provider.GetRequiredService<SettingsService>().Current.UiLanguage = UiText.Language = language;
         }
-        public void Running() => typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+        public void Running() => Network.Running = true;
         public void Receive(byte[] message) => Network.ProcessProgressMessage("own", message, At);
         public async Task<string> Render(string scope)
         {

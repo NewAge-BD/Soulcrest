@@ -43,14 +43,6 @@ public sealed partial class ArcanaDraft
     public SkillBuild Build => Own(_builds) ?? new(
         Goals.ToDictionary(x => x.Key, x => new SkillInput(Arcana: x.Value)), []);
     public SkillBuild Editing => _pending ?? Build;
-    public Dictionary<int, int> BoardResult { get; private set; } = [];
-    /// <summary>Planned board levels as a comparable value; a new card distribution alone leaves it unchanged.</summary>
-    public string BoardDemand => Solution is not { } solution ? "" : ClassId + ":" + string.Join(",", Build.Skills
-        .Where(s => s.Value.Target.HasValue || s.Value.Board.HasValue).OrderBy(s => s.Key)
-        .Select(s => $"{s.Key}={solution.Levels[s.Key].Board}"));
-    public IEnumerable<int> BoardDifferences => BoardResult.Keys.Where(id =>
-        Solution != null && Build.For(id) is { } pin && (pin.Board.HasValue || pin.Target.HasValue)
-        && Solution.Levels[id].Board != BoardResult[id]);
 
     private void ChangePlannerClass(string job)
     {
@@ -61,7 +53,6 @@ public sealed partial class ArcanaDraft
         _maxima.Clear();
         _arcanaMaxima.Clear();
         Suggestion = null;
-        BoardResult = [];
         _worn = _aligned = null;
         _alignTimeouts = 0;
         // Levels of another class must not stay visible for one repaint.
@@ -129,37 +120,6 @@ public sealed partial class ArcanaDraft
             next = next.Set(id, pin with { Arcana = null });
         // Fixed soulbinds stay in the build anyway; the automatic ones are kept as they are shown now.
         if (Solution is { } shown) next = next.Hold(shown.Gear);
-        return Submit(next);
-    }
-
-    public void CompareBoard(string job, IEnumerable<int> nodes)
-    {
-        if (ClassId != job || Solution == null) return;
-        var ids = nodes.ToHashSet();
-        var gains = DaevanionCatalog.Default.Boards.Where(b => b.ClassId == job)
-            .SelectMany(b => b.Nodes).Where(n => ids.Contains(n.Id)).SelectMany(n => n.Effects)
-            .Where(e => e.SkillId != null).GroupBy(e => e.SkillId!.Value)
-            .ToDictionary(g => g.Key, g => g.Sum(e => e.LevelIncrement));
-        BoardResult = Solution.Levels.Keys.ToDictionary(id => id, id => gains.GetValueOrDefault(id));
-        Changed?.Invoke();
-    }
-
-    public Task UseBoard()
-    {
-        var next = Build;
-        foreach (var (id, value) in BoardResult)
-        {
-            var pin = next.For(id);
-            if (pin.Board is int locked && locked != value)
-            {
-                Suggestion = null;
-                Problem = "Board-Fixierung lösen, bevor die Route übernommen wird.";
-                Changed?.Invoke();
-                return Task.CompletedTask;
-            }
-            if (pin.Target.HasValue && !pin.Board.HasValue)
-                next = next.Set(id, pin with { Board = value });
-        }
         return Submit(next);
     }
 
@@ -261,7 +221,7 @@ public sealed partial class ArcanaDraft
     /// Planned soulbinds by piece of the character being played, as the Gear tab shows them. Empty without a plan,
     /// null while the character is changing. Without a solution the chosen targets stay and automatic slots are open.
     /// </summary>
-    public async Task<IReadOnlyDictionary<string, Components.GearPresentation.PiecePlan>?> SoulbindTargetsFor(string? profile, string job)
+    public async Task<IReadOnlyDictionary<string, Combat.GearPresentation.PiecePlan>?> SoulbindTargetsFor(string? profile, string job)
     {
         var key = string.IsNullOrEmpty(profile) ? job : profile + "/" + job;
         SkillBuild? build;
@@ -273,9 +233,9 @@ public sealed partial class ArcanaDraft
             if (_livePlan is not { } live || live.Key != key) return null;
             (build, gear) = (live.Build as SkillBuild, live.Gear);
         }
-        if (build is null) return new Dictionary<string, Components.GearPresentation.PiecePlan>();
+        if (build is null) return new Dictionary<string, Combat.GearPresentation.PiecePlan>();
         return build.Gear.ToDictionary(piece => piece.Key,
-            piece => Components.GearPresentation.Targets(piece.Value, gear is null ? null : gear.GetValueOrDefault(piece.Key) ?? []));
+            piece => Combat.GearPresentation.Targets(piece.Value, gear is null ? null : gear.GetValueOrDefault(piece.Key) ?? []));
     }
 
     public async Task Submit(SkillBuild next, bool restoring = false, Action? accepted = null)
@@ -318,7 +278,6 @@ public sealed partial class ArcanaDraft
             }
             else
             {
-                if (next.Skills.Count == 0 && next.Gear.Count == 0) BoardResult = [];
                 _builds[key] = next;
                 accepted?.Invoke();
                 _worn = _aligned = worn;

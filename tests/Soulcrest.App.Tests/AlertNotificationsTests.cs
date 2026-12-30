@@ -233,8 +233,7 @@ public sealed class AlertNotificationsTests
         await completed.Task.WaitAsync(TimeSpan.FromSeconds(20));
     }
 
-    private static OverlayLockButton LockButton(AlertNotificationsForm panel) => (OverlayLockButton)typeof(AlertsOverlayForm)
-        .GetField("_lockButton", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(panel)!;
+    private static OverlayLockButton LockButton(AlertNotificationsForm panel) => panel.LockButton;
 
     private static void SendMouse(Form panel, int message, Point point) =>
         SendMessage(panel.Handle, message, message == 0x0202 ? 0 : 1, (nint)((point.Y << 16) | (point.X & 0xffff)));

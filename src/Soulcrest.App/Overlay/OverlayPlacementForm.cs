@@ -22,25 +22,25 @@ public sealed class OverlayPlacementForm : Form
     private readonly OverlayPreviewRenderer _renderer;
     private readonly IOverlayEditorPresentationSource? _presentation;
     private readonly IOverlayEditorBitmapRenderer? _editorRenderer;
-    private CancellationTokenSource? _renderCancellation;
+    internal CancellationTokenSource? _renderCancellation;
     private long _renderEpoch;
-    private bool _refreshAgain, _savingEditor, _endAfterSave;
+    internal bool _refreshAgain, _savingEditor, _endAfterSave;
     private int _listPage;
     private string? _listSelection;
-    private OverlayMonitor? _gestureMonitor;
-    private OverlaySettings? _gestureEditorSettings;
-    private Task _pendingSave = Task.CompletedTask;
-    private readonly List<OverlayPlacementPreview> _previews = [];
-    private readonly List<(Rectangle Bounds, Action Invoke)> _buttons = [];
+    internal OverlayMonitor? _gestureMonitor;
+    internal OverlaySettings? _gestureEditorSettings;
+    internal Task _pendingSave = Task.CompletedTask;
+    internal readonly List<OverlayPlacementPreview> _previews = [];
+    internal readonly List<(Rectangle Bounds, Action Invoke)> _buttons = [];
     private readonly System.Windows.Forms.Timer _monitorTimer = new() { Interval = 500 };
-    private AppSettings _renderSettings = new();
-    private Rectangle _monitorBounds, _layoutBounds;
-    private string? _gestureId;
+    internal AppSettings _renderSettings = new();
+    internal Rectangle _monitorBounds, _layoutBounds;
+    internal string? _gestureId;
     private Point _gesturePointer;
-    private OverlayLayout? _gestureLayout;
+    internal OverlayLayout? _gestureLayout;
     private Rectangle _gestureBounds;
     private OverlayPlacementGrip _grip;
-    private bool _finishingGesture, _closing, _refreshing, _gestureChanged, _resourcesDisposed;
+    internal bool _finishingGesture, _closing, _refreshing, _gestureChanged, _resourcesDisposed;
 
     internal bool PlacementClosing => _closing || _endAfterSave;
     internal Task PendingPlacementSave => _pendingSave;
@@ -114,7 +114,7 @@ public sealed class OverlayPlacementForm : Form
         else RefreshState();
     }
 
-    private async void RefreshState() => await RefreshStateAsync();
+    internal async void RefreshState() => await RefreshStateAsync();
 
     private async Task RefreshStateAsync()
     {
@@ -264,7 +264,7 @@ public sealed class OverlayPlacementForm : Form
         return bitmap;
     }
 
-    private void DrawControls(Graphics graphics)
+    internal void DrawControls(Graphics graphics)
     {
         _buttons.Clear();
         var width = Math.Min(260, Math.Max(180, ClientSize.Width - 32));
@@ -386,7 +386,7 @@ public sealed class OverlayPlacementForm : Form
     internal static OverlayLayout RelocateLayout(OverlayLayout saved, OverlayLayout displayed) =>
         saved with { X = displayed.X, Y = displayed.Y };
 
-    private void ChangeScale(double delta)
+    internal void ChangeScale(double delta)
     {
         if (_previews.FirstOrDefault(item => item.Id == _placement.SelectedOverlayId) is not { } selected) return;
         if (selected.Editor is not null)
@@ -408,7 +408,7 @@ public sealed class OverlayPlacementForm : Form
         _placement.UpdateLayout(selected.Id, fitted);
     }
 
-    private void ChangeWidth(int delta)
+    internal void ChangeWidth(int delta)
     {
         if (_previews.FirstOrDefault(item => item.Id == _placement.SelectedOverlayId) is not { Layout.Width: { } width } selected) return;
         var layout = OverlayRegistry.NormalizeLayout(selected.Id, selected.Layout with { Width = width + delta });
@@ -513,7 +513,7 @@ public sealed class OverlayPlacementForm : Form
         if (!Capture) FinishGesture();
     }
 
-    private void FinishGesture()
+    internal void FinishGesture()
     {
         if (_gestureId is null || _finishingGesture) return;
         _finishingGesture = true;

@@ -42,7 +42,8 @@ public sealed partial class NetworkLootService
         if (!Running) return;
         // Receipt-time invalidation also covers the suspended interval with no Own/candidate.
         // A deferred inventory callback must not let a new Own restore an earlier AP base.
-        ObserveSuspendedAbyssPointInventory(stream, opcode, message, at);
+        ObserveSuspendedInventory(stream, opcode, message, at);
+        ObserveHeldWallets(stream, opcode, message);
         // Entry transactions must see an intervening receipt even when a callback defers
         // application. AppliedRevision separately protects an in-flight inventory reduction.
         _kinaMessageRevision++;
@@ -162,18 +163,17 @@ public sealed partial class NetworkLootService
                 _kinaFormatRejected = true;
                 break;
             }
-            _kinaDispatch.Enqueue((stream, _generation, _kinaContextRevision, gain));
+            _kinaDispatch.Enqueue((stream, Capture.Generation, _kinaContextRevision, gain));
         }
         DispatchKinaGains();
         SafeEvent.Raise(Changed, "Kina-Netzwerkstatus");
     }
 
-    private void BindKinaBaseline(EntryCandidate? candidate)
+    private void BindKinaBaseline(CurrencyInventoryList? list, DateTimeOffset? observedAt)
     {
-        if (candidate?.KinaRejected == true) { _kinaFormatRejected = true; return; }
-        if (candidate?.KinaList is not { } list || _ownCharacter is null) return;
+        if (list is null || _ownCharacter is null) return;
         _kinaCharacter = _ownCharacter;
-        _kinaBaselineAt = candidate.KinaAt;
+        _kinaBaselineAt = observedAt;
         foreach (var item in list.Items)
             if (item.ItemId == CurrencyInventoryMessage.UnboundKinaItemId) _unboundKina = item;
             else if (item.ItemId == CurrencyInventoryMessage.BoundKinaItemId) _boundKina = item;
@@ -188,7 +188,7 @@ public sealed partial class NetworkLootService
             while (_kinaDispatch.TryDequeue(out var queued))
                 foreach (var subscriber in KinaGained?.GetInvocationList().Cast<Action<NetworkKinaGain>>() ?? [])
                 {
-                    if (!Running || _generation != queued.CaptureGeneration || _kinaContextRevision != queued.Revision
+                    if (!Running || Capture.Generation != queued.CaptureGeneration || _kinaContextRevision != queued.Revision
                         || !ReferenceEquals(queued.Gain.Character, _ownCharacter)
                         || !ReferenceEquals(_kinaCharacter, _ownCharacter) || _identityStream != queued.Stream) break;
                     try { subscriber(queued.Gain); }

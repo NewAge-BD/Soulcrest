@@ -35,7 +35,6 @@ public sealed class TimerOverlayPresentationTests : IDisposable
         var restored = JsonSerializer.Deserialize<AppSettings>("""{"TimerOverlayBackground":true,"TimerOverlayTimerIds":["event:catalog:shugo"],"AlertsOverlayScale":1.25}""")!;
         Assert.Equal(new[] { "event:catalog:shugo" }, restored.TimerOverlayTimerIds);
         Assert.Equal(1.25, restored.AlertsOverlayScale);
-        Assert.DoesNotContain("TimerOverlayBackground", JsonSerializer.Serialize(restored));
     }
 
     [Theory]

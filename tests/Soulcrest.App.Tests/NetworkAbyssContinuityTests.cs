@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Net;
-using System.Reflection;
 using System.Text;
 using PacketDotNet;
 using SharpPcap;
@@ -125,14 +124,33 @@ public sealed class NetworkAbyssContinuityTests
     }
 
     [Fact]
-    public void ALoginOnlyBalanceStillDoesNotAuthorizeTheFirstModificationAfterAnotherOwn()
+    public void ALoginBalanceSurvivesAMapChangeAndCountsTheFirstGain()
     {
         using var f = new Fixture();
         f.Send(Candidate(Identity), -3); f.Send(List(new Change(100)), -2); f.Send(Prepare(), -1); f.Own(0);
         Assert.Equal(100, f.Network.AbyssSnapshot.AbyssPointBalance);
-        f.Own(5); Assert.Null(f.Network.AbyssSnapshot.AbyssPointBalance);
-        f.Send(Changes(new Change(112)), 6); Assert.Empty(f.Gains);
-        f.Send(Changes(new Change(113)), 7); Assert.Equal(1, Assert.Single(f.Gains).Amount);
+        f.Transition("prepare"); Assert.Equal(100, f.Network.AbyssSnapshot.AbyssPointBalance); Assert.Empty(f.Gains);
+        f.Send(Changes(new Change(112)), 6); f.Send(Changes(new Change(113)), 7);
+        Assert.Equal(new long[] { 12, 1 }, f.Gains.Select(gain => gain.Amount));
+    }
+
+    [Theory]
+    [InlineData("none", 100L, 50L, 7L)] [InlineData("bound", 100L, null, 7L)] [InlineData("points", 100L, 50L, null)]
+    [InlineData("list", null, null, null)] [InlineData("malformed", null, null, null)]
+    public void EachBalanceSurvivesAMapChangeUnlessItWasTouchedWhileLoading(string received, long? unbound, long? bound, long? points)
+    {
+        const int unboundId = CurrencyInventoryMessage.UnboundKinaItemId, boundId = CurrencyInventoryMessage.BoundKinaItemId;
+        using var f = new Fixture();
+        f.Send(List(new Change(7), new Change(100, 92, unboundId), new Change(50, 93, boundId)), -2); f.Send(Prepare(), -1); f.Own(0);
+        f.Send(Prepare(), 3);
+        if (received == "bound") f.Send(Changes(new Change(60, 93, boundId)), 4);
+        if (received == "points") f.Send(Changes(new Change(9)), 4);
+        // The list alone, without its own preparation, never becomes a balance.
+        if (received == "list") f.Send(List(new Change(100, 92, unboundId)), 4);
+        if (received == "malformed") f.Send([0x1B, 0x56], 4);
+        f.Own(5);
+        Assert.Equal((unbound, bound), (f.Network.KinaSnapshot.UnboundBalance, f.Network.KinaSnapshot.BoundBalance));
+        Assert.Equal(points, f.Network.AbyssSnapshot.AbyssPointBalance);
     }
 
     [Theory]
@@ -250,12 +268,12 @@ public sealed class NetworkAbyssContinuityTests
     }
 
     [Fact]
-    public void RepeatedOwnsCannotExtendTheOriginalHandoffDeadline()
+    public void SeveralMapChangesWithoutAGainKeepTheBalanceHoweverLongTheyTakeTogether()
     {
-        using var f = new Fixture(); f.Baseline(); f.Send(Prepare(), 3); f.Own(5); f.Own(100); f.Own(124);
-        Assert.Null(f.Network.AbyssSnapshot.AbyssPointBalance);
-        f.Send(Changes(new Change(112)), 125); Assert.Empty(f.Gains);
-        f.Send(Changes(new Change(113)), 126); Assert.Equal(1, Assert.Single(f.Gains).Amount);
+        using var f = new Fixture(); f.Baseline();
+        foreach (var at in new[] { 100, 600, 1_800 }) { f.Send(Prepare(), at); f.Own(at + 5); }
+        Assert.Equal(At.AddSeconds(1), f.Network.AbyssSnapshot.AbyssPointBalanceObservedAt); Assert.Empty(f.Gains);
+        f.Send(Changes(new Change(112)), 1_900); Assert.Equal(12, Assert.Single(f.Gains).Amount);
     }
 
     [Fact]
@@ -334,18 +352,18 @@ public sealed class NetworkAbyssContinuityTests
         internal NetworkLootService Network { get; }
         internal List<NetworkAbyssPointGain> Gains { get; } = [];
         private Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)> Streams =>
-            (Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)>)Field("_streams").GetValue(Network)!;
+            Network.Capture._streams;
         internal GameMessageStream Transport => Streams[Main].Messages;
         internal Fixture(bool seedTransport = true)
         {
             Directory.CreateDirectory(_root); Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])));
             SetRunning();
-            Field("_target").SetValue(Network, new CaptureTarget("synthetic", "", new HashSet<int> { 443 },
-                new HashSet<int> { 50001, 50002 }, "Synthetic transport", new HashSet<CaptureConnection> { Main, Foreign }));
+            Network.Capture._target = new CaptureTarget("synthetic", "", new HashSet<int> { 443 },
+                new HashSet<int> { 50001, 50002 }, "Synthetic transport", new HashSet<CaptureConnection> { Main, Foreign });
             if (seedTransport) Live([0, 0x36, .. BitConverter.GetBytes(1791849600000L)]);
             Network.AbyssPointsGained += Gains.Add;
         }
-        internal void SetRunning() => typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+        internal void SetRunning() => Network.Running = true;
         internal void Send(byte[] message, int seconds, string? stream = null) => Network.ProcessProgressMessage(stream ?? Main.StreamKey, message, At.AddSeconds(seconds));
         internal void Own(int seconds, OwnCharacterIdentity? identity = null, string? stream = null) => Send(OwnPacket(identity ?? Identity), seconds, stream);
         internal void Baseline() { Own(0); Send(Changes(new Change(100)), 1); }
@@ -358,19 +376,18 @@ public sealed class NetworkAbyssContinuityTests
         }
         internal void ReplaceTransport() => Streams[Main] = (new TcpReassembler(), new GameMessageStream(requireVerifiedSync: true));
         internal void RemoveTransport() => Streams.Remove(Main);
-        internal void AdvanceCaptureGeneration() => Field("_generation").SetValue(Network, (long)Field("_generation").GetValue(Network)! + 1);
-        internal void DeferObservations(bool value) => Field("_dispatchingAbyssObservations").SetValue(Network, value);
+        internal void AdvanceCaptureGeneration() => Network.Capture._generation = Network.Capture._generation + 1;
+        internal void DeferObservations(bool value) => Network._dispatchingAbyssObservations = value;
         internal void Live(byte[] message)
         {
             var payload = Frame(message); var sequence = _tcpSequence; _tcpSequence += (uint)payload.Length;
-            Network.ProcessCapturedPacket(Capture(sequence, payload));
+            Network.Capture.ProcessCapturedPacket(Capture(sequence, payload));
         }
         internal void Syn(uint sequence, bool advanceSequence = true)
         {
-            Network.ProcessCapturedPacket(Capture(sequence, [], flags: 0x12));
+            Network.Capture.ProcessCapturedPacket(Capture(sequence, [], flags: 0x12));
             if (advanceSequence) _tcpSequence = sequence + 1;
         }
-        private static FieldInfo Field(string name) => typeof(NetworkLootService).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
         public void Dispose() { Network.Dispose(); Directory.Delete(_root, recursive: true); }
     }
 

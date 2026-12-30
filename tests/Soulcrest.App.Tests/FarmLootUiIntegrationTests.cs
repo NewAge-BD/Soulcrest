@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
-using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.OverlayEditorKit;
@@ -16,39 +15,30 @@ public sealed class FarmLootUiIntegrationTests : IDisposable
     private readonly string _language = UiText.Language;
 
     [Fact]
-    public void DefaultPveRecordingPreservesLegacyLayoutsWithoutOfferingRetiredHuds()
+    public void RetiredWindowsAreNotOfferedAndTheirSavedValuesStayInTheFile()
     {
-        var settings = new AppSettings();
-        Assert.True(settings.MonsterLootTrackingEnabled);
-        Assert.False(settings.LootOverlayEnabled);
-        Assert.False(settings.AbyssRankOverlayEnabled);
-        Assert.True(settings.OverlayEnabled);
-        Assert.Equal((48, 300, 1d), (settings.LootOverlayX, settings.LootOverlayY, settings.LootOverlayScale));
-        settings.LootOverlayEnabled = true;
-        settings.LootOverlayX = -1500;
-        settings.LootOverlayY = 220;
-        settings.LootOverlayScale = 1.4;
-        settings.AbyssRankOverlayEnabled = true;
-        settings.AbyssRankOverlayX = -1100;
-        settings.AbyssRankOverlayY = 350;
-        settings.AbyssRankOverlayScale = 1.2;
-        JsonFile.Save(AppPaths.SettingsFile, settings);
-        var before = File.ReadAllBytes(AppPaths.SettingsFile);
-        var restored = new SettingsService().Current;
-        Assert.True(restored.LootOverlayEnabled);
-        Assert.True(restored.AbyssRankOverlayEnabled);
-        Assert.Equal((-1500, 220, 1.4), (restored.LootOverlayX, restored.LootOverlayY, restored.LootOverlayScale));
-        Assert.Equal((-1100, 350, 1.2), (restored.AbyssRankOverlayX, restored.AbyssRankOverlayY, restored.AbyssRankOverlayScale));
-        Assert.Equal(new Soulcrest.App.Services.OverlayLayout(40, 200, 1), OverlayRegistry.ReadLayout(restored, "loot"));
-        Assert.DoesNotContain(OverlayRegistry.All, overlay => overlay.Id is "farm-loot" or "abyss-rank");
-        Assert.Throws<ArgumentException>(() => OverlayRegistry.Get("farm-loot"));
-        Assert.Throws<ArgumentException>(() => OverlayRegistry.Get("abyss-rank"));
-        Assert.Equal(before, File.ReadAllBytes(AppPaths.SettingsFile));
+        File.WriteAllText(AppPaths.SettingsFile, """
+            {"SettingsRevision":5,"MonsterLootAutoSessionRevision":1,"LootOverlayX":-1500,"AbyssRankOverlayScale":1.2,"FutureValue":{"Kept":[1,2]}}
+            """);
+        var settings = new SettingsService();
+        Assert.Equal(new Soulcrest.App.Services.OverlayLayout(40, 200, 1), OverlayRegistry.ReadLayout(settings.Current, "loot"));
+        foreach (var retired in new[] { "farm-loot", "abyss-rank" })
+        {
+            Assert.DoesNotContain(OverlayRegistry.All, overlay => overlay.Id == retired);
+            Assert.Throws<ArgumentException>(() => OverlayRegistry.Get(retired));
+        }
+        settings.SetLootDropAlertsEnabled(false);
+        // Another version of Soulcrest sharing the file still finds its own values.
+        using var saved = JsonDocument.Parse(File.ReadAllText(AppPaths.SettingsFile));
+        Assert.Equal(-1500, saved.RootElement.GetProperty("LootOverlayX").GetInt32());
+        Assert.Equal(1.2, saved.RootElement.GetProperty("AbyssRankOverlayScale").GetDouble());
+        Assert.Equal(2, saved.RootElement.GetProperty("FutureValue").GetProperty("Kept")[1].GetInt32());
+        Assert.False(saved.RootElement.GetProperty("LootDropAlertsEnabled").GetBoolean());
     }
 
     [Theory]
     [InlineData("monster")]
-    [InlineData("overlay")]
+    [InlineData("lifeskill")]
     public void SavedSwitchesRoundtripAndAWriteFailureRollsBackWithoutAnEvent(string preference)
     {
         JsonFile.Save(AppPaths.SettingsFile, new AppSettings { LootTrackingEnabled = false, OverlayEnabled = false,
@@ -59,14 +49,13 @@ public sealed class FarmLootUiIntegrationTests : IDisposable
         void Set(bool enabled)
         {
             if (preference == "monster") settings.SetMonsterLootTrackingEnabled(enabled);
-            else settings.SetLootOverlayEnabled(enabled);
+            else settings.SetLifeskillTrackingEnabled(enabled);
         }
         Set(true);
         var restored = new SettingsService().Current;
         Assert.Equal(preference == "monster", restored.MonsterLootTrackingEnabled);
-        Assert.Equal(preference == "overlay", restored.LootOverlayEnabled);
+        Assert.Equal(preference == "lifeskill", restored.LifeskillTrackingEnabled);
         Assert.False(restored.OverlayEnabled);
-        Assert.False(restored.LifeskillTrackingEnabled);
         Assert.False(restored.LootTrackingEnabled);
         Assert.Equal(1, events);
         Set(true);
@@ -85,24 +74,11 @@ public sealed class FarmLootUiIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void LootOverlayScaleIsSanitizedOnLoadAndSaveWhileNegativeMonitorCoordinatesSurvive()
-    {
-        JsonFile.Save(AppPaths.SettingsFile, new AppSettings { LootOverlayX = -1800, LootOverlayY = 50, LootOverlayScale = -7 });
-        var settings = new SettingsService();
-        Assert.Equal(.6, settings.Current.LootOverlayScale);
-        Assert.Equal(-1800, settings.Current.LootOverlayX);
-        settings.Update(row => row.LootOverlayScale = double.NaN);
-        Assert.Equal(1, new SettingsService().Current.LootOverlayScale);
-        settings.Update(row => row.LootOverlayScale = 8);
-        Assert.Equal(2, new SettingsService().Current.LootOverlayScale);
-    }
-
-    [Fact]
     public Task HostSharesEditorPresentationAndOneNetworkSourceWithoutRetiredHudsOrStartingTheApp() => RunSta(() =>
     {
         JsonFile.Save(AppPaths.SettingsFile, new AppSettings
         {
-            LootTrackingEnabled = false, MonsterLootTrackingEnabled = false, LootOverlayEnabled = false,
+            LootTrackingEnabled = false, MonsterLootTrackingEnabled = false,
             CheckUpdatesOnStart = false, MapTrackingActive = false
         });
         using var host = new MainForm(); // Never Show: no WebView startup, passive capture or game window.
@@ -112,8 +88,6 @@ public sealed class FarmLootUiIntegrationTests : IDisposable
         Assert.Same(network, host.Services.GetRequiredService<INetworkAbyssCombatSource>());
         Assert.Same(network, host.Services.GetRequiredService<INetworkGatheringSource>());
         Assert.Same(network, host.Services.GetRequiredService<INetworkKinaSource>());
-        Assert.Null(host.Services.GetService<UnifiedLootOverlaySource>());
-        Assert.Null(host.Services.GetService<ILootOverlaySource>());
         Assert.Same(host.Services.GetRequiredService<AbyssRankOverlaySource>(), host.Services.GetRequiredService<IAbyssRankOverlaySource>());
         Assert.NotNull(host.Services.GetRequiredService<UnifiedLootTrackerService>());
         Assert.NotNull(host.Services.GetRequiredService<AbyssProgressService>());

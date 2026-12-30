@@ -20,7 +20,7 @@ public static class OverlayVisibilityPolicy
     {
         "loot" or "leveling" or "achievements" => new(false, false, false, false),
         // User request 2026-10-20: boss spawns remain visible in all four contexts.
-        "boss" or "notifications" or "farm-loot" or "abyss-rank" or "genus-insight" => new(),
+        "boss" or "notifications" or "genus-insight" => new(),
         "event-timeline" => new(true, !settings.EventTimelineFollowMinimap, true, !settings.EventTimelineFollowMinimap),
         "alerts" => new(settings.TimerOverlayShowWorldMap, settings.TimerOverlayShowMenu, settings.TimerOverlayShowInstances, true),
         _ => throw new ArgumentException("This overlay has no configurable HUD context policy.", nameof(id))
@@ -31,9 +31,12 @@ public static class OverlayVisibilityPolicy
 
     internal static void Normalize(AppSettings settings)
     {
-        settings.OverlayVisibility ??= new(StringComparer.Ordinal);
-        foreach (var item in OverlayRegistry.All.Where(item => item.CanPlace))
-            settings.OverlayVisibility[item.Id] = Get(settings, item.Id);
+        var missing = OverlayRegistry.All.Where(item => item.CanPlace && settings.OverlayVisibility?.GetValueOrDefault(item.Id) is null).ToArray();
+        if (missing.Length == 0) return;
+        // Overlay threads read the current dictionary: replace it as a whole.
+        var rules = new Dictionary<string, OverlayVisibilityRules>(settings.OverlayVisibility ?? [], StringComparer.Ordinal);
+        foreach (var item in missing) rules[item.Id] = Get(settings, item.Id);
+        settings.OverlayVisibility = rules;
     }
 
     public static bool IsSuppressed(AppSettings settings, string id, OverlayContext context) =>

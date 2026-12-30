@@ -344,7 +344,6 @@
         // Changes from another tab during this save still need their final snapshot.
         if (!_disposed) _ = RefreshAsync();
     }
-    private Task SetEnabled(string key, bool enabled) => SetReminder(key, BossRush.GetReminder(key) with { Enabled = enabled });
     private Task SetWarningSelection(string key, AdvanceWarningPicker.Selection selection) => SetReminder(key, BossRush.GetReminder(key) with
         { Enabled = selection.Enabled, LeadSecondsList = selection.Values, LeadSeconds = selection.Values.FirstOrDefault() });
     public void Dispose() { _disposed = true; Interlocked.Increment(ref _revision); BossRush.Changed -= Refresh; Settings.Changed -= Refresh; Alerts.Changed -= Refresh; }

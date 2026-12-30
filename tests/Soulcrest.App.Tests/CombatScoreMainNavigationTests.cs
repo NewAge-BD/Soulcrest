@@ -1,10 +1,6 @@
 using System.Net;
-using System.Reflection;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -57,7 +53,6 @@ public sealed class CombatScoreMainNavigationTests
         Assert.Contains("data-workspace-section=\"stat-overview\"", html);
         Assert.Contains("data-stat-overview", html);
         Assert.DoesNotContain("data-daevanion-calculator", html);
-        Assert.False(File.Exists(fixture.PlanPath));
     }
 
     private sealed class Fixture : IAsyncDisposable
@@ -65,13 +60,11 @@ public sealed class CombatScoreMainNavigationTests
         private readonly string _directory = Path.Combine(Path.GetTempPath(), "soulcrest-combat-navigation-" + Guid.NewGuid().ToString("N"));
         private readonly string _previousLanguage = UiText.Language;
         private readonly ServiceProvider _services;
-        private readonly HtmlRenderer _renderer;
+        private readonly ViewRenderer _renderer;
         private readonly SettingsService _settings;
         private readonly bool _previousTutorialDone;
-        private HtmlRootComponent _root;
-        private CapturedMain? _view;
+        private RenderedView? _view;
         public UiState Ui { get; }
-        public string PlanPath => Path.Combine(_directory, "plans.json");
 
         public Fixture(string language)
         {
@@ -90,8 +83,6 @@ public sealed class CombatScoreMainNavigationTests
             services.AddSingleton<INetworkCharacterCombatSource>(provider => provider.GetRequiredService<NetworkLootService>());
             services.AddSingleton<OwnSkillStateService>();
             services.AddSingleton<CharacterCombatStateService>();
-            services.AddSingleton<DaevanionBoardEditService>();
-            services.AddSingleton(new DaevanionPlanService(PlanPath, new NoSolve()));
             services.AddSingleton<TrackerService>();
             services.AddSingleton<MapTrackingService>();
             services.AddSingleton<MapTargetsService>();
@@ -111,61 +102,22 @@ public sealed class CombatScoreMainNavigationTests
             _renderer = new(_services, _services.GetRequiredService<ILoggerFactory>());
         }
 
-        public Task<string> Render() => _renderer.Dispatcher.InvokeAsync(async () =>
+        public async Task<string> Render()
         {
-            _root = await _renderer.RenderComponentAsync<CapturedMain>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(CapturedMain.Captured)] = (Action<CapturedMain>)(view => _view = view)
-            }));
-            return WebUtility.HtmlDecode(_root.ToHtmlString());
-        });
+            _view = await _renderer.RenderAsync<Main>();
+            return await _view.Html();
+        }
 
-#pragma warning disable BL0006 // Invoke the actual callback emitted by the production main navigation.
-        public Task<string> ClickCalculator() => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(Main).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_view, [tree]);
-            var frames = tree.GetFrames();
-            for (var index = 0; index < frames.Count; index++)
-            {
-                var frame = frames.Array[index];
-                if (frame.FrameType != RenderTreeFrameType.Element || frame.ElementName != "button") continue;
-                var contents = Enumerable.Range(index + 1, frame.ElementSubtreeLength - 1).Select(i => frames.Array[i]).ToArray();
-                if (!contents.Any(item => item.FrameType == RenderTreeFrameType.Text && item.TextContent == "Combat Score Calculator")) continue;
-                var callback = Assert.Single(contents, item => item.FrameType == RenderTreeFrameType.Attribute && item.AttributeName == "onclick").AttributeValue;
-                if (callback is EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> typed) await typed.InvokeAsync(new());
-                else if (callback is EventCallback untyped) await untyped.InvokeAsync();
-                else if (callback is Action synchronous) { synchronous(); await _view!.RefreshNow(); }
-                else if (callback is Func<Task> asynchronous) { await asynchronous(); await _view!.RefreshNow(); }
-                else throw new InvalidOperationException("Unexpected production button callback.");
-                return WebUtility.HtmlDecode(_root.ToHtmlString());
-            }
-            throw new InvalidOperationException("The combined calculator navigation button is missing.");
-        });
-#pragma warning restore BL0006
+        public Task<string> ClickCalculator() => _view!.Click("nav button", "Combat Score Calculator");
 
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             _settings.Current.TutorialDone = _previousTutorialDone;
             await _services.DisposeAsync();
             UiText.Language = _previousLanguage;
             if (Directory.Exists(_directory)) Directory.Delete(_directory, true);
         }
-    }
-
-    public sealed class CapturedMain : Main
-    {
-        [Parameter] public Action<CapturedMain>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-        public Task RefreshNow() => InvokeAsync(StateHasChanged);
-    }
-
-    private sealed class NoSolve : IDaevanionOptimizer
-    {
-        public Task<DaevanionOptimizationResult> OptimizeAsync(DaevanionOptimizationRequest request,
-            IProgress<DaevanionOptimizationProgress>? progress = null, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Navigation must not start optimization.");
     }
 
     private sealed class NoJs : IJSRuntime

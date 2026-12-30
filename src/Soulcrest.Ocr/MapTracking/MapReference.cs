@@ -17,7 +17,7 @@ public sealed class MapReference : IDisposable
     private FlannBasedMatcher? _index;
     private bool _disposed;
 
-    private MapReference(string mapId, int width, int height, double worldPerPixel, Point2f[] points, float[] descriptors)
+    internal MapReference(string mapId, int width, int height, double worldPerPixel, Point2f[] points, float[] descriptors)
     {
         MapId = mapId;
         Width = width;

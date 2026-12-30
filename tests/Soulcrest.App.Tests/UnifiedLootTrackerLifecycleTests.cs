@@ -12,7 +12,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         await using var f = new Fixture(); await f.Ready();
         f.Source.Harvest(1, new NetworkGatheringItem(7, 1)); await f.Ready();
         var started = Assert.Single(f.Service.Snapshot.Sessions).StartedAt;
-        f.Settings.Current.LootTrackerIdleTimeoutMinutes = 1;
         f.Clock.AdjustWallClock(TimeSpan.FromHours(-2));
         f.Clock.Advance(TimeSpan.FromMinutes(2)); await f.Ready();
         var completed = Assert.Single(f.Service.Snapshot.Sessions);

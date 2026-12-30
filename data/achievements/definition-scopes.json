@@ -28286,6 +28286,18 @@
       "signature": "7388675e7488d4ed7700b359b6b7f11c7cfc947465025e6c84e51aa3347fd474"
     },
     {
+      "id": 230411800,
+      "area": "Season",
+      "role": "Candidate",
+      "semanticGroup": "combat-events",
+      "resetPolicy": "Weekly",
+      "reason": "module-ui-unqualified",
+      "stageIds": [
+        230411801
+      ],
+      "signature": "e021680535cc21bacc746b19db27a193c09be1b19c0ac1af19178d430be772d7"
+    },
+    {
       "id": 231110500,
       "area": "Season",
       "role": "Candidate",
@@ -41621,6 +41633,18 @@
         240411701
       ],
       "signature": "7b3f1842e8253906ab4acabc6f249364129a1266bcbefaeabf4cc1ed2776eb98"
+    },
+    {
+      "id": 240411800,
+      "area": "Season",
+      "role": "Candidate",
+      "semanticGroup": "combat-events",
+      "resetPolicy": "Weekly",
+      "reason": "module-ui-unqualified",
+      "stageIds": [
+        240411801
+      ],
+      "signature": "84b5752f72028085ac848ce08c45b3a480421fca0fa8217b4c61f5f34d071f49"
     },
     {
       "id": 241110500,
@@ -55112,6 +55136,54 @@
       "reason": "normal-ui-member"
     },
     {
+      "id": 314100100,
+      "area": "Normal",
+      "role": "PlayerFacing",
+      "semanticGroup": "rankings",
+      "resetPolicy": "None",
+      "reason": "normal-ui-member",
+      "stageIds": [
+        314100101,
+        314100102,
+        314100103,
+        314100104,
+        314100105
+      ],
+      "signature": "42026c19b8df9c1d8bfa7059162a2cb5f0db80e1a9dbef28dc86b3460e99fa37"
+    },
+    {
+      "id": 314100200,
+      "area": "Normal",
+      "role": "PlayerFacing",
+      "semanticGroup": "rankings",
+      "resetPolicy": "None",
+      "reason": "normal-ui-member",
+      "stageIds": [
+        314100201,
+        314100202,
+        314100203,
+        314100204,
+        314100205
+      ],
+      "signature": "0036c720971b3c01f4403d80be282ad9c479f33329f0fd20e0aa35a49b393f35"
+    },
+    {
+      "id": 314100300,
+      "area": "Normal",
+      "role": "PlayerFacing",
+      "semanticGroup": "rankings",
+      "resetPolicy": "None",
+      "reason": "normal-ui-member",
+      "stageIds": [
+        314100301,
+        314100302,
+        314100303,
+        314100304,
+        314100305
+      ],
+      "signature": "d27794db0320caacbd37ce6d38e1c561f6d4e7fe2515e94eca2c2b5b27620137"
+    },
+    {
       "id": 320000100,
       "area": "Reference",
       "role": "Reference",
@@ -60318,6 +60390,54 @@
       "reason": "internal-unlock-reference"
     },
     {
+      "id": 340021710,
+      "area": "Reference",
+      "role": "Reference",
+      "semanticGroup": "item-use",
+      "resetPolicy": "None",
+      "reason": "internal-unlock-reference",
+      "stageIds": [
+        340021711
+      ],
+      "signature": "3c7a0a39d1b4c8d75a84d903981a2897c776642f3d94dc9e4bab9e26d8ad94a0"
+    },
+    {
+      "id": 340021720,
+      "area": "Reference",
+      "role": "Reference",
+      "semanticGroup": "item-use",
+      "resetPolicy": "None",
+      "reason": "internal-unlock-reference",
+      "stageIds": [
+        340021721
+      ],
+      "signature": "31e86ce34541504472bceb02a289a0d7d8bb3423acf31ca06cf953e1da541de3"
+    },
+    {
+      "id": 340021730,
+      "area": "Reference",
+      "role": "Reference",
+      "semanticGroup": "item-use",
+      "resetPolicy": "None",
+      "reason": "internal-unlock-reference",
+      "stageIds": [
+        340021731
+      ],
+      "signature": "2e923b0a5c1167d4e51ec933f06918633dfa842bf84c1d74e35fe99b6ec37041"
+    },
+    {
+      "id": 340021740,
+      "area": "Reference",
+      "role": "Reference",
+      "semanticGroup": "item-use",
+      "resetPolicy": "None",
+      "reason": "internal-unlock-reference",
+      "stageIds": [
+        340021741
+      ],
+      "signature": "6a50d47c5bfc02754ecc93995f56c5e24e56b45c26bd1f856d2695a576b1c23c"
+    },
+    {
       "id": 340021800,
       "area": "Reference",
       "role": "Reference",
@@ -63494,6 +63614,54 @@
         412102501
       ],
       "reason": "normal-ui-member"
+    },
+    {
+      "id": 414100100,
+      "area": "Normal",
+      "role": "PlayerFacing",
+      "semanticGroup": "rankings",
+      "resetPolicy": "None",
+      "reason": "normal-ui-member",
+      "stageIds": [
+        414100101,
+        414100102,
+        414100103,
+        414100104,
+        414100105
+      ],
+      "signature": "1a9c9a876b6205ce869ef258c00ff88b897dd11e19bff4868193e2e686d28785"
+    },
+    {
+      "id": 414100200,
+      "area": "Normal",
+      "role": "PlayerFacing",
+      "semanticGroup": "rankings",
+      "resetPolicy": "None",
+      "reason": "normal-ui-member",
+      "stageIds": [
+        414100201,
+        414100202,
+        414100203,
+        414100204,
+        414100205
+      ],
+      "signature": "717b85da26d99e73b9330eb4a41cb538ed85752e62401957a74b98f7ac764b39"
+    },
+    {
+      "id": 414100300,
+      "area": "Normal",
+      "role": "PlayerFacing",
+      "semanticGroup": "rankings",
+      "resetPolicy": "None",
+      "reason": "normal-ui-member",
+      "stageIds": [
+        414100301,
+        414100302,
+        414100303,
+        414100304,
+        414100305
+      ],
+      "signature": "63ddef6f0a9ffbfe8dcc55b3597e92778c6eafd2102f90d37dd17b17f0895e3d"
     },
     {
       "id": 420000100,
@@ -68702,6 +68870,54 @@
       "reason": "internal-unlock-reference"
     },
     {
+      "id": 440021710,
+      "area": "Reference",
+      "role": "Reference",
+      "semanticGroup": "item-use",
+      "resetPolicy": "None",
+      "reason": "internal-unlock-reference",
+      "stageIds": [
+        440021711
+      ],
+      "signature": "ce81ef5d02f779e79438a089a0d46b3d39c802db42fcccb910f796859edc8a3c"
+    },
+    {
+      "id": 440021720,
+      "area": "Reference",
+      "role": "Reference",
+      "semanticGroup": "item-use",
+      "resetPolicy": "None",
+      "reason": "internal-unlock-reference",
+      "stageIds": [
+        440021721
+      ],
+      "signature": "3af3535e24327e8a2904c71eb4de6f9552586175e8d636740a22a4d7ba3ba918"
+    },
+    {
+      "id": 440021730,
+      "area": "Reference",
+      "role": "Reference",
+      "semanticGroup": "item-use",
+      "resetPolicy": "None",
+      "reason": "internal-unlock-reference",
+      "stageIds": [
+        440021731
+      ],
+      "signature": "b6d2491d5c85e9a0e71085ed727c3df4dafa40a3d326f46f5c61dab6d928dc56"
+    },
+    {
+      "id": 440021740,
+      "area": "Reference",
+      "role": "Reference",
+      "semanticGroup": "item-use",
+      "resetPolicy": "None",
+      "reason": "internal-unlock-reference",
+      "stageIds": [
+        440021741
+      ],
+      "signature": "1a676c8c3baacb6db465b59cf2ee642a6236d3ab926ad06da2dcddd47acedb7b"
+    },
+    {
       "id": 440021800,
       "area": "Reference",
       "role": "Reference",
@@ -71222,6 +71438,45 @@
       "signature": "8b6f2da1326d1e815029b45540a6439c7f2b6cc2d853722edef12f1178c6b344"
     },
     {
+      "id": 510410100,
+      "area": "Attendance",
+      "role": "Candidate",
+      "semanticGroup": "login-attendance",
+      "resetPolicy": "None",
+      "reason": "module-ui-unqualified",
+      "stageIds": [
+        510410101,
+        510410102,
+        510410103,
+        510410104,
+        510410105,
+        510410106,
+        510410107,
+        510410108,
+        510410109,
+        510410110,
+        510410111,
+        510410112,
+        510410113,
+        510410114,
+        510410115,
+        510410116,
+        510410117,
+        510410118,
+        510410119,
+        510410120,
+        510410121,
+        510410122,
+        510410123,
+        510410124,
+        510410125,
+        510410126,
+        510410127,
+        510410128
+      ],
+      "signature": "f5f079ed0a9fa9d5e6575ea7b2226882b93b063990935ff4fb517ed6f2773db1"
+    },
+    {
       "id": 511850100,
       "area": "Attendance",
       "role": "Candidate",
@@ -72114,6 +72369,45 @@
         520400107
       ],
       "signature": "9167c6046868a11b3ed20b037b3cf0bc0a968ce4def17feb4190b80a71c110e7"
+    },
+    {
+      "id": 520410100,
+      "area": "Attendance",
+      "role": "Candidate",
+      "semanticGroup": "login-attendance",
+      "resetPolicy": "None",
+      "reason": "module-ui-unqualified",
+      "stageIds": [
+        520410101,
+        520410102,
+        520410103,
+        520410104,
+        520410105,
+        520410106,
+        520410107,
+        520410108,
+        520410109,
+        520410110,
+        520410111,
+        520410112,
+        520410113,
+        520410114,
+        520410115,
+        520410116,
+        520410117,
+        520410118,
+        520410119,
+        520410120,
+        520410121,
+        520410122,
+        520410123,
+        520410124,
+        520410125,
+        520410126,
+        520410127,
+        520410128
+      ],
+      "signature": "69821b9a49ee5672b7e6fcab18fc7af272f1ee090a7e47535e528d2410add215"
     },
     {
       "id": 521850100,

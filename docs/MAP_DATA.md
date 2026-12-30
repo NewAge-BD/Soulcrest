@@ -186,6 +186,7 @@ expliziten Marker-Pet-IDs einschließlich belegter Katalog-Aliasse, nicht Namens
 Ohne Zuordnung wird kein Soul-Stand erfunden. Farmkarten bieten zusätzlich belegte andere
 Quellmonster desselben Pets an; dort zeigt die Notiz ausdrücklich Pet-Farmorte.
 
+
 ## Cube-Gruppen (2026-10-17)
 
 Die Cube Groups verbinden die möglichen Positionen derselben Hidden-Cube-Spawngruppe.

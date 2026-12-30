@@ -174,14 +174,13 @@ public sealed class BossOverlayTests
             var settings = new SettingsService();
             settings.Update(s =>
             {
-                s.BossOverlayCount = 8; s.BossOverlayScale = 1.25; s.BossOverlayLocked = false;
+                s.BossOverlayCount = 8; s.BossOverlayScale = 1.25;
                 s.BossAlertIds = ["1110:111001", "1010:101001"]; s.BossAlertsEnabled = true;
                 s.BossAlertLeadSeconds = 120; s.BossAlertDurationSeconds = 30; s.BossAlertSound = true;
             });
             var saved = new SettingsService().Current;
             Assert.Equal(8, saved.BossOverlayCount);
             Assert.Equal(1.25, saved.BossOverlayScale);
-            Assert.False(saved.BossOverlayLocked);
             Assert.Equal(new[] { "1110:111001", "1010:101001" }, saved.BossAlertIds);
             Assert.Equal(120, saved.BossAlertLeadSeconds);
             Assert.Equal(30, saved.BossAlertDurationSeconds);

@@ -23,8 +23,6 @@ internal static partial class NativeMethods
     internal static void SetCaptureVisibility(nint hwnd, bool visibleInRecordings) =>
         SetWindowDisplayAffinity(hwnd, visibleInRecordings ? WDA_NONE : WDA_EXCLUDEFROMCAPTURE);
     internal const int WM_HOTKEY = 0x0312;
-    internal const uint MOD_ALT = 0x1;
-    internal const uint MOD_CONTROL = 0x2;
     internal const uint MOD_NOREPEAT = 0x4000;
 
     [LibraryImport("user32.dll")]

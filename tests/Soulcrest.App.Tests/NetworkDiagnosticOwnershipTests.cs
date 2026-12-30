@@ -25,9 +25,9 @@ public sealed class NetworkDiagnosticOwnershipTests
         Assert.True(f.Recorder.Start());
         var incoming = Capture(World, LoginGain());
         var outgoing = Capture(World, [8, 9], outgoing: true);
-        f.Network.ProcessDevicePacket(f.Device, incoming);
-        f.Network.ProcessDevicePacket(f.Device, outgoing);
-        f.Network.ProcessDevicePacket(f.Device, incoming);
+        f.Network.Capture.ProcessDevicePacket(f.Device, incoming);
+        f.Network.Capture.ProcessDevicePacket(f.Device, outgoing);
+        f.Network.Capture.ProcessDevicePacket(f.Device, incoming);
         await f.Recorder.StopAsync();
         Assert.Equal(3, f.Network.Packets);
         Assert.Equal(2, f.Progress.Souls("fossa"));
@@ -48,9 +48,9 @@ public sealed class NetworkDiagnosticOwnershipTests
         Assert.True(f.Recorder.Start());
         var current = relay ? World with { LocalAddress = "127.0.0.1", RemoteAddress = "127.0.0.1" } : World;
         var foreign = current with { LocalPort = 50999 };
-        f.Network.IncomingOwnershipReader = () => Target(current, Web);
-        f.Network.ProcessDevicePacket(f.Device, Capture(foreign, LoginGain()));
-        f.Network.ProcessDevicePacket(f.Device, Capture(foreign, [7], outgoing: true));
+        f.Network.Capture.IncomingOwnershipReader = () => Target(current, Web);
+        f.Network.Capture.ProcessDevicePacket(f.Device, Capture(foreign, LoginGain()));
+        f.Network.Capture.ProcessDevicePacket(f.Device, Capture(foreign, [7], outgoing: true));
         await f.WaitProbe();
         await f.Recorder.StopAsync();
         Assert.Empty(await Frames(f.Recorder));
@@ -64,7 +64,7 @@ public sealed class NetworkDiagnosticOwnershipTests
     {
         await using var f = new Fixture();
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
-        f.Network.IncomingOwnershipReader = () =>
+        f.Network.Capture.IncomingOwnershipReader = () =>
         {
             entered.Set();
             if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("Synthetic proof timeout");
@@ -73,7 +73,7 @@ public sealed class NetworkDiagnosticOwnershipTests
         Assert.True(f.Recorder.Start());
         var original = Capture(NewWorld, LoginGain());
         original.PacketLength += 10;
-        f.Network.ProcessDevicePacket(f.Device, original);
+        f.Network.Capture.ProcessDevicePacket(f.Device, original);
         try
         {
             Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
@@ -97,14 +97,14 @@ public sealed class NetworkDiagnosticOwnershipTests
     {
         await using var f = new Fixture();
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
-        f.Network.IncomingOwnershipReader = () =>
+        f.Network.Capture.IncomingOwnershipReader = () =>
         {
             entered.Set();
             release.Wait(TimeSpan.FromSeconds(5));
             return Target(World, Web, NewWorld);
         };
         if (!beforeFirstStart) Assert.True(f.Recorder.Start());
-        f.Network.ProcessDevicePacket(f.Device, Capture(NewWorld, LoginGain()));
+        f.Network.Capture.ProcessDevicePacket(f.Device, Capture(NewWorld, LoginGain()));
         try
         {
             Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
@@ -123,10 +123,10 @@ public sealed class NetworkDiagnosticOwnershipTests
     {
         await using var f = new Fixture();
         Assert.True(f.Recorder.Start());
-        f.Network.UpdateCaptureTarget(Target(Web));
-        f.Network.IncomingOwnershipReader = () => Target(Web);
-        f.Network.ProcessDevicePacket(f.Device, Capture(World, LoginGain()));
-        f.Network.ProcessDevicePacket(f.Device, Capture(World, [7], outgoing: true));
+        f.Network.Capture.UpdateCaptureTarget(Target(Web));
+        f.Network.Capture.IncomingOwnershipReader = () => Target(Web);
+        f.Network.Capture.ProcessDevicePacket(f.Device, Capture(World, LoginGain()));
+        f.Network.Capture.ProcessDevicePacket(f.Device, Capture(World, [7], outgoing: true));
         await f.WaitProbe();
         await f.Recorder.StopAsync();
         Assert.Empty(await Frames(f.Recorder));
@@ -138,9 +138,9 @@ public sealed class NetworkDiagnosticOwnershipTests
     {
         await using var f = new Fixture();
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
-        f.Network.IncomingOwnershipReader = () => { entered.Set(); release.Wait(TimeSpan.FromSeconds(5)); return Target(NewWorld); };
+        f.Network.Capture.IncomingOwnershipReader = () => { entered.Set(); release.Wait(TimeSpan.FromSeconds(5)); return Target(NewWorld); };
         Assert.True(f.Recorder.Start());
-        f.Network.ProcessDevicePacket(f.Device, Capture(NewWorld, LoginGain()));
+        f.Network.Capture.ProcessDevicePacket(f.Device, Capture(NewWorld, LoginGain()));
         try
         {
             Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
@@ -158,7 +158,7 @@ public sealed class NetworkDiagnosticOwnershipTests
     {
         await using var f = new Fixture(createFile: _ => throw new IOException("Synthetic write failure"));
         Assert.True(f.Recorder.Start());
-        f.Network.ProcessDevicePacket(f.Device, Capture(World, LoginGain()));
+        f.Network.Capture.ProcessDevicePacket(f.Device, Capture(World, LoginGain()));
         await NetworkDiagnosticRecorderTests.WaitUntil(() => f.Recorder.Snapshot.State == NetworkDiagnosticRecorderState.Failed);
         Assert.True(f.Network.Running);
         Assert.Equal(2, f.Progress.Souls("fossa"));
@@ -237,22 +237,20 @@ public sealed class NetworkDiagnosticOwnershipTests
             Network = new(Progress);
             var target = Target(relay ? World with { LocalAddress = "127.0.0.1", RemoteAddress = "127.0.0.1" } : World, Web);
             Device = DispatchProxy.Create<ILiveDevice, DeviceProxy>(); Calls = (DeviceProxy)(object)Device;
-            Field("_target").SetValue(Network, target); Field("_installedCoverage").SetValue(Network, target.RemoteEndpoints);
-            Field("_device").SetValue(Network, Device);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Capture.Attach(target, Device);
+            Network.Running = true;
             Recorder = new(begin => Network.Running && begin(), Path.Combine(_folder, "captures"), createFile: createFile);
-            Field("_diagnosticRecorder").SetValue(Network, Recorder);
-            Network.IncomingOwnershipReader = () => target;
-            Network.IncomingOwnershipUtcNow = () => _now;
-            Network.IncomingOwnershipWait = delay => { _now += delay; return Task.CompletedTask; };
+            Network.Capture._diagnosticRecorder = Recorder;
+            Network.Capture.IncomingOwnershipReader = () => target;
+            Network.Capture.IncomingOwnershipUtcNow = () => _now;
+            Network.Capture.IncomingOwnershipWait = delay => { _now += delay; return Task.CompletedTask; };
         }
-        public Task WaitProbe() => Network.IncomingOwnershipTask.WaitAsync(TimeSpan.FromSeconds(5));
-        private static FieldInfo Field(string name) => typeof(NetworkLootService).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!;
+        public Task WaitProbe() => Network.Capture.IncomingOwnershipTask.WaitAsync(TimeSpan.FromSeconds(5));
         public async ValueTask DisposeAsync()
         {
             Network.Dispose();
             await Recorder.StopAsync();
-            await Network.DeviceLifecycleTask;
+            await Network.Capture.DeviceLifecycleTask;
             if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);
         }
     }

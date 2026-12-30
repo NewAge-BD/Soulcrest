@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Drawing;
-using System.Reflection;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Services;
@@ -27,12 +26,12 @@ public sealed class NetworkMapWorkTests
         await Task.Delay(TimeSpan.FromMilliseconds(2200));
         Assert.Equal(0, f.Readbacks);
         Assert.Empty(f.Searches);
-        Assert.Null(Field<Task?>(f.Tracking, "_preparing"));
-        Assert.Empty(Field<Dictionary<string, MapLocator>>(f.Tracking, "_coarse"));
+        Assert.Null(f.Tracking._preparing);
+        Assert.Empty(f.Tracking._coarse);
         Assert.Equal(0, f.Capture.Diagnostics.Grabs);
         Assert.Equal(0, f.Capture.Diagnostics.FramesArrived);
         f.Tracking.Shutdown();
-        await Field<Task>(f.Tracking, "_loop").WaitAsync(TimeSpan.FromSeconds(5));
+        await f.Tracking._loop!.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     [Theory]
@@ -63,7 +62,7 @@ public sealed class NetworkMapWorkTests
         Assert.Null(f.Tracking.Position);
         Assert.Empty(f.Searches);
         f.Tracking.Shutdown();
-        await Field<Task>(f.Tracking, "_loop").WaitAsync(TimeSpan.FromSeconds(5));
+        await f.Tracking._loop!.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -94,7 +93,7 @@ public sealed class NetworkMapWorkTests
         Assert.True(f.Readbacks > stoppedCount);
         Assert.Equal(0, f.Capture.Diagnostics.Grabs);
         f.Tracking.Shutdown();
-        await Field<Task>(f.Tracking, "_loop").WaitAsync(TimeSpan.FromSeconds(5));
+        await f.Tracking._loop!.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -108,7 +107,7 @@ public sealed class NetworkMapWorkTests
         var minimapSearches = f.Searches.Where(s => !s.World).ToArray();
         Assert.Equal(9, minimapSearches.Length);
         Assert.All(minimapSearches, search => Assert.Equal("synthetic-a", search.Map));
-        Assert.Equal("synthetic-a", Field<string>(f.Tracking, "_currentMap"));
+        Assert.Equal("synthetic-a", f.Tracking._currentMap);
         f.Tracking.UpdateInstanceContext(false, false, TimeSpan.FromHours(1), TimeSpan.FromHours(1));
         Assert.False(f.Tracking.InInstance);
         Assert.False(f.Tracking.Paused);
@@ -141,7 +140,7 @@ public sealed class NetworkMapWorkTests
     {
         using var f = new Fixture(networkEnabled: false, withContext: withContext);
         var generation = f.Tracking.ContextGeneration;
-        var gate = Field<object>(f.Tracking, "_flowGate");
+        var gate = f.Tracking._flowGate;
         Task? enabled = null, disabled = null;
         Monitor.Enter(gate);
         try
@@ -180,10 +179,10 @@ public sealed class NetworkMapWorkTests
     {
         using var f = new Fixture(references: true);
         f.Context.ObserveOwn(100, 1, DateTimeOffset.UtcNow);
-        SetField(f.Tracking, "_currentMap", "synthetic-a");
-        var coarse = Field<Dictionary<string, MapLocator>>(f.Tracking, "_coarse");
-        var fine = Field<Dictionary<string, MapLocator>>(f.Tracking, "_fine");
-        var world = Field<Dictionary<string, MapLocator>>(f.Tracking, "_world");
+        f.Tracking._currentMap = "synthetic-a";
+        var coarse = f.Tracking._coarse;
+        var fine = f.Tracking._fine;
+        var world = f.Tracking._world;
         world.Add("synthetic-b", new(coarse["synthetic-b"].Reference));
         var references = new[] { coarse["synthetic-b"].Reference, fine["synthetic-b"].Reference };
 
@@ -207,12 +206,12 @@ public sealed class NetworkMapWorkTests
     {
         using var f = new Fixture(references: true);
         f.Context.ObserveOwn(100, 1, DateTimeOffset.UtcNow);
-        SetField(f.Tracking, "_currentMap", "synthetic-a");
-        SetField(f.Tracking, "_worldMapId", "synthetic-b");
-        SetField(f.Tracking, "_worldMapOpen", true);
+        f.Tracking._currentMap = "synthetic-a";
+        f.Tracking._worldMapId = "synthetic-b";
+        f.Tracking._worldMapOpen = true;
         f.Tracking.UnusedMapLimit = TimeSpan.Zero;
         Assert.Equal(0, f.Tracking.ReleaseUnusedMaps());
-        SetField(f.Tracking, "_worldMapOpen", false);
+        f.Tracking._worldMapOpen = false;
         Assert.Equal(1, f.Tracking.ReleaseUnusedMaps());
     }
 
@@ -233,23 +232,17 @@ public sealed class NetworkMapWorkTests
     {
         using var f = new Fixture(references: true);
         f.Context.ObserveOwn(nativeMap, 1, DateTimeOffset.UtcNow);
-        SetField(f.Tracking, "_currentMap", "synthetic-a");
+        f.Tracking._currentMap = "synthetic-a";
         f.Tracking.UnusedMapLimit = TimeSpan.FromMilliseconds(50);
-        Field<Dictionary<string, long>>(f.Tracking, "_mapUsedAt")["synthetic-b"] = Stopwatch.GetTimestamp() - Stopwatch.Frequency;
+        f.Tracking._mapUsedAt["synthetic-b"] = Stopwatch.GetTimestamp() - Stopwatch.Frequency;
         f.Tracking.Start();
         Assert.True(await Task.Run(() => SpinWait.SpinUntil(() => f.Tracking.LoadedMapCount == 1, TimeSpan.FromSeconds(5))));
-        Assert.Equal(["synthetic-a"], Field<Dictionary<string, MapLocator>>(f.Tracking, "_coarse").Keys);
+        Assert.Equal(["synthetic-a"], f.Tracking._coarse.Keys);
         if (nativeMap == 200) Assert.Equal(0, f.Readbacks);
         f.Tracking.Shutdown();
-        await Field<Task>(f.Tracking, "_loop").WaitAsync(TimeSpan.FromSeconds(5));
+        await f.Tracking._loop!.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.False(f.Tracking.StatusIsError);
     }
-
-    private static void SetField(object value, string field, object content) =>
-        value.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(value, content);
-
-    private static T Field<T>(object value, string field) =>
-        (T)value.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(value)!;
 
     private sealed class Fixture : IDisposable
     {
@@ -300,8 +293,8 @@ public sealed class NetworkMapWorkTests
                 var pixels = new byte[300 * 300]; new Random(7319).NextBytes(pixels);
                 using var gray = Mat.FromPixelData(300, 300, MatType.CV_8UC1, pixels);
                 foreach (var id in new[] { "synthetic-a", "synthetic-b" })
-                foreach (var field in new[] { "_coarse", "_fine" })
-                    Field<Dictionary<string, MapLocator>>(Tracking, field).Add(id, new(MapReference.Build(id, gray, 1)));
+                foreach (var loaded in new[] { Tracking._coarse, Tracking._fine })
+                    loaded.Add(id, new(MapReference.Build(id, gray, 1)));
             }
         }
 

@@ -1,11 +1,5 @@
-using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -18,7 +12,6 @@ using Xunit;
 
 namespace Soulcrest.App.Tests;
 
-#pragma warning disable BL0006
 [Collection("Settings file")]
 public sealed class MapMonsterNavigationTests
 {
@@ -28,21 +21,17 @@ public sealed class MapMonsterNavigationTests
     public async Task ChoosingOneLocalizedResultFocusesAllItsNamesAndPrefersFreshPlayerMapWithoutChangingFilters(bool trackingEnabled, string expectedMap)
     {
         await using var fixture = new Fixture();
-        var view = await fixture.Render();
+        await fixture.Render();
         var tracking = fixture.Provider.GetRequiredService<MapTrackingService>();
-        var at = DateTimeOffset.UtcNow;
-        Property(tracking, nameof(MapTrackingService.Running), trackingEnabled);
-        Property(tracking, nameof(MapTrackingService.Found), true);
-        Property(tracking, nameof(MapTrackingService.Position), new PlayerPosition("verteron", 100, 200, at));
-        Property(tracking, nameof(MapTrackingService.DetectedMap), new DetectedMapContext("verteron", false, at));
+        tracking.Observe("verteron", running: trackingEnabled);
         var filters = fixture.FilterSignature();
         var progressBefore = File.ReadAllBytes(fixture.ProgressPath);
         fixture.Js.Calls.Clear();
-        await fixture.Search(view, "Zwilling");
+        await fixture.View.Input(".side-top .search", "Zwilling");
         var html = await fixture.Html();
         Assert.Contains("Zwillingsmonster", html);
         Assert.DoesNotContain("Twin East", html);
-        await fixture.ChooseResult(view);
+        await fixture.View.Click(".searchresults button", "Zwillingsmonster · Monster");
 
         var focus = Assert.Single(fixture.Js.Calls, call => call.Name == "soulcrestMap.focusMonster");
         Assert.Equal(new[] { "Twin East", "Twin West" }, Assert.IsAssignableFrom<IEnumerable<string>>(Assert.Single(focus.Arguments)));
@@ -68,7 +57,8 @@ public sealed class MapMonsterNavigationTests
         Assert.Equal(expectedMap == "altgard" ? "Altgard" : "Verteron", Assert.Single(PressedMapButtons(html)));
         Assert.DoesNotContain("class=\"searchresults\"", html);
         await fixture.Export(html, "selected-" + expectedMap);
-        await fixture.Renderer.Dispatcher.InvokeAsync(() =>
+        var view = await fixture.View.Component<MapView>();
+        await fixture.View.Run(() =>
         {
             view.OnNameFocused("Stale NPC callback", 999);
             view.OnPetFocused("fixture-pet", 999, 999);
@@ -76,8 +66,7 @@ public sealed class MapMonsterNavigationTests
         Assert.Equal(html, await fixture.Html()); // late marker callbacks cannot replace the selected monster card
 
         fixture.Js.Calls.Clear();
-        // This is the actual EventCallback<string> passed from MapView to the card's map buttons.
-        await fixture.ChangeMonsterMap(view, "abyss");
+        await fixture.View.Click(".monster-search-maps button", "Abyss");
         showIndex = fixture.Js.Calls.FindIndex(call => call.Name == "soulcrestMap.show");
         var petIndex = fixture.Js.Calls.FindIndex(call => call.Name == "soulcrestMap.focusPet");
         Assert.True(showIndex >= 0 && petIndex > showIndex);
@@ -93,21 +82,20 @@ public sealed class MapMonsterNavigationTests
         Assert.Contains("2 Pet-Spawns · 3 Quellmonster auf Abyss", html);
         Assert.Equal("Abyss", Assert.Single(PressedMapButtons(html)));
         await fixture.Export(html, "variant-abyss");
-        fixture.Js.Calls.Clear();
-        await fixture.ChangeMonsterMap(view, "unrelated");
-        Assert.Empty(fixture.Js.Calls);
-        Assert.Equal("abyss", fixture.Settings.Current.LastMap);
+        Assert.Contains("<option value=\"unrelated\"", html); // selectable in general, but without this monster
+        Assert.DoesNotContain("Unrelated", Regex.Match(html, "<div class=\"monster-search-maps\".*?</div>", RegexOptions.Singleline).Value);
     }
 
     [Fact]
     public async Task SameNamedNpcKeepsItsOwnResultWhileAnExplicitAliasPetDuplicateIsRemoved()
     {
         await using var fixture = new Fixture();
-        var view = await fixture.Render();
+        await fixture.Render();
         fixture.Js.SearchResponse = """[{"I":0,"Name":"Zwillingsmonster","Cat":"Normal","Monster":true},{"I":42,"Name":"Zwillingsmonster","Cat":"Quest NPC","Group":"NPCs"},{"I":43,"Name":"Zwillingsmonster","Cat":"Fera","Group":"Pets","PetId":"fixture-legacy"}]""";
-        await fixture.Search(view, "Zwilling");
+        await fixture.View.Input(".side-top .search", "Zwilling");
         fixture.Js.Calls.Clear();
-        await fixture.ChooseResult(view, resultIndex: 1, expectedCount: 2);
+        Assert.Equal(2, Regex.Matches(Regex.Match(await fixture.Html(), "<div class=\"searchresults\">.*?</div>", RegexOptions.Singleline).Value, "<button").Count);
+        await fixture.View.Click(".searchresults button", "Zwillingsmonster · Quest NPC");
         var fly = Assert.Single(fixture.Js.Calls, call => call.Name == "soulcrestMap.flyToMarker");
         Assert.Equal(42, Assert.Single(fly.Arguments));
         Assert.DoesNotContain(fixture.Js.Calls, call => call.Name is "soulcrestMap.focusMonster" or "soulcrestMap.focusPet");
@@ -124,19 +112,16 @@ public sealed class MapMonsterNavigationTests
             .Select(button => button.Groups[1].Value).ToArray();
     }
 
-    private static void Property(object target, string name, object value) => target.GetType().GetProperty(name)!.SetValue(target, value);
-    private static Task Call(MapView view, string name) => (Task)typeof(MapView).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, name == "ShowMap" ? [null] : null)!;
-
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly string _folder = Path.Combine(Path.GetTempPath(), "soulcrest-monster-navigation-" + Guid.NewGuid().ToString("N"));
         private readonly string? _previousMapData = Environment.GetEnvironmentVariable("SOULCREST_MAPDATA");
         private readonly string _previousLanguage = UiText.Language;
         private readonly Dictionary<string, byte[]?> _backups = [];
-        private Func<string>? _html;
+        private readonly ViewRenderer _renderer;
         public string ProgressPath => Path.Combine(_folder, "progress.json");
         public ServiceProvider Provider { get; }
-        public HtmlRenderer Renderer { get; }
+        public RenderedView View { get; private set; } = null!;
         public RecordingJs Js { get; } = new();
         public SettingsService Settings => Provider.GetRequiredService<SettingsService>();
 
@@ -144,10 +129,11 @@ public sealed class MapMonsterNavigationTests
         {
             Assert.StartsWith(Path.GetTempPath(), AppPaths.DataDirectory, StringComparison.OrdinalIgnoreCase);
             Directory.CreateDirectory(_folder);
-            File.WriteAllText(Path.Combine(_folder, "manifest.json"), """{"maps":[{"id":"altgard","label":"Altgard","group":"Asmodian"},{"id":"verteron","label":"Verteron","group":"Elyos"},{"id":"abyss","label":"Abyss","group":"Abyss"}]}""");
+            File.WriteAllText(Path.Combine(_folder, "manifest.json"), """{"maps":[{"id":"altgard","label":"Altgard","group":"Asmodian"},{"id":"verteron","label":"Verteron","group":"Elyos"},{"id":"abyss","label":"Abyss","group":"Abyss"},{"id":"unrelated","label":"Unrelated","group":"Abyss"}]}""");
             WriteMap("altgard", "Twin East");
             WriteMap("verteron", "Twin West");
             WriteMap("abyss", "Other Variant");
+            WriteMap("unrelated", "Unrelated Beast");
             Environment.SetEnvironmentVariable("SOULCREST_MAPDATA", _folder);
             foreach (var path in new[] { AppPaths.SettingsFile, AppPaths.TargetsFile, AppPaths.RoutesFile, AppPaths.LegacyRoutesFile,
                 Path.Combine(AppPaths.DataDirectory, "routes.seeded.json"), Path.Combine(AppPaths.DataDirectory, "leveling-progress.json") })
@@ -190,7 +176,7 @@ public sealed class MapMonsterNavigationTests
                 settings.MapMinimapLayers = new() { ["altgard"] = new(["Pets/Fera"], []) };
                 settings.MapWorldmapLayers = new() { ["altgard"] = new([], ["Resources/Gem/Ruby"]) };
             });
-            Renderer = new HtmlRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>());
+            _renderer = new ViewRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>(), afterRender: true);
         }
 
         private void WriteMap(string map, string name)
@@ -198,7 +184,8 @@ public sealed class MapMonsterNavigationTests
             var folder = Path.Combine(_folder, map);
             Directory.CreateDirectory(folder);
             var data = JsonSerializer.Serialize(new { categories = new[] { new { group = "Monsters", name = "Normal", icon = 0 } },
-                icons = new[] { "icons/fixture.png" }, markers = new object?[][] { [0, 100, 200, name, name == "Other Variant" ? "Andere Variante" : "Zwillingsmonster", 0, map == "abyss" ? "fixture-legacy" : "fixture-pet"] } });
+                icons = new[] { "icons/fixture.png" }, markers = new object?[][] { [0, 100, 200, name, name switch { "Other Variant" => "Andere Variante", "Unrelated Beast" => "Fremdes Biest", _ => "Zwillingsmonster" }, 0,
+                    map switch { "abyss" => "fixture-legacy", "unrelated" => null, _ => "fixture-pet" }] } });
             File.WriteAllText(Path.Combine(folder, "data.js"), "window.SoulcrestMaps[\"" + map + "\"] = " + data + ";");
         }
 
@@ -206,59 +193,8 @@ public sealed class MapMonsterNavigationTests
             Settings.Current.HideLevel1, Settings.Current.HideLevel2, Settings.Current.HideLevel3, Settings.Current.ExclusivePetsOnly,
             Settings.Current.MapCategories, Settings.Current.MapHiddenKinds, Settings.Current.MapMinimapLayers, Settings.Current.MapWorldmapLayers });
 
-        public async Task<MapView> Render()
-        {
-            MapView? view = null;
-            await Renderer.Dispatcher.InvokeAsync(async () =>
-            {
-                var root = await Renderer.RenderComponentAsync<CaptureMapView>(ParameterView.FromDictionary(new Dictionary<string, object?>
-                    { [nameof(CaptureMapView.Capture)] = (Action<MapView>)(value => view = value) }));
-                _html = root.ToHtmlString;
-                await Call(view!, "ShowMap");
-            });
-            return Assert.IsType<MapView>(view);
-        }
-        public Task Search(MapView view, string query) => Renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            typeof(MapView).GetField("_query", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(view, query);
-            await Call(view, "Search");
-            await view.SetParametersAsync(ParameterView.Empty);
-        });
-        public Task ChooseResult(MapView view, int resultIndex = 0, int expectedCount = 1) => Renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(MapView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [tree]);
-            var frames = tree.GetFrames();
-            var container = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == "class" && Equals(frames.Array[i].AttributeValue, "searchresults")) - 1;
-            var end = container + frames.Array[container].ElementSubtreeLength;
-            var callbacks = Enumerable.Range(container, end - container).Where(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == "onclick").Select(i => frames.Array[i].AttributeValue).ToArray();
-            Assert.Equal(expectedCount, callbacks.Length);
-            var callback = callbacks[resultIndex];
-            switch (callback)
-            {
-                case EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> typed: await typed.InvokeAsync(new()); break;
-                case EventCallback untyped: await untyped.InvokeAsync(); break;
-                case MulticastDelegate handler: if (handler.DynamicInvoke() is Task task) await task; break;
-                default: throw new InvalidOperationException("Unexpected result callback type: " + callback?.GetType().Name);
-            }
-            await view.SetParametersAsync(ParameterView.Empty);
-        });
-        public Task ChangeMonsterMap(MapView view, string map) => Renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(MapView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [tree]);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Component
-                && frames.Array[i].ComponentType == typeof(MonsterSearchCard));
-            var end = index + frames.Array[index].ComponentSubtreeLength;
-            var callback = Assert.Single(Enumerable.Range(index + 1, end - index - 1).Select(i => frames.Array[i]),
-                frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == nameof(MonsterSearchCard.MapChanged));
-            await Assert.IsType<EventCallback<string>>(callback.AttributeValue).InvokeAsync(map);
-            await view.SetParametersAsync(ParameterView.Empty);
-        });
-        public Task<string> Html() => Renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_html!()));
+        public async Task Render() => View = await _renderer.RenderAsync<MapView>();
+        public Task<string> Html() => View.Html();
         public async Task Export(string html, string suffix)
         {
             var output = Environment.GetEnvironmentVariable("SOULCREST_MONSTER_PREVIEW");
@@ -268,7 +204,7 @@ public sealed class MapMonsterNavigationTests
         }
         public async ValueTask DisposeAsync()
         {
-            await Renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await Provider.DisposeAsync();
             foreach (var (path, bytes) in _backups) { if (bytes is null) File.Delete(path); else File.WriteAllBytes(path, bytes); }
             Environment.SetEnvironmentVariable("SOULCREST_MAPDATA", _previousMapData);
@@ -277,16 +213,6 @@ public sealed class MapMonsterNavigationTests
         }
     }
 
-    private sealed class CaptureMapView : ComponentBase
-    {
-        [Parameter] public Action<MapView> Capture { get; set; } = default!;
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<MapView>(0);
-            builder.AddComponentReferenceCapture(1, value => Capture((MapView)value));
-            builder.CloseComponent();
-        }
-    }
     private sealed class RecordingJs : IJSRuntime
     {
         public List<(string Name, object?[] Arguments)> Calls { get; } = [];
@@ -306,4 +232,3 @@ public sealed class MapMonsterNavigationTests
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => InvokeAsync<TValue>(identifier, args);
     }
 }
-#pragma warning restore BL0006

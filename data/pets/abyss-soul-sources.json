@@ -2133,24 +2133,6 @@
    ]
   },
   {
-   "npcId": "2600686",
-   "npc": "Abyss Drana Mutant",
-   "level": 45,
-   "maps": [
-    "Chaotic Upper Reshanta"
-   ],
-   "pet": "Faded Mutant",
-   "petId": 1180,
-   "genus": "varian",
-   "chancePercent": null,
-   "portrait": "ut_vehicle_portrait_dranavar_01_cv01.webp",
-   "derivedFrom": "2600430",
-   "sourceRefs": [
-    "https://aion2.gaming.tools/npcs/2600686: loot table empty (not published), read 2026-10-04",
-    "Same-name monster https://aion2.gaming.tools/npcs/2600430 gives Faded Mutant; all same-name monsters of Lower/Middle Reshanta give the same soul (114 checked, no exception)"
-   ]
-  },
-  {
    "npcId": "2600688",
    "npc": "Abyss Mutated Klaw",
    "level": 45,

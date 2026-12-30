@@ -4,7 +4,7 @@ using Soulcrest.App.Services;
 namespace Soulcrest.App.Overlay;
 
 /// <summary>Click-through node surface with a separate, independently visible display switch.</summary>
-public sealed class DaevanionOverlayForm : Form
+public sealed class DaevanionOverlayForm : OverlayForm, IOverlayWindow
 {
     private readonly DaevanionService _service;
     private readonly SettingsService _settings;
@@ -13,8 +13,6 @@ public sealed class DaevanionOverlayForm : Form
     private readonly DaevanionStatRailForm _statRail;
     private readonly DaevanionHighlightForm _highlights;
     private readonly IDisposable _animationObservation;
-    private readonly DaevanionPlanService? _plans;
-    private readonly DaevanionBoardEditService? _edits;
     private readonly DaevanionRouteForm _route;
     private readonly DaevanionDistributionService? _distribution;
     private readonly DaevanionToggleForm _distributeToggle, _endButton;
@@ -32,15 +30,15 @@ public sealed class DaevanionOverlayForm : Form
     internal DaevanionToggleForm EndWindow => _endButton;
     internal DaevanionDistributionPanelForm PanelWindow => _panel;
 
-    public DaevanionOverlayForm(DaevanionService service, SettingsService settings, DaevanionPlanService? plans = null,
-        DaevanionBoardEditService? edits = null, DaevanionDistributionService? distribution = null)
+    public DaevanionOverlayForm(DaevanionService service, SettingsService settings,
+        DaevanionDistributionService? distribution = null)
     {
         _distribution = distribution;
         _distributeToggle = new(CanToggleNodeContent, DaevanionToggleKind.Distribute);
         _distributeToggle.Toggled += ToggleDistribution;
         _endButton = new(CanToggleNodeContent, DaevanionToggleKind.End);
         _endButton.Toggled += EndDistribution;
-        _service = service; _settings = settings; _plans = plans; _edits = edits;
+        _service = service; _settings = settings;
         _toggle = new DaevanionToggleForm(CanToggleNodeContent);
         _toggle.Toggled += ToggleNodeContent;
         _statRail = new DaevanionStatRailForm(CanToggleNodeContent);
@@ -48,21 +46,12 @@ public sealed class DaevanionOverlayForm : Form
         _statRail.ClearRequested += ClearHighlightedStats;
         _highlights = new DaevanionHighlightForm(CurrentHighlightSource, SelectedStats);
         _animationObservation = _service.RegisterAnimationDiagnostics(() => _highlights.Diagnostics);
-        _route = new DaevanionRouteForm(CurrentHighlightSource, classId => _plans?.GetActiveRoute(classId),
-            edit: edits is null ? null : snapshot => edits.ForOverlay(snapshot.Context, snapshot.Board), distribution: Distribution);
-        FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
+        _route = new DaevanionRouteForm(CurrentHighlightSource, Distribution);
         _visibility.Tick += (_, _) => CheckVisibility();
         _service.Changed += SchedulePresentation;
-        if (_plans is not null) _plans.Changed += SchedulePresentation;
-        if (_edits is not null) _edits.Changed += SchedulePresentation;
         if (_distribution is not null) _distribution.Changed += SchedulePresentation;
     }
-    protected override bool ShowWithoutActivation => true;
-    protected override CreateParams CreateParams
-    {
-        get { var cp = base.CreateParams; cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TRANSPARENT
-            | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_TOPMOST; return cp; }
-    }
+
     protected override void SetVisibleCore(bool value) => base.SetVisibleCore(value && !_placementHidden && !_foregroundSuppressed && !_closed);
     public void Start() { if (_closed) return; _ = Handle; _visibility.Start(); _service.Start(); }
     public void SetPlacementHidden(bool value) { if (_placementHidden == value) return; _placementHidden = value; Present(); }
@@ -319,9 +308,6 @@ public sealed class DaevanionOverlayForm : Form
         return null;
     }
 
-    internal static DaevanionSnapshot? EquivalentCurrent(DaevanionSnapshot rendered, DaevanionSnapshot current) =>
-        HasSameContent(rendered, current) ? current : null;
-
     /// <summary>
     /// Keeps only artwork independently supported by the newest confirmed frame. Its source
     /// timestamp comes from that current evidence, never from a timeout or an unconfirmed picture.
@@ -464,8 +450,6 @@ public sealed class DaevanionOverlayForm : Form
         {
             _closed = true; _service.Changed -= SchedulePresentation; _visibility.Dispose();
             _animationObservation.Dispose();
-            if (_plans is not null) _plans.Changed -= SchedulePresentation;
-            if (_edits is not null) _edits.Changed -= SchedulePresentation;
             if (_distribution is not null) _distribution.Changed -= SchedulePresentation;
             _distributeToggle.Dispose(); _endButton.Dispose(); _panel.Dispose();
             _toggle.Toggled -= ToggleNodeContent; _controlSource = null; _toggle.Dispose();

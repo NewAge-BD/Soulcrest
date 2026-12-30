@@ -6,7 +6,7 @@ using Soulcrest.App.Services;
 namespace Soulcrest.App.Overlay;
 
 /// <summary>Independent boss schedule and alert panel. Mouse input and moving are enabled only while Alt is held.</summary>
-public sealed class BossOverlayForm : Form
+public sealed class BossOverlayForm : InteractiveOverlayForm
 {
     internal const int PanelWidth = 400;
     internal const int HeaderHeight = 48;
@@ -22,177 +22,27 @@ public sealed class BossOverlayForm : Form
     private static readonly Color Amber = Color.FromArgb(250, 204, 111);
     private readonly BossRushService _bosses;
     private readonly bool _externalAlerts;
-    private readonly SettingsService _settings;
     private readonly ProgressService _progress;
     private readonly Dictionary<string, Image?> _icons = [];
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 500 };
     private IReadOnlyList<BossRushEntry> _rows = [];
     private IReadOnlyList<BossNotice> _alerts = [];
     private Point? _drag;
-    private readonly OverlayLockButton _lockButton;
-    private bool _manualInteraction;
-    private bool _altInteractionRequested, _blockAltUntilRelease;
-    private bool _locked = true, _inRecordings, _showList, _suppressed;
-    private bool _placementHidden, _foregroundSuppressed;
-    private bool PresentationHidden => _placementHidden || _foregroundSuppressed;
+    private bool _showList;
     private long _lastSoundId;
     private OverlayThemeDefinition _theme = OverlayThemeDefinition.Legacy;
     private bool _renderingTheme;
 
-    public BossOverlayForm(BossRushService bosses, SettingsService settings, ProgressService progress, bool externalAlerts = false)
+    public BossOverlayForm(BossRushService bosses, SettingsService settings, ProgressService progress, bool externalAlerts = false) : base(settings)
     {
         _bosses = bosses;
         _externalAlerts = externalAlerts;
-        _settings = settings;
         _progress = progress;
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        TopMost = true;
-        StartPosition = FormStartPosition.Manual;
         BackColor = Surface;
         _theme = OverlayThemeDefinition.Resolve(settings.Current.OverlayTheme);
         LayeredOverlayPresenter.Configure(this, !_theme.IsLegacy, .94);
-        DoubleBuffered = true;
-        _lockButton = new OverlayLockButton(this, LockBounds);
-        _lockButton.SetTheme(_theme);
-        _lockButton.Toggled += ToggleManualInteraction;
-        _lockButton.SetVisibleInRecordings(_settings.Current.OverlaysInRecordings);
         _timer.Tick += (_, _) => RefreshPanel();
         _timer.Start();
-    }
-
-    public void SetSuppressed(bool suppressed)
-    {
-        if (_suppressed == suppressed) return;
-        _suppressed = suppressed;
-        if (suppressed)
-        {
-            FinishDrag();
-            Capture = false;
-            Hide();
-            SetInteractionEnabled(false);
-        }
-        else RefreshPanel();
-    }
-
-    /// <summary>Hides live windows for placement without changing settings or executing pending actions.</summary>
-    public void SetPlacementHidden(bool hidden)
-    {
-        if (_placementHidden == hidden) return;
-        _placementHidden = hidden;
-        ApplyPresentationVisibility();
-    }
-
-    /// <summary>Temporarily hides presentation while retaining live content deadlines and user preferences.</summary>
-    public void SetForegroundSuppressed(bool suppressed)
-    {
-        if (_foregroundSuppressed == suppressed) return;
-        _foregroundSuppressed = suppressed;
-        ApplyPresentationVisibility();
-    }
-
-    private void ApplyPresentationVisibility()
-    {
-        if (PresentationHidden)
-        {
-            _drag = null;
-            _manualInteraction = false;
-            SetInteractionEnabled(false);
-            if (IsHandleCreated) Capture = false;
-            Hide();
-            _lockButton.Hide();
-        }
-        else
-        {
-            // A modifier held while leaving placement must be released before native input resumes.
-            _manualInteraction = false;
-            SetInteractionEnabled(false);
-            RefreshPanel();
-        }
-        _blockAltUntilRelease = true;
-    }
-
-    protected override void SetVisibleCore(bool value) => base.SetVisibleCore(value && !_suppressed && !PresentationHidden);
-
-    protected override bool ShowWithoutActivation => true;
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var cp = base.CreateParams;
-            cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE
-                | NativeMethods.WS_EX_TOPMOST;
-            if (_locked) cp.ExStyle |= NativeMethods.WS_EX_TRANSPARENT;
-            else cp.ExStyle &= ~NativeMethods.WS_EX_TRANSPARENT;
-            return cp;
-        }
-    }
-
-    protected override void OnHandleCreated(EventArgs e)
-    {
-        base.OnHandleCreated(e);
-        NativeMethods.SetCaptureVisibility(Handle, _settings.Current.OverlaysInRecordings);
-        _inRecordings = _settings.Current.OverlaysInRecordings;
-        ApplyInteractionStyle();
-        RenderPanel();
-    }
-
-    /// <summary>Temporary interaction state; legacy lock preferences have no effect.</summary>
-    internal bool ManualInteractionEnabled => _manualInteraction;
-
-    internal void ToggleManualInteraction() => SetManualInteraction(_locked);
-
-    // A hotkey can itself contain Alt: toggle the persistent choice, not its temporary Alt unlock.
-    internal void ToggleManualInteractionFromHotkey() => SetManualInteraction(!_manualInteraction);
-
-    private void SetManualInteraction(bool enabled)
-    {
-        // An explicit lock wins over an already active Alt signal until its next release.
-        _manualInteraction = enabled && !PresentationHidden;
-        var alt = _altInteractionRequested || OverlayInteraction.IsAltHeld;
-        _blockAltUntilRelease = !enabled && alt;
-        SetInteractionEnabled(alt);
-    }
-
-    protected override void OnVisibleChanged(EventArgs e)
-    {
-        base.OnVisibleChanged(e);
-        if (Visible) return;
-        _manualInteraction = false;
-        _lockButton?.SetLocked(true);
-        SetInteractionEnabled(false);
-    }
-
-    private bool InteractionAllowed => !_suppressed && !PresentationHidden && (_manualInteraction || (!_blockAltUntilRelease && OverlayInteraction.IsAltHeld));
-
-    public void SetInteractionEnabled(bool enabled)
-    {
-        _altInteractionRequested = enabled;
-        if (!enabled) _blockAltUntilRelease = false;
-        enabled = (_manualInteraction || (enabled && !_blockAltUntilRelease)) && !_suppressed && !PresentationHidden;
-        if (_lockButton is { } button && button.Locked != !enabled) button.SetLocked(!enabled);
-        if (_locked == !enabled) return;
-        _locked = !enabled;
-        if (_locked) FinishDrag();
-        ApplyInteractionStyle();
-        Cursor = _locked ? Cursors.Default : Cursors.SizeAll;
-        RenderPanel();
-    }
-
-    private void ApplyInteractionStyle()
-    {
-        if (!IsHandleCreated) return;
-        NativeMethods.SetClickThrough(Handle, _locked);
-    }
-
-    protected override void WndProc(ref Message message)
-    {
-        if (message.Msg == NativeMethods.WM_MOUSEACTIVATE)
-        {
-            message.Result = NativeMethods.MA_NOACTIVATE;
-            return;
-        }
-        base.WndProc(ref message);
     }
 
     protected override void OnSizeChanged(EventArgs e)
@@ -210,9 +60,9 @@ public sealed class BossOverlayForm : Form
         previous?.Dispose();
     }
 
-    private void RefreshPanel()
+    internal void RefreshPanel()
     {
-        if (_suppressed || PresentationHidden || !IsHandleCreated || IsDisposed || SmokeTest.Enabled) return;
+        if (Hidden || !IsHandleCreated || IsDisposed || SmokeTest.Enabled) return;
         var settings = _settings.Current;
         ApplyTheme();
         _showList = ScheduleEnabled(settings);
@@ -221,18 +71,13 @@ public sealed class BossOverlayForm : Form
         var newest = _alerts.LastOrDefault()?.Id ?? _lastSoundId;
         if (newest > _lastSoundId && settings.BossAlertSound) SystemSounds.Exclamation.Play();
         _lastSoundId = newest;
-        if (!PanelVisible(settings, _alerts.Count)) { FinishDrag(); Hide(); return; }
-        if (_inRecordings != settings.OverlaysInRecordings)
-        {
-            _inRecordings = settings.OverlaysInRecordings;
-            NativeMethods.SetCaptureVisibility(Handle, _inRecordings);
-        _lockButton?.SetVisibleInRecordings(_inRecordings);
-        }
+        if (!PanelVisible(settings, _alerts.Count)) { FinishGesture(); Hide(); return; }
+        ApplyRecordingVisibility();
         var scale = Math.Clamp(settings.BossOverlayScale, .6, 2);
         Size = new Size((int)(PanelWidth * scale), (int)(LogicalHeight(_rows.Count, _alerts.Count, _showList, _theme) * scale));
         if (_drag is null) Location = new Point(settings.BossOverlayX, settings.BossOverlayY);
         if (!Visible) Show();
-        _lockButton?.RefreshTarget();
+        LockButton.RefreshTarget();
         RenderPanel();
     }
 
@@ -243,7 +88,7 @@ public sealed class BossOverlayForm : Form
         if (!_theme.IsLegacy) return;
         var settings = _settings.Current;
         e.Graphics.ScaleTransform((float)Math.Clamp(settings.BossOverlayScale, .6, 2), (float)Math.Clamp(settings.BossOverlayScale, .6, 2));
-        PaintPanel(e.Graphics, _rows, _alerts, _showList, _locked, settings.LootNameLanguage, BossIcon, _theme);
+        PaintPanel(e.Graphics, _rows, _alerts, _showList, Locked, settings.LootNameLanguage, BossIcon, _theme);
     }
 
     internal static bool ScheduleEnabled(AppSettings settings) => settings.BossRushEnabled && settings.BossOverlayEnabled;
@@ -415,12 +260,12 @@ public sealed class BossOverlayForm : Form
         if (requested.Id == _theme.Id) return;
         _theme = requested;
         LayeredOverlayPresenter.Configure(this, !_theme.IsLegacy, .94);
-        _lockButton.SetTheme(_theme);
+        LockButton.SetTheme(_theme);
         if (!_theme.IsLegacy) { var old = Region; Region = null; old?.Dispose(); }
         else OnSizeChanged(EventArgs.Empty);
     }
 
-    private Rectangle LockBounds()
+    private protected override Rectangle LockBounds()
     {
         if (_theme.IsLegacy)
         {
@@ -437,11 +282,11 @@ public sealed class BossOverlayForm : Form
     private void RenderPanel()
     {
         if (_theme.IsLegacy) { Invalidate(); return; }
-        if (_renderingTheme || !IsHandleCreated || IsDisposed || Disposing || PresentationHidden || _suppressed) return;
+        if (_renderingTheme || !IsHandleCreated || IsDisposed || Disposing || Hidden) return;
         _renderingTheme = true;
         try
         {
-            using var image = RenderBitmap(_rows, _alerts, _showList, _locked, _settings.Current.LootNameLanguage,
+            using var image = RenderBitmap(_rows, _alerts, _showList, Locked, _settings.Current.LootNameLanguage,
                 BossIcon, _theme, Math.Clamp(_settings.Current.BossOverlayScale, .6, 2));
             LayeredOverlayPresenter.Present(this, image);
         }
@@ -570,29 +415,33 @@ public sealed class BossOverlayForm : Form
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (!InteractionAllowed) { SetInteractionEnabled(OverlayInteraction.IsAltHeld); return; }
-        if (_locked || e.Button != MouseButtons.Left) return;
+        if (!AcceptsMouse()) return;
+        if (Locked || e.Button != MouseButtons.Left) return;
         _drag = e.Location;
         Capture = true;
     }
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (!InteractionAllowed) { SetInteractionEnabled(OverlayInteraction.IsAltHeld); return; }
+        if (!AcceptsMouse()) return;
         if (_drag is { } from) Location = new Point(Location.X + e.X - from.X, Location.Y + e.Y - from.Y);
     }
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
-        if (!InteractionAllowed) { SetInteractionEnabled(OverlayInteraction.IsAltHeld); return; }
-        FinishDrag();
+        if (!AcceptsMouse()) return;
+        FinishGesture();
     }
-    protected override void OnMouseCaptureChanged(EventArgs e)
+    protected override void Dispose(bool disposing)
     {
-        base.OnMouseCaptureChanged(e);
-        if (!Capture) FinishDrag();
+        if (disposing) { _timer.Stop(); _timer.Dispose(); foreach (var image in _icons.Values) image?.Dispose(); }
+        base.Dispose(disposing);
     }
-    private void FinishDrag()
+
+    internal override void RefreshOverlay() => RefreshPanel();
+    private protected override void RedrawOverlay() => RenderPanel();
+    private protected override void CancelGesture() => _drag = null;
+    private protected override void FinishGesture()
     {
         if (_drag is null) return;
         _drag = null;
@@ -600,9 +449,9 @@ public sealed class BossOverlayForm : Form
         _settings.Update(s => { s.BossOverlayX = Location.X; s.BossOverlayY = Location.Y; });
         if (_theme.Id != OverlayThemeDefinition.Resolve(_settings.Current.OverlayTheme).Id) RefreshPanel();
     }
-    protected override void Dispose(bool disposing)
+    protected override void OnHandleCreated(EventArgs e)
     {
-        if (disposing) { _lockButton.Toggled -= ToggleManualInteraction; _lockButton.Dispose(); _timer.Stop(); _timer.Dispose(); foreach (var image in _icons.Values) image?.Dispose(); }
-        base.Dispose(disposing);
+        base.OnHandleCreated(e);
+        RenderPanel();
     }
 }

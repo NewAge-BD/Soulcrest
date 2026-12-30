@@ -17,7 +17,7 @@ public sealed partial class NetworkLootService
     {
         if (!Running || _ownCharacter is not { } own || _identity is null || _identityStream != stream
             || own.Generation != _progressGeneration || _abyssFarmRejected) return;
-        var observation = new PendingAbyssFarmUpdate(stream, own, _generation, _abyssFarmRevision, at,
+        var observation = new PendingAbyssFarmUpdate(stream, own, Capture.Generation, _abyssFarmRevision, at,
             AbyssFarmTotalMessage.TryParse(message)?.Total);
         EnqueueAbyssObservation(stream, isRank: false, () => ApplyAbyssFarmObservation(observation), isFarm: true);
     }
@@ -44,7 +44,7 @@ public sealed partial class NetworkLootService
     }
 
     private bool AbyssFarmBindingMatches(PendingAbyssFarmUpdate observation) => Running
-        && _generation == observation.CaptureGeneration && _progressGeneration == observation.Character.Generation
+        && Capture.Generation == observation.CaptureGeneration && _progressGeneration == observation.Character.Generation
         && _abyssFarmRevision == observation.Revision && !_abyssFarmRejected
         && _identityStream == observation.Stream && ReferenceEquals(_ownCharacter, observation.Character);
 

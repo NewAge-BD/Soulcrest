@@ -1,7 +1,3 @@
-using System.Reflection;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -51,25 +47,24 @@ public sealed class ExplorationMapNavigationTests
         var boss = new MapTarget("boss:1110:111001", "altgard", 10, 20, "Boss", "Boss", null, BossSpawnId: 111001, BossRole: "next");
         targets.SetBossNavigationTargets([boss]);
         var done = exploration.Completed;
-        if (followPlayer)
-        {
-            // A manually requested place on another map must survive the first player push.
-            Property(tracking, nameof(MapTrackingService.Position), new PlayerPosition("altgard", 100, 200, DateTimeOffset.UtcNow));
-            Property(tracking, nameof(MapTrackingService.Found), true);
-        }
-        var view = await scenario.Render();
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => view.FocusExploration(Place));
+        if (followPlayer) tracking.Observe("altgard");
+        scenario.Provider.GetRequiredService<UiState>().ShowExplorationOnMap(Place);
+        var view = await scenario.Render(active: true);
 
-        var show = scenario.Js.Calls.FindIndex(c => c.Name == "soulcrestMap.show");
+        var show = scenario.Js.Calls.FindLastIndex(c => c.Name == "soulcrestMap.show");
         var fly = scenario.Js.Calls.FindIndex(c => c.Name == "soulcrestMap.flyToMarker");
         Assert.True(show >= 0 && fly > show);
         Assert.Equal("verteron", scenario.Js.Calls[show].Arguments[0]);
         Assert.Equal(42, scenario.Js.Calls[fly].Arguments[0]);
+        // A manually requested place on another map must survive further positions from the player's map.
+        if (followPlayer) await view.Run(() => tracking.Observe("altgard"));
+        Assert.Equal("verteron", await view.ShownMap());
         Assert.Equal("verteron", settings.Current.LastMap);
         Assert.Equal(followPlayer, settings.Current.FollowPlayer);
         Assert.True(settings.Current.BossRushEnabled);
         Assert.Same(boss, Assert.Single(targets.BossNavigationTargets));
-        Assert.False(tracking.Running);
+        Assert.Equal(followPlayer, tracking.Running);
+        Assert.Equal(0, scenario.Provider.GetRequiredService<GameCaptureService>().Diagnostics.Grabs);
         Assert.Equal(done.Order(), exploration.Completed.Order());
         Assert.DoesNotContain(scenario.Js.Calls, call => call.Name == "soulcrestMap.flyToTarget");
     }
@@ -78,9 +73,13 @@ public sealed class ExplorationMapNavigationTests
     public async Task UnknownPlaceCannotFocusAnUnrelatedMarkerIndex()
     {
         await using var scenario = new Scenario();
-        var view = await scenario.Render();
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => view.FocusExploration(Place with { Id = "unknown" }));
-        Assert.DoesNotContain(scenario.Js.Calls, call => call.Name is "soulcrestMap.show" or "soulcrestMap.flyToMarker");
+        scenario.Provider.GetRequiredService<SettingsService>().Current.LastMap = "altgard";
+        var ui = scenario.Provider.GetRequiredService<UiState>();
+        ui.ShowExplorationOnMap(Place with { Id = "unknown" });
+        var view = await scenario.Render(active: true);
+        Assert.Null(ui.TakePendingExplorationFocus()); // the request was handled
+        Assert.Equal("altgard", await view.ShownMap());
+        Assert.DoesNotContain(scenario.Js.Calls, call => call.Name == "soulcrestMap.flyToMarker");
     }
 
     [Fact]
@@ -94,27 +93,26 @@ public sealed class ExplorationMapNavigationTests
         settings.Current.FollowPlayer = false;
         settings.Current.ProgressionEnabled = true;
         var view = await scenario.Render();
-        SetTracked(tracking, "altgard");
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => PushPlayer(view));
+        await view.Run(() => tracking.Observe("altgard"));
         var previous = new MapTarget("progression", "altgard", 10, 20, "Old target", "Pet", null, PetId: "old-pet");
         targets.SetProgression(previous);
         scenario.Js.Calls.Clear();
-        SetTracked(tracking, AbyssPlace.Map);
 
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => PushPlayer(view));
+        await view.Run(() => tracking.Observe(AbyssPlace.Map));
         Assert.Equal(AbyssPlace.Map, settings.Current.LastMap);
         Assert.Null(targets.Progression); // discarded before JS can report the destination's next place
         Assert.Contains(scenario.Js.Calls, call => call.Name == "soulcrestMap.show" && Equals(call.Arguments[0], AbyssPlace.Map));
         Assert.Contains(scenario.Js.Calls, call => call.Name == "soulcrestMap.setProgression" && Equals(call.Arguments[0], true));
         Assert.False(settings.Current.FollowPlayer);
-        await scenario.Renderer.Dispatcher.InvokeAsync(() =>
-            view.OnProgressionTarget(AbyssPlace.Map, AbyssPlace.Id, AbyssPlace.X, AbyssPlace.Y, AbyssPlace.En));
+        var map = await view.Component<MapView>();
+        await view.Run(() =>
+            map.OnProgressionTarget(AbyssPlace.Map, AbyssPlace.Id, AbyssPlace.X, AbyssPlace.Y, AbyssPlace.En));
         var next = Assert.IsType<MapTarget>(targets.Progression);
         Assert.Equal(AbyssPlace.Map, next.MapId);
-        await scenario.Renderer.Dispatcher.InvokeAsync(() =>
+        await view.Run(() =>
         {
-            view.OnProgressionTarget("altgard", "old-pet", 10, 20, "Old target");
-            view.OnProgressionTarget("altgard", null, 0, 0, null);
+            map.OnProgressionTarget("altgard", "old-pet", 10, 20, "Old target");
+            map.OnProgressionTarget("altgard", null, 0, 0, null);
         });
         Assert.Same(next, targets.Progression);
         Assert.Empty(scenario.Provider.GetRequiredService<ExplorationService>().Completed);
@@ -132,12 +130,10 @@ public sealed class ExplorationMapNavigationTests
         settings.Current.FollowPlayer = false;
         settings.Current.ProgressionEnabled = false;
         var view = await scenario.Render();
-        SetTracked(tracking, AbyssPlace.Map);
-        Field(view, "_trackedMap", AbyssPlace.Map); // no new tracking transition remains to notice
+        await view.Run(() => tracking.Observe(AbyssPlace.Map));
+        Assert.Equal("altgard", await view.ShownMap()); // seen, but without following or progression no reason to switch
         targets.SetProgression(new MapTarget("progression", "altgard", 10, 20, "Old target", "Pet", null, PetId: "old-pet"));
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => (Task)typeof(MapView)
-            .GetMethod("ToggleProgression", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(view, [new ChangeEventArgs { Value = true }])!);
+        await view.Change("input[role='switch']", true, UiText.T("Progressionsmodus"));
         Assert.True(settings.Current.ProgressionEnabled);
         Assert.False(settings.Current.FollowPlayer);
         Assert.Equal(AbyssPlace.Map, settings.Current.LastMap);
@@ -159,18 +155,15 @@ public sealed class ExplorationMapNavigationTests
         settings.Current.FollowPlayer = false;
         settings.Current.ProgressionEnabled = true;
         var view = await scenario.Render();
-        SetTracked(tracking, "altgard");
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => PushPlayer(view));
+        await view.Run(() => tracking.Observe("altgard"));
         var previous = new MapTarget("progression", "altgard", 10, 20, "Current target", "Pet", null, PetId: "current-pet");
         targets.SetProgression(previous);
         scenario.Js.Calls.Clear();
-        if (worldMap)
+        await view.Run(() =>
         {
-            Field(tracking, "_worldMapOpen", true);
-            Property(tracking, nameof(MapTrackingService.DetectedMap), new DetectedMapContext(AbyssPlace.Map, true, DateTimeOffset.UtcNow));
-        }
-        else SetTracked(tracking, AbyssPlace.Map, DateTimeOffset.UtcNow.AddSeconds(-20));
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => PushPlayer(view));
+            if (worldMap) tracking.OpenWorldMap(AbyssPlace.Map);
+            else tracking.Observe(AbyssPlace.Map, DateTimeOffset.UtcNow.AddSeconds(-20));
+        });
         Assert.Equal("altgard", settings.Current.LastMap);
         Assert.Same(previous, targets.Progression);
         Assert.DoesNotContain(scenario.Js.Calls, call => call.Name == "soulcrestMap.show");
@@ -191,21 +184,16 @@ public sealed class ExplorationMapNavigationTests
         settings.Current.FollowPlayer = true;
         settings.Current.ProgressionEnabled = true;
         var view = await scenario.Render();
-        Field(view, "_trackedMap", AbyssPlace.Map);
-        SetTracked(tracking, AbyssPlace.Map, state == "expired" ? DateTimeOffset.UtcNow.AddSeconds(-20) : null);
-        if (state == "lost") Property(tracking, nameof(MapTrackingService.Found), false);
-        if (state == "stopped") Property(tracking, nameof(MapTrackingService.Running), false);
-        if (state == "instance") Field(tracking, "_inInstance", true);
-        if (state == "world-map")
+        scenario.Js.Calls.Clear();
+        await view.Run(() =>
         {
-            Field(tracking, "_worldMapOpen", true);
-            Property(tracking, nameof(MapTrackingService.DetectedMap),
-                new DetectedMapContext("altgard", true, DateTimeOffset.UtcNow));
-        }
-
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => (Task)typeof(MapView)
-            .GetMethod("CenterOnPlayer", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, null)!);
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => PushPlayer(view));
+            // Set before the position arrives, which would otherwise count as valid for a moment.
+            if (state == "instance") tracking.UpdateInstanceContext(found: false, worldMap: false, TimeSpan.FromMinutes(1), null);
+            if (state == "world-map") tracking.OpenWorldMap("altgard");
+            tracking.Observe(AbyssPlace.Map, state == "expired" ? DateTimeOffset.UtcNow.AddSeconds(-20) : null,
+                running: state != "stopped", found: state != "lost");
+        });
+        await view.Click("button", UiText.T("⌖ Zum Spieler"));
 
         Assert.Equal("altgard", settings.Current.LastMap);
         Assert.DoesNotContain(scenario.Js.Calls, call => call.Name is "soulcrestMap.show" or "soulcrestMap.centerOnPlayer");
@@ -225,20 +213,16 @@ public sealed class ExplorationMapNavigationTests
         settings.Current.FollowPlayer = true;
         settings.Current.ProgressionEnabled = true;
         var view = await scenario.Render();
-        SetTracked(tracking, AbyssPlace.Map);
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => PushPlayer(view));
+        await view.Run(() => tracking.Observe(AbyssPlace.Map));
         scenario.Js.Calls.Clear();
 
-        SetTracked(tracking, "altgard");
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => PushPlayer(view));
+        await view.Run(() => tracking.Observe("altgard"));
         Assert.Equal("altgard", settings.Current.LastMap);
         Assert.Contains(scenario.Js.Calls, call => call.Name == "soulcrestMap.show" && Equals(call.Arguments[0], "altgard"));
         scenario.Js.Calls.Clear();
 
-        SetTracked(tracking, AbyssPlace.Map, DateTimeOffset.UtcNow.AddSeconds(-20));
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => PushPlayer(view));
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => (Task)typeof(MapView)
-            .GetMethod("CenterOnPlayer", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, null)!);
+        await view.Run(() => tracking.Observe(AbyssPlace.Map, DateTimeOffset.UtcNow.AddSeconds(-20)));
+        await view.Click("button", UiText.T("⌖ Zum Spieler"));
         Assert.Equal("altgard", settings.Current.LastMap);
         Assert.DoesNotContain(scenario.Js.Calls, call => call.Name is "soulcrestMap.show" or "soulcrestMap.centerOnPlayer");
     }
@@ -252,21 +236,22 @@ public sealed class ExplorationMapNavigationTests
         var exploration = scenario.Provider.GetRequiredService<ExplorationService>();
         var character = exploration.ActiveId;
         var view = await scenario.Render();
-        await scenario.Renderer.Dispatcher.InvokeAsync(() =>
+        var map = await view.Component<MapView>();
+        await view.Run(() =>
         {
-            view.OnKibeliskBound("altgard", character, AltgardDungeon.Id, true);
-            view.OnKibeliskBound("verteron", character, KibeliskPlace.Id, true);
-            view.OnKibeliskBound("altgard", "other-profile", KibeliskPlace.Id, true);
+            map.OnKibeliskBound("altgard", character, AltgardDungeon.Id, true);
+            map.OnKibeliskBound("verteron", character, KibeliskPlace.Id, true);
+            map.OnKibeliskBound("altgard", "other-profile", KibeliskPlace.Id, true);
         });
         Assert.Empty(exploration.Completed);
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => view.OnKibeliskBound("altgard", character, KibeliskPlace.Id, true));
+        await view.Run(() => map.OnKibeliskBound("altgard", character, KibeliskPlace.Id, true));
         Assert.Equal(new[] { KibeliskPlace.Id }, exploration.Completed);
         exploration.Add("Synthetic second profile");
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => view.OnKibeliskBound("altgard", character, KibeliskPlace.Id, false));
+        await view.Run(() => map.OnKibeliskBound("altgard", character, KibeliskPlace.Id, false));
         Assert.Empty(exploration.Completed);
         exploration.Select(character);
         Assert.Equal(new[] { KibeliskPlace.Id }, exploration.Completed);
-        await scenario.Renderer.Dispatcher.InvokeAsync(() => view.OnKibeliskBound("altgard", character, KibeliskPlace.Id, false));
+        await view.Run(() => map.OnKibeliskBound("altgard", character, KibeliskPlace.Id, false));
         Assert.Empty(exploration.Completed);
     }
 
@@ -274,20 +259,6 @@ public sealed class ExplorationMapNavigationTests
     private static ExplorationPlace AltgardDungeon => new("altgard|dungeon|Fixture Dungeon", "altgard", "dungeon", 4, "Fixture Dungeon", null, 200, 200);
     private static ExplorationPlace Place => new("verteron|dungeon|Test Entrance", "verteron", "dungeon", 42, "Test Entrance", null, 400, 500);
     private static ExplorationPlace AbyssPlace => new("abyss-reshanta-a|stronghold|Fixture Stronghold", "abyss-reshanta-a", "stronghold", 17, "Fixture Stronghold", null, 1200, 1300);
-    private static void Property(object target, string name, object value) =>
-        target.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public)!.SetValue(target, value);
-    private static void Field(object target, string name, object value) =>
-        target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(target, value);
-    private static Task PushPlayer(MapView view) => (Task)typeof(MapView)
-        .GetMethod("PushPlayer", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [true])!;
-    private static void SetTracked(MapTrackingService tracking, string map, DateTimeOffset? at = null)
-    {
-        var timestamp = at ?? DateTimeOffset.UtcNow;
-        Property(tracking, nameof(MapTrackingService.Running), true);
-        Property(tracking, nameof(MapTrackingService.Found), true);
-        Property(tracking, nameof(MapTrackingService.Position), new PlayerPosition(map, 100, 200, timestamp));
-        Property(tracking, nameof(MapTrackingService.DetectedMap), new DetectedMapContext(map, false, timestamp));
-    }
 
     private sealed class Scenario : IAsyncDisposable
     {
@@ -296,7 +267,7 @@ public sealed class ExplorationMapNavigationTests
         private readonly Dictionary<string, byte[]?> _backups = [];
         private readonly string _previousLanguage = UiText.Language;
         public ServiceProvider Provider { get; }
-        public HtmlRenderer Renderer { get; }
+        private readonly ViewRenderer _renderer;
         public RecordingJs Js { get; } = new();
 
         public Scenario()
@@ -325,21 +296,14 @@ public sealed class ExplorationMapNavigationTests
             services.AddSingleton<IJSRuntime>(Js);
             Provider = services.BuildServiceProvider();
             Provider.GetRequiredService<SettingsService>().Current.LootTrackingEnabled = false;
-            Renderer = new HtmlRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>());
+            _renderer = new ViewRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>(), afterRender: true);
         }
 
-        public async Task<MapView> Render()
-        {
-            MapView? view = null;
-            await Renderer.Dispatcher.InvokeAsync(async () =>
-                await Renderer.RenderComponentAsync<CaptureMapView>(ParameterView.FromDictionary(
-                    new Dictionary<string, object?> { [nameof(CaptureMapView.Capture)] = (Action<MapView>)(v => view = v) })));
-            return Assert.IsType<MapView>(view);
-        }
+        public Task<RenderedView> Render(bool active = false) => _renderer.RenderAsync<MapView>((nameof(MapView.Active), active));
 
         public async ValueTask DisposeAsync()
         {
-            await Renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await Provider.DisposeAsync();
             foreach (var (path, bytes) in _backups)
             {
@@ -349,17 +313,6 @@ public sealed class ExplorationMapNavigationTests
             Environment.SetEnvironmentVariable("SOULCREST_MAPDATA", _previousMapData);
             UiText.Language = _previousLanguage;
             Directory.Delete(_folder, true);
-        }
-    }
-
-    private sealed class CaptureMapView : ComponentBase
-    {
-        [Parameter] public Action<MapView> Capture { get; set; } = default!;
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<MapView>(0);
-            builder.AddComponentReferenceCapture(1, value => Capture((MapView)value));
-            builder.CloseComponent();
         }
     }
 

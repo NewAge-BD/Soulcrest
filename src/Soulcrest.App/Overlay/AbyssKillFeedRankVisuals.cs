@@ -21,16 +21,4 @@ internal static class AbyssKillFeedRankVisuals
         };
         return new(LootRarityVisuals.Accent(palette), .26 + .74 * prominence, .3 + .7 * prominence);
     }
-
-    internal static void PaintBackground(Graphics graphics, RectangleF bounds, int? grade,
-        double seconds, bool animated)
-    {
-        if (ForGrade(grade) is not { } treatment) return;
-        LootRarityVisuals.PaintBackground(graphics, bounds, treatment.Accent, seconds, animated,
-            treatment.Strength, treatment.MotionIntensity, accentLine: false);
-    }
-
-    internal static bool NeedsAnimation(AbyssRankOverlaySnapshot snapshot, bool reducedMotion,
-        bool presentationVisible = true) => presentationVisible && !reducedMotion
-        && AbyssRankOverlayRenderer.KillFeedEntries(snapshot).Any(entry => ForGrade(entry.OpponentAbyssRankGrade) is not null);
 }

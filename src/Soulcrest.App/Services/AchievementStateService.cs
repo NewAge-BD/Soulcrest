@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Network;
 using Soulcrest.Core.Combat;
 using Soulcrest.Core.Network;
@@ -40,14 +40,13 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
     private Guid _sourceInstance;
     private long _sequence;
     private AchievementProfileBinding? _liveBinding, _selectedBinding;
-    private AchievementViewState _view = AchievementViewState.Empty, _live = AchievementViewState.Empty, _saved = AchievementViewState.Empty;
+    private AchievementViewState _view = AchievementViewState.Empty, _live = AchievementViewState.Empty;
 
     public event Action? Changed;
     public event Action<AchievementChangeBatch>? AchievementObserved;
     public AchievementOwnSnapshot CurrentOwnSnapshot { get { lock (_gate) return _currentOwn; } }
     public AchievementViewState View { get { lock (_gate) return _view; } }
     public AchievementViewState Snapshot { get { lock (_gate) return _live; } }
-    public AchievementViewState SavedSnapshot { get { lock (_gate) return _saved; } }
 
     internal (long Writes, long FullReads) StorageActivity => _store.Activity;
 
@@ -381,7 +380,7 @@ public sealed class AchievementStateService : IDisposable, IAchievementTrackerSo
         lock (_gate)
         {
             if (selected is not null && _deleted.Contains(selected.ProfileId)) saved = live = AchievementViewState.Empty;
-            _saved = saved; _live = live; _view = live.IsLive ? live : saved;
+            _live = live; _view = live.IsLive ? live : saved;
         }
         SafeEvent.Raise(Changed, "Achievement-Stand aktualisiert");
     }

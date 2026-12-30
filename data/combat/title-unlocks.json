@@ -3432,6 +3432,96 @@
       "routes": []
     },
     {
+      "id": 13020063,
+      "directGrantItemIds": [
+        532560361
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 314100100,
+          "stageId": 314100102,
+          "itemId": 532560361,
+          "nameDe": "Auf ins Outland Ⅱ",
+          "nameEn": "Into the Outland II",
+          "conditionDe": "Nimm am Abyss-Outland teil. (10-mal)",
+          "conditionEn": "Participate in Abyss Outland 10 times"
+        }
+      ]
+    },
+    {
+      "id": 13020064,
+      "directGrantItemIds": [
+        532550677
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 314100200,
+          "stageId": 314100201,
+          "itemId": 532550677,
+          "nameDe": "Der Spitze würdig Ⅰ",
+          "nameEn": "Among the Elite I",
+          "conditionDe": "Schaffe es im Abyss-Outland unter die besten 10 (1-mal)",
+          "conditionEn": "Rank in the top 10 in Abyss Outland 1 time"
+        }
+      ]
+    },
+    {
+      "id": 13020065,
+      "directGrantItemIds": [
+        532500057
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 314100300,
+          "stageId": 314100301,
+          "itemId": 532500057,
+          "nameDe": "Unübertroffen im Outland Ⅰ",
+          "nameEn": "Outland's Apex I",
+          "conditionDe": "Erreiche im Abyss-Outland den 1. Platz (1-mal)",
+          "conditionEn": "Rank first in Abyss Outland 1 time"
+        }
+      ]
+    },
+    {
+      "id": 13020066,
+      "directGrantItemIds": [
+        532500058
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 314100300,
+          "stageId": 314100305,
+          "itemId": 532500058,
+          "nameDe": "Unübertroffen im Outland Ⅴ",
+          "nameEn": "Outland's Apex V",
+          "conditionDe": "Erreiche im Abyss-Outland den 1. Platz (100-mal)",
+          "conditionEn": "Rank first in Abyss Outland 100 times"
+        }
+      ]
+    },
+    {
+      "id": 13020067,
+      "directGrantItemIds": [
+        532500066
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 314100200,
+          "stageId": 314100205,
+          "itemId": 532500066,
+          "nameDe": "Der Spitze würdig Ⅴ",
+          "nameEn": "Among the Elite V",
+          "conditionDe": "Schaffe es im Abyss-Outland unter die besten 10 (100-mal)",
+          "conditionEn": "Rank in the top 10 in Abyss Outland 100 times"
+        }
+      ]
+    },
+    {
       "id": 13030001,
       "directGrantItemIds": [
         532550269
@@ -4310,7 +4400,7 @@
           "itemId": 532550439,
           "nameDe": "Eroberung der Kraohöhle: Tiefen Ⅱ",
           "nameEn": "Krao Cave Conquest Depths Clear II",
-          "conditionDe": "Eroberung der Kraohöhle: Tiefen [Schwer] (10-mal) abgeschlossen",
+          "conditionDe": "Schließe Eroberung der Kraohöhle [Schwer] ab (10-mal)",
           "conditionEn": "Clear Krao Cave Conquest on Hard 10 times"
         }
       ]
@@ -4328,7 +4418,7 @@
           "itemId": 532550440,
           "nameDe": "Eroberung von Draupnir: Tiefen Ⅱ",
           "nameEn": "Draupnir Conquest Depths Clear II",
-          "conditionDe": "Eroberung von Draupnir [Schwer] (10-mal) abgeschlossen",
+          "conditionDe": "Schließe Eroberung von Draupnir [Schwer] ab (10-mal)",
           "conditionEn": "Clear Draupnir Conquest on Hard 10 times"
         }
       ]
@@ -4346,7 +4436,7 @@
           "itemId": 532550441,
           "nameDe": "Eroberung der Uruguguschlucht: Tiefen Ⅱ",
           "nameEn": "Urugugu Canyon Conquest Depths Clear II",
-          "conditionDe": "Eroberung der Uruguguschlucht [Schwer] (10-mal) abgeschlossen",
+          "conditionDe": "Schließe Eroberung der Uruguguschlucht [Schwer] ab (10-mal)",
           "conditionEn": "Clear Urugugu Canyon Conquest on Hard 10 times"
         }
       ]
@@ -4364,7 +4454,7 @@
           "itemId": 532550442,
           "nameDe": "Eroberung von Vakrons Luftinsel: Tiefen Ⅱ",
           "nameEn": "Vakron Sky Island Conquest Depths Clear II",
-          "conditionDe": "Eroberung von Vakrons Luftinsel [Schwer] (10-mal) abgeschlossen",
+          "conditionDe": "Schließe Eroberung von Vakrons Luftinsel [Schwer] ab (10-mal)",
           "conditionEn": "Clear Vakron Sky Island Conquest on Hard 10 times"
         }
       ]
@@ -4382,7 +4472,7 @@
           "itemId": 532550443,
           "nameDe": "Eroberung des Feuertempels: Tiefen Ⅱ",
           "nameEn": "Fire Temple Conquest Depths Clear II",
-          "conditionDe": "Eroberung des Feuertempels [Schwer] (10-mal) abgeschlossen",
+          "conditionDe": "Schließe Eroberung des Feuertempels [Schwer] ab (10-mal)",
           "conditionEn": "Clear Fire Temple Conquest on Hard 10 times"
         }
       ]
@@ -4400,7 +4490,7 @@
           "itemId": 532550444,
           "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅱ",
           "nameEn": "Ferocious Horn Conquest Depths Clear II",
-          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (10-mal) abgeschlossen",
+          "conditionDe": "Schließe Eroberung der Grimmhornhöhle [Schwer] (10-mal) ab",
           "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 10 times"
         }
       ]
@@ -17533,6 +17623,96 @@
       "routes": []
     },
     {
+      "id": 23020063,
+      "directGrantItemIds": [
+        532560362
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 414100100,
+          "stageId": 414100102,
+          "itemId": 532560362,
+          "nameDe": "Auf ins Outland Ⅱ",
+          "nameEn": "Into the Outland II",
+          "conditionDe": "Nimm am Abyss-Outland teil. (10-mal)",
+          "conditionEn": "Participate in Abyss Outland 10 times"
+        }
+      ]
+    },
+    {
+      "id": 23020064,
+      "directGrantItemIds": [
+        532550678
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 414100200,
+          "stageId": 414100201,
+          "itemId": 532550678,
+          "nameDe": "Der Spitze würdig Ⅰ",
+          "nameEn": "Among the Elite I",
+          "conditionDe": "Schaffe es im Abyss-Outland unter die besten 10 (1-mal)",
+          "conditionEn": "Rank in the top 10 in Abyss Outland 1 time"
+        }
+      ]
+    },
+    {
+      "id": 23020065,
+      "directGrantItemIds": [
+        532500059
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 414100300,
+          "stageId": 414100301,
+          "itemId": 532500059,
+          "nameDe": "Unübertroffen im Outland Ⅰ",
+          "nameEn": "Outland's Apex I",
+          "conditionDe": "Erreiche im Abyss-Outland den 1. Platz (1-mal)",
+          "conditionEn": "Rank first in Abyss Outland 1 time"
+        }
+      ]
+    },
+    {
+      "id": 23020066,
+      "directGrantItemIds": [
+        532500060
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 414100300,
+          "stageId": 414100305,
+          "itemId": 532500060,
+          "nameDe": "Unübertroffen im Outland Ⅴ",
+          "nameEn": "Outland's Apex V",
+          "conditionDe": "Erreiche im Abyss-Outland den 1. Platz (100-mal)",
+          "conditionEn": "Rank first in Abyss Outland 100 times"
+        }
+      ]
+    },
+    {
+      "id": 23020067,
+      "directGrantItemIds": [
+        532500067
+      ],
+      "routes": [
+        {
+          "kind": "AchievementRewardItem",
+          "sourceId": 414100200,
+          "stageId": 414100205,
+          "itemId": 532500067,
+          "nameDe": "Der Spitze würdig Ⅴ",
+          "nameEn": "Among the Elite V",
+          "conditionDe": "Schaffe es im Abyss-Outland unter die besten 10 (100-mal)",
+          "conditionEn": "Rank in the top 10 in Abyss Outland 100 times"
+        }
+      ]
+    },
+    {
       "id": 23030001,
       "directGrantItemIds": [
         532550344
@@ -18411,7 +18591,7 @@
           "itemId": 532550445,
           "nameDe": "Eroberung der Kraohöhle: Tiefen Ⅱ",
           "nameEn": "Krao Cave Conquest Depths Clear II",
-          "conditionDe": "Eroberung der Kraohöhle: Tiefen [Schwer] (10-mal) abgeschlossen",
+          "conditionDe": "Schließe Eroberung der Kraohöhle [Schwer] ab (10-mal)",
           "conditionEn": "Clear Krao Cave Conquest on Hard 10 times"
         }
       ]
@@ -18429,7 +18609,7 @@
           "itemId": 532550446,
           "nameDe": "Eroberung von Draupnir: Tiefen Ⅱ",
           "nameEn": "Draupnir Conquest Depths Clear II",
-          "conditionDe": "Eroberung von Draupnir [Schwer] (10-mal) abgeschlossen",
+          "conditionDe": "Schließe Eroberung von Draupnir [Schwer] ab (10-mal)",
           "conditionEn": "Clear Draupnir Conquest on Hard 10 times"
         }
       ]
@@ -18447,7 +18627,7 @@
           "itemId": 532550447,
           "nameDe": "Eroberung der Uruguguschlucht: Tiefen Ⅱ",
           "nameEn": "Urugugu Canyon Conquest Depths Clear II",
-          "conditionDe": "Eroberung der Uruguguschlucht [Schwer] (10-mal) abgeschlossen",
+          "conditionDe": "Schließe Eroberung der Uruguguschlucht [Schwer] ab (10-mal)",
           "conditionEn": "Clear Urugugu Canyon Conquest on Hard 10 times"
         }
       ]
@@ -18465,7 +18645,7 @@
           "itemId": 532550448,
           "nameDe": "Eroberung von Vakrons Luftinsel: Tiefen Ⅱ",
           "nameEn": "Vakron Sky Island Conquest Depths Clear II",
-          "conditionDe": "Eroberung von Vakrons Luftinsel [Schwer] (10-mal) abgeschlossen",
+          "conditionDe": "Schließe Eroberung von Vakrons Luftinsel [Schwer] ab (10-mal)",
           "conditionEn": "Clear Vakron Sky Island Conquest on Hard 10 times"
         }
       ]
@@ -18483,7 +18663,7 @@
           "itemId": 532550449,
           "nameDe": "Eroberung des Feuertempels: Tiefen Ⅱ",
           "nameEn": "Fire Temple Conquest Depths Clear II",
-          "conditionDe": "Eroberung des Feuertempels [Schwer] (10-mal) abgeschlossen",
+          "conditionDe": "Schließe Eroberung des Feuertempels [Schwer] ab (10-mal)",
           "conditionEn": "Clear Fire Temple Conquest on Hard 10 times"
         }
       ]
@@ -18501,7 +18681,7 @@
           "itemId": 532550450,
           "nameDe": "Eroberung der Grimmhornhöhle: Tiefen Ⅱ",
           "nameEn": "Ferocious Horn Conquest Depths Clear II",
-          "conditionDe": "Eroberung der Grimmhornhöhle [Schwer] (10-mal) abgeschlossen",
+          "conditionDe": "Schließe Eroberung der Grimmhornhöhle [Schwer] (10-mal) ab",
           "conditionEn": "Clear Ferocious Horn Den Conquest on Hard 10 times"
         }
       ]

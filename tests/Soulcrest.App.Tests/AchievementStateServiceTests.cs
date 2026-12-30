@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 using System.Text;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Combat;
@@ -658,7 +658,7 @@ public sealed class AchievementStateServiceTests
     {
         using var fixture = new Fixture();
         const int familyId = 444100500;
-        var stages = Soulcrest.App.Components.CombatAchievementProgressContractCatalog.Default.FindFamily(familyId)!
+        var stages = Soulcrest.App.Combat.CombatAchievementProgressContractCatalog.Default.FindFamily(familyId)!
             .Families.Single(family => family.Id == familyId).Stages;
         CharacterAchievementState RawPrefix(int count, byte prefix) => new(
             ImmutableDictionary<int, CharacterAchievement>.Empty.Add(familyId, new(count, 0, prefix)),
@@ -693,7 +693,7 @@ public sealed class AchievementStateServiceTests
     {
         using var fixture = new Fixture();
         int[] families = [444100500, 444100600, 444100700, 444100800];
-        var catalog = Soulcrest.App.Components.CombatAchievementProgressContractCatalog.Default;
+        var catalog = Soulcrest.App.Combat.CombatAchievementProgressContractCatalog.Default;
         families = [.. families.Where(id => catalog.FindFamily(id) is not null)];
         Assert.True(families.Length >= AchievementHistoryOwnership.ForeignClaims);
         CharacterAchievementState State(int count, byte step) => new(
@@ -1055,7 +1055,7 @@ public sealed class AchievementStateServiceTests
             seed.Save(new()
             {
                 Binding = first, Raw = Raw(4), ObservedAt = At,
-                MetadataBuild = Soulcrest.App.Components.CombatAchievementDisplayCatalog.Default.MetadataBuild,
+                MetadataBuild = Soulcrest.App.Combat.CombatAchievementDisplayCatalog.Default.MetadataBuild,
                 RuleVersion = AchievementRuleEvaluator.Version, Generation = 1, SourceSequence = 0,
             }, []);
             var store = new AchievementStateStore(root, AppendDurably, blocked.Save);

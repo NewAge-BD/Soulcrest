@@ -1,8 +1,8 @@
 using System.Collections.Frozen;
-using System.Security.Cryptography;
-using System.Text.Json;
 
 namespace Soulcrest.Core.Daevanion;
+
+public enum DaevanionBudgetPool { Normal, Ariel, Azphel }
 
 public sealed record DaevanionNodeRule(DaevanionNode Node, int Cost, IReadOnlyList<int> NeighborIds);
 public sealed record DaevanionBoardRules(DaevanionBoard Board, DaevanionBudgetPool Pool,
@@ -16,26 +16,12 @@ public sealed class DaevanionRuleCatalog
 {
     private readonly FrozenDictionary<int, DaevanionBoardRules> _byId;
     public static DaevanionRuleCatalog Default { get; } = new();
-    public string Version => "2026-11-02-v4";
-    public string CatalogFingerprint { get; }
-    private readonly string _beforeBrawler;
-    // The game rebuilt the four normal Brawler boards; the other eight classes kept every node.
-    private const string BeforeBrawlerRework = "fff78688823b3ecc0bb15bec86b0e455f7de44da22382345d41b7a842e3e41e5";
-
-    public bool MatchesCatalog(string classId, string fingerprint) =>
-        fingerprint == CatalogFingerprint
-        || (classId != "Fighter" && (fingerprint == _beforeBrawler || fingerprint == BeforeBrawlerRework));
-
-    private static string Fingerprint(IEnumerable<DaevanionBoard> boards) =>
-        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(boards)));
 
     public IReadOnlyList<DaevanionBoardRules> Boards { get; }
 
     private DaevanionRuleCatalog()
     {
         var catalog = DaevanionCatalog.Default;
-        CatalogFingerprint = Fingerprint(catalog.Boards);
-        _beforeBrawler = Fingerprint(catalog.Boards.Where(board => board.ClassId != "Fighter"));
         Boards = Array.AsReadOnly(catalog.Boards.Select(board =>
         {
             var nodes = NodesOf(board);
@@ -76,26 +62,4 @@ public sealed class DaevanionRuleCatalog
         DaevanionNodeQuality.Unique => 4,
         _ => throw new InvalidDataException("Unqualified Daevanion node cost.")
     };
-}
-
-public static class DaevanionPlanningDefaults
-{
-    public static DaevanionOptimizationRequest CreateRequest(string classId)
-    {
-        var catalog = DaevanionCatalog.Default;
-        if (!catalog.Classes.Any(row => row.Id == classId)) throw new ArgumentException("Unknown class.", nameof(classId));
-        var effects = catalog.Boards.Where(board => board.ClassId == classId).SelectMany(board => board.Nodes)
-            .SelectMany(node => node.Effects).ToArray();
-        var statIds = effects.Where(effect => effect.StatId is not null).Select(effect => effect.StatId!).ToHashSet();
-        var skillIds = effects.Where(effect => effect.SkillId is not null).Select(effect => effect.SkillId!.Value).ToHashSet();
-        var rows = catalog.Stats.Where(stat => statIds.Contains(stat.Id))
-            .OrderBy(stat => stat.Name.En, StringComparer.OrdinalIgnoreCase).ThenBy(stat => stat.Id, StringComparer.Ordinal)
-            .Select(stat => new DaevanionPriority(DaevanionPriorityKind.Stat, stat.Id)).ToList();
-        foreach (var kind in new[] { DaevanionSkillKind.Active, DaevanionSkillKind.Passive })
-            rows.AddRange(catalog.Skills.Where(skill => skillIds.Contains(skill.Id) && skill.Kind == kind)
-                .OrderBy(skill => skill.Name.En, StringComparer.OrdinalIgnoreCase).ThenBy(skill => skill.Id)
-                .Select(skill => new DaevanionPriority(kind == DaevanionSkillKind.Active ? DaevanionPriorityKind.Skill
-                    : DaevanionPriorityKind.Passive, skill.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))));
-        return new() { ClassId = classId, Priorities = rows.ToArray() };
-    }
 }

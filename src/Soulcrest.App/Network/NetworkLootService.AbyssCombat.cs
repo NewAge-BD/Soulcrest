@@ -6,14 +6,14 @@ namespace Soulcrest.App.Network;
 public sealed partial class NetworkLootService
 {
     private readonly AbyssOwnDeathLife _abyssDeathLife = new();
-    private readonly AbyssPlayerRegistry _abyssPlayers = new();
+    internal readonly AbyssPlayerRegistry _abyssPlayers = new();
     private GameMessageStream? _abyssCombatOwnTransport;
     private const int MaximumPendingCombatEvents = 64;
     private readonly Queue<PendingCombatEvent> _abyssCombatEvents = new();
     private bool _dispatchingAbyssCombatEvents;
     private sealed record PendingCombatEvent(NetworkAbyssCombatEvent Observation, string Stream,
         long CaptureGeneration, long Revision, WorldContextSnapshot World, GameMessageStream? Transport);
-    private long _abyssCombatRevision, _abyssCombatSequence;
+    internal long _abyssCombatRevision, _abyssCombatSequence;
     private static readonly NetworkAbyssCombatCapabilities WireCombatCapabilities = new(true, true, false)
     { EstimatedAssistSupported = true };
 
@@ -30,8 +30,8 @@ public sealed partial class NetworkLootService
         {
             lock (_gate)
             {
-                _abyssDeathLife.ObserveCapture(_generation);
-                _abyssPlayers.ObserveCapture(_generation);
+                _abyssDeathLife.ObserveCapture(Capture.Generation);
+                _abyssPlayers.ObserveCapture(Capture.Generation);
                 return WireCombatCapabilities with
                 {
                     DeathQualified = WireCombatCapabilities.DeathQualified && !_abyssDeathLife.Overflowed,
@@ -45,7 +45,7 @@ public sealed partial class NetworkLootService
     public event Action<NetworkAbyssCombatEvent>? CombatEvent;
 
     private GameMessageStream? AbyssCombatTransport(string stream) =>
-        _streams.FirstOrDefault(pair => pair.Key.StreamKey == stream).Value.Messages;
+        Capture.TransportOf(stream);
 
     private void BindAbyssCombatOwnTransport(string stream) => _abyssCombatOwnTransport = AbyssCombatTransport(stream);
 
@@ -56,7 +56,7 @@ public sealed partial class NetworkLootService
     {
         // Other connections have no authority over this own stream's player observations.
         if (_identityStream is not null && _identityStream != stream) return;
-        if (_ownCharacter is not { } own || !AbyssCombatOwnBindingMatches(own, stream, _generation, _abyssCombatRevision))
+        if (_ownCharacter is not { } own || !AbyssCombatOwnBindingMatches(own, stream, Capture.Generation, _abyssCombatRevision))
         { _abyssPlayers.Invalidate(); return; }
         // Neutral own deaths and explicit own actor removal are participation boundaries too.
         if (entity == own.Identity.EntityKey) _abyssPlayers.ClearOwnParticipation();
@@ -73,7 +73,7 @@ public sealed partial class NetworkLootService
 
     private void ProcessAbyssPlayerAppearance(string stream, byte[] message, DateTimeOffset at)
     {
-        if (_ownCharacter is not { } own || !AbyssCombatOwnBindingMatches(own, stream, _generation, _abyssCombatRevision)) return;
+        if (_ownCharacter is not { } own || !AbyssCombatOwnBindingMatches(own, stream, Capture.Generation, _abyssCombatRevision)) return;
         var context = CombatPlayerContext(own, stream, WorldContext.Snapshot, at);
         if (context is null) return;
         if (AbyssPlayerAppearanceMessage.TryParse(message) is not { } player)
@@ -91,7 +91,7 @@ public sealed partial class NetworkLootService
     private void ProcessOwnAssistParticipation(string stream, byte[] message, DateTimeOffset at)
     {
         if (_ownCharacter is not { } own
-            || !AbyssCombatOwnBindingMatches(own, stream, _generation, _abyssCombatRevision)) return;
+            || !AbyssCombatOwnBindingMatches(own, stream, Capture.Generation, _abyssCombatRevision)) return;
         var context = CombatPlayerContext(own, stream, WorldContext.Snapshot, at);
         if (context is null
             || OwnDamageParticipationMessage.TryParse(message, own.Identity.EntityKey) is not { } damage) return;
@@ -103,7 +103,7 @@ public sealed partial class NetworkLootService
 
     private void ProcessAbyssCombatMessage(string stream, byte[] message, DateTimeOffset at)
     {
-        if (_ownCharacter is not { } own || !AbyssCombatOwnBindingMatches(own, stream, _generation, _abyssCombatRevision)) return;
+        if (_ownCharacter is not { } own || !AbyssCombatOwnBindingMatches(own, stream, Capture.Generation, _abyssCombatRevision)) return;
         if (AbyssPlayerCasterDeathMessage.TryParse(message) is not { } death)
         {
             // A fully read neutral empty-caster death only consumes its explicit victim. It is
@@ -125,7 +125,7 @@ public sealed partial class NetworkLootService
         PublishPlayerRegistryOverflow(overflowed);
         var kind = death.VictimEntityKey == own.Identity.EntityKey ? NetworkAbyssCombatKind.Death
             : estimatedAssist ? NetworkAbyssCombatKind.Assist : NetworkAbyssCombatKind.Kill;
-        if (!CombatCapabilities.Supports(kind, estimatedAssist) || !AbyssCombatOwnBindingMatches(own, stream, _generation, _abyssCombatRevision)
+        if (!CombatCapabilities.Supports(kind, estimatedAssist) || !AbyssCombatOwnBindingMatches(own, stream, Capture.Generation, _abyssCombatRevision)
             || !ReferenceEquals(WorldContext.Snapshot, world)) return;
         var ownTransportQualified = context is not null && ReferenceEquals(context.Transport, _abyssCombatOwnTransport)
             && ReferenceEquals(context.Transport, AbyssCombatTransport(stream));
@@ -133,7 +133,7 @@ public sealed partial class NetworkLootService
         // directed transport authority. Identity-only hooks retain their prior first-death contract.
         if (kind == NetworkAbyssCombatKind.Death && own.HasPositiveHealth == true && !ownTransportQualified) return;
         if (kind == NetworkAbyssCombatKind.Death
-            && !_abyssDeathLife.TryConsume(own, death, at, DateTimeOffset.UtcNow, _generation, ownTransportQualified))
+            && !_abyssDeathLife.TryConsume(own, death, at, DateTimeOffset.UtcNow, Capture.Generation, ownTransportQualified))
         {
             if (_abyssDeathLife.Overflowed) SafeEvent.Raise(Changed, "Abyss-Kampfergebnis-Netzwerkstatus");
             return;
@@ -158,7 +158,7 @@ public sealed partial class NetworkLootService
             ProcessProgressGap(stream, "combat-dispatch-overflow", at);
             return;
         }
-        _abyssCombatEvents.Enqueue(new(observation, stream, _generation, _abyssCombatRevision, world, context?.Transport));
+        _abyssCombatEvents.Enqueue(new(observation, stream, Capture.Generation, _abyssCombatRevision, world, context?.Transport));
         if (_dispatchingAbyssCombatEvents) return;
         _dispatchingAbyssCombatEvents = true;
         try
@@ -190,7 +190,7 @@ public sealed partial class NetworkLootService
             && ReferenceEquals(pending.Transport, AbyssCombatTransport(pending.Stream)));
 
     private bool AbyssCombatOwnBindingMatches(OwnCharacterContext own, string stream, long generation, long revision) =>
-        Running && _generation == generation && _abyssCombatRevision == revision
+        Running && Capture.Generation == generation && _abyssCombatRevision == revision
         && _progressGeneration == own.Generation && ReferenceEquals(_ownCharacter, own)
         && ReferenceEquals(_identity, own.Identity) && _identityStream == stream;
 
@@ -204,7 +204,7 @@ public sealed partial class NetworkLootService
         if (!CombatAbyssWorld(world, own, at) || _abyssCombatOwnTransport is not { } transport
             || !ReferenceEquals(transport, AbyssCombatTransport(stream)))
         { _abyssPlayers.Invalidate(); return null; }
-        return new(own, stream, transport, _generation, _abyssCombatRevision, world);
+        return new(own, stream, transport, Capture.Generation, _abyssCombatRevision, world);
     }
 
     private void PublishPlayerRegistryOverflow(bool alreadyOverflowed)
@@ -222,8 +222,8 @@ public sealed partial class NetworkLootService
     {
         _abyssCombatRevision++;
         _abyssCombatEvents.Clear();
-        _abyssDeathLife.ObserveCapture(_generation);
-        _abyssPlayers.ObserveCapture(_generation);
+        _abyssDeathLife.ObserveCapture(Capture.Generation);
+        _abyssPlayers.ObserveCapture(Capture.Generation);
         _abyssPlayers.Invalidate();
         _abyssCombatOwnTransport = null;
     }

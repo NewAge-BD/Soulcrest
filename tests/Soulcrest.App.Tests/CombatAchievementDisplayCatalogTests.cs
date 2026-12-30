@@ -1,5 +1,5 @@
 using System.Collections.Immutable;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.Core.Combat;
 using Soulcrest.Core.Network;
 using Xunit;
@@ -22,20 +22,35 @@ public sealed class CombatAchievementDisplayCatalogTests
     {
         var catalog = CombatAchievementDisplayCatalog.Default;
         Assert.Equal(26425393, catalog.MetadataBuild);
-        Assert.Equal(5, catalog.Categories.Count); Assert.Equal(649, catalog.Groups.Count); Assert.Equal(7910, catalog.Achievements.Count);
+        Assert.Equal(5, catalog.Categories.Count); Assert.Equal(653, catalog.Groups.Count); Assert.Equal(7928, catalog.Achievements.Count);
         Assert.Equal(new[] { "Progress", "Challenge", "Exploration", "Dungeon", "Resource" }, catalog.Categories.Select(category => category.NameEn));
-        Assert.Equal(16393, catalog.Achievements.Sum(row => row.Stages.Count));
-        Assert.Equal(3495, catalog.Achievements.Sum(row => row.UnknownStageIds.Count));
+        Assert.Equal(16433, catalog.Achievements.Sum(row => row.Stages.Count));
+        Assert.Equal(3551, catalog.Achievements.Sum(row => row.UnknownStageIds.Count));
         var stepIds = catalog.Achievements.SelectMany(row => row.Stages.Select(stage => stage.Id).Concat(row.UnknownStageIds)).ToArray();
-        Assert.Equal(19888, stepIds.Distinct().Count());
+        Assert.Equal(19984, stepIds.Distinct().Count());
         Assert.All(catalog.Achievements, row => { Assert.Null(row.NativeTarget); Assert.All(row.Stages, stage => Assert.Null(stage.NativeTarget)); });
-        Assert.Equal(2427, catalog.Achievements.Count(row => !row.HasNativeName));
-        Assert.Equal(152, catalog.Groups.Count(row => !row.HasNativeName));
+        Assert.Equal(2429, catalog.Achievements.Count(row => !row.HasNativeName));
+        Assert.Equal(154, catalog.Groups.Count(row => !row.HasNativeName));
         Assert.Equal("Challenge", catalog.Groups.Single(group => group.Id == 400000201).CategoryId);
         Assert.Equal("Adventure", catalog.Groups.Single(group => group.Id == 400000301).CategoryId);
         Assert.Equal("Asmodians", catalog.Groups.Single(group => group.Id == 400000201).ScopeEn);
         Assert.Equal("Asmodier", catalog.Groups.Single(group => group.Id == 400000201).ScopeDe);
         Assert.Null(catalog.Find(0)); Assert.Null(catalog.Find(-1)); Assert.Null(catalog.Find(int.MaxValue));
+    }
+
+    [Theory]
+    [InlineData(300000204, 314100100, 532560361)]
+    [InlineData(400000204, 414100100, 532560362)]
+    public void OutlandAchievementsStandInTheChallengeCategoryWithTheirTitleRewards(int groupId, int firstId, int titleItemId)
+    {
+        var catalog = CombatAchievementDisplayCatalog.Default;
+        var group = catalog.Groups.Single(group => group.Id == groupId);
+        Assert.Equal(("Challenge", "Outland", true), (group.CategoryId, group.NameEn, group.HasNativeName));
+        var rows = catalog.Achievements.Where(row => row.GroupId == groupId).ToArray();
+        Assert.Equal([firstId, firstId + 100, firstId + 200], rows.Select(row => row.Id));
+        Assert.All(rows, row => { Assert.Equal(5, row.Stages.Count); Assert.Empty(row.UnknownStageIds); });
+        Assert.Contains(rows[0].Stages[1].Rewards, reward => reward.ItemId == titleItemId);
+        Assert.Equal(5, rows.Sum(row => row.Stages.Sum(stage => stage.Rewards.Count(reward => reward.NameEn.StartsWith("Title: ", StringComparison.Ordinal)))));
     }
 
     [Fact]

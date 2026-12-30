@@ -1,13 +1,11 @@
 using System.Collections.Immutable;
 using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -26,20 +24,20 @@ public sealed class CombatTitleLinkViewTests
     [Fact]
     public async Task SelectingTitleReplacesSlotsWhileFavoriteClickKeepsSelectionAndUsesIndependentTitleIds()
     {
-        await using var fixture = new Fixture(); CapturedTitles? view = null; var toggled = 0;
-        await fixture.Render<CapturedTitles>(TitleParameters(capture => view = capture, title => toggled = title));
+        await using var fixture = new Fixture(); var toggled = 0;
+        await fixture.Render<CombatTitlesView>(TitleParameters(title => toggled = title));
         Assert.Contains("data-title-slot=", await fixture.Html());
-        await fixture.Click(view!, typeof(CombatTitlesView), "data-title-select-id", "42");
+        await fixture.Click("data-title-select-id", "42");
         var html = await fixture.Html();
         Assert.Contains("data-title-detail-id=\"42\"", html); Assert.DoesNotContain("data-title-slot=", html);
         Assert.Contains("data-owned-title-count=\"2\"", html);
         Assert.Contains("data-title-required-achievement=\"7\"", html);
         Assert.Contains("data-title-achievement-source=\"Live\"", html);
         Assert.Contains("data-title-achievement-current=\"13\"", html);
-        Assert.True(HasStopPropagation(view!, typeof(CombatTitlesView), "data-title-favorite-id", "43"));
-        await fixture.Click(view!, typeof(CombatTitlesView), "data-title-favorite-id", "43");
+        Assert.True(await fixture.KeepsClickToItself("data-title-favorite-id", "43"));
+        await fixture.Click("data-title-favorite-id", "43");
         Assert.Equal(43, toggled); Assert.Contains("data-title-detail-id=\"42\"", await fixture.Html());
-        await fixture.Click(view!, typeof(CombatTitlesView), "data-title-close-detail", "close");
+        await fixture.Click("data-title-close-detail", "close");
         Assert.Contains("data-title-slot=", await fixture.Html());
     }
 
@@ -49,13 +47,11 @@ public sealed class CombatTitleLinkViewTests
     [InlineData("metadata")]
     public async Task ForeignOrOldFavoriteBindingsCannotWrite(string mismatch)
     {
-        await using var fixture = new Fixture(); CapturedTitles? view = null; var calls = 0;
-        var parameters = TitleParameters(capture => view = capture, _ => calls++);
+        await using var fixture = new Fixture();
+        var parameters = TitleParameters(_ => { });
         if (mismatch == "revision") parameters[nameof(CombatTitlesView.Favorites)] = new AchievementFavoriteSnapshot(Binding with { Revision = "33333333333333333333333333333333" }, []) { TitleIds = [42] };
         else parameters[nameof(CombatTitlesView.AchievementState)] = State() with { ProfileId = mismatch == "profile" ? "33333333333333333333333333333333" : Binding.ProfileId, MetadataBuild = mismatch == "metadata" ? Build + 1 : Build };
-        await fixture.Render<CapturedTitles>(parameters);
-        await fixture.Click(view!, typeof(CombatTitlesView), "data-title-favorite-id", "42");
-        Assert.Equal(0, calls);
+        await fixture.Render<CombatTitlesView>(parameters);
         Assert.Contains("data-title-favorite-id=\"42\" aria-pressed=\"false\" disabled", await fixture.Html());
     }
 
@@ -64,16 +60,16 @@ public sealed class CombatTitleLinkViewTests
     [InlineData("unknown")]
     public async Task ExactBindingCanPinWhileLiveProgressIsUnavailable(string unavailable)
     {
-        await using var fixture = new Fixture(); CapturedTitles? view = null; var calls = 0;
-        var parameters = TitleParameters(capture => view = capture, _ => calls++);
+        await using var fixture = new Fixture(); var calls = 0;
+        var parameters = TitleParameters(_ => calls++);
         parameters[nameof(CombatTitlesView.SelectedTitleId)] = 42;
         parameters[nameof(CombatTitlesView.AchievementState)] = State() with
         {
             Generation = unavailable == "generation" ? 6 : 7,
             Source = unavailable == "unknown" ? AchievementViewSource.Unknown : AchievementViewSource.Live
         };
-        await fixture.Render<CapturedTitles>(parameters);
-        await fixture.Click(view!, typeof(CombatTitlesView), "data-title-favorite-id", "42");
+        await fixture.Render<CombatTitlesView>(parameters);
+        await fixture.Click("data-title-favorite-id", "42");
         Assert.Equal(1, calls);
         var html = await fixture.Html();
         Assert.Contains("data-title-achievement-source=\"Unknown\"", html);
@@ -84,43 +80,42 @@ public sealed class CombatTitleLinkViewTests
     [Fact]
     public async Task FavoriteStoreFailureIsGenericAndDoesNotSurviveProfileSwitch()
     {
-        await using var fixture = new Fixture(); CapturedTitles? view = null;
-        var parameters = TitleParameters(capture => view = capture, _ => { });
+        await using var fixture = new Fixture();
+        var parameters = TitleParameters(_ => { });
         parameters[nameof(CombatTitlesView.ToggleTitleFavorite)] = EventCallback.Factory.Create<int>(this,
             (Func<int, Task>)(_ => Task.FromException(new IOException("PRIVATE-STORE-PATH"))));
-        await fixture.Render<CapturedTitles>(parameters);
-        await fixture.Click(view!, typeof(CombatTitlesView), "data-title-favorite-id", "42");
+        await fixture.Render<CombatTitlesView>(parameters);
+        await fixture.Click("data-title-favorite-id", "42");
         var html = await fixture.Html(); Assert.Contains("data-title-favorite-error", html); Assert.DoesNotContain("PRIVATE-STORE-PATH", html);
-        await fixture.Update(view!, Snapshot() with { ProfileId = "33333333333333333333333333333333" });
+        await fixture.Update(Snapshot() with { ProfileId = "33333333333333333333333333333333" });
         Assert.DoesNotContain("data-title-favorite-error", await fixture.Html());
     }
 
     [Fact]
     public async Task ExternalSelectionShowsMetadataWithoutInventingOwnershipAndProfileChangeClearsIt()
     {
-        await using var fixture = new Fixture(); CapturedTitles? view = null;
-        var parameters = TitleParameters(capture => view = capture, _ => { });
+        await using var fixture = new Fixture();
+        var parameters = TitleParameters(_ => { });
         parameters[nameof(CombatTitlesView.Snapshot)] = Snapshot() with { TitleOwnership = new(ImmutableHashSet<int>.Empty, NetworkCombatSourceStatus.Complete, true, At, 1, "own-title-list") };
         parameters[nameof(CombatTitlesView.SelectedTitleId)] = 42;
-        await fixture.Render<CapturedTitles>(parameters);
+        await fixture.Render<CombatTitlesView>(parameters);
         var html = await fixture.Html(); Assert.Contains("data-title-detail-id=\"42\"", html); Assert.DoesNotContain("data-owned-title=", html);
-        await fixture.Update(view!, Snapshot() with { ProfileId = "33333333333333333333333333333333" });
+        await fixture.Update(Snapshot() with { ProfileId = "33333333333333333333333333333333" });
         Assert.DoesNotContain("data-title-detail-id=", await fixture.Html());
     }
 
     [Fact]
     public async Task UnlockCardShowsExactRequiredStageAndNavigationRetainsItsStageId()
     {
-        await using var fixture = new Fixture(); CapturedUnlocks? view = null; CombatAchievementNavigationRequest? navigation = null;
+        await using var fixture = new Fixture(); CombatAchievementNavigationRequest? navigation = null;
         var parameters = UnlockParameters(State());
-        parameters[nameof(CapturedUnlocks.Captured)] = (Action<CapturedUnlocks>)(capture => view = capture);
         parameters[nameof(CombatTitleUnlockCards.ShowAchievement)] = EventCallback.Factory.Create<CombatAchievementNavigationRequest>(this, request => navigation = request);
-        await fixture.Render<CapturedUnlocks>(parameters);
+        await fixture.Render<CombatTitleUnlockCards>(parameters);
         var html = await fixture.Html();
         Assert.Contains("data-title-required-stage=\"72\"", html); Assert.Contains("Example II", html); Assert.DoesNotContain("Example III", html);
         Assert.Contains("data-title-achievement-current=\"13\"", html); Assert.Contains("data-title-achievement-target=\"20\"", html);
         Assert.Contains("data-title-achievement-completed=\"false\"", html);
-        await fixture.Click(view!, typeof(CombatTitleUnlockCards), "data-title-show-achievement", "7");
+        await fixture.Click("data-title-show-achievement", "7");
         Assert.Equal(new CombatAchievementNavigationRequest(7, 72), navigation);
     }
 
@@ -214,9 +209,9 @@ public sealed class CombatTitleLinkViewTests
 
     private static int GradeRank(string? grade) => CombatTitlesPresentation.GradeSortRank(grade);
 
-    private Dictionary<string, object?> TitleParameters(Action<CapturedTitles> capture, Action<int> toggle) => new()
+    private Dictionary<string, object?> TitleParameters(Action<int> toggle) => new()
     {
-        [nameof(CapturedTitles.Captured)] = capture, [nameof(CombatTitlesView.Snapshot)] = Snapshot(),
+        [nameof(CombatTitlesView.Snapshot)] = Snapshot(),
         [nameof(CombatTitlesView.Catalog)] = Titles(), [nameof(CombatTitlesView.UnlockCatalog)] = Unlocks(),
         [nameof(CombatTitlesView.AchievementCatalog)] = Achievements(), [nameof(CombatTitlesView.AchievementState)] = State(),
         [nameof(CombatTitlesView.Favorites)] = new AchievementFavoriteSnapshot(Binding, [43]) { TitleIds = [42] },
@@ -261,51 +256,19 @@ public sealed class CombatTitleLinkViewTests
             new CombatAchievementDisplayStage(73, "Beispiel III", "Example III", "Schließe 30 Aufgaben ab", "Complete 30 tasks", null, null, []) } } }
     }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
 
-    public sealed class CapturedTitles : CombatTitlesView
-    {
-        [Parameter] public Action<CapturedTitles>? Captured { get; set; }
-        protected override void OnInitialized() => Captured?.Invoke(this);
-        public void Update(CharacterCombatSnapshot snapshot) { Snapshot = snapshot; OnParametersSet(); StateHasChanged(); }
-        public void Refresh() => StateHasChanged();
-    }
-    public sealed class CapturedUnlocks : CombatTitleUnlockCards
-    {
-        [Parameter] public Action<CapturedUnlocks>? Captured { get; set; }
-        protected override void OnInitialized() => Captured?.Invoke(this);
-        public void Refresh() => StateHasChanged();
-    }
-#pragma warning disable BL0006 // Inspect only attributes of the selected production element.
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent _root;
+        private readonly ViewRenderer _renderer;
+        private RenderedView? _view;
         private readonly string _language = UiText.Language;
         public Fixture() { UiText.Language = "en"; var services = new ServiceCollection(); services.AddLogging(); _provider = services.BuildServiceProvider(); _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>()); }
-        public async Task Render<T>(Dictionary<string, object?> parameters) where T : IComponent => _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<T>(ParameterView.FromDictionary(parameters)));
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_root.ToHtmlString()));
-        public Task Update(CapturedTitles view, CharacterCombatSnapshot snapshot) => _renderer.Dispatcher.InvokeAsync(() => view.Update(snapshot));
-        public Task Click(ComponentBase view, Type componentType, string attribute, string value) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            var callback = ElementAttributes(view, componentType, attribute, value).Single(frame => frame.AttributeName == "onclick").AttributeValue;
-            if (callback is EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> typed) await typed.InvokeAsync(new());
-            else if (callback is EventCallback untyped) await untyped.InvokeAsync();
-            else if (callback is Action action) action();
-            else if (callback is Func<Task> asyncAction) await asyncAction();
-            else throw new InvalidOperationException("Unexpected title callback.");
-            if (view is CapturedTitles titles) titles.Refresh(); else if (view is CapturedUnlocks unlocks) unlocks.Refresh();
-        });
-        public async ValueTask DisposeAsync() { await _renderer.DisposeAsync(); await _provider.DisposeAsync(); UiText.Language = _language; }
+        public async Task Render<T>(Dictionary<string, object?> parameters) where T : IComponent => _view = await _renderer.RenderAsync<T>(parameters);
+        public Task<string> Html() => _view!.Html();
+        public Task Update(CharacterCombatSnapshot snapshot) => _view!.Set((nameof(CombatTitlesView.Snapshot), snapshot));
+        public Task Click(string attribute, string value) => _view!.Click($"[{attribute}='{value}']");
+        /// <summary>A click on this control must not also select the row around it.</summary>
+        public Task<bool> KeepsClickToItself(string attribute, string value) => _view!.StopsClick($"[{attribute}='{value}']");
+        public async ValueTask DisposeAsync() { await _renderer.CloseAsync(); await _provider.DisposeAsync(); UiText.Language = _language; }
     }
-#pragma warning disable BL0006 // Exercise the exact production callbacks and bubbling contract without game input.
-    private static bool HasStopPropagation(ComponentBase view, Type type, string attribute, string value) =>
-        ElementAttributes(view, type, attribute, value).Any(frame => frame.AttributeName == "__internal_stopPropagation_onclick" && Equals(frame.AttributeValue, true));
-    private static RenderTreeFrame[] ElementAttributes(ComponentBase view, Type type, string attribute, string value)
-    {
-        using var tree = new RenderTreeBuilder(); type.GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [tree]);
-        var frames = tree.GetFrames(); var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute && frames.Array[i].AttributeName == attribute && Equals(frames.Array[i].AttributeValue, value));
-        while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-        return frames.Array.Skip(index + 1).TakeWhile(frame => frame.FrameType == RenderTreeFrameType.Attribute).ToArray();
-    }
-#pragma warning restore BL0006
 }

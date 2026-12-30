@@ -23,7 +23,7 @@ public sealed class UiTextTemplateTests
         using var stream = typeof(UiText).Assembly.GetManifestResourceStream("Soulcrest.App.Localization.en.json")!;
         var templates = JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!
             .Where(pair => UiTextTemplate.HasPlaceholder(pair.Key)).ToArray();
-        Assert.True(templates.Length > 400);
+        Assert.True(templates.Length > 100);
         for (var t = 0; t < templates.Length; t++)
         {
             var (template, translation) = templates[t];

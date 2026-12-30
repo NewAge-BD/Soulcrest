@@ -1,14 +1,11 @@
 using System.Globalization;
 using System.Net;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Combat;
@@ -193,9 +190,8 @@ public sealed class CombatPetsViewTests
     {
         private readonly string _previousLanguage = UiText.Language;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
-        private CapturedPets? _view;
+        private readonly ViewRenderer _renderer;
+        private RenderedView? _view;
         public int OpenCount { get; private set; }
         public List<string> OpenedCategories { get; } = [];
         public Fixture(string language = "en")
@@ -204,48 +200,21 @@ public sealed class CombatPetsViewTests
             var services = new ServiceCollection(); services.AddLogging(); _provider = services.BuildServiceProvider();
             _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
-        public Task<string> Render(CombatPetsSnapshot state, bool canNavigate = false) => _renderer.Dispatcher.InvokeAsync(async () =>
+        public async Task<string> Render(CombatPetsSnapshot state, bool canNavigate = false) 
         {
-            _root = await _renderer.RenderComponentAsync<CapturedPets>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            _view = await _renderer.RenderAsync<CombatPetsView>(new Dictionary<string, object?>
             {
-                [nameof(CapturedPets.State)] = state,
-                [nameof(CapturedPets.OpenPets)] = canNavigate ? EventCallback.Factory.Create(this, () => OpenCount++) : default(EventCallback),
-                [nameof(CapturedPets.OpenPetCategory)] = canNavigate ? EventCallback.Factory.Create<string>(this, (Action<string>)OpenedCategories.Add) : default(EventCallback<string>),
-                [nameof(CapturedPets.Captured)] = (Action<CapturedPets>)(view => _view = view)
-            }));
-            return WebUtility.HtmlDecode(_root.ToHtmlString());
-        });
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_root.ToHtmlString()));
-        public Task<string> Markup() => _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString);
-        public Task Update(CombatPetsSnapshot state) => _renderer.Dispatcher.InvokeAsync(() => _view!.Update(state));
-        public Task Open() => _renderer.Dispatcher.InvokeAsync(() => _view!.Open());
-        public Task OpenCategory(string key) => _renderer.Dispatcher.InvokeAsync(() => _view!.Click("data-pet-missing-stat", key));
-        public async ValueTask DisposeAsync() { await _renderer.DisposeAsync(); await _provider.DisposeAsync(); UiText.Language = _previousLanguage; }
-    }
-
-    public sealed class CapturedPets : CombatPetsView
-    {
-        [Parameter] public Action<CapturedPets>? Captured { get; set; }
-        protected override void OnInitialized() => Captured?.Invoke(this);
-        internal void Update(CombatPetsSnapshot state) { State = state; StateHasChanged(); }
-#pragma warning disable BL0006 // Native keyboard and pointer activation use this production callback.
-        internal Task Open() => Click("data-open-main-pets", "open");
-        internal async Task Click(string attribute, string value)
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(CombatPetsView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [tree]);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == attribute && Equals(frames.Array[i].AttributeValue, value));
-            while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-            var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onclick").AttributeValue;
-            if (callback is EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> typed) await typed.InvokeAsync(new());
-            else if (callback is EventCallback untyped) await untyped.InvokeAsync();
-            else if (callback is Action synchronous) synchronous();
-            else if (callback is Func<Task> asynchronous) await asynchronous();
-            else throw new InvalidOperationException("Unexpected Pet navigation callback.");
+                [nameof(CombatPetsView.State)] = state,
+                [nameof(CombatPetsView.OpenPets)] = canNavigate ? EventCallback.Factory.Create(this, () => OpenCount++) : default(EventCallback),
+                [nameof(CombatPetsView.OpenPetCategory)] = canNavigate ? EventCallback.Factory.Create<string>(this, (Action<string>)OpenedCategories.Add) : default(EventCallback<string>)
+            });
+            return await _view.Html();
         }
-#pragma warning restore BL0006
+        public Task<string> Html() => _view!.Html();
+        public Task<string> Markup() => _view!.Markup();
+        public Task Update(CombatPetsSnapshot state) => _view!.Set((nameof(CombatPetsView.State), state));
+        public Task Open() => _view!.Click("[data-open-main-pets]");
+        public Task OpenCategory(string key) => _view!.Click($"[data-pet-missing-stat='{key}']");
+        public async ValueTask DisposeAsync() { await _renderer.CloseAsync(); await _provider.DisposeAsync(); UiText.Language = _previousLanguage; }
     }
 }

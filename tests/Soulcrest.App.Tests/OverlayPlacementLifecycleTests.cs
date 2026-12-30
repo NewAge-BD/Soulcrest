@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Reflection;
 using System.Windows.Forms;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
@@ -29,11 +28,9 @@ public sealed class OverlayPlacementLifecycleTests : IDisposable
         var saves = 0;
         settings.Changed += () => saves++;
 
-        object[] arguments = [new Message(), Keys.Escape];
-        var handled = typeof(OverlayPlacementForm).GetMethod("ProcessCmdKey", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .Invoke(form, arguments);
+        var handled = form.Press(Keys.Escape);
 
-        Assert.Equal(true, handled);
+        Assert.True(handled);
         Assert.False(placement.Active);
         Assert.Null(placement.Monitor);
         Assert.Equal(1, saves);
@@ -62,20 +59,19 @@ public sealed class OverlayPlacementLifecycleTests : IDisposable
         Assert.False(placement.Active);
         Assert.Null(placement.Monitor);
         Assert.NotNull(placement.Error);
-        typeof(OverlayPlacementForm).GetMethod("OnFormClosing", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .Invoke(form, [new FormClosingEventArgs(CloseReason.UserClosing, false)]);
+        form.CloseByUser();
 
         Assert.Equal(1, saves);
         Assert.Equal(layout, OverlayRegistry.ReadLayout(new SettingsService().Current, "loot"));
-        Assert.Null(Field("_gestureId").GetValue(form));
+        Assert.Null(form._gestureId);
         Assert.False(form.IsHandleCreated);
         Assert.True(form.PlacementClosing);
     });
 
     [Theory]
-    [InlineData("ChangeScale")]
-    [InlineData("ChangeWidth")]
-    public Task SizeButtonsAtTheirVisibleLimitDoNotPersistVirtualPositionOrScale(string method) => RunSta(() =>
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task SizeButtonsAtTheirVisibleLimitDoNotPersistVirtualPositionOrScale(bool scale) => RunSta(() =>
     {
         var settings = Fresh();
         settings.Update(current =>
@@ -90,17 +86,15 @@ public sealed class OverlayPlacementLifecycleTests : IDisposable
         Assert.True(placement.Start());
         placement.SelectedOverlayId = "event-timeline";
         using var form = new OverlayPlacementForm(settings, placement, renderer);
-        var previews = (List<OverlayPlacementPreview>)Field("_previews").GetValue(form)!;
+        var previews = form._previews;
         previews.Add(new("event-timeline", "Timeline", new Bitmap(1600, 300), new(-1920, 80, 1.2, 1600)));
-        Field("_monitorBounds").SetValue(form, Monitor.Bounds);
-        Field("_layoutBounds").SetValue(form, Monitor.WorkingArea);
+        form._monitorBounds = Monitor.Bounds;
+        form._layoutBounds = Monitor.WorkingArea;
         var before = File.ReadAllBytes(AppPaths.SettingsFile);
         var saves = 0;
         settings.Changed += () => saves++;
 
-        object delta = method == "ChangeScale" ? (object).05 : 16;
-        typeof(OverlayPlacementForm).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!
-            .Invoke(form, [delta]);
+        if (scale) form.ChangeScale(.05); else form.ChangeWidth(16);
 
         Assert.Equal(0, saves);
         Assert.Equal(before, File.ReadAllBytes(AppPaths.SettingsFile));
@@ -124,17 +118,16 @@ public sealed class OverlayPlacementLifecycleTests : IDisposable
         Assert.True(placement.Start());
         using var form = new OverlayPlacementForm(settings, placement, renderer);
         _ = form.Handle; // An unshown own HWND exercises the real deferred presentation path.
-        var refresh = typeof(OverlayPlacementForm).GetMethod("RefreshState", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        refresh.Invoke(form, null);
+        form.RefreshState();
         var layouts = OverlayRegistry.All.Where(item => item.CanPlace)
             .Select(item => OverlayRegistry.ReadLayout(settings.Current, item.Id)).ToArray();
-        Field("_gestureId").SetValue(form, "loot");
-        Field("_gestureChanged").SetValue(form, false);
+        form._gestureId = "loot";
+        form._gestureChanged = false;
         var changes = 0; settings.Changed += () => changes++;
         settings.Update(current => current.OverlayTheme = next);
-        Assert.Equal(previous, ((AppSettings)Field("_renderSettings").GetValue(form)!).OverlayTheme);
-        typeof(OverlayPlacementForm).GetMethod("FinishGesture", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(form, null);
-        Assert.Equal(next, ((AppSettings)Field("_renderSettings").GetValue(form)!).OverlayTheme);
+        Assert.Equal(previous, form._renderSettings.OverlayTheme);
+        form.FinishGesture();
+        Assert.Equal(next, form._renderSettings.OverlayTheme);
         Assert.Equal(layouts, OverlayRegistry.All.Where(item => item.CanPlace)
             .Select(item => OverlayRegistry.ReadLayout(settings.Current, item.Id)).ToArray());
         Assert.Equal(1, changes);
@@ -144,17 +137,14 @@ public sealed class OverlayPlacementLifecycleTests : IDisposable
 
     private static void SeedGesture(OverlayPlacementForm form, OverlayLayout layout)
     {
-        var previews = (List<OverlayPlacementPreview>)Field("_previews").GetValue(form)!;
+        var previews = form._previews;
         previews.Add(new("loot", "Pet-Fortschritt", new Bitmap(360, 300), layout));
-        Field("_monitorBounds").SetValue(form, Monitor.Bounds);
-        Field("_layoutBounds").SetValue(form, Monitor.WorkingArea);
-        Field("_gestureId").SetValue(form, "loot");
-        Field("_gestureLayout").SetValue(form, new OverlayLayout(-1900, 40, 1));
-        Field("_gestureChanged").SetValue(form, true);
+        form._monitorBounds = Monitor.Bounds;
+        form._layoutBounds = Monitor.WorkingArea;
+        form._gestureId = "loot";
+        form._gestureLayout = new OverlayLayout(-1900, 40, 1);
+        form._gestureChanged = true;
     }
-
-    private static FieldInfo Field(string name) => typeof(OverlayPlacementForm)
-        .GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!;
 
     private static SettingsService Fresh()
     {

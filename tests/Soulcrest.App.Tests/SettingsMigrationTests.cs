@@ -73,10 +73,10 @@ public sealed class SettingsMigrationTests
             var settings = new SettingsService();
             settings.Update(s => { s.UiLanguage = "en"; s.AutoOcrLanguage = false; s.OcrLanguage = language; });
             var reloaded = new SettingsService().Current;
-            Assert.Equal(language, reloaded.EffectiveOcrLanguage);
+            Assert.Equal(language[..2], reloaded.LootNameLanguage);
             Assert.Equal("en", reloaded.UiLanguage);
-            settings.Update(s => s.AutoOcrLanguage = true);
-            Assert.Equal("auto", new SettingsService().Current.EffectiveOcrLanguage);
+            settings.Update(s => { s.AutoOcrLanguage = true; s.NameLanguage = language == "de-DE" ? "en" : "de"; });
+            Assert.Equal(language == "de-DE" ? "en" : "de", new SettingsService().Current.LootNameLanguage);
         }
         finally
         {

@@ -85,34 +85,6 @@ public sealed class ArcanaDraftWornTests
     }
 
     [Fact]
-    public void AnotherCardDistributionKeepsTheDaevanionRoute()
-    {
-        var path = Path.Combine(Path.GetTempPath(), "soulcrest-worn-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(path);
-        try
-        {
-            using var f = new CharacterTitlePersistenceTests.Fixture();
-            using var plans = new DaevanionPlanService(Path.Combine(path, "plans.json"), new NoSolve());
-            plans.AttachCharacterSource(f.State);
-            var build = SkillBuild.Empty.Set(17150000, new(Target: 18, Board: 2));
-            var solution = SkillPlanner.Solve("Cleric", build)!;
-            plans.SetPlannerTargets("Cleric", build, solution);
-            int changed = 0;
-            plans.Changed += () => changed++;
-            var filler = solution.Levels.Keys.First(id => id != 17150000);
-            var levels = new Dictionary<int, SkillAllocation>(solution.Levels) { [filler] = solution.Levels[filler] with { Arcana = 3 } };
-            plans.SetPlannerTargets("Cleric", build, solution with { Levels = levels });
-            Assert.Equal(0, changed);
-            levels = new(solution.Levels) { [17150000] = solution.Levels[17150000] with { Board = 3 } };
-            plans.SetPlannerTargets("Cleric", build, solution with { Levels = levels });
-            Assert.Equal(1, changed);
-            plans.SetPlannerTargets("Cleric", build, null);
-            Assert.Equal(2, changed);
-        }
-        finally { Directory.Delete(path, true); }
-    }
-
-    [Fact]
     public void TheChosenCardViewIsRemembered()
     {
         using var folder = new ArcanaDraftTests.TempFolder();
@@ -122,13 +94,6 @@ public sealed class ArcanaDraftWornTests
         Assert.False(draft.ShowTargetBuild);
         draft.ShowCards(true);
         Assert.True(new ArcanaDraft(path).ShowTargetBuild);
-    }
-
-    private sealed class NoSolve : Soulcrest.Core.Daevanion.IDaevanionOptimizer
-    {
-        public Task<Soulcrest.Core.Daevanion.DaevanionOptimizationResult> OptimizeAsync(Soulcrest.Core.Daevanion.DaevanionOptimizationRequest request,
-            IProgress<Soulcrest.Core.Daevanion.DaevanionOptimizationProgress>? progress = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
     }
 
     [Fact]

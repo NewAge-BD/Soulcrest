@@ -1,5 +1,5 @@
 using System.Globalization;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.Core.Combat;
 using Xunit;
 
@@ -16,7 +16,7 @@ public sealed class CombatTitleDisplayCatalogTests
     {
         var catalog = CombatTitleDisplayCatalog.Default;
         Assert.Equal(26425393, catalog.MetadataBuild);
-        Assert.Equal(1591, catalog.Count);
+        Assert.Equal(1601, catalog.Count);
         Assert.Equal("Draped in Sky", catalog.Name(11010001));
         Assert.Equal("Himmelsbekleidet", catalog.Name(11010001, "de"));
         Assert.Null(catalog.Name(0)); Assert.Null(catalog.Name(999999));

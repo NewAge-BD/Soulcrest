@@ -113,10 +113,6 @@ public sealed class BoundOverlayThemeTests
         settings.OverlayTheme = OverlayThemeDefinition.DefaultId;
         using var restored = renderer.Render("merchant", settings);
         Assert.Equal(Pixels(previewBefore), Pixels(restored));
-        // The production painter intentionally has no theme parameter or global settings input.
-        var painter = typeof(MerchantOverlayForm).GetMethod("DrawBadges", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
-        Assert.Equal(3, painter.GetParameters().Length);
-        Assert.DoesNotContain(painter.GetParameters(), parameter => parameter.ParameterType == typeof(OverlayThemeDefinition));
     }
 
     [Fact]

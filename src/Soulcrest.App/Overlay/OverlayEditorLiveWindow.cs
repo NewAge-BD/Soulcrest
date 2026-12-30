@@ -22,20 +22,20 @@ internal interface IOverlayEditorLiveSurface : IDisposable
 internal sealed record OverlayLivePlacement(Rectangle Bounds, double Scale, string? MonitorId, OverlaySettings StartedSettings);
 
 /// <summary>Own layered surface with a persistent lock choice, mandatory hotspot and separate runtime input gates.</summary>
-internal sealed class OverlayEditorLiveWindow : Form, IOverlayEditorLiveSurface
+internal sealed class OverlayEditorLiveWindow : OverlayForm, IOverlayEditorLiveSurface
 {
     private readonly OverlayCaptureVisibility _captureVisibility = new();
-    private readonly OverlayLockButton _lockButton;
+    internal readonly OverlayLockButton _lockButton;
     private readonly LayeredOverlaySurface _native = new();
     private Bitmap? _scaled;
     private OverlayInstance? _window;
     private OverlayMonitor? _monitor;
     private Size _logicalSize;
-    private double _scale = 1;
+    internal double _scale = 1;
     private Bitmap? _frame;
     private Rectangle _committedBounds;
     private bool _presentationAllowed, _locked = true, _savingLock;
-    private bool _savingPlacement, _blocked, _endingGesture, _recordings;
+    internal bool _savingPlacement, _blocked, _endingGesture, _recordings;
     private Gesture? _gesture;
     private sealed record Gesture(Point Pointer, Rectangle Bounds, double Scale, OverlaySettings Settings,
         OverlayMonitor Monitor, OverlayPlacementGrip Grip);
@@ -46,29 +46,13 @@ internal sealed class OverlayEditorLiveWindow : Form, IOverlayEditorLiveSurface
     internal OverlayEditorLiveWindow()
     {
         AutoScaleMode = AutoScaleMode.None;
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        TopMost = true;
-        StartPosition = FormStartPosition.Manual;
         Text = "Soulcrest Overlay";
         LayeredOverlayPresenter.Configure(this, true, 1);
         _lockButton = new(this, LockBounds);
         _lockButton.Toggled += ToggleManualInteraction;
     }
 
-    protected override bool ShowWithoutActivation => true;
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var parameters = base.CreateParams;
-            parameters.ExStyle |= NativeMethods.WS_EX_LAYERED
-                | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOPMOST;
-            if (_locked) parameters.ExStyle |= NativeMethods.WS_EX_TRANSPARENT;
-            else parameters.ExStyle &= ~NativeMethods.WS_EX_TRANSPARENT;
-            return parameters;
-        }
-    }
+    private protected override bool ClickThrough => _locked;
     protected override void SetVisibleCore(bool value) => base.SetVisibleCore(value && _presentationAllowed);
 
     public void HideFrame()
@@ -171,7 +155,7 @@ internal sealed class OverlayEditorLiveWindow : Form, IOverlayEditorLiveSurface
         if (!_native.Present(this, scaled)) throw new InvalidOperationException("Das Overlay konnte nicht angezeigt werden.");
     }
 
-    private Rectangle LockBounds()
+    internal Rectangle LockBounds()
     {
         if (_window is null || _logicalSize.Width <= 0 || _logicalSize.Height <= 0) return Rectangle.Empty;
         var bounds = OverlayLockWidget.Bounds(_window.Settings);
@@ -181,7 +165,7 @@ internal sealed class OverlayEditorLiveWindow : Form, IOverlayEditorLiveSurface
             (int)Math.Floor(bounds.Top * scaleY), (int)Math.Ceiling(bounds.Right * scaleX), (int)Math.Ceiling(bounds.Bottom * scaleY)));
     }
 
-    private void ToggleManualInteraction()
+    internal void ToggleManualInteraction()
     {
         if (_blocked || _savingPlacement || _savingLock || !_presentationAllowed || !Visible || _window is null
             || LockRequested is not { } request) return;
@@ -198,7 +182,7 @@ internal sealed class OverlayEditorLiveWindow : Form, IOverlayEditorLiveSurface
         RefreshInteraction();
     }
 
-    private void RefreshInteraction()
+    internal void RefreshInteraction()
     {
         // User request 2026-11-21: Alt/foreground changes never own the saved lock choice.
         // Temporary input gates may suspend editing without changing the user's lock icon.
@@ -216,12 +200,6 @@ internal sealed class OverlayEditorLiveWindow : Form, IOverlayEditorLiveSurface
         Cursor = locked ? Cursors.Default : Cursors.SizeAll;
         if (IsHandleCreated) NativeMethods.SetClickThrough(Handle, locked);
         PresentFrame();
-    }
-
-    protected override void WndProc(ref Message message)
-    {
-        if (message.Msg == NativeMethods.WM_MOUSEACTIVATE) { message.Result = NativeMethods.MA_NOACTIVATE; return; }
-        base.WndProc(ref message);
     }
 
     protected override void OnMouseDown(MouseEventArgs e)

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Components.OverlayKit;
 using Soulcrest.App.Network;
@@ -29,7 +30,7 @@ public sealed class ItemNameColorProductionViewTests
     [Theory]
     [InlineData("de")]
     [InlineData("en")]
-    public async Task CharacterGearAndCombatSourcesUseExactItemColorsAndKeepUnknownItemsNeutral(string language)
+    public async Task CharacterGearUsesExactItemColorsAndKeepUnknownItemsNeutral(string language)
     {
         await using var fixture = new Fixture(language);
         var snapshot = GearSnapshot();
@@ -40,11 +41,7 @@ public sealed class ItemNameColorProductionViewTests
         Assert.Contains("data-source-equipment-entry", gear);
         AssertItemName(gear, CombatSourceCategoryPresentation.ItemLabel(GearItemId), ItemNamePresentation.ForItem(GearItemId));
         AssertItemName(gear, CombatSourceCategoryPresentation.ItemLabel(1), ItemNameStyle.Neutral);
-        var source = await fixture.Render<ExampleCombatSources>(new() { [nameof(ExampleCombatSources.ExampleState)] = snapshot });
-        Assert.Contains("data-source-id=\"gear:0:0:" + GearItemId + "\"", source);
-        AssertItemName(source, CombatScoreCalculatorPresentation.SourceTitle(snapshot.Breakdown!.Sources[0], 0), ItemNamePresentation.ForItem(GearItemId));
-        AssertItemName(source, CombatScoreCalculatorPresentation.SourceTitle(snapshot.Breakdown.Sources[1], 1), ItemNameStyle.Neutral);
-        Assert.DoesNotContain("item-colors-fixture", gear + source);
+        Assert.DoesNotContain("item-colors-fixture", gear);
     }
 
     [Theory]
@@ -108,7 +105,7 @@ public sealed class ItemNameColorProductionViewTests
         var contribution = Assert.Single(contributions, row => row.FeatureIds.Contains("item-name-colors"));
         var result = contribution.Collect("item-name-colors");
         Assert.Equal(DiagnosticStatus.Healthy, result.Status);
-        Assert.Equal(10521, result.Facts["knownItems"]);
+        Assert.Equal(10571, result.Facts["knownItems"]);
         Assert.Equal(7, result.Facts["knownGrades"]);
         Assert.Equal(true, result.Facts["unknownItemsStayNeutral"]);
         Assert.Equal(false, result.Facts["changesBusinessRarity"]);
@@ -163,7 +160,6 @@ public sealed class ItemNameColorProductionViewTests
             {
                 [nameof(CombatSourceCategoryView.Section)] = "gear", [nameof(CombatSourceCategoryView.Snapshot)] = GearSnapshot()
             }), false),
-            ("combat-sources", await fixture.Render<ExampleCombatSources>(new() { [nameof(ExampleCombatSources.ExampleState)] = GearSnapshot() }), false),
             ("wings", await fixture.Render<CombatWingsView>(WingParameters()), false),
             ("pantheon", await fixture.Render<CombatPantheonView>(PantheonParameters()), false),
             ("achievement-rewards", await fixture.Render<CombatAchievementsView>(AchievementParameters()), false),
@@ -297,17 +293,6 @@ public sealed class ItemNameColorProductionViewTests
         var model = new OverlayPlacementRenderState(pauseAnimations: true);
         model.Publish(window, snapshot);
         return model;
-    }
-
-    public sealed class ExampleCombatSources : CombatScoreCalculatorView
-    {
-        [Parameter] public CharacterCombatSnapshot ExampleState { get; set; } = CharacterCombatSnapshot.Empty;
-        protected override void OnInitialized()
-        {
-            base.OnInitialized();
-            typeof(CombatScoreCalculatorView).GetField("State", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(this, ExampleState);
-            typeof(CombatScoreCalculatorView).GetField("_tab", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(this, "sources");
-        }
     }
 
     private sealed class SettingsOnlyProvider(SettingsService settings) : IServiceProvider

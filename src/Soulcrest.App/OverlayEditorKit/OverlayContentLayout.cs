@@ -22,7 +22,7 @@ public sealed record OverlayContentLayout(OverlayWidget LayoutWidget, double Sca
         {
             "genus-insight" => 38 + (widget.ShowLabel ? 18 * fontScale : 0) + 512 * fontScale,
             "abyss-killfeed" => 16 + (widget.ShowLabel ? 18 * fontScale : 0) +
-                Math.Max(1, Math.Min(widget.KillFeedRows, Soulcrest.App.Overlay.AbyssRankOverlayRenderer.KillFeedEntries(snapshot.Abyss).Count)) * 27 * fontScale,
+                Math.Max(1, Math.Min(widget.KillFeedRows, Soulcrest.App.Overlay.AbyssKillFeedPresentation.Entries(snapshot.Abyss).Count)) * 27 * fontScale,
             "abyss-rank-progress" => 19 + (widget.ShowLabel ? 18 * fontScale : 0) + (widget.ShowLabel ? 66 : 48) * fontScale +
                 (widget.ShowLabel && !snapshot.Abyss.Confirmed && snapshot.Abyss.RankPoints is >= 0 ? 11 * fontScale + 3 : 0),
             "daily-kina" or "daily-gathering-limit" => 16 + 24 * fontScale + (widget.ShowLabel ? 36 * fontScale : 0),

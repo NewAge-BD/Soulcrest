@@ -13,7 +13,7 @@ internal sealed class PetLevelUpAnimation
     private readonly LinkedList<PetLevelUp> _pending = new();
     private bool _accepting = true, _closed;
     private PetLevelUp? _active;
-    private long _startedAt;
+    internal long _startedAt;
 
     internal void Enqueue(PetLevelUp change, long timestamp)
     {

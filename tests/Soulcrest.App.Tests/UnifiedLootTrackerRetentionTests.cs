@@ -198,15 +198,13 @@ public sealed partial class UnifiedLootTrackerServiceTests
         using var release = new ManualResetEventSlim();
         // Instrument only the real settings transaction's write callback to hold its pre-save
         // window open. Its actual JsonFile.Save fails, and its existing rollback restores zero.
-        var transaction = typeof(SettingsService).GetMethod("SetDropOption",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.MakeGenericMethod(typeof(long));
         Func<long> read = () => f.Settings.Current.LootTrackerSmallSessionItemThreshold;
         Action<long> write = value =>
         {
             f.Settings.Current.LootTrackerSmallSessionItemThreshold = value;
             if (value == 20) { candidate.Set(); if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException(); }
         };
-        var writer = Task.Run(() => Record.Exception(() => transaction.Invoke(f.Settings, [read, write, 20L])));
+        var writer = Task.Run(() => Record.Exception(() => f.Settings.SetOption(read, write, 20L)));
         Task? drain = null;
         Exception? saveError = null;
         try

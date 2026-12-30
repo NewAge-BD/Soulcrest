@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Windows.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Soulcrest.App.Services;
@@ -19,9 +18,8 @@ public sealed class MainFormShutdownTests
                 using var form = new MainForm(); // not shown: no game capture or WebView startup
                 var watchdog = AttachWatchdog(form);
                 ((ServiceProvider)form.Services).Dispose();
-                var closing = typeof(MainForm).GetMethod("OnFormClosing", BindingFlags.Instance | BindingFlags.NonPublic)!;
-                closing.Invoke(form, [new FormClosingEventArgs(CloseReason.UserClosing, false)]);
-                closing.Invoke(form, [new FormClosingEventArgs(CloseReason.UserClosing, false)]);
+                form.CloseByUser();
+                form.CloseByUser();
                 form.Dispose();
                 form.Dispose();
                 Assert.Equal(1, watchdog.Stops);
@@ -35,7 +33,7 @@ public sealed class MainFormShutdownTests
     }
 
     [Fact]
-    public async Task MainOwnsNoRetiredNativeHudsButKeepsEditorSourcesAndAudioAvailable()
+    public async Task MainKeepsEditorSourcesAndAudioAvailable()
     {
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
@@ -43,11 +41,6 @@ public sealed class MainFormShutdownTests
             try
             {
                 using var form = new MainForm(); // unshown: no tracker, WebView or real audio starts
-                Assert.DoesNotContain(typeof(MainForm).GetFields(BindingFlags.Instance | BindingFlags.NonPublic), field =>
-                    field.FieldType == typeof(Soulcrest.App.Overlay.LootOverlayForm)
-                    || field.FieldType == typeof(Soulcrest.App.Overlay.AbyssRankOverlayForm));
-                Assert.Null(form.Services.GetService<Soulcrest.App.Overlay.ILootOverlaySource>());
-                Assert.Null(form.Services.GetService<UnifiedLootOverlaySource>());
                 Assert.NotNull(form.Services.GetRequiredService<Soulcrest.App.Overlay.IAbyssRankOverlaySource>());
                 Assert.NotNull(form.Services.GetRequiredService<RareDropAlertService>());
                 Assert.NotNull(form.Services.GetRequiredService<AbyssRankSoundPlayer>());
@@ -73,9 +66,7 @@ public sealed class MainFormShutdownTests
                 using var form = new MainForm();
                 var watchdog = AttachWatchdog(form);
                 form.FormClosing += (_, e) => e.Cancel = true;
-                var args = new FormClosingEventArgs(CloseReason.UserClosing, false);
-                typeof(MainForm).GetMethod("OnFormClosing", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, [args]);
-                Assert.True(args.Cancel);
+                Assert.True(form.CloseByUser());
                 Assert.Equal(0, watchdog.Stops);
                 Assert.NotNull(form.Services.GetRequiredService<TrackerService>());
                 form.Dispose();
@@ -103,8 +94,7 @@ public sealed class MainFormShutdownTests
                 {
                     Assert.Equal(1, watchdog.Stops);
                     Assert.NotNull(form.Services.GetRequiredService<TrackerService>());
-                    typeof(MainForm).GetMethod("OnFormClosing", BindingFlags.Instance | BindingFlags.NonPublic)!
-                        .Invoke(form, [new FormClosingEventArgs(CloseReason.UserClosing, false)]);
+                    form.CloseByUser();
                     form.Dispose(); // reentrant disposal must be a no-op
                     checkedOrder = true;
                 }));
@@ -133,13 +123,11 @@ public sealed class MainFormShutdownTests
                 var placement = form.Services.GetRequiredService<OverlayPlacementService>();
                 using var preview = new Soulcrest.App.Overlay.OverlayPreviewRenderer(new Soulcrest.Core.Pets.PetCatalog([]));
                 using var surface = new Soulcrest.App.Overlay.OverlayPlacementForm(form.Services.GetRequiredService<SettingsService>(), placement, preview);
-                typeof(Soulcrest.App.Overlay.OverlayPlacementForm).GetField("_pendingSave", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(surface, pending.Task);
-                typeof(Soulcrest.App.Overlay.OverlayPlacementForm).GetField("_savingEditor", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(surface, true);
-                typeof(MainForm).GetField("_placementWindow", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(form, surface);
-                var args = new FormClosingEventArgs(CloseReason.UserClosing, false);
-                typeof(MainForm).GetMethod("OnFormClosing", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, [args]);
-                Assert.True(args.Cancel);
-                Assert.False((bool)typeof(MainForm).GetField("_closing", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!);
+                surface._pendingSave = pending.Task;
+                surface._savingEditor = true;
+                form._placementWindow = surface;
+                Assert.True(form.CloseByUser());
+                Assert.False(form._closing);
                 Assert.NotNull(form.Services.GetRequiredService<TrackerService>());
                 form.Dispose(); // test teardown does not stand in for the user's Close action
                 pending.SetResult();
@@ -156,7 +144,7 @@ public sealed class MainFormShutdownTests
     private static WatchdogProbe AttachWatchdog(MainForm form)
     {
         var watchdog = new WatchdogProbe();
-        typeof(MainForm).GetField("_watchdog", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(form, watchdog);
+        form._watchdog = watchdog;
         return watchdog;
     }
 
@@ -174,5 +162,4 @@ public sealed class MainFormShutdownTests
             base.Dispose(disposing);
         }
     }
-
 }

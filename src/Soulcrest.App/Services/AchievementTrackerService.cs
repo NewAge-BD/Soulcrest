@@ -113,7 +113,7 @@ public sealed class AchievementTrackerService : IDisposable
                 }
             }
             var now = _time.GetTimestamp();
-            var displayDuration = TimeSpan.FromSeconds(SettingsService.NormalizeAchievementOverlayDisplaySeconds(_readDisplaySeconds()));
+            var displayDuration = TimeSpan.FromSeconds(SettingsRules.DisplaySeconds(_readDisplaySeconds()));
             // Keep the most recent event anchor, even after hiding. Dropping it would allow an
             // unclaimed baseline row to be reseeded by unrelated updates or a longer setting.
             foreach (var family in _celebrations.Where(pair => Expired(pair.Value.At, now, CompletionDuration)).Select(pair => pair.Key).ToArray())

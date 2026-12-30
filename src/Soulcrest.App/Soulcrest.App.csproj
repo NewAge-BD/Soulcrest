@@ -52,11 +52,9 @@
     <EmbeddedResource Include="..\..\docs\PATCHNOTES.en.md" LogicalName="Soulcrest.PATCHNOTES.en.md" Link="PATCHNOTES.en.md" WithCulture="false" />
     <EmbeddedResource Include="Assets\esc-menu-icons.png" LogicalName="Soulcrest.EscMenuIcons.png" />
     <EmbeddedResource Include="Assets\map-window-emblem.png" LogicalName="Soulcrest.MapWindowEmblem.png" />
-    <EmbeddedResource Include="Assets\AbyssRankMorphs\*.png" LogicalName="Soulcrest.AbyssRankMorphs.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\AbyssRankAudio\*.wav" LogicalName="Soulcrest.AbyssRankAudio.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\daevanion-node-round-mask.png" LogicalName="Soulcrest.DaevanionNodeRoundMask.png" />
     <EmbeddedResource Include="Assets\daevanion-node-background.png" LogicalName="Soulcrest.DaevanionNodeBackground.png" />
-    <EmbeddedResource Include="Assets\Daevanion\*.png" LogicalName="Soulcrest.Daevanion.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="Soulcrest.App.Tests" />
     <ProjectReference Include="..\Soulcrest.Core\Soulcrest.Core.csproj" />
     <ProjectReference Include="..\Soulcrest.Ocr\Soulcrest.Ocr.csproj" />

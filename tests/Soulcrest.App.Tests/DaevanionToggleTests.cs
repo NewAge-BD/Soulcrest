@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
@@ -104,7 +103,7 @@ public sealed class DaevanionToggleTests
         Assert.NotEqual((nint)0, style & NativeMethods.WS_EX_NOACTIVATE);
         Assert.NotEqual((nint)0, style & NativeMethods.WS_EX_TOOLWINDOW);
         Assert.NotEqual((nint)0, style & NativeMethods.WS_EX_LAYERED);
-        Assert.Equal(button.Handle, WindowFromPoint(button.PointToScreen(new Point(55, 14))));
+        Assert.Equal(button.Handle, WindowHit.At(button.PointToScreen(new Point(55, 14))));
         Assert.Equal((nint)NativeMethods.MA_NOACTIVATE, SendMessage(button.Handle, NativeMethods.WM_MOUSEACTIVATE, 0, 0));
         Assert.Equal(foreground, GetForegroundWindow());
     });
@@ -160,7 +159,7 @@ public sealed class DaevanionToggleTests
         SendMessage(button.Handle, 0x0202, 0, inside);
         Assert.Equal(0, count);
         SendMessage(button.Handle, 0x0201, 1, inside);
-        typeof(Control).GetMethod("RecreateHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(button, null);
+        button.RecreateHandle();
         button.Present(bounds, false, "en", true);
         SendMessage(button.Handle, 0x0202, 0, inside);
         Assert.Equal(0, count); Assert.True(button.Visible); Assert.Null(button.Owner);
@@ -200,6 +199,5 @@ public sealed class DaevanionToggleTests
     }
     private sealed class NonActivatingForm : Form { protected override bool ShowWithoutActivation => true; }
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
-    [DllImport("user32.dll")] private static extern nint WindowFromPoint(Point point);
     [DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
 }

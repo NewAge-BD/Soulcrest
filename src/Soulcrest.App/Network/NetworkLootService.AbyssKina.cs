@@ -34,7 +34,7 @@ public sealed partial class NetworkLootService
             SafeEvent.Raise(Changed, "Abyss-Kina-Netzwerkstatus");
             return;
         }
-        var hasPrior = _abyssKinaWallet is not null;
+        var hasPrior = _abyssKinaWallet is not null || _unboundKina is not null;
         _abyssKinaWallet = record.Item;
         _abyssKinaCharacter = own;
         _abyssKinaAt = at;

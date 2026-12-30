@@ -1,3 +1,4 @@
+using Soulcrest.App.Combat;
 using Soulcrest.Core.Combat;
 using Soulcrest.Core.Network;
 
@@ -23,9 +24,9 @@ public sealed partial class ArcanaDraft
         var next = Editing;
         foreach (var piece in SkillGear.Active.Concat(SkillGear.Passive))
         {
-            var worn = equipped.FirstOrDefault(item => Components.GearPresentation.Piece(item.Detail.EquipSlot) == piece);
-            var gear = Components.GearPresentation.Binding(this, piece, worn);
-            bool philosopher = GearTargets.PhilosopherActive(gear, Components.GearPresentation.HasPhilosopher(worn));
+            var worn = equipped.FirstOrDefault(item => GearPresentation.Piece(item.Detail.EquipSlot) == piece);
+            var gear = GearPresentation.Binding(this, piece, worn);
+            bool philosopher = GearTargets.PhilosopherActive(gear, GearPresentation.HasPhilosopher(worn));
             if (TopGearCatalog.Default.Preset(ClassId, piece, gear, philosopher) is { } preset) next = next.Bind(piece, preset);
         }
         return next == Editing ? Task.CompletedTask : Submit(next, accepted: () => _topGearRevision = Revision);

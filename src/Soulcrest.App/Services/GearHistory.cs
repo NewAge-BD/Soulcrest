@@ -1,3 +1,4 @@
+using Soulcrest.App.Combat;
 using Soulcrest.App.Network;
 using Soulcrest.Core.Combat;
 using Soulcrest.Core.Daevanion;
@@ -99,7 +100,7 @@ public sealed partial class ExplorationService
         if (SavedGear(profileId) is not { Items: { } items } gear || gear.ClassId != classId ||
             items.Length == 0 && gear.Arcana is not { Count: > 0 } || !GearHistory.Compatible(classId, items)) return null;
         var bonuses = items.SelectMany(item => item.Detail.SubSkills.Concat(item.Detail.SoulAdditionalSubSkills)
-            .Select(bonus => (Active: SkillGear.Active.Contains(Components.GearPresentation.Piece(item.Detail.EquipSlot)), bonus.SkillId, Level: (int)bonus.Level))).ToArray();
+            .Select(bonus => (Active: SkillGear.Active.Contains(GearPresentation.Piece(item.Detail.EquipSlot)), bonus.SkillId, Level: (int)bonus.Level))).ToArray();
         // The enhancement list repeats the skills of SubSkills. All own pieces carried level 0 there, so it is never a further soulbind.
         var levels = bonuses.Select(b => (b.SkillId, b.Level))
             .Concat(items.SelectMany(item => item.Detail.AdditionalSubSkills.Select(extra => (extra.SkillId, Level: (int)extra.Level))));
@@ -114,7 +115,7 @@ public sealed partial class ExplorationService
         return new(levels.GroupBy(b => b.SkillId).ToDictionary(g => g.Key, g => g.Sum(b => b.Level)), cards,
             bonuses.Count(b => b.Active), bonuses.Count(b => !b.Active), gear.OwnedArcana != null, gear.ObservedAt)
         {
-            Pieces = [.. items.Select(item => new LivePiece(Components.GearPresentation.Piece(item.Detail.EquipSlot), item.ItemId, [.. Components.GearPresentation.LiveSlots(item).Select(s => s.Slot)]))
+            Pieces = [.. items.Select(item => new LivePiece(GearPresentation.Piece(item.Detail.EquipSlot), item.ItemId, [.. GearPresentation.LiveSlots(item).Select(s => s.Slot)]))
                 .Where(piece => SkillGear.Active.Contains(piece.Key) || SkillGear.Passive.Contains(piece.Key)).OrderBy(piece => piece.Key, StringComparer.Ordinal)]
         };
     }

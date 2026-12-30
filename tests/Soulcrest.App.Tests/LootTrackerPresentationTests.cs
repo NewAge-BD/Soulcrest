@@ -40,25 +40,6 @@ public sealed class LootTrackerPresentationTests
     }
 
     [Fact]
-    public void MissingSettingUsesTwoMinutesAndExplicitSettingRoundTrips()
-    {
-        Assert.Equal(2, JsonSerializer.Deserialize<AppSettings>("{}")!.LootTrackerIdleTimeoutMinutes);
-        var settings = new AppSettings { LootTrackerIdleTimeoutMinutes = 7 };
-        Assert.Equal(7, JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(settings))!.LootTrackerIdleTimeoutMinutes);
-    }
-
-    [Theory]
-    [InlineData(int.MinValue, 1)]
-    [InlineData(0, 1)]
-    [InlineData(1, 1)]
-    [InlineData(2, 2)]
-    [InlineData(60, 60)]
-    [InlineData(61, 60)]
-    [InlineData(int.MaxValue, 60)]
-    public void IdleTimeoutIsBoundedWithoutTouchingUserSettings(int input, int expected) =>
-        Assert.Equal(expected, LootTrackerPresentation.NormalizeIdleTimeoutMinutes(input));
-
-    [Fact]
     public void GrindNameUsesItsLocationAndDungeonKeepsItsOwnName()
     {
         var grind = new LootTrackerSession

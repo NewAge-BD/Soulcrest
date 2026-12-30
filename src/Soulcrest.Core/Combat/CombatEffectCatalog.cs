@@ -217,8 +217,6 @@ public sealed class CombatEffectCatalog
         return binding?.RawDivisor is { } divisor
             ? new(id, stat.StatId, domain, binding.Role, value / divisor, stat.Unit) : null;
     }
-    public decimal? NormalizeNative(int id, long value,
-        CombatNativeValueDomain domain = CombatNativeValueDomain.CharacterStats) => GetNativeNormalized(id, value, domain)?.Value;
     public decimal? NormalizeEffect(string id, decimal value) => GetStat(id) is { } stat ? value / stat.RawDivisor : null;
     public CombatCatalogSource? GetSource(CombatSourceKind kind, string id, string channel) => _sourceEffects.GetValueOrDefault((kind, id, channel));
     public CombatCatalogSkill? GetSkill(int id) => Skills.SingleOrDefault(skill => skill.SkillId == id);

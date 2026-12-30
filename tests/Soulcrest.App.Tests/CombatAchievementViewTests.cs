@@ -1,15 +1,12 @@
 using System.Collections.Immutable;
 using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -650,9 +647,8 @@ public sealed class CombatAchievementViewTests
     private sealed class InteractiveFixture : IAsyncDisposable
     {
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
-        private CapturedAchievements? _view;
+        private readonly ViewRenderer _renderer;
+        private RenderedView? _view;
         public InteractiveFixture()
         {
             var services = new ServiceCollection(); services.AddLogging(); _provider = services.BuildServiceProvider();
@@ -660,67 +656,21 @@ public sealed class CombatAchievementViewTests
         }
         public async Task<string> Render(CharacterCombatSnapshot snapshot, CombatAchievementDisplayCatalog catalog, CombatAchievementProgressSnapshot? projected = null)
         {
-            _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<CapturedAchievements>(
-                ParameterView.FromDictionary(new Dictionary<string, object?>
-                {
-                    [nameof(CapturedAchievements.Snapshot)] = snapshot, [nameof(CapturedAchievements.Catalog)] = catalog,
-                    [nameof(CapturedAchievements.TestProjection)] = projected,
-                    [nameof(CapturedAchievements.Captured)] = (Action<CapturedAchievements>)(view => _view = view)
-                })));
-            return await Html();
+            _view = await _renderer.RenderAsync<ProjectedAchievements>((nameof(ProjectedAchievements.Snapshot), snapshot),
+                (nameof(ProjectedAchievements.Catalog), catalog), (nameof(ProjectedAchievements.TestProjection), projected));
+            return await _view.Html();
         }
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_root.ToHtmlString()));
-        public Task<string> Click(string attribute, string value) => _renderer.Dispatcher.InvokeAsync(async () =>
-        { await _view!.Click(attribute, value); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        public Task<string> ChangeStage(int familyId, int stageId) => _renderer.Dispatcher.InvokeAsync(async () =>
-        { await _view!.ChangeStage(familyId, stageId); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        public Task Update(CharacterCombatSnapshot snapshot) => _renderer.Dispatcher.InvokeAsync(() => _view!.Update(snapshot));
-        public async ValueTask DisposeAsync() { await _renderer.DisposeAsync(); await _provider.DisposeAsync(); }
+        public Task<string> Html() => _view!.Html();
+        public Task<string> Click(string attribute, string value) => _view!.Click($"[{attribute}='{value}']");
+        public Task<string> ChangeStage(int familyId, int stageId) =>
+            _view!.Change($"[data-achievement-stage-select='{familyId}']", stageId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        public Task Update(CharacterCombatSnapshot snapshot) => _view!.Set((nameof(ProjectedAchievements.Snapshot), snapshot));
+        public async ValueTask DisposeAsync() { await _renderer.CloseAsync(); await _provider.DisposeAsync(); }
     }
 
-    public sealed class CapturedAchievements : CombatAchievementsView
+    public sealed class ProjectedAchievements : CombatAchievementsView
     {
-        [Parameter] public Action<CapturedAchievements>? Captured { get; set; }
         [Parameter] public CombatAchievementProgressSnapshot? TestProjection { get; set; }
         protected override CombatAchievementProgressSnapshot ProjectProgress() => TestProjection ?? base.ProjectProgress();
-        protected override void OnInitialized() => Captured?.Invoke(this);
-        internal void Update(CharacterCombatSnapshot snapshot) { Snapshot = snapshot; OnParametersSet(); StateHasChanged(); }
-#pragma warning disable BL0006 // Exercise the production callbacks used by native pointer and keyboard activation.
-        public async Task ChangeStage(int familyId, int stageId)
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(CombatAchievementsView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [tree]);
-            var frames = tree.GetFrames();
-            var key = familyId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == "data-achievement-stage-select" && Equals(frames.Array[i].AttributeValue, key));
-            while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-            var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onchange").AttributeValue;
-            var args = new ChangeEventArgs { Value = stageId.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            if (callback is EventCallback<ChangeEventArgs> typed) await typed.InvokeAsync(args);
-            else if (callback is EventCallback untyped) await untyped.InvokeAsync(args);
-            else throw new InvalidOperationException("Unexpected catalogue-stage callback.");
-            StateHasChanged();
-        }
-
-        public async Task Click(string attribute, string value)
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(CombatAchievementsView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [tree]);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == attribute && Equals(frames.Array[i].AttributeValue, value));
-            while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-            var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onclick").AttributeValue;
-            if (callback is EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> typed) await typed.InvokeAsync(new());
-            else if (callback is EventCallback untyped) await untyped.InvokeAsync();
-            else if (callback is Action synchronous) synchronous();
-            else if (callback is Func<Task> asynchronous) await asynchronous();
-            else throw new InvalidOperationException("Unexpected achievement-filter callback.");
-            StateHasChanged();
-        }
-#pragma warning restore BL0006
     }
 }

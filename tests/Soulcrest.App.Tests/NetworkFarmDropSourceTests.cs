@@ -1,4 +1,3 @@
-using System.Reflection;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
@@ -390,7 +389,7 @@ public sealed class NetworkFarmDropSourceTests
     {
         using var f = new Fixture(); f.Bind();
         var items = Enumerable.Range(1, 10000).Select(key => new CurrencyInventoryItem(key, Material, 5, 1)).ToArray();
-        f.Invoke("BindFarmDropBaseline", new CurrencyInventoryList(528, []) { AllItems = Array.AsReadOnly(items) });
+        f.Network.BindFarmDropBaseline(new CurrencyInventoryList(528, []) { AllItems = Array.AsReadOnly(items) });
         f.Send(Changes(new Change(new(1, Material, 6)), new(new(10001, Helm, 1), 0)), 200);
         Assert.Empty(f.Gains);
         f.Send(Changes(new Change(new(1, Material, 7))), 300);
@@ -427,12 +426,11 @@ public sealed class NetworkFarmDropSourceTests
             Network = new(progress, worldContext: new(WorldContextTestCatalog.Create()));
             SetRunning(true); Network.FarmDropGained += Gains.Add;
         }
-        internal void SetRunning(bool value) => typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, value);
+        internal void SetRunning(bool value) => Network.Running = value;
         internal void Bind(OwnCharacterIdentity? identity = null, int? map = 100) => Network.ObserveIdentity(Game, identity ?? Identity, At.AddMilliseconds(80), map);
         internal void Send(byte[] message, long milliseconds = 0, string stream = Game) => Network.ProcessProgressMessage(stream, message, At.AddMilliseconds(milliseconds));
         internal void Login(params Item[] items) { Send(Entry()); Send(Snapshot(items), 20); Send(Preparation(), 40); Bind(); }
-        internal void Pet(int number, int quantity, long milliseconds) => Invoke("ProcessFarmPetSoulGain", Game, number, quantity, At.AddMilliseconds(milliseconds));
-        internal void Invoke(string method, params object[] args) => typeof(NetworkLootService).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Network, args);
+        internal void Pet(int number, int quantity, long milliseconds) => Network.ProcessFarmPetSoulGain(Game, number, quantity, At.AddMilliseconds(milliseconds));
         public void Dispose() { Network.Dispose(); Directory.Delete(_directory, recursive: true); }
     }
 

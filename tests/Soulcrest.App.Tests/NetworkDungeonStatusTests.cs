@@ -220,7 +220,7 @@ public sealed class NetworkDungeonStatusTests
                 new PetDefinition { Id = "fossa", En = "Fossa", Genus = "Fera", NumericId = "1004" }]));
             Exploration = new(ExplorationPath, Places);
             Network = new(Progress, Exploration);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddSingleton<SettingsService>();

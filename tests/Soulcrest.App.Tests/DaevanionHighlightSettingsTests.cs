@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -88,36 +87,28 @@ public sealed class DaevanionHighlightSettingsTests : IDisposable
         settings.Update(s => { s.UiLanguage = language; s.OverlayLanguage = language; s.DaevanionNodeContentVisible = false;
             s.DaevanionHighlightedStatIds = ["PvEAddDamage", "PvPAddDamage"]; });
         using var source = new Source(settings);
-        var activator = new CapturingActivator();
         var services = new ServiceCollection(); services.AddLogging(); services.AddSingleton(settings);
-        services.AddSingleton(source.Service); services.AddSingleton<IComponentActivator>(activator);
+        services.AddSingleton(source.Service);
         await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-        var settingsSubscribers = SubscriberCount(settings); var serviceSubscribers = SubscriberCount(source.Service);
-        var root = await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<DaevanionOverlayOptions>());
-        async Task<string> Html() => await renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(root.ToHtmlString()));
-        Assert.Equal(settingsSubscribers + 1, SubscriberCount(settings));
-        Assert.Equal(serviceSubscribers + 1, SubscriberCount(source.Service));
-        var initial = await Html();
+        await using var renderer = new ViewRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        var view = await renderer.RenderAsync<DaevanionOverlayOptions>();
+        var initial = await view.Html();
         Assert.Contains(heading, initial);
         Assert.Contains("data-daevanion-highlight-stat=\"PvEAddDamage\"", initial);
         Assert.DoesNotContain("data-daevanion-highlight-stat=\"PvPAddDamage\"", initial);
         Assert.Contains(DaevanionCatalog.Default.GetStat("PvEAddDamage")!.ShortLabel.For(language), initial);
-        await renderer.Dispatcher.InvokeAsync(() => { source.Publish(); settings.Update(s => s.DaevanionHighlightedStatIds = ["BossNpcDefense", "PvPAddDamage"]); });
-        var updated = await Html();
+        var updated = await view.Run(() => { source.Publish(); settings.Update(s => s.DaevanionHighlightedStatIds = ["BossNpcDefense", "PvPAddDamage"]); });
         Assert.DoesNotContain("data-daevanion-highlight-stat=\"PvEAddDamage\"", updated);
         Assert.Contains("data-daevanion-highlight-stat=\"BossNpcDefense\"", updated);
-        await renderer.Dispatcher.InvokeAsync(() => { source.Publish(); InvokeAction(activator.Options!, "ClearHighlights"); });
-        var cleared = await Html();
+        await view.Run(source.Publish);
+        var cleared = await view.Click("[data-daevanion-highlights-clear]");
         Assert.DoesNotContain("data-daevanion-highlight-stat=", cleared);
         Assert.Contains(success, cleared);
         Assert.Empty(settings.Current.DaevanionHighlightedStatIds);
         Assert.Empty(new SettingsService().Current.DaevanionHighlightedStatIds);
         Assert.False(settings.Current.DaevanionNodeContentVisible);
         Assert.Equal(0, source.Capture.Diagnostics.Grabs);
-        await renderer.DisposeAsync();
-        Assert.Equal(settingsSubscribers, SubscriberCount(settings));
-        Assert.Equal(serviceSubscribers, SubscriberCount(source.Service));
+        Assert.True(await ViewRenderer.ReleasesAsync<DaevanionOverlayOptions>(provider));
     }
 
     [Theory]
@@ -127,16 +118,14 @@ public sealed class DaevanionHighlightSettingsTests : IDisposable
     {
         WriteSettings("{}");
         var settings = new SettingsService(); settings.Update(s => { s.UiLanguage = language; s.DaevanionHighlightedStatIds = ["Critical"]; });
-        var activator = new CapturingActivator();
-        var services = new ServiceCollection(); services.AddLogging(); services.AddSingleton(settings); services.AddSingleton<IComponentActivator>(activator);
+        var services = new ServiceCollection(); services.AddLogging(); services.AddSingleton(settings);
         await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-        var root = await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<DaevanionOverlayOptions>());
+        await using var renderer = new ViewRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        var view = await renderer.RenderAsync<DaevanionOverlayOptions>();
         File.Delete(AppPaths.SettingsFile); Directory.CreateDirectory(AppPaths.SettingsFile);
         try
         {
-            await renderer.Dispatcher.InvokeAsync(() => InvokeAction(activator.Options!, "ClearHighlights"));
-            var html = await renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(root.ToHtmlString()));
+            var html = await view.Click("[data-daevanion-highlights-clear]");
             Assert.Equal(new[] { "Critical" }, settings.Current.DaevanionHighlightedStatIds);
             Assert.Contains(errorText, html);
             Assert.Contains("role=\"alert\"", html);
@@ -153,46 +142,27 @@ public sealed class DaevanionHighlightSettingsTests : IDisposable
         var settings = new SettingsService(); settings.Update(s => { s.UiLanguage = language; s.OverlayLanguage = language;
             s.DaevanionHighlightedStatIds = ["PvEAddDamage"]; });
         using var source = new Source(settings);
-        var activator = new CapturingActivator();
         var services = new ServiceCollection(); services.AddLogging(); services.AddSingleton(settings);
-        services.AddSingleton(source.Service); services.AddSingleton<IComponentActivator>(activator);
+        services.AddSingleton(source.Service);
         await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-        var root = await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<DaevanionOverlayOptions>());
-        await renderer.Dispatcher.InvokeAsync(() => { source.Publish(); source.Service.SetHighlightPlacementStatus("Rechts neben dem Board ist zu wenig Platz für die Stat-Schalter."); });
-        var shown = await renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(root.ToHtmlString()));
+        await using var renderer = new ViewRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        var view = await renderer.RenderAsync<DaevanionOverlayOptions>();
+        var shown = await view.Run(() => { source.Publish(); source.Service.SetHighlightPlacementStatus("Rechts neben dem Board ist zu wenig Platz für die Stat-Schalter."); });
         Assert.Contains(placement, shown);
         Assert.Contains("data-daevanion-highlight-stat=\"PvEAddDamage\"", shown);
         await Task.Delay(1100);
-        await renderer.Dispatcher.InvokeAsync(() => typeof(ComponentBase).GetMethod("StateHasChanged", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(activator.Options, null));
-        var expired = await renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(root.ToHtmlString()));
+        // Any other saved setting draws the options again.
+        var expired = await view.Run(() => settings.Update(s => s.DaevanionNodeContentVisible = !s.DaevanionNodeContentVisible));
         Assert.DoesNotContain("data-daevanion-highlight-stat=", expired);
         Assert.Contains(waiting, expired);
         Assert.Equal(new[] { "PvEAddDamage" }, settings.Current.DaevanionHighlightedStatIds);
         Assert.Equal(0, source.Capture.Diagnostics.Grabs);
     }
 
-    private static void InvokeAction(DaevanionOverlayOptions options, string method)
-    {
-        typeof(DaevanionOverlayOptions).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(options, null);
-        typeof(ComponentBase).GetMethod("StateHasChanged", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(options, null);
-    }
     private static void WriteSettings(string json)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(AppPaths.SettingsFile)!);
         File.WriteAllText(AppPaths.SettingsFile, json);
-    }
-    private static int SubscriberCount(object service) =>
-        (service.GetType().GetField("Changed", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(service) as Delegate)?.GetInvocationList().Length ?? 0;
-    private sealed class CapturingActivator : IComponentActivator
-    {
-        internal DaevanionOverlayOptions? Options;
-        public IComponent CreateInstance(Type componentType)
-        {
-            var component = (IComponent)Activator.CreateInstance(componentType)!;
-            if (component is DaevanionOverlayOptions options) Options = options;
-            return component;
-        }
     }
     private sealed class Source : IDisposable
     {
@@ -207,7 +177,7 @@ public sealed class DaevanionHighlightSettingsTests : IDisposable
             Directory.CreateDirectory(_root);
             _settings = settings;
             Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             Service = new(Network, settings, Capture, () => _bounds);
             Network.ObserveIdentity("own", new OwnCharacterIdentity(101, 501, 300, "SyntheticHighlight") { ClassId = "Cleric" }, DateTimeOffset.UnixEpoch);
             Publish();

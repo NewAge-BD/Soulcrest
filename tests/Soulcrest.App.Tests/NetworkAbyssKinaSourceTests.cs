@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -43,11 +42,11 @@ public sealed partial class NetworkAbyssKinaSourceTests
     }
 
     [Fact]
-    public void ExistingLoginWalletKeepsNormalFirstGainButAbyssRequiresTwoPostOwnModifications()
+    public void TheFirstGainAfterALoginCountsInTheAbyssToo()
     {
         using var f = new Fixture(); f.Login(488_243);
         f.Send(Changes(new Change(488_546)), At.AddSeconds(1));
-        Assert.Equal(303, Assert.Single(f.Gains).UnboundKina); Assert.False(f.Network.AbyssSnapshot.KinaGainsQualified);
+        Assert.Equal(303, Assert.Single(f.Gains).UnboundKina); Assert.True(f.Network.AbyssSnapshot.KinaGainsQualified);
         f.Send(Changes(new Change(488_645)), At.AddSeconds(2));
         Assert.Equal(new long[] { 303, 99 }, f.Gains.Select(gain => gain.UnboundKina));
         Assert.True(f.Network.AbyssSnapshot.KinaGainsQualified); AssertNoOtherIncome(f);
@@ -317,7 +316,7 @@ public sealed partial class NetworkAbyssKinaSourceTests
                   {"id":21,"kind":"openWorld","category":"OpenWorld","sourceRefs":["synthetic"]}],"dungeons":[]}
                 """));
             Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])), worldContext: world);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             Network.KinaGained += Gains.Add; Network.AbyssPointsGained += ApGains.Add; Network.FarmDropGained += Drops.Add;
         }
         internal void Send(byte[] message, DateTimeOffset? at = null, string stream = OwnStream) => Network.ProcessProgressMessage(stream, message, at ?? At);
@@ -333,8 +332,7 @@ public sealed partial class NetworkAbyssKinaSourceTests
         }
         internal void ChangeCaptureGeneration()
         {
-            var field = typeof(NetworkLootService).GetField("_generation", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            field.SetValue(Network, (long)field.GetValue(Network)! + 1);
+            Network.Capture.NextGeneration();
         }
         public void Dispose() { Network.Dispose(); Directory.Delete(_root, recursive: true); }
     }

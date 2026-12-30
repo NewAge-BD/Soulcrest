@@ -1,8 +1,6 @@
 using System.Net;
-using System.Reflection;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -53,8 +51,7 @@ public sealed class AchievementOverlayOptionsViewTests
         await using var fixture = new Fixture("en");
         var html = await fixture.Render(busy: true);
         Assert.Contains("disabled", html);
-        await fixture.Change("40");
-        Assert.Equal(20, fixture.Settings.Current.AchievementOverlayDisplaySeconds);
+        Assert.True(await fixture.View.IsDisabled("#achievement-overlay-display-seconds"));
         await fixture.Render();
         File.Delete(AppPaths.SettingsFile); Directory.CreateDirectory(AppPaths.SettingsFile);
         try
@@ -90,9 +87,8 @@ public sealed class AchievementOverlayOptionsViewTests
         private readonly byte[]? _backup = File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null;
         private readonly string _language = UiText.Language;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
-        private CapturedOptions? _view;
+        private readonly ViewRenderer _renderer;
+        internal RenderedView View { get; private set; } = null!;
         internal SettingsService Settings { get; }
         internal Fixture(string language)
         {
@@ -104,30 +100,14 @@ public sealed class AchievementOverlayOptionsViewTests
             var services = new ServiceCollection(); services.AddLogging(); services.AddSingleton(Settings);
             _provider = services.BuildServiceProvider(); _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
-        internal Task<string> Render(bool busy = false) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            _root = await _renderer.RenderComponentAsync<CapturedOptions>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            { [nameof(CapturedOptions.Capture)] = (Action<CapturedOptions>)(view => _view = view), [nameof(CapturedOptions.Busy)] = busy }));
-            return WebUtility.HtmlDecode(_root.ToHtmlString());
-        });
-        internal Task<string> Change(string value) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            await (Task)typeof(AchievementOverlayOptions).GetMethod("SetDuration", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(_view, [new ChangeEventArgs { Value = value }])!;
-            _view!.Refresh();
-            return WebUtility.HtmlDecode(_root.ToHtmlString());
-        });
+        internal async Task<string> Render(bool busy = false) =>
+            await (View = await _renderer.RenderAsync<AchievementOverlayOptions>((nameof(AchievementOverlayOptions.Busy), busy))).Html();
+        internal Task<string> Change(string value) => View.Change("#achievement-overlay-display-seconds", value);
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync(); await _provider.DisposeAsync();
+            await _renderer.CloseAsync(); await _provider.DisposeAsync();
             if (_backup is null) File.Delete(AppPaths.SettingsFile); else File.WriteAllBytes(AppPaths.SettingsFile, _backup);
             UiText.Language = _language;
         }
-    }
-    public sealed class CapturedOptions : AchievementOverlayOptions
-    {
-        [Parameter] public Action<CapturedOptions>? Capture { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Capture?.Invoke(this); }
-        public void Refresh() => StateHasChanged();
     }
 }

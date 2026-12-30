@@ -273,7 +273,7 @@ public sealed partial class MapTrackingService : IDisposable
     // (compass rose, emblems), a cut-out of one Abyss map reached 20 pairs on another one.
     private const int SwitchMinInliers = 30;
 
-    private sealed record MapDefinition(string Id, string Label, string Tiles, int RefZoom, int Size, int MaxNativeZoom, int TileSize = 256)
+    internal sealed record MapDefinition(string Id, string Label, string Tiles, int RefZoom, int Size, int MaxNativeZoom, int TileSize = 256)
     {
         /// <summary>Zoom of the ~4096 px reference used to find which map is shown.</summary>
         public int CoarseZoom => Math.Clamp(RefZoom - (int)Math.Round(Math.Log2(Size / (double)ReferenceZoomWidth)), 0, MaxNativeZoom);
@@ -286,31 +286,31 @@ public sealed partial class MapTrackingService : IDisposable
     }
 
     private readonly object _gate = new();
-    private readonly Dictionary<string, MapLocator> _coarse = [];
-    private readonly Dictionary<string, MapLocator> _fine = [];
-    private Task? _preparing;
+    internal readonly Dictionary<string, MapLocator> _coarse = [];
+    internal readonly Dictionary<string, MapLocator> _fine = [];
+    internal Task? _preparing;
     private CancellationTokenSource? _preparationCancel;
     private Task? _detecting;
     private CancellationTokenSource? _cancel;
-    private Task? _loop;
-    private string? _currentMap;
-    private int _misses;
-    private int _searchTick;
+    internal Task? _loop;
+    internal string? _currentMap;
+    internal int _misses;
+    internal int _searchTick;
     private int _recoverySearchTick;
     private string? _confirmationMap;
-    private readonly Dictionary<string, Task> _confirmationPreparations = [];
+    internal readonly Dictionary<string, Task> _confirmationPreparations = [];
     private readonly Dictionary<string, Task> _worldPreparations = [];
     private double? _lastZoom;
-    private readonly List<string> _recentMaps = [];
+    internal readonly List<string> _recentMaps = [];
 
     // World map mode (user report 2026-10-03: opening the in-game world map scrambled the overlay; the
     // marked area then shows a piece of the world map, and its fixed anchor is not the player).
     // The world map is captured and matched at a quarter of the screen size (fast capture, enough detail).
     public const double WorldMapScale = 0.25;
-    private readonly Dictionary<string, MapLocator> _world = [];
-    private volatile bool _worldMapOpen;
+    internal readonly Dictionary<string, MapLocator> _world = [];
+    internal volatile bool _worldMapOpen;
     private Rectangle _worldScreen;
-    private string? _worldMapId;
+    internal string? _worldMapId;
     private int _worldMisses;
     private bool _worldEmblemSeen;
     private int _worldEmblemMisses;
@@ -319,7 +319,7 @@ public sealed partial class MapTrackingService : IDisposable
     public bool WorldMapOpen => _worldMapOpen;
 
     private readonly EscMenuDetector _escMenu = new();
-    private volatile bool _escMenuOpen;
+    internal volatile bool _escMenuOpen;
     public bool EscMenuOpen => _escMenuOpen;
 
     internal void UpdateEscMenuContext(bool open, long? contextGeneration = null)
@@ -408,7 +408,7 @@ public sealed partial class MapTrackingService : IDisposable
             !gameWindowOnly && Soulcrest.App.Capture.GameProcess.IsForeground(),
             frameAt == 0 ? TimeSpan.MaxValue : Stopwatch.GetElapsedTime(frameAt));
     }
-    private readonly object _flowGate = new();
+    internal readonly object _flowGate = new();
     // A capture begun before a load or stop must never republish its old map as fresh evidence.
     private long _mapContextGeneration;
 
@@ -439,29 +439,29 @@ public sealed partial class MapTrackingService : IDisposable
         }
     }
 
-    public bool Running { get; private set; }
-    public string Status { get; private set; } = "Kartenbereich markieren, dann Tracking starten.";
+    public bool Running { get; internal set; }
+    public string Status { get; internal set; } = "Kartenbereich markieren, dann Tracking starten.";
     public bool StatusIsError { get; private set; }
-    public PlayerPosition? Position { get; private set; }
+    public PlayerPosition? Position { get; internal set; }
 
     /// <summary>
     /// Last confirmed map identity for passive consumers (user request 2026-10-11). A briefly held
     /// match keeps its original timestamp; consumers decide freshness without starting tracking.
     /// Null after a loss, load, menu, instance or stop. LastMap is only a search preference.
     /// </summary>
-    public DetectedMapContext? DetectedMap { get; private set; }
+    public DetectedMapContext? DetectedMap { get; internal set; }
 
     /// <summary>Current placement of the map on screen; null while the map is not found.</summary>
-    public MapPlacement? Placement { get; private set; }
+    public MapPlacement? Placement { get; internal set; }
 
     /// <summary>The map is currently found in the marked area.</summary>
-    public bool Found { get; private set; }
+    public bool Found { get; internal set; }
 
     /// <summary>
     /// Network-suspended tracking waits only for source/settings events. The explicitly selected
     /// visual fallback retains the previous low-frequency recovery probes.
     /// </summary>
-    public bool Paused { get; private set; }
+    public bool Paused { get; internal set; }
 
     private volatile bool _inInstance;
 
@@ -1530,9 +1530,9 @@ public sealed partial class MapTrackingService : IDisposable
         }
     }
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string, int), object> _loadGates = new();
+    internal readonly System.Collections.Concurrent.ConcurrentDictionary<(string, int), object> _loadGates = new();
 
-    private MapLocator Load(MapDefinition definition, int zoom, Dictionary<string, MapLocator> into, CancellationToken token)
+    internal MapLocator Load(MapDefinition definition, int zoom, Dictionary<string, MapLocator> into, CancellationToken token)
     {
         lock (_loadGates.GetOrAdd((definition.Id, zoom), _ => new object()))
         {
@@ -1647,7 +1647,7 @@ public sealed partial class MapTrackingService : IDisposable
         return document.RootElement.TryGetProperty("version", out var version) ? version.GetString() ?? "0" : "0";
     }
 
-    private List<MapDefinition> LoadMaps()
+    internal List<MapDefinition> LoadMaps()
     {
         using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(progress.MapDataDirectory!, "manifest.json")));
         return document.RootElement.GetProperty("maps").EnumerateArray()

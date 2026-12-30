@@ -241,7 +241,7 @@ public sealed class NetworkGenusInsightSourceTests
     {
         using var f = new Fixture(); f.Send(Full(), 0);
         using var other = new NetworkLootService(new ProgressService(f.ProgressPath, f.Catalog));
-        typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(other, true);
+        other.Running = true;
         Assert.Same(NetworkGenusInsightSnapshot.Empty, other.GenusInsightSnapshot);
         Assert.Null(other.GenusInsightSnapshot.Domain.Value); Assert.False(other.GenusInsightSnapshot.Domain.IsFresh);
     }
@@ -271,7 +271,7 @@ public sealed class NetworkGenusInsightSourceTests
             Catalog = new([new PetDefinition { Id = PetId, En = source.En, Genus = source.Genus, NumericId = PetNumber.ToString() }]);
             Progress = new(ProgressPath, Catalog);
             Network = new(Progress, new ExplorationService(Path.Combine(_folder, "exploration.json"), []));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             Network.SoulGained += Gains.Add;
         }
         internal void Send(byte[] message, int seconds, string stream = OwnStream) => Network.ProcessProgressMessage(stream, message, At.AddSeconds(seconds));

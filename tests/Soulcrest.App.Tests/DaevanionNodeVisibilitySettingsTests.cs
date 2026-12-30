@@ -1,5 +1,4 @@
 using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -51,26 +50,17 @@ public sealed class DaevanionNodeVisibilitySettingsTests : IDisposable
         var services = new ServiceCollection();
         services.AddLogging(); services.AddSingleton(settings);
         await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-        var before = SubscriberCount(settings);
-        var root = await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<DaevanionOverlayOptions>());
-        Assert.Equal(before + 1, SubscriberCount(settings));
-        async Task<string> Html() => await renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(root.ToHtmlString()));
-        Assert.Contains(on, await Html());
-        Assert.Contains("data-daevanion-node-content=\"on\"", await Html());
-        await renderer.Dispatcher.InvokeAsync(() => settings.Update(s => s.DaevanionNodeContentVisible = false));
-        Assert.Contains(off, await Html());
-        Assert.Contains("data-daevanion-node-content=\"off\"", await Html());
+        await using var renderer = new ViewRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        var view = await renderer.RenderAsync<DaevanionOverlayOptions>();
+        Assert.Contains(on, await view.Html());
+        Assert.Contains("data-daevanion-node-content=\"on\"", await view.Html());
+        var html = await view.Run(() => settings.Update(s => s.DaevanionNodeContentVisible = false));
+        Assert.Contains(off, html);
+        Assert.Contains("data-daevanion-node-content=\"off\"", html);
         Assert.False(new SettingsService().Current.DaevanionNodeContentVisible);
-        await renderer.Dispatcher.InvokeAsync(() => settings.Update(s => s.DaevanionNodeContentVisible = true));
-        Assert.Contains(on, await Html());
-        await renderer.DisposeAsync();
-        Assert.Equal(before, SubscriberCount(settings));
+        Assert.Contains(on, await view.Run(() => settings.Update(s => s.DaevanionNodeContentVisible = true)));
+        Assert.True(await ViewRenderer.ReleasesAsync<DaevanionOverlayOptions>(provider));
     }
-
-    private static int SubscriberCount(SettingsService settings) =>
-        (typeof(SettingsService).GetField(nameof(SettingsService.Changed), BindingFlags.Instance | BindingFlags.NonPublic)
-            ?.GetValue(settings) as Delegate)?.GetInvocationList().Length ?? 0;
 
     public void Dispose()
     {

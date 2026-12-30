@@ -20,7 +20,7 @@ public sealed class CraftingCalculatorService : IDisposable
     private readonly CraftingScenarioDraft _defaultDraft;
     private Action? _detach;
     private CancellationTokenSource? _pending;
-    private CraftingCalculatorSnapshot _snapshot = new();
+    internal CraftingCalculatorSnapshot _snapshot = new();
     private SourceKey? _sources;
     private int _consumers, _disposed;
     private Task _work = Task.CompletedTask;

@@ -1,9 +1,6 @@
 using System.Collections.Concurrent;
-using System.Reflection;
 using System.Text.Json;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.Web;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -59,31 +56,36 @@ public sealed class MapNetworkNavigationTests
         f.Settings.Current.FollowPlayer = false;
         f.Settings.Current.ProgressionEnabled = false;
         f.World.ObserveOwn(1010, 1, At);
-        await f.Render();
+        await f.RenderReady();
 
-        Assert.Equal("verteron", f.ShownMap);
-        Assert.Empty(f.Js.Calls);
-        await f.Ready();
+        Assert.Equal("verteron", await f.ShownMap());
+        Assert.Equal("soulcrestMap.init", f.Js.Calls.First().Name); // nothing may address the map before it exists
         Assert.Equal("verteron", Assert.Single(f.Js.Shows).Arguments[0]);
         Assert.Equal("verteron", f.Settings.Current.LastMap);
         Assert.Equal(0, f.Capture.Diagnostics.Grabs);
     }
 
-    [Fact]
-    public async Task OwnReceivedBeforeJavascriptIsReadyUsesTheNewestSelectionOnFirstShow()
+    [Theory]
+    [InlineData(false)] // the map itself is still being created
+    [InlineData(true)] // the first map is already loading
+    public async Task OwnReceivedWhileTheMapStartsEndsOnTheNewestSelection(bool loading)
     {
         await using var f = new Scenario();
         f.Settings.Current.FollowPlayer = false;
         f.Settings.Current.ProgressionEnabled = false;
-        await f.Render();
-        await f.Own(1110, 1);
+        var blocked = loading ? f.Js.BlockNextShow("altgard") : f.Js.BlockInit();
+        var rendering = f.RenderReady();
+        await blocked.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await f.Own(20, 1);
         await f.Own(1010, 2);
-        Assert.Empty(f.Js.Calls);
+        Assert.Equal(loading ? 1 : 0, f.Js.Shows.Length); // no second load beside the running start
 
-        await f.Ready();
+        blocked.Release.TrySetResult();
+        await rendering.WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Equal("verteron", f.ShownMap);
-        Assert.Equal("verteron", Assert.Single(f.Js.Shows).Arguments[0]);
+        Assert.Equal("verteron", await f.ShownMap());
+        Assert.Equal(22, await f.MarkerCount());
+        Assert.Equal(loading ? ["altgard", "verteron"] : ["verteron"], f.Js.Shows.Select(show => (string)show.Arguments[0]!));
     }
 
     [Fact]
@@ -102,7 +104,7 @@ public sealed class MapNetworkNavigationTests
         Assert.Equal(77, f.World.Snapshot.DungeonId); // A real same-map publication, not an ignored message.
         await f.Own(1110, 3);
 
-        Assert.Equal("verteron", f.ShownMap);
+        Assert.Equal("verteron", await f.ShownMap());
         Assert.Equal("verteron", f.Settings.Current.LastMap);
         Assert.Empty(f.Js.Shows);
         Assert.Equal(0, f.Capture.Diagnostics.Grabs);
@@ -120,11 +122,11 @@ public sealed class MapNetworkNavigationTests
         f.Js.Calls.Clear();
 
         await f.Own(600001, 2);
-        Assert.Equal("verteron", f.ShownMap);
+        Assert.Equal("verteron", await f.ShownMap());
         Assert.Empty(f.Js.Shows);
         await f.Own(1110, 3);
 
-        Assert.Equal("altgard", f.ShownMap);
+        Assert.Equal("altgard", await f.ShownMap());
         Assert.Equal("altgard", Assert.Single(f.Js.Shows).Arguments[0]);
         Assert.Equal(0, f.Capture.Diagnostics.Grabs);
     }
@@ -194,7 +196,7 @@ public sealed class MapNetworkNavigationTests
             }
         });
 
-        Assert.Equal("verteron", f.ShownMap);
+        Assert.Equal("verteron", await f.ShownMap());
         Assert.Equal("verteron", f.Settings.Current.LastMap);
         Assert.Empty(f.Js.Shows);
         Assert.Equal(0, f.Capture.Diagnostics.Grabs);
@@ -223,7 +225,7 @@ public sealed class MapNetworkNavigationTests
             else s.LootTrackingEnabled = true;
         }));
 
-        Assert.Equal("altgard", f.ShownMap);
+        Assert.Equal("altgard", await f.ShownMap());
         Assert.Equal("altgard", Assert.Single(f.Js.Shows).Arguments[0]);
         Assert.Null(f.Tracking.Position);
         Assert.Equal(0, f.Capture.Diagnostics.Grabs);
@@ -241,14 +243,14 @@ public sealed class MapNetworkNavigationTests
         await blocked.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         await f.Own(20, 2);
-        Assert.Equal("abyss-reshanta-a", f.ShownMap);
+        Assert.Equal("abyss-reshanta-a", await f.ShownMap());
         blocked.Release.TrySetResult();
         await oldShow.WaitAsync(TimeSpan.FromSeconds(5));
         await f.Flush();
 
-        Assert.Equal("abyss-reshanta-a", f.ShownMap);
+        Assert.Equal("abyss-reshanta-a", await f.ShownMap());
         Assert.Equal("abyss-reshanta-a", f.Settings.Current.LastMap);
-        Assert.Equal(33, f.MarkerCount); // The old Verteron reply contains 22 markers.
+        Assert.Equal(33, await f.MarkerCount()); // The old Verteron reply contains 22 markers.
         Assert.Equal(0, f.Capture.Diagnostics.Grabs);
     }
 
@@ -267,8 +269,8 @@ public sealed class MapNetworkNavigationTests
         await manual.WaitAsync(TimeSpan.FromSeconds(5));
         await f.Flush();
 
-        Assert.Equal("verteron", f.ShownMap);
-        Assert.Equal(22, f.MarkerCount);
+        Assert.Equal("verteron", await f.ShownMap());
+        Assert.Equal(22, await f.MarkerCount());
     }
 
     [Fact]
@@ -284,8 +286,8 @@ public sealed class MapNetworkNavigationTests
         await blocked.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         await f.Own(20, 2);
-        Assert.Equal("abyss-reshanta-a", f.ShownMap);
-        Assert.Equal(33, f.MarkerCount);
+        Assert.Equal("abyss-reshanta-a", await f.ShownMap());
+        Assert.Equal(33, await f.MarkerCount());
         var currentGuidanceCalls = f.Js.Calls.Count(call => call.Name == "soulcrestMap.setProgression");
         Assert.True(currentGuidanceCalls > 0);
         blocked.Release.TrySetResult();
@@ -319,8 +321,8 @@ public sealed class MapNetworkNavigationTests
         await blocked.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         await f.Own(20, 2);
-        Assert.Equal("abyss-reshanta-a", f.ShownMap);
-        Assert.Contains(42, f.VisibleCategories);
+        Assert.Equal("abyss-reshanta-a", await f.ShownMap());
+        Assert.True(await f.LayerShown("Abyss location"));
         var categoryCalls = f.Js.Calls.Count(call => call.Name == "soulcrestMap.setCategoryVisible");
         Assert.Equal(1, categoryCalls);
         blocked.Release.TrySetResult();
@@ -328,7 +330,7 @@ public sealed class MapNetworkNavigationTests
         await f.Flush();
 
         Assert.Equal(categoryCalls, f.Js.Calls.Count(call => call.Name == "soulcrestMap.setCategoryVisible"));
-        Assert.Contains(42, f.VisibleCategories);
+        Assert.True(await f.LayerShown("Abyss location"));
         Assert.Equal("abyss-reshanta-a", f.Settings.Current.LastMap);
     }
 
@@ -417,7 +419,8 @@ public sealed class MapNetworkNavigationTests
         private readonly string? _oldMapData = Environment.GetEnvironmentVariable("SOULCREST_MAPDATA");
         private readonly string _oldLanguage = UiText.Language;
         private readonly Dictionary<string, byte[]?> _backups = [];
-        private HtmlRenderer Renderer { get; }
+        private readonly ViewRenderer _renderer;
+        private RenderedView? _rendered;
         public ServiceProvider Provider { get; }
         public SettingsService Settings => Provider.GetRequiredService<SettingsService>();
         public MapTrackingService Tracking => Provider.GetRequiredService<MapTrackingService>();
@@ -434,9 +437,10 @@ public sealed class MapNetworkNavigationTests
             """));
         public RecordingJs Js { get; } = new();
         public MapView View { get; private set; } = null!;
-        public string ShownMap => (string)Field("_mapId")!;
-        public int MarkerCount => (int)Field("_markerCount")!;
-        public IReadOnlySet<int> VisibleCategories => (HashSet<int>)Field("_visible")!;
+        public Task<string> ShownMap() => _rendered!.ShownMap();
+        public async Task<int> MarkerCount() => int.Parse(Regex.Match(await _rendered!.Html(), "<small>(\\d+) Marker</small>").Groups[1].Value);
+        public async Task<bool> LayerShown(string name) =>
+            Regex.Match(await _rendered!.Html(), "<input type=\"checkbox\" aria-label=\"Show " + name + " on Interactive map\"[^>]*>").Value.Contains("checked");
 
         public Scenario()
         {
@@ -475,39 +479,24 @@ public sealed class MapNetworkNavigationTests
             services.AddSingleton<UpdateService>();
             services.AddSingleton<IJSRuntime>(Js);
             Provider = services.BuildServiceProvider();
-            Renderer = new HtmlRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>());
+            _renderer = new ViewRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>(), afterRender: true);
         }
 
-        public async Task Render()
+        public async Task RenderReady()
         {
-            await Renderer.Dispatcher.InvokeAsync(async () => await Renderer.RenderComponentAsync<CaptureView>(
-                ParameterView.FromDictionary(new Dictionary<string, object?>
-                { [nameof(CaptureView.Capture)] = (Action<MapView>)(view => View = view) })));
+            _rendered = await _renderer.RenderAsync<MapView>();
+            View = await _rendered.Component<MapView>();
         }
-        public async Task RenderReady() { await Render(); await Ready(); }
-        public Task Ready() => Renderer.Dispatcher.InvokeAsync(() => (Task)typeof(MapView)
-            .GetMethod("OnAfterRenderAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(View, [true])!);
-        public Task Switch(string map) => Renderer.Dispatcher.InvokeAsync(() => (Task)typeof(MapView)
-            .GetMethod("SwitchMap", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(View, [map, null])!);
+        public Task Switch(string map) => _rendered!.ChooseMap(map);
         public Task Own(int map, long generation) => OnUi(() => World.ObserveOwn(map, generation, At.AddSeconds(generation)));
-        public void SetFreshPosition(string map)
-        {
-            var now = DateTimeOffset.UtcNow;
-            var generation = Tracking.ContextGeneration;
-            void Set(string name, object value) => typeof(MapTrackingService).GetProperty(name)!.SetValue(Tracking, value);
-            Set(nameof(MapTrackingService.Running), true);
-            Set(nameof(MapTrackingService.Found), true);
-            Set(nameof(MapTrackingService.Position), new PlayerPosition(map, 987, 654, now) { ContextGeneration = generation });
-            Set(nameof(MapTrackingService.DetectedMap), new DetectedMapContext(map, false, now) { ContextGeneration = generation });
-        }
-        public async Task OnUi(Action action) { await Renderer.Dispatcher.InvokeAsync(action); await Flush(); }
-        public Task Flush() => Renderer.Dispatcher.InvokeAsync(() => { });
-        private object? Field(string name) => typeof(MapView).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(View);
+        public void SetFreshPosition(string map) => Tracking.Observe(map);
+        public async Task OnUi(Action action) { await _renderer.RunAsync(action); await Flush(); }
+        public Task Flush() => _renderer.RunAsync(() => { });
 
         public async ValueTask DisposeAsync()
         {
             Js.ReleaseAll();
-            await Renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await Provider.DisposeAsync();
             foreach (var (path, bytes) in _backups)
                 if (bytes is null)
@@ -518,17 +507,6 @@ public sealed class MapNetworkNavigationTests
             Environment.SetEnvironmentVariable("SOULCREST_MAPDATA", _oldMapData);
             UiText.Language = _oldLanguage;
             Directory.Delete(_folder, true);
-        }
-    }
-
-    private sealed class CaptureView : ComponentBase
-    {
-        [Parameter] public Action<MapView> Capture { get; set; } = default!;
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<MapView>(0);
-            builder.AddComponentReferenceCapture(1, view => Capture((MapView)view));
-            builder.CloseComponent();
         }
     }
 
@@ -547,6 +525,7 @@ public sealed class MapNetworkNavigationTests
         public Dictionary<string, string> ShowReplies { get; } = [];
         public ConcurrentQueue<JsCall> Calls { get; } = new();
         public JsCall[] Shows => Calls.Where(call => call.Name == "soulcrestMap.show").ToArray();
+        public PendingCall BlockInit() => Block("soulcrestMap.init");
         public PendingCall BlockNextShow(string map) => Block("soulcrestMap.show", map);
         public PendingCall BlockNextExploration() => Block("soulcrestMap.setExploration");
         public PendingCall BlockNextCategory() => Block("soulcrestMap.setCategoryVisible");

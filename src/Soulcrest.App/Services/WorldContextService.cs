@@ -24,7 +24,7 @@ public sealed record WorldContextSnapshot(WorldContextStatus Status, WorldContex
 /// <summary>Only a complete Own can confirm location. No TTL, persisted run ID, or capture of its own.</summary>
 public sealed class WorldContextService
 {
-    private readonly object _gate = new();
+    internal readonly object _gate = new();
     private readonly InstanceCatalog _catalog;
     private long _sourceGeneration = -1;
     private WorldContextSnapshot _snapshot = new(WorldContextStatus.Unknown, WorldContextKind.Unknown,

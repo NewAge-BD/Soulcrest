@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Reflection;
 using System.Text.Json;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
@@ -52,13 +51,9 @@ public sealed class MapReferenceCacheTests
             if (kind != "valid") Cv2.ImWrite(Path.Combine(directory, "0_0_0.png"), gray);
             using var capture = new GameCaptureService();
             using var tracking = new MapTrackingService(new SettingsService(), new ProgressService(), capture);
-            var definition = Assert.Single(((IEnumerable)typeof(MapTrackingService)
-                .GetMethod("LoadMaps", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(tracking, null)!).Cast<object>());
-            var references = (Dictionary<string, MapLocator>)typeof(MapTrackingService)
-                .GetField("_coarse", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tracking)!;
-            var locator = Assert.IsType<MapLocator>(typeof(MapTrackingService)
-                .GetMethod("Load", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(tracking, [definition, 0, references, CancellationToken.None]));
+            var definition = Assert.Single(tracking.LoadMaps());
+            var references = tracking._coarse;
+            var locator = Assert.IsType<MapLocator>(tracking.Load(definition, 0, references, CancellationToken.None));
 
             Assert.Equal("synthetic-cache", locator.Reference.MapId);
             Assert.Equal(1, locator.Reference.WorldPerPixel);

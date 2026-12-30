@@ -4,12 +4,10 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -40,7 +38,7 @@ public sealed class CombatTitleInventoryViewTests
             Assert.Contains(first, Row(html, 11010001)); Assert.Contains(second, Row(html, 11010002));
             Assert.Contains(UiText.T("Nicht zugeordneter Titel"), Row(html, 999999));
             Assert.DoesNotContain("data-owned-title=\"0\"", html);
-            Assert.DoesNotContain("/ 318", html); Assert.DoesNotContain("1591", html);
+            Assert.DoesNotContain("/ 318", html); Assert.DoesNotContain("1601", html);
             Assert.DoesNotContain("TITLE-PRIVATE-PROFILE", html);
             Assert.Contains("data-source-observed-at=\"2026-11-06T12:00:00.0000000+00:00\"", html);
             var ids = Regex.Matches(html, "data-owned-title=\"(\\d+)\"").Select(match => int.Parse(match.Groups[1].Value)).ToArray();
@@ -597,9 +595,8 @@ public sealed class CombatTitleInventoryViewTests
     private sealed class InteractiveFixture : IAsyncDisposable
     {
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
-        private CapturedTitles? _view;
+        private readonly ViewRenderer _renderer;
+        private RenderedView? _view;
         public InteractiveFixture()
         {
             var services = new ServiceCollection(); services.AddLogging(); _provider = services.BuildServiceProvider();
@@ -609,44 +606,17 @@ public sealed class CombatTitleInventoryViewTests
         {
             var parameters = new Dictionary<string, object?>
             {
-                [nameof(CapturedTitles.Snapshot)] = snapshot, [nameof(CapturedTitles.Catalog)] = catalog,
-                [nameof(CapturedTitles.SavedTitles)] = saved,
-                [nameof(CapturedTitles.Captured)] = (Action<CapturedTitles>)(view => _view = view)
+                [nameof(CombatTitlesView.Snapshot)] = snapshot, [nameof(CombatTitlesView.Catalog)] = catalog,
+                [nameof(CombatTitlesView.SavedTitles)] = saved
             };
-            if (estimator is not null) parameters[nameof(CapturedTitles.RosterEstimator)] = estimator;
-            _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<CapturedTitles>(ParameterView.FromDictionary(parameters)));
-            return await Html();
+            if (estimator is not null) parameters[nameof(CombatTitlesView.RosterEstimator)] = estimator;
+            _view = await _renderer.RenderAsync<CombatTitlesView>(parameters);
+            return await _view.Html();
         }
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_root.ToHtmlString()));
-        public Task<string> Click(string attribute, string value) => _renderer.Dispatcher.InvokeAsync(async () =>
-        { await _view!.Click(attribute, value); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        public Task Update(CharacterCombatSnapshot snapshot, ProfileTitleSnapshot? saved = null) => _renderer.Dispatcher.InvokeAsync(() => _view!.Update(snapshot, saved));
-        public async ValueTask DisposeAsync() { await _renderer.DisposeAsync(); await _provider.DisposeAsync(); }
-    }
-
-    public sealed class CapturedTitles : CombatTitlesView
-    {
-        [Parameter] public Action<CapturedTitles>? Captured { get; set; }
-        protected override void OnInitialized() => Captured?.Invoke(this);
-        internal void Update(CharacterCombatSnapshot snapshot, ProfileTitleSnapshot? saved) { Snapshot = snapshot; SavedTitles = saved; OnParametersSet(); StateHasChanged(); }
-#pragma warning disable BL0006 // Native keyboard and pointer activation share the production button callback.
-        public async Task Click(string attribute, string value)
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(CombatTitlesView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [tree]);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == attribute && Equals(frames.Array[i].AttributeValue, value));
-            while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-            var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onclick").AttributeValue;
-            if (callback is EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> typed) await typed.InvokeAsync(new());
-            else if (callback is EventCallback untyped) await untyped.InvokeAsync();
-            else if (callback is Action synchronous) synchronous();
-            else if (callback is Func<Task> asynchronous) await asynchronous();
-            else throw new InvalidOperationException("Unexpected production title-filter callback.");
-            StateHasChanged();
-        }
-#pragma warning restore BL0006
+        public Task<string> Html() => _view!.Html();
+        public Task<string> Click(string attribute, string value) => _view!.Click($"[{attribute}='{value}']");
+        public Task Update(CharacterCombatSnapshot snapshot, ProfileTitleSnapshot? saved = null) =>
+            _view!.Set((nameof(CombatTitlesView.Snapshot), snapshot), (nameof(CombatTitlesView.SavedTitles), saved));
+        public async ValueTask DisposeAsync() { await _renderer.CloseAsync(); await _provider.DisposeAsync(); }
     }
 }

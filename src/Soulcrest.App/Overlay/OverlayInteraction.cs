@@ -3,7 +3,7 @@ namespace Soulcrest.App.Overlay;
 /// <summary>Read-only keyboard state shared by Soulcrest's own overlay input surfaces.</summary>
 internal static class OverlayInteraction
 {
-    private static readonly OverlayKeyboardInput Keyboard = new();
+    internal static readonly OverlayKeyboardInput Keyboard = new();
     private static readonly OverlayModifierHook Hook = new();
     internal static event Action? Changed;
 

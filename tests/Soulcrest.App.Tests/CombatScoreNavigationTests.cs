@@ -101,11 +101,6 @@ public sealed class CombatScoreNavigationTests
         Assert.Equal("pets", ui.Tab);
         Assert.Equal("gear", ui.CombatScoreSection);
 
-        ui.ShowOverlay("farm-loot");
-        Assert.Equal("overlay-editor", ui.Tab);
-        Assert.Equal("templates", ui.OverlayEditorSection);
-        Assert.Equal("gear", ui.CombatScoreSection);
-
         ui.ShowOverlay("daevanion");
         Assert.Equal("overlay-editor", ui.Tab);
         Assert.Equal("static", ui.OverlayEditorSection);

@@ -63,8 +63,7 @@ public sealed class OverlayEditorBoundKinaRenderDiagnostic
 
     private static async Task AssertBrowserValues(OverlayEditorBitmapRenderer renderer, OverlaySnapshot snapshot)
     {
-        var field = typeof(OverlayEditorBitmapRenderer).GetField("_initialized", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var initialized = Assert.IsType<TaskCompletionSource<BrowserView>>(field.GetValue(renderer));
+        var initialized = renderer._initialized!;
         var browser = await initialized.Task;
         const string script = """
             ['bound-kina', 'bound-kina-hour'].map(kind => {

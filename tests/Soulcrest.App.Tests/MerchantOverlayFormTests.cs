@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Drawing.Imaging;
-using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Windows.Forms;
 using Soulcrest.App.Overlay;
@@ -678,12 +677,11 @@ public sealed class MerchantOverlayFormTests
                 // Construction stores these collaborators; none is touched until Start/Present.
                 using var form = new MerchantOverlayForm(null!, null!, null!);
                 Assert.False(form.IsHandleCreated);
-                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
-                var parameters = Assert.IsType<CreateParams>(typeof(MerchantOverlayForm).GetProperty("CreateParams", flags)!.GetValue(form));
+                var parameters = form.NativeParameters();
                 foreach (var required in new[] { NativeMethods.WS_EX_LAYERED, NativeMethods.WS_EX_TRANSPARENT,
                     NativeMethods.WS_EX_NOACTIVATE, NativeMethods.WS_EX_TOOLWINDOW, NativeMethods.WS_EX_TOPMOST })
                     Assert.NotEqual(0, parameters.ExStyle & required);
-                Assert.True(Assert.IsType<bool>(typeof(MerchantOverlayForm).GetProperty("ShowWithoutActivation", flags)!.GetValue(form)));
+                Assert.True(form.ShowsWithoutActivation());
                 Assert.False(form.ShowInTaskbar);
                 Assert.False(form.IsHandleCreated);
                 Assert.False(form.Visible);

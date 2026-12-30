@@ -1,5 +1,5 @@
 using System.Collections.Frozen;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.Core.Network;
 using Soulcrest.Core.Combat;
 using Soulcrest.Core.Achievements;

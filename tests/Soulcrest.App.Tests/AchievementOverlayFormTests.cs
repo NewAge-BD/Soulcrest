@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Drawing;
-using System.Reflection;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Xunit;
@@ -77,7 +76,7 @@ public sealed class AchievementOverlayFormTests
         Assert.False(panel.AnimationRunning);
         var before = fixture.Ticks;
         fixture.Snapshot = fixture.Snapshot with { Rows = [] };
-        typeof(AchievementOverlayForm).GetMethod("RefreshTick", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(panel, [null, EventArgs.Empty]);
+        panel.RefreshTick(null, EventArgs.Empty);
         Assert.True(fixture.Ticks > before);
         panel.SetForegroundSuppressed(false);
         Assert.False(panel.Visible);

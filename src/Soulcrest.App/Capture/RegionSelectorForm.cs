@@ -13,12 +13,12 @@ public sealed class RegionSelectorForm : Form
     private readonly Bitmap _screenshot;
     private readonly Rectangle _virtual;
     private readonly string _hint;
-    private Point? _start;
-    private Rectangle _selection;
-    private bool _activated;
+    internal Point? _start;
+    internal Rectangle _selection;
+    internal bool _activated;
     private bool _finished;
 
-    private RegionSelectorForm(Bitmap screenshot, Rectangle virtualScreen, string hint)
+    internal RegionSelectorForm(Bitmap screenshot, Rectangle virtualScreen, string hint)
     {
         _screenshot = screenshot;
         _virtual = virtualScreen;

@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Soulcrest.App.Overlay;
@@ -427,11 +426,9 @@ public sealed class AlertsOverlayTests : IDisposable
         Assert.True(LockButton(panel).Visible);
     }
 
-    private static void RefreshPanel(AlertsOverlayForm panel) => typeof(AlertsOverlayForm)
-        .GetMethod("RefreshPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(panel, null);
+    private static void RefreshPanel(AlertsOverlayForm panel) => panel.RefreshPanel();
 
-    private static OverlayLockButton LockButton(AlertsOverlayForm panel) => (OverlayLockButton)typeof(AlertsOverlayForm)
-        .GetField("_lockButton", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(panel)!;
+    private static OverlayLockButton LockButton(AlertsOverlayForm panel) => panel.LockButton;
 
     private static void ClickLock(AlertsOverlayForm panel)
     {

@@ -11,7 +11,7 @@ public sealed partial class NetworkLootService
     private DateTimeOffset? _abyssRankAt;
     private bool _abyssRankChangesQualified;
     private long _abyssRankRevision;
-    private bool _dispatchingAbyssObservations;
+    internal bool _dispatchingAbyssObservations;
     private readonly Queue<PendingAbyssObservation> _abyssObservations = [];
     private long _abyssSequence;
 
@@ -80,7 +80,7 @@ public sealed partial class NetworkLootService
     {
         if (!Running || _ownCharacter is not { } own || _identity is null || _identityStream != stream
             || own.Generation != _progressGeneration || !ReferenceEquals(_abyssRankCharacter, own)) return;
-        var observation = new PendingAbyssRankUpdate(stream, own, _generation, _abyssRankRevision, at,
+        var observation = new PendingAbyssRankUpdate(stream, own, Capture.Generation, _abyssRankRevision, at,
             RankPointUpdateMessage.TryParse(message)?.Total);
         EnqueueAbyssObservation(stream, isRank: true, () => ApplyAbyssRankObservation(observation));
     }
@@ -96,7 +96,7 @@ public sealed partial class NetworkLootService
             SafeEvent.Raise(Changed, "Rangpunkte-Netzwerkstatus");
             return;
         }
-        _abyssObservations.Enqueue(new(_ownCharacter, _generation, _progressGeneration, isRank, isFarm, apply));
+        _abyssObservations.Enqueue(new(_ownCharacter, Capture.Generation, _progressGeneration, isRank, isFarm, apply));
         // Serialize complete rank, farm and inventory observations together. Nested callbacks cannot
         // publish a newer AP/rank fact while another observation's subscribers are still running.
         if (_dispatchingAbyssObservations) return;
@@ -104,7 +104,7 @@ public sealed partial class NetworkLootService
         try
         {
             while (_abyssObservations.TryDequeue(out var observation))
-                if (Running && _generation == observation.CaptureGeneration
+                if (Running && Capture.Generation == observation.CaptureGeneration
                     && _progressGeneration == observation.ProgressGeneration
                     && ReferenceEquals(_ownCharacter, observation.Character)) observation.Apply();
         }
@@ -146,7 +146,7 @@ public sealed partial class NetworkLootService
     }
 
     private bool AbyssRankBindingMatches(PendingAbyssRankUpdate observation) => Running
-        && _generation == observation.CaptureGeneration && _abyssRankRevision == observation.Revision
+        && Capture.Generation == observation.CaptureGeneration && _abyssRankRevision == observation.Revision
         && observation.Character.Generation == _progressGeneration && _identityStream == observation.Stream
         && ReferenceEquals(_ownCharacter, observation.Character) && ReferenceEquals(_abyssRankCharacter, observation.Character);
 

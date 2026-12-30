@@ -5,76 +5,12 @@ using Soulcrest.Ocr.Daevanion;
 
 namespace Soulcrest.App.Overlay;
 
-/// <summary>Static blue route artwork. Every edge is rebuilt from one complete current frame.</summary>
+/// <summary>Draws which nodes to refund and to buy next.</summary>
 public sealed class DaevanionRouteRenderer
 {
     public static Color RouteColor { get; } = Color.FromArgb(255, 45, 157, 255);
     public static Color AdditionColor { get; } = Color.FromArgb(255, 66, 224, 144);
     public static Color RemovalColor { get; } = Color.FromArgb(255, 255, 126, 66);
-
-    /// <summary>Local edit deltas only. No route, connection or activation order is inferred.</summary>
-    public Bitmap RenderChanges(Size size, DaevanionBoard board, DaevanionBoardDetection detection,
-        IReadOnlySet<int> addedNodeIds, IReadOnlySet<int> removedNodeIds, Point origin = default)
-    {
-        var image = new Bitmap(Math.Max(1, size.Width), Math.Max(1, size.Height), PixelFormat.Format32bppPArgb);
-        try
-        {
-            using var graphics = Graphics.FromImage(image);
-            graphics.Clear(Color.Transparent);
-            PaintChanges(graphics, board, detection, addedNodeIds, removedNodeIds, origin);
-            return image;
-        }
-        catch { image.Dispose(); throw; }
-    }
-
-    public void PaintChanges(Graphics graphics, DaevanionBoard board, DaevanionBoardDetection detection,
-        IReadOnlySet<int> addedNodeIds, IReadOnlySet<int> removedNodeIds, Point origin = default)
-    {
-        if (board.FamilyId != detection.Family || !ValidGeometry(detection)
-            || addedNodeIds.Count == 0 && removedNodeIds.Count == 0) return;
-        var anchors = detection.Nodes.GroupBy(anchor => (anchor.Row, anchor.Column))
-            .Where(group => group.Count() == 1).Select(group => group.Single())
-            .Where(anchor => anchor.Bounds.Width > 0 && anchor.Bounds.Height > 0
-                && double.IsFinite(anchor.Confidence) && anchor.Confidence > 0)
-            .ToDictionary(anchor => (anchor.Row, anchor.Column));
-        RectangleF BoundsFor(DaevanionNode node)
-        {
-            if (node.Kind != DaevanionNodeKind.Start && anchors.TryGetValue((node.Row, node.Column), out var anchor))
-                return new(anchor.Bounds.X - origin.X, anchor.Bounds.Y - origin.Y, anchor.Bounds.Width, anchor.Bounds.Height);
-            return new((float)(detection.Origin.X + (node.Column - 1) * detection.Spacing - detection.NodeSize / 2 - origin.X),
-                (float)(detection.Origin.Y + (node.Row - 1) * detection.Spacing - detection.NodeSize / 2 - origin.Y),
-                (float)detection.NodeSize, (float)detection.NodeSize);
-        }
-        var nativeFrames = board.Nodes.Select(BoundsFor).ToArray();
-        var state = graphics.Save();
-        try
-        {
-            graphics.PageUnit = GraphicsUnit.Pixel;
-            graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            foreach (var node in board.Nodes)
-            {
-                var added = addedNodeIds.Contains(node.Id); var removed = removedNodeIds.Contains(node.Id);
-                if (node.Kind == DaevanionNodeKind.Start || added == removed
-                    || !anchors.ContainsKey((node.Row, node.Column))) continue;
-                var frame = BoundsFor(node);
-                var outlineState = graphics.Save();
-                try
-                {
-                    var envelope = DaevanionNodeFitting.Bounds(frame, detection.Spacing);
-                    graphics.SetClip(envelope, CombineMode.Intersect);
-                    foreach (var native in nativeFrames.Where(envelope.IntersectsWith)) graphics.SetClip(native, CombineMode.Exclude);
-                    var margin = Math.Max(2f, frame.Width * .045f);
-                    using var rim = new Pen(added ? AdditionColor : RemovalColor, Math.Max(2.2f, frame.Width * .045f))
-                        { LineJoin = LineJoin.Round };
-                    if (removed) rim.DashPattern = [3f, 2f];
-                    graphics.DrawRectangle(rim, frame.X - margin, frame.Y - margin,
-                        frame.Width + margin * 2, frame.Height + margin * 2);
-                }
-                finally { graphics.Restore(outlineState); }
-            }
-        }
-        finally { graphics.Restore(state); }
-    }
 
     /// <summary>
     /// Marks exactly what differs from the plan, like the board in Soulcrest: orange with a minus has to go, blue is
@@ -158,21 +94,7 @@ public sealed class DaevanionRouteRenderer
         finally { graphics.Restore(state); }
     }
 
-    public Bitmap Render(Size size, DaevanionBoard board, DaevanionBoardDetection detection,
-        IReadOnlySet<int> nodeIds, IReadOnlyList<(int FromNodeId, int ToNodeId)> edges,
-        bool showConnections, Point origin = default)
-    {
-        var image = new Bitmap(Math.Max(1, size.Width), Math.Max(1, size.Height), PixelFormat.Format32bppPArgb);
-        try
-        {
-            using var graphics = Graphics.FromImage(image);
-            graphics.Clear(Color.Transparent);
-            Paint(graphics, board, detection, nodeIds, edges, showConnections, origin);
-            return image;
-        }
-        catch { image.Dispose(); throw; }
-    }
-
+    /// <summary>Planned route with its connections, for the board in Soulcrest.</summary>
     public void Paint(Graphics graphics, DaevanionBoard board, DaevanionBoardDetection detection,
         IReadOnlySet<int> nodeIds, IReadOnlyList<(int FromNodeId, int ToNodeId)> edges,
         bool showConnections, Point origin = default)
@@ -248,7 +170,7 @@ public sealed class DaevanionRouteRenderer
         finally { graphics.Restore(state); }
     }
 
-    internal static bool HasCompleteFrame(DaevanionBoard board, DaevanionBoardDetection detection)
+    private static bool HasCompleteFrame(DaevanionBoard board, DaevanionBoardDetection detection)
     {
         if (!detection.StartVisible || board.FamilyId != detection.Family || !ValidGeometry(detection)) return false;
         var expected = board.Nodes.Where(node => node.Kind != DaevanionNodeKind.Start)
@@ -257,6 +179,56 @@ public sealed class DaevanionRouteRenderer
             && detection.Nodes.Select(anchor => (anchor.Row, anchor.Column)).Distinct().Count() == expected.Count
             && detection.Nodes.All(anchor => expected.Contains((anchor.Row, anchor.Column))
                 && anchor.Bounds.Width > 0 && anchor.Bounds.Height > 0 && double.IsFinite(anchor.Confidence) && anchor.Confidence > 0);
+    }
+
+    /// <summary>Outlines for nodes that are to be added or removed.</summary>
+    public void PaintChanges(Graphics graphics, DaevanionBoard board, DaevanionBoardDetection detection,
+        IReadOnlySet<int> addedNodeIds, IReadOnlySet<int> removedNodeIds, Point origin = default)
+    {
+        if (board.FamilyId != detection.Family || !ValidGeometry(detection)
+            || addedNodeIds.Count == 0 && removedNodeIds.Count == 0) return;
+        var anchors = detection.Nodes.GroupBy(anchor => (anchor.Row, anchor.Column))
+            .Where(group => group.Count() == 1).Select(group => group.Single())
+            .Where(anchor => anchor.Bounds.Width > 0 && anchor.Bounds.Height > 0
+                && double.IsFinite(anchor.Confidence) && anchor.Confidence > 0)
+            .ToDictionary(anchor => (anchor.Row, anchor.Column));
+        RectangleF BoundsFor(DaevanionNode node)
+        {
+            if (node.Kind != DaevanionNodeKind.Start && anchors.TryGetValue((node.Row, node.Column), out var anchor))
+                return new(anchor.Bounds.X - origin.X, anchor.Bounds.Y - origin.Y, anchor.Bounds.Width, anchor.Bounds.Height);
+            return new((float)(detection.Origin.X + (node.Column - 1) * detection.Spacing - detection.NodeSize / 2 - origin.X),
+                (float)(detection.Origin.Y + (node.Row - 1) * detection.Spacing - detection.NodeSize / 2 - origin.Y),
+                (float)detection.NodeSize, (float)detection.NodeSize);
+        }
+        var nativeFrames = board.Nodes.Select(BoundsFor).ToArray();
+        var state = graphics.Save();
+        try
+        {
+            graphics.PageUnit = GraphicsUnit.Pixel;
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            foreach (var node in board.Nodes)
+            {
+                var added = addedNodeIds.Contains(node.Id); var removed = removedNodeIds.Contains(node.Id);
+                if (node.Kind == DaevanionNodeKind.Start || added == removed
+                    || !anchors.ContainsKey((node.Row, node.Column))) continue;
+                var frame = BoundsFor(node);
+                var outlineState = graphics.Save();
+                try
+                {
+                    var envelope = DaevanionNodeFitting.Bounds(frame, detection.Spacing);
+                    graphics.SetClip(envelope, CombineMode.Intersect);
+                    foreach (var native in nativeFrames.Where(envelope.IntersectsWith)) graphics.SetClip(native, CombineMode.Exclude);
+                    var margin = Math.Max(2f, frame.Width * .045f);
+                    using var rim = new Pen(added ? AdditionColor : RemovalColor, Math.Max(2.2f, frame.Width * .045f))
+                        { LineJoin = LineJoin.Round };
+                    if (removed) rim.DashPattern = [3f, 2f];
+                    graphics.DrawRectangle(rim, frame.X - margin, frame.Y - margin,
+                        frame.Width + margin * 2, frame.Height + margin * 2);
+                }
+                finally { graphics.Restore(outlineState); }
+            }
+        }
+        finally { graphics.Restore(state); }
     }
 
     private static bool ValidGeometry(DaevanionBoardDetection detection) => double.IsFinite(detection.Origin.X)

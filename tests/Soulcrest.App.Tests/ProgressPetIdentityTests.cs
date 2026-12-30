@@ -215,7 +215,7 @@ public sealed class ProgressPetIdentityTests
     private static string PortraitPath(string id) => Path.Combine(AppPaths.LearnedPortraitsDirectory, id + ".png");
 
     private static SavedFiles KeepFiles(IEnumerable<string>? additional = null) => new(new[] {
-        AppPaths.ProgressFile, AppPaths.EventsFile, AppPaths.LearnedPetsFile, AppPaths.LearnedNamesFile,
+        AppPaths.ProgressFile, AppPaths.LearnedPetsFile, AppPaths.LearnedNamesFile,
         PortraitPath(Primary), PortraitPath(Legacy), PortraitPath(Learned) }.Concat(additional ?? []).Distinct());
 
     private sealed class SavedFiles(IEnumerable<string> paths) : IDisposable

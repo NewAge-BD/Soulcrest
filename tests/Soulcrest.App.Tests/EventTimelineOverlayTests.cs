@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Drawing.Imaging;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Extensions.DependencyInjection;
@@ -282,10 +281,8 @@ public sealed class EventTimelineOverlayTests : IDisposable
         return bitmap;
     }
     private static void ShowPanel(EventTimelineOverlayForm panel) { _ = panel.Handle; RefreshPanel(panel); Assert.True(panel.Visible); }
-    private static void RefreshPanel(EventTimelineOverlayForm panel) => typeof(EventTimelineOverlayForm)
-        .GetMethod("RefreshPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(panel, null);
-    private static OverlayLockButton LockButton(EventTimelineOverlayForm panel) => (OverlayLockButton)typeof(EventTimelineOverlayForm)
-        .GetField("_lockButton", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(panel)!;
+    private static void RefreshPanel(EventTimelineOverlayForm panel) => panel.RefreshPanel();
+    private static OverlayLockButton LockButton(EventTimelineOverlayForm panel) => panel.LockButton;
     private static void ClickLock(EventTimelineOverlayForm panel)
     {
         var button = LockButton(panel);

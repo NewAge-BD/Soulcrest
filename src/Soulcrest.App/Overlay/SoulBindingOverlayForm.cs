@@ -7,7 +7,7 @@ using Soulcrest.Core.Network;
 namespace Soulcrest.App.Overlay;
 
 /// <summary>User request 2026-12-23: which soulbinds of the shown item to replace, and the chance of each planned one.</summary>
-internal sealed class SoulBindingOverlayForm : Form
+internal sealed class SoulBindingOverlayForm : OverlayForm, IOverlayWindow
 {
     private readonly GameCaptureService _capture;
     private readonly NetworkLootService _network;
@@ -28,17 +28,13 @@ internal sealed class SoulBindingOverlayForm : Form
         Func<OwnCharacterContext, string?> profile, Func<string, string, CharacterEquipmentItem[]> gear)
     {
         (_capture, _network, _draft, _settings, _profile, _gear) = (capture, network, draft, settings, profile, gear);
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        TopMost = true;
-        StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.None;
         _timer.Tick += Tick;
     }
 
-    internal void Start() => _timer.Start();
-    internal void SetPlacementHidden(bool hidden) { _placing = hidden; if (hidden) Clear(); }
-    internal void SetForegroundSuppressed(bool suppressed) { _suppressed = suppressed; if (suppressed) Clear(); }
+    public void Start() => _timer.Start();
+    public void SetPlacementHidden(bool hidden) { _placing = hidden; if (hidden) Clear(); }
+    public void SetForegroundSuppressed(bool suppressed) { _suppressed = suppressed; if (suppressed) Clear(); }
 
     private void Clear()
     {
@@ -142,18 +138,6 @@ internal sealed class SoulBindingOverlayForm : Form
         {
             _busy = false;
             if (!IsDisposed) _timer.Interval = _previous != null ? 160 : 600;
-        }
-    }
-
-    protected override bool ShowWithoutActivation => true;
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var parameters = base.CreateParams;
-            parameters.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_NOACTIVATE
-                | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_TOPMOST | NativeMethods.WS_EX_TRANSPARENT;
-            return parameters;
         }
     }
 

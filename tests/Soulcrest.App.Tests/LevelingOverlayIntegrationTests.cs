@@ -50,7 +50,7 @@ public sealed class LevelingOverlayIntegrationTests : IDisposable
             BossRushEnabled = false,
             BossAlertsEnabled = false,
             LevelingOverlayEnabled = true,
-            LevelingOverlayLocked = true,
+
             CheckUpdatesOnStart = false,
             LootTrackingEnabled = false
         });
@@ -69,21 +69,18 @@ public sealed class LevelingOverlayIntegrationTests : IDisposable
                 using var form = new MainForm(); // Never shown: no capture or WebView startup.
                 var settings = form.Services.GetRequiredService<SettingsService>();
                 var targets = form.Services.GetRequiredService<MapTargetsService>();
-                var pet = (Form)typeof(MainForm).GetField("_overlay", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
-                var panels = new[] { "_overlay", "_bossOverlay", "_levelingOverlay" }
-                    .Select(name => typeof(MainForm).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!)
+                var pet = form.Overlays.Get<Form>("loot");
+                var panels = new[] { "loot", "boss", "leveling" }
+                    .Select(form.Overlays.Get<Form>)
                     .ToArray();
-                bool Locked(object panel) => (bool)panel.GetType()
-                    .GetField("_locked", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(panel)!;
+                bool Locked(Form panel) => OverlayInput.ClickThrough(panel);
                 targets.StartRoute("leveling");
                 Assert.Equal("leveling", targets.ActiveLevelingRouteId);
-                Assert.True(settings.Current.LevelingOverlayLocked);
                 Assert.False(pet.Visible);
                 var savedSettings = File.ReadAllBytes(AppPaths.SettingsFile);
 
                 form.SetOverlayInteractionEnabled(true);
                 Assert.All(panels, panel => Assert.False(Locked(panel)));
-                Assert.True(settings.Current.LevelingOverlayLocked); // legacy storage is never toggled by Alt
                 Assert.False(settings.Current.OverlayEnabled);
                 Assert.False(pet.Visible);
 
@@ -91,7 +88,6 @@ public sealed class LevelingOverlayIntegrationTests : IDisposable
                 Assert.All(panels, panel => Assert.False(Locked(panel)));
                 form.SetOverlayInteractionEnabled(false);
                 Assert.All(panels, panel => Assert.True(Locked(panel)));
-                Assert.True(settings.Current.LevelingOverlayLocked);
                 Assert.False(settings.Current.OverlayEnabled);
                 Assert.False(pet.Visible);
                 Assert.False(form.Visible);
@@ -111,7 +107,6 @@ public sealed class LevelingOverlayIntegrationTests : IDisposable
     {
         var settings = new SettingsService();
         Assert.True(settings.Current.LevelingOverlayEnabled);
-        Assert.True(settings.Current.LevelingOverlayLocked);
         Assert.Equal(1, settings.Current.LevelingOverlayScale);
     }
 
@@ -128,6 +123,5 @@ public sealed class LevelingOverlayIntegrationTests : IDisposable
         var settings = new SettingsService();
         Assert.Equal(expected, settings.Current.LevelingOverlayScale);
         Assert.True(settings.Current.LevelingOverlayEnabled);
-        Assert.True(settings.Current.LevelingOverlayLocked);
     }
 }

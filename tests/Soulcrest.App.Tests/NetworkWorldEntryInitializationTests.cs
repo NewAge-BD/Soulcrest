@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Collections;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using PacketDotNet;
@@ -40,7 +39,7 @@ public sealed class NetworkWorldEntryInitializationTests
                 new("fort", "altgard", "stronghold", 0, "Synthetic Fort", null, QuestId: 2820006, StrongholdInstanceId: 142005),
                 new("pillar", "altgard", "kibelisk", 1, "Synthetic Pillar", null, TeleportId: 1052020)]);
             Network = new(Progress, Exploration);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             Network.SoulGained += Gains.Add;
         }
         internal void Send(byte[] message, int second = 0, string stream = Game) =>
@@ -749,14 +748,10 @@ public sealed class NetworkWorldEntryInitializationTests
         using var f = new Fixture();
         f.Start(); f.Full(); f.Send(Prepare(), 2);
         var streams = new Dictionary<(string, int, int), (TcpReassembler Tcp, GameMessageStream Messages)>();
-        var feed = typeof(NetworkLootService).GetMethod("Feed", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var received = Assert.IsAssignableFrom<IEnumerable>(feed.Invoke(null,
-            [streams, ClosePacket(flags), new HashSet<int> { 9000 }, new HashSet<int> { 50000 }]));
-        foreach (var item in received)
+        foreach (var item in GameStreamFeed.Read(streams, ClosePacket(flags), new HashSet<int> { 9000 }, new HashSet<int> { 50000 }))
         {
-            var type = item.GetType();
-            Assert.True((bool)type.GetProperty("Gap")!.GetValue(item)!);
-            f.Network.ProcessProgressGap((string)type.GetProperty("Stream")!.GetValue(item)!);
+            Assert.True(item.Gap);
+            f.Network.ProcessProgressGap(item.Stream);
         }
         Assert.Equal(0, f.Network.ProgressDiagnostics.PendingBytes);
         f.Enter();
@@ -774,15 +769,13 @@ public sealed class NetworkWorldEntryInitializationTests
         var web = new CaptureConnection(42, "192.0.2.2", 50001, "198.51.100.1", 443);
         var target = new CaptureTarget("adapter", "synthetic", new HashSet<int> { 9000, 443 },
             new HashSet<int> { 50000, 50001 }, "Synthetic target", new HashSet<CaptureConnection> { world, web });
-        typeof(NetworkLootService).GetField("_target", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(f.Network, target);
-        typeof(NetworkLootService).GetField("_installedCoverage", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .SetValue(f.Network, target.RemoteEndpoints);
+        f.Network.Capture.Attach(target);
         f.Send(Candidate(Alpha), stream: world.StreamKey);
         f.Send(Pets(), 1, world.StreamKey);
         f.Send(Quests(), 1, world.StreamKey);
         f.Send(Prepare(), 2, world.StreamKey);
         Assert.True(f.Network.ProgressDiagnostics.PendingBytes > 0);
-        Assert.True(f.Network.TryRetainCapture(target with { Connections = new HashSet<CaptureConnection> { web } }));
+        Assert.True(f.Network.Capture.TryRetainCapture(target with { Connections = new HashSet<CaptureConnection> { web } }));
         Assert.Equal(0, f.Network.ProgressDiagnostics.PendingBytes);
         f.Enter(stream: world.StreamKey);
         AssertNoExplorationBaseline(f);

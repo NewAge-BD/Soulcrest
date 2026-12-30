@@ -1465,16 +1465,6 @@
         UpdateLegend(s => s.MapHiddenKinds = new Dictionary<string, string[]>(s.MapHiddenKinds) { [map] = hidden });
     }
 
-    [JSInvokable]
-    public void OnKindShown(int index, string kind)
-    {
-        foreach (var group in _groups)
-            foreach (var cat in group.Categories.Where(c => c.Index == index))
-                _hiddenKinds.Remove(KindKey(group, cat, kind));
-        SaveKinds();
-        StateHasChanged();
-    }
-
     private async Task RestoreCategories()
     {
         var shownMap = _mapId;
@@ -1716,14 +1706,6 @@
         });
     }
 
-
-    [JSInvokable]
-    public void OnCategoryShown(int index)
-    {
-        _visible.Add(index);
-        SaveCategories();
-        StateHasChanged();
-    }
 
     /// <summary>A search hit: every place of that name is highlighted, no layer is switched on.</summary>
     [JSInvokable]

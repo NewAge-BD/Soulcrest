@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Soulcrest.App.Components;
 using Soulcrest.App.Components.OverlayKit;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.OverlayEditorKit;

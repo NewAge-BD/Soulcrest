@@ -1,4 +1,4 @@
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.Core.Combat;
 using Xunit;
 
@@ -163,7 +163,7 @@ public sealed class CombatStatOverviewCatalogTests
         Assert.Equal(CombatKnowledgeStatus.Unknown, CombatStatOverviewCatalog.Resolve(definition, new()).Status);
         var projection = CharacterDisplayStatProjection.Evaluate(new()
         {
-            ClientBuild = CombatStatOverviewCatalog.MetadataSnapshotBuild, ClassId = "Cleric", Generation = 1,
+            ClientBuild = 26425393, ClassId = "Cleric", Generation = 1,
             NativeStats = new(new Dictionary<ushort, int> { [193] = 1000, [196] = 500 },
                 CombatKnowledgeStatus.Complete, true, 1, DateTimeOffset.UnixEpoch, "own-full-stat-list")
         });

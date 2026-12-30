@@ -28,7 +28,7 @@ public sealed class NetworkIncomingOwnershipTests
     {
         using var f = new Fixture();
         var nativeOutsideLocks = false;
-        f.Network.IncomingOwnershipReader = () =>
+        f.Network.Capture.IncomingOwnershipReader = () =>
         {
             nativeOutsideLocks = !Monitor.IsEntered(f.Gate) && !Monitor.IsEntered(f.ConnectionGate);
             return Target(World, Web, NewWorld);
@@ -42,8 +42,8 @@ public sealed class NetworkIncomingOwnershipTests
         Assert.Equal(5, f.Progress.AvailableSouls("fossa"));
         Assert.Single(f.Network.Recent);
         Assert.Equal(1, f.Network.Packets);
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Packets);
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Bytes);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Packets);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Bytes);
         f.AssertUntouched();
     }
 
@@ -53,7 +53,7 @@ public sealed class NetworkIncomingOwnershipTests
         using var f = new Fixture();
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        f.Network.IncomingOwnershipReader = () => { entered.Set(); release.Wait(); return Target(World, Web, NewWorld); };
+        f.Network.Capture.IncomingOwnershipReader = () => { entered.Set(); release.Wait(); return Target(World, Web, NewWorld); };
         var payload = Login(gain: true);
         var split = Frame(Clock()).Length + 20;
         f.Send(NewWorld, payload[..split]);
@@ -61,10 +61,10 @@ public sealed class NetworkIncomingOwnershipTests
         var tailSequence = f.Next(NewWorld);
         f.Send(NewWorld, payload[split..]);
         Assert.Null(f.Network.Character);
-        Assert.Equal(2, f.Network.IncomingOwnershipQueue.Packets);
+        Assert.Equal(2, f.Network.Capture.IncomingOwnershipQueue.Packets);
         release.Set();
         await f.Wait();
-        f.Network.ProcessDevicePacket(f.Device, Capture(NewWorld, tailSequence, payload[split..]));
+        f.Network.Capture.ProcessDevicePacket(f.Device, Capture(NewWorld, tailSequence, payload[split..]));
         Assert.NotNull(f.Network.PetBaselineAt);
         Assert.Equal(5, f.Progress.AvailableSouls("fossa"));
         Assert.Single(f.Network.Recent);
@@ -87,7 +87,7 @@ public sealed class NetworkIncomingOwnershipTests
         var baseline = f.Network.PetBaselineAt;
         var before = f.Progress.Souls("fossa");
         var original = f.CurrentTarget;
-        f.Network.IncomingOwnershipReader = () => kind switch
+        f.Network.Capture.IncomingOwnershipReader = () => kind switch
         {
             "null" => null,
             "error" => throw new InvalidOperationException("Synthetic native lookup failure"),
@@ -105,8 +105,8 @@ public sealed class NetworkIncomingOwnershipTests
         Assert.Equal(baseline, f.Network.PetBaselineAt);
         Assert.Equal(before, f.Progress.Souls("fossa"));
         Assert.False(f.Streams.ContainsKey(NewWorld));
-        Assert.InRange(f.Network.IncomingOwnershipQueue.Probes, 1L, 3L);
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Packets);
+        Assert.InRange(f.Network.Capture.IncomingOwnershipQueue.Probes, 1L, 3L);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Packets);
         f.AssertUntouched();
     }
 
@@ -118,7 +118,7 @@ public sealed class NetworkIncomingOwnershipTests
         f.SendSynthetic(Web, [.. Frame(Clock()), .. Frame(PetSnapshot())[..5]]);
         var survivor = f.Streams[Web];
         var generation = f.Generation;
-        f.Network.IncomingOwnershipReader = () => Target(Web, NewWorld);
+        f.Network.Capture.IncomingOwnershipReader = () => Target(Web, NewWorld);
         f.Send(NewWorld, [.. Frame(Clock()), .. Frame(Gain())]);
         await f.Wait();
         Assert.Null(f.Network.Character);
@@ -140,13 +140,13 @@ public sealed class NetworkIncomingOwnershipTests
         using var f = new Fixture();
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        f.Network.IncomingOwnershipReader = () => { entered.Set(); release.Wait(); return Target(World, Web, NewWorld); };
+        f.Network.Capture.IncomingOwnershipReader = () => { entered.Set(); release.Wait(); return Target(World, Web, NewWorld); };
         var login = Login(gain: true);
         f.Send(NewWorld, login[..20]);
         Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
-        f.Network.UpdateCaptureTarget(Target(World, Web, NewWorld));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, NewWorld));
         f.Send(NewWorld, login[20..]);
-        Assert.Equal(2, f.Network.IncomingOwnershipQueue.Packets);
+        Assert.Equal(2, f.Network.Capture.IncomingOwnershipQueue.Packets);
         Assert.Null(f.Network.Character);
         release.Set();
         await f.Wait();
@@ -163,10 +163,10 @@ public sealed class NetworkIncomingOwnershipTests
         using var f = new Fixture();
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        f.Network.PeriodicOwnershipReader = () => { entered.Set(); release.Wait(); return Target(World, Web); };
-        var periodic = Task.Run(f.Network.CheckConnectionCore);
+        f.Network.Capture.PeriodicOwnershipReader = () => { entered.Set(); release.Wait(); return Target(World, Web); };
+        var periodic = Task.Run(f.Network.Capture.CheckConnectionCore);
         Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
-        f.Network.IncomingOwnershipReader = () => Target(World, Web, NewWorld);
+        f.Network.Capture.IncomingOwnershipReader = () => Target(World, Web, NewWorld);
         f.Send(NewWorld, Login());
         await f.Wait();
         var accepted = f.CurrentTarget;
@@ -186,7 +186,7 @@ public sealed class NetworkIncomingOwnershipTests
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         var reads = 0;
-        f.Network.IncomingOwnershipReader = () =>
+        f.Network.Capture.IncomingOwnershipReader = () =>
         {
             if (Interlocked.Increment(ref reads) == 1) { entered.Set(); release.Wait(); return Target(World, Web, NewWorld); }
             return newTuple ? Target(World, Web, NewWorld) : Target(World, Web);
@@ -194,12 +194,12 @@ public sealed class NetworkIncomingOwnershipTests
         f.Send(NewWorld, Login());
         Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
         var outside = false;
-        f.Network.PeriodicOwnershipReader = () =>
+        f.Network.Capture.PeriodicOwnershipReader = () =>
         {
             outside = !Monitor.IsEntered(f.Gate) && !Monitor.IsEntered(f.ConnectionGate);
             return newTuple ? Target(World, Web, NewWorld) : Target(World, Web);
         };
-        f.Network.CheckConnectionCore();
+        f.Network.Capture.CheckConnectionCore();
         release.Set();
         await f.Wait();
         Assert.True(outside);
@@ -223,7 +223,7 @@ public sealed class NetworkIncomingOwnershipTests
         using var f = new Fixture();
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        f.Network.IncomingOwnershipReader = () => { entered.Set(); release.Wait(); return Target(World, Web, NewWorld); };
+        f.Network.Capture.IncomingOwnershipReader = () => { entered.Set(); release.Wait(); return Target(World, Web, NewWorld); };
         f.Send(NewWorld, Login());
         Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
         if (kind == "stop") f.Network.Stop();
@@ -234,8 +234,8 @@ public sealed class NetworkIncomingOwnershipTests
         Assert.Null(f.Network.Character);
         Assert.Null(f.Network.PetBaselineAt);
         Assert.False(f.Streams.ContainsKey(NewWorld));
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Packets);
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Bytes);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Packets);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Bytes);
         if (kind != "stop") f.AssertUntouched();
     }
 
@@ -243,18 +243,18 @@ public sealed class NetworkIncomingOwnershipTests
     public async Task CooldownRetainsFirstPacketAndClockRollbackCannotCreateAnUnboundedDelay()
     {
         using var f = new Fixture();
-        f.Network.IncomingOwnershipReader = () => Target(World, Web, NewWorld);
+        f.Network.Capture.IncomingOwnershipReader = () => Target(World, Web, NewWorld);
         f.Send(NewWorld, Frame(Clock()));
         await f.Wait();
         var second = NewWorld with { LocalPort = 50003 };
         var waiting = new TaskCompletionSource<TimeSpan>(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        f.Network.IncomingOwnershipWait = delay => { waiting.TrySetResult(delay); return release.Task; };
-        f.Network.IncomingOwnershipReader = () => Target(World, Web, NewWorld, second);
+        f.Network.Capture.IncomingOwnershipWait = delay => { waiting.TrySetResult(delay); return release.Task; };
+        f.Network.Capture.IncomingOwnershipReader = () => Target(World, Web, NewWorld, second);
         f.Send(second, Login());
         var delay = await waiting.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.InRange(delay, TimeSpan.Zero, TimeSpan.FromMilliseconds(100));
-        Assert.Equal(1, f.Network.IncomingOwnershipQueue.Packets);
+        Assert.Equal(1, f.Network.Capture.IncomingOwnershipQueue.Packets);
         Assert.Null(f.Network.Character);
         f.Advance(delay);
         release.SetResult();
@@ -263,8 +263,8 @@ public sealed class NetworkIncomingOwnershipTests
         // The previous UTC observation is now in the future. This new packet gets a bounded fresh probe.
         f.Advance(TimeSpan.FromHours(-1));
         var third = NewWorld with { LocalPort = 50004 };
-        f.Network.IncomingOwnershipWait = delay => { Assert.InRange(delay, TimeSpan.Zero, TimeSpan.FromMilliseconds(100)); f.Advance(delay); return Task.CompletedTask; };
-        f.Network.IncomingOwnershipReader = () => Target(World, Web, NewWorld, second, third);
+        f.Network.Capture.IncomingOwnershipWait = delay => { Assert.InRange(delay, TimeSpan.Zero, TimeSpan.FromMilliseconds(100)); f.Advance(delay); return Task.CompletedTask; };
+        f.Network.Capture.IncomingOwnershipReader = () => Target(World, Web, NewWorld, second, third);
         f.Send(third, Frame(Clock()));
         await f.Wait();
         Assert.True(f.Streams.ContainsKey(third));
@@ -280,7 +280,7 @@ public sealed class NetworkIncomingOwnershipTests
         using var f = new Fixture();
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        f.Network.IncomingOwnershipReader = () => { entered.Set(); release.Wait(); return Target(World, Web, NewWorld); };
+        f.Network.Capture.IncomingOwnershipReader = () => { entered.Set(); release.Wait(); return Target(World, Web, NewWorld); };
         f.Send(NewWorld, Login());
         Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
         var total = kind == "bytes" ? 20 : 160;
@@ -288,19 +288,19 @@ public sealed class NetworkIncomingOwnershipTests
         {
             var connection = kind == "flows" ? NewWorld with { LocalPort = 51000 + index } : NewWorld;
             f.Send(connection, kind == "bytes" ? new byte[60000] : [0]);
-            var queue = f.Network.IncomingOwnershipQueue;
+            var queue = f.Network.Capture.IncomingOwnershipQueue;
             Assert.InRange(queue.Flows, 0, 16);
             Assert.InRange(queue.Packets, 0, 128);
             Assert.InRange(queue.Bytes, 0, 512 * 1024);
         }
         Assert.Null(f.Network.Character);
         Assert.Equal(0, f.Network.Messages);
-        Assert.Equal(1, f.Network.IncomingOwnershipQueue.Probes);
-        Assert.True(f.Network.IncomingOwnershipQueue.DroppedPackets > 0);
+        Assert.Equal(1, f.Network.Capture.IncomingOwnershipQueue.Probes);
+        Assert.True(f.Network.Capture.IncomingOwnershipQueue.DroppedPackets > 0);
         f.Advance(TimeSpan.FromMilliseconds(251));
         release.Set();
         await f.Wait();
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Packets);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Packets);
         Assert.Null(f.Network.Character);
         f.AssertUntouched();
     }
@@ -309,7 +309,7 @@ public sealed class NetworkIncomingOwnershipTests
     public async Task ReentrantPacketDuringDrainRemainsBehindTheFirstFragment()
     {
         using var f = new Fixture();
-        f.Network.IncomingOwnershipReader = () => Target(World, Web, NewWorld);
+        f.Network.Capture.IncomingOwnershipReader = () => Target(World, Web, NewWorld);
         var payload = Login(gain: true);
         var split = Frame(Clock()).Length + 20;
         var once = false;
@@ -334,15 +334,15 @@ public sealed class NetworkIncomingOwnershipTests
     public async Task ReentrantLifecycleInvalidatesImmediatelyAndClosesOutsideBothDispatchLocks(string kind)
     {
         using var f = new Fixture();
-        f.Network.IncomingOwnershipReader = () => Target(World, Web, NewWorld);
+        f.Network.Capture.IncomingOwnershipReader = () => Target(World, Web, NewWorld);
         f.Network.OwnCharacterEntered += _ =>
         {
             if (kind == "stop") f.Network.Stop();
-            else f.Network.UpdateCaptureTarget(null);
+            else f.Network.Capture.UpdateCaptureTarget(null);
         };
         f.Send(NewWorld, Login(gain: true));
         await f.Wait();
-        await f.Network.DeviceLifecycleTask.WaitAsync(TimeSpan.FromSeconds(5));
+        await f.Network.Capture.DeviceLifecycleTask.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Null(f.Network.Character);
         Assert.Null(f.Network.PetBaselineAt);
         Assert.Empty(f.Network.Recent);
@@ -356,7 +356,7 @@ public sealed class NetworkIncomingOwnershipTests
     public async Task ReentrantOverflowAbortsRemainingMessagesFromRemovedTransport()
     {
         using var f = new Fixture();
-        f.Network.IncomingOwnershipReader = () => Target(World, Web, NewWorld);
+        f.Network.Capture.IncomingOwnershipReader = () => Target(World, Web, NewWorld);
         var overflowed = false;
         f.Network.OwnCharacterEntered += _ =>
         {
@@ -379,7 +379,7 @@ public sealed class NetworkIncomingOwnershipTests
         using var f = new Fixture();
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        f.Network.IncomingOwnershipReader = () => { entered.Set(); release.Wait(); return Target(World, Web, NewWorld); };
+        f.Network.Capture.IncomingOwnershipReader = () => { entered.Set(); release.Wait(); return Target(World, Web, NewWorld); };
         f.Network.SoulGained += _ => throw new InvalidOperationException("Synthetic subscriber failure");
         f.Send(NewWorld, Login(gain: true));
         Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
@@ -388,7 +388,7 @@ public sealed class NetworkIncomingOwnershipTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Wait());
         Assert.Null(f.Network.Character);
         Assert.Null(f.Network.PetBaselineAt);
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Packets);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Packets);
         Assert.Equal(1, f.Network.ProgressDiagnostics.AcceptedSoulMessages);
     }
 
@@ -397,14 +397,14 @@ public sealed class NetworkIncomingOwnershipTests
     {
         using var f = new Fixture();
         f.BeginWorld();
-        f.Network.IncomingOwnershipReader = () => throw new InvalidOperationException("Unexpected lookup");
+        f.Network.Capture.IncomingOwnershipReader = () => throw new InvalidOperationException("Unexpected lookup");
         f.Send(World, Frame(Gain()), flags: 0x11);
         Assert.Single(f.Network.Recent);
         Assert.Equal(10, f.Progress.Souls("fossa"));
         Assert.Null(f.Network.Character);
         Assert.Null(f.Network.PetBaselineAt);
         Assert.Contains(World.StreamKey, f.Gaps);
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Probes);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Probes);
     }
 
     [Fact]
@@ -419,8 +419,8 @@ public sealed class NetworkIncomingOwnershipTests
             stopped = true;
             f.Network.Stop();
         };
-        f.Network.UpdateCaptureTarget(Target(World, Web) with { Device = "other-adapter" });
-        await f.Network.DeviceLifecycleTask.WaitAsync(TimeSpan.FromSeconds(5));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web) with { Device = "other-adapter" });
+        await f.Network.Capture.DeviceLifecycleTask.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(stopped);
         Assert.False(f.Network.Running);
         Assert.Null(f.CurrentTarget);
@@ -438,12 +438,12 @@ public sealed class NetworkIncomingOwnershipTests
     {
         using var f = new Fixture();
         var reads = 0;
-        f.Network.IncomingOwnershipReader = () => { reads++; return Target(NewWorld); };
+        f.Network.Capture.IncomingOwnershipReader = () => { reads++; return Target(NewWorld); };
         f.Send(NewWorld with { RemoteAddress = "203.0.113.1" }, Login());
-        f.Network.ProcessDevicePacket(new object(), Capture(NewWorld, 1000, Login()));
+        f.Network.Capture.ProcessDevicePacket(new object(), Capture(NewWorld, 1000, Login()));
         await f.Wait();
         Assert.Equal(0, reads);
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Packets);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Packets);
         Assert.Empty(f.Streams);
         Assert.Null(f.Network.Character);
     }
@@ -533,12 +533,12 @@ public sealed class NetworkIncomingOwnershipTests
         public ILiveDevice Device { get; }
         public DeviceProxy Calls { get; }
         public List<string> Gaps { get; } = [];
-        public object Gate => Field("_gate").GetValue(Network)!;
-        public object ConnectionGate => Field("_connectionGate").GetValue(Network)!;
-        public long Generation => (long)Field("_generation").GetValue(Network)!;
-        public CaptureTarget? CurrentTarget => (CaptureTarget?)Field("_target").GetValue(Network);
+        public object Gate => Network._gate;
+        public object ConnectionGate => Network.Capture._connectionGate;
+        public long Generation => Network.Capture._generation;
+        public CaptureTarget? CurrentTarget => Network.Capture._target;
         public Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)> Streams =>
-            (Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)>)Field("_streams").GetValue(Network)!;
+            Network.Capture._streams;
         public Fixture()
         {
             Directory.CreateDirectory(_folder);
@@ -547,13 +547,12 @@ public sealed class NetworkIncomingOwnershipTests
             Network = new(Progress);
             var target = Target(World, Web);
             Device = DispatchProxy.Create<ILiveDevice, DeviceProxy>(); Calls = (DeviceProxy)(object)Device; Calls.Gate = Gate;
-            Field("_target").SetValue(Network, target); Field("_installedCoverage").SetValue(Network, target.RemoteEndpoints);
-            Field("_device").SetValue(Network, Device);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
-            Network.IncomingOwnershipUtcNow = () => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
-            Network.IncomingOwnershipWait = delay => { Advance(delay); return Task.CompletedTask; };
-            Network.IncomingOwnershipReader = () => target;
-            Network.PeriodicOwnershipReader = () => target;
+            Network.Capture.Attach(target, Device);
+            Network.Running = true;
+            Network.Capture.IncomingOwnershipUtcNow = () => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
+            Network.Capture.IncomingOwnershipWait = delay => { Advance(delay); return Task.CompletedTask; };
+            Network.Capture.IncomingOwnershipReader = () => target;
+            Network.Capture.PeriodicOwnershipReader = () => target;
             Network.BossStreamGap += Gaps.Add;
         }
         public void Advance(TimeSpan elapsed) => Interlocked.Add(ref _ticks, elapsed.Ticks);
@@ -561,24 +560,23 @@ public sealed class NetworkIncomingOwnershipTests
         public void Send(CaptureConnection connection, byte[] payload, byte flags = 0x10)
         {
             var sequence = Next(connection); _sequences[connection] = sequence + (uint)payload.Length;
-            Network.ProcessDevicePacket(Device, Capture(connection, sequence, payload, flags));
+            Network.Capture.ProcessDevicePacket(Device, Capture(connection, sequence, payload, flags));
         }
         public void SendSynthetic(CaptureConnection connection, byte[] payload)
         {
             var sequence = Next(connection); _sequences[connection] = sequence + (uint)payload.Length;
-            Network.ProcessCapturedPacket(Capture(connection, sequence, payload));
+            Network.Capture.ProcessCapturedPacket(Capture(connection, sequence, payload));
         }
         public void BeginWorld()
         {
             SendSynthetic(World, Frame(Clock())); Network.ObserveIdentity(World.StreamKey, Own, DateTimeOffset.UtcNow);
             SendSynthetic(World, Frame(PetSnapshot())); Gaps.Clear();
         }
-        public Task Wait() => Network.IncomingOwnershipTask.WaitAsync(TimeSpan.FromSeconds(5));
+        public Task Wait() => Network.Capture.IncomingOwnershipTask.WaitAsync(TimeSpan.FromSeconds(5));
         public void AssertUntouched()
         {
             foreach (var method in new[] { "Open", "Close", "StartCapture", "StopCapture", "set_Filter" }) Assert.Equal(0, Calls.Count(method));
         }
-        private static FieldInfo Field(string name) => typeof(NetworkLootService).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
         public void Dispose()
         {
             Network.Dispose(); Directory.Delete(_folder, recursive: true);

@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Reflection;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Services;
@@ -45,22 +44,22 @@ public sealed class MapCandidateRecoveryTests : IDisposable
         var fine = new MapLocator(CopyReference(reference, strongFine ? reference.Points.Length : 24)) { Ratio = 0.01 };
         Assert.InRange(coarse.Locate(frame)!.Inliers, 12, 29);
         coarse.Reset();
-        Locators(tracking, "_coarse").Add("altgard", coarse);
-        Locators(tracking, "_fine").Add("altgard", fine);
+        tracking._coarse.Add("altgard", coarse);
+        tracking._fine.Add("altgard", fine);
         var wrongPixels = new byte[pixels.Length];
         new Random(419).NextBytes(wrongPixels);
         using var wrongFrame = Mat.FromPixelData(300, 300, MatType.CV_8UC3, wrongPixels);
         using var wrongGray = new Mat();
         Cv2.CvtColor(wrongFrame, wrongGray, ColorConversionCodes.BGR2GRAY);
         using var wrongReference = MapReference.Build("elthen", wrongGray, 1);
-        Locators(tracking, "_coarse").Add("poeta", new MapLocator(CopyReference(wrongReference, wrongReference.Points.Length)));
-        Locators(tracking, "_coarse").Add("elthen", new MapLocator(CopyReference(wrongReference, wrongReference.Points.Length)));
-        ((List<string>)typeof(MapTrackingService).GetField("_recentMaps", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tracking)!).AddRange(["elthen", "poeta"]);
-        Field(tracking, "_currentMap", "abyss-reshanta-a");
-        Field(tracking, "_searchTick", 0); // the old alternating schedule would retry Abyss, not the new map
-        Field(tracking, "_misses", 0); // an instance probe must not wait for three more old-map misses
+        tracking._coarse.Add("poeta", new MapLocator(CopyReference(wrongReference, wrongReference.Points.Length)));
+        tracking._coarse.Add("elthen", new MapLocator(CopyReference(wrongReference, wrongReference.Points.Length)));
+        tracking._recentMaps.AddRange(["elthen", "poeta"]);
+        tracking._currentMap = "abyss-reshanta-a";
+        tracking._searchTick = 0; // the old alternating schedule would retry Abyss, not the new map
+        tracking._misses = 0; // an instance probe must not wait for three more old-map misses
         tracking.UpdateInstanceContext(false, false, TimeSpan.FromSeconds(31), null);
-        typeof(MapTrackingService).GetProperty(nameof(MapTrackingService.Paused))!.SetValue(tracking, true);
+        tracking.Paused = true;
         Assert.True(tracking.InInstance);
         Assert.True(tracking.Paused);
 
@@ -104,11 +103,10 @@ public sealed class MapCandidateRecoveryTests : IDisposable
         settings.Current.MiniMapZoom = null;
         using var capture = new GameCaptureService();
         using var tracking = new MapTrackingService(settings, new ProgressService(), capture);
-        Locators(tracking, "_coarse").Add("altgard", new MapLocator(CopyReference(reference, 24)) { Ratio = 0.01 });
-        Field(tracking, "_currentMap", "abyss-reshanta-a");
+        tracking._coarse.Add("altgard", new MapLocator(CopyReference(reference, 24)) { Ratio = 0.01 });
+        tracking._currentMap = "abyss-reshanta-a";
         tracking.UpdateInstanceContext(false, false, TimeSpan.FromSeconds(31), null);
-        var gates = (System.Collections.Concurrent.ConcurrentDictionary<(string, int), object>)typeof(MapTrackingService)
-            .GetField("_loadGates", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tracking)!;
+        var gates = tracking._loadGates;
         var gate = gates.GetOrAdd(("altgard", 5), _ => new object());
         using var cancellation = new CancellationTokenSource();
         Task? probe = null;
@@ -125,8 +123,7 @@ public sealed class MapCandidateRecoveryTests : IDisposable
             Assert.True(tracking.InInstance);
             Assert.Null(tracking.Position);
             Assert.Null(tracking.DetectedMap);
-            var preparations = (Dictionary<string, Task>)typeof(MapTrackingService)
-                .GetField("_confirmationPreparations", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tracking)!;
+            var preparations = tracking._confirmationPreparations;
             Assert.Single(preparations);
             Assert.False(preparations["altgard"].IsCompleted);
         }
@@ -144,22 +141,14 @@ public sealed class MapCandidateRecoveryTests : IDisposable
         // Dispose drains the cancelled preparation before releasing native references.
     }
 
-    private static Dictionary<string, MapLocator> Locators(MapTrackingService tracking, string name) =>
-        (Dictionary<string, MapLocator>)typeof(MapTrackingService).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tracking)!;
-
-    private static void Field(MapTrackingService tracking, string name, object value) =>
-        typeof(MapTrackingService).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tracking, value);
-
     private static MapReference CopyReference(MapReference source, int count)
     {
         // Limit the coarse reference to a deliberately insufficient 24 pairs; the fine reference
         // has either the same weak evidence or every descriptor from the exact synthetic image.
-        var constructor = typeof(MapReference).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
-        return (MapReference)constructor.Invoke([
+        return new(
             source.MapId, source.Width, source.Height, source.WorldPerPixel,
             source.Points.Take(count).ToArray(),
-            source.DescriptorData.Take(count * MapReference.DescriptorLength).ToArray()
-        ]);
+            source.DescriptorData.Take(count * MapReference.DescriptorLength).ToArray());
     }
 }
 

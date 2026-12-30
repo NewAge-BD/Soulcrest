@@ -11,7 +11,7 @@ namespace Soulcrest.App.Overlay;
 /// tracker status. Click-through unless Alt is held, excluded from map capture so the tracker never
 /// reads it (display affinity, as Grindcrest's NativeOverlayForm).
 /// </summary>
-public sealed partial class PetOverlayForm : Form
+public sealed partial class PetOverlayForm : ResizableOverlayForm
 {
     // A registered soul stays visible for a minute, with the pet's portrait (user request 2026-10-03).
     private static readonly TimeSpan ToastDuration = TimeSpan.FromMinutes(1);
@@ -22,50 +22,27 @@ public sealed partial class PetOverlayForm : Form
     private static readonly Color AccentColor = Color.FromArgb(94, 234, 212);
     internal sealed record LootRow(string Name, string Genus, int Level, bool IsMax, int Current, int Needed,
         Image? Icon = null, int Quantity = 0, int Alpha = 255, string? SoulName = null, string? PetId = null, LevelUpRow? LevelUp = null);
-    private IReadOnlyList<LootRow> _focusRows = [];
-    private IReadOnlyList<LootRow> _lootRows = [];
+    internal IReadOnlyList<LootRow> _focusRows = [];
+    internal IReadOnlyList<LootRow> _lootRows = [];
     private readonly Dictionary<string, Image?> _icons = [];
     private readonly ProgressService _progress;
     private readonly TrackerService _tracker;
-    private readonly SettingsService _settings;
 
     private readonly MapTargetsService _targets;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
-    private readonly OverlayLockButton _lockButton;
-    private bool _manualInteraction;
-    private bool _altInteractionRequested, _blockAltUntilRelease;
-    private bool _locked = true;
-    private bool _suppressRequested, _suppressed;
     private bool _showRequested, _hidingEmptyContent;
-    private bool _placementHidden, _foregroundSuppressed;
-    private bool PresentationHidden => _placementHidden || _foregroundSuppressed;
-
-    private bool Suppressed => _suppressRequested;
-    private Point? _dragStart;
     // Size (user request 2026-10-07): everything is laid out for 360 px and drawn scaled; while Alt is held, any
     // corner can be dragged and the opposite one stays put.
-    private const int BaseWidth = 360, CornerGrip = 16;
+    private const int BaseWidth = 360;
     private const double MinScale = 0.6, MaxScale = 2.5;
-    private double _scale;
-    private OverlayThemeDefinition _theme = OverlayThemeDefinition.Legacy;
+    internal OverlayThemeDefinition _theme = OverlayThemeDefinition.Legacy;
     private int _logicalHeight = LootLogicalHeight(0, 0);
-    private Corner _resizing;
-    private Point _resizeFrom;
-    private Rectangle _resizeBounds;
-    private double _resizeScale;
 
-    [Flags]
-    private enum Corner { None = 0, Left = 1, Top = 2, Right = 4, Bottom = 8 }
-    public PetOverlayForm(ProgressService progress, TrackerService tracker, SettingsService settings, MapTargetsService targets)
+    public PetOverlayForm(ProgressService progress, TrackerService tracker, SettingsService settings, MapTargetsService targets) : base(settings)
     {
         _progress = progress;
         _tracker = tracker;
-        _settings = settings;
         _targets = targets;
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        TopMost = true;
-        StartPosition = FormStartPosition.Manual;
         Location = new Point(settings.Current.OverlayX, settings.Current.OverlayY);
         _scale = Math.Clamp(settings.Current.OverlayScale, MinScale, MaxScale);
         _theme = OverlayThemeDefinition.Resolve(settings.Current.OverlayTheme);
@@ -73,81 +50,11 @@ public sealed partial class PetOverlayForm : Form
         ApplySize();
         BackColor = PanelColor;
         LayeredOverlayPresenter.Configure(this, !_theme.IsLegacy, .94);
-        DoubleBuffered = true;
-        _lockButton = new OverlayLockButton(this, LockBounds);
-        _lockButton.SetTheme(_theme);
-        _lockButton.Toggled += ToggleManualInteraction;
-        _lockButton.SetVisibleInRecordings(_settings.Current.OverlaysInRecordings);
         _progress.PetLeveled += OnPetLeveled;
         _animationTimer.Tick += AnimateLevelUp;
         _timer.Tick += (_, _) => RefreshLayout();
         _timer.Start();
         RefreshLayout();
-    }
-
-    public bool Locked => _locked;
-
-    /// <summary>Temporarily hides this panel without changing the user's overlay preference.</summary>
-    public void SetSuppressed(bool suppressed)
-    {
-        _suppressRequested = suppressed;
-        ApplySuppression();
-    }
-
-    private void ApplySuppression()
-    {
-        var suppressed = Suppressed;
-        if (_suppressed == suppressed) return;
-        _suppressed = suppressed;
-        if (suppressed)
-        {
-            FinishDrag();
-            if (Capture) Capture = false;
-            SetInteractionEnabled(false);
-            if (!PresentationHidden) ClearLevelUp();
-            Hide();
-            return;
-        }
-        RefreshLayout();
-        if (_settings.Current.OverlayEnabled) Show();
-        else Hide();
-    }
-
-    /// <summary>Only hides presentation; live level-up deadlines and real progress keep running.</summary>
-    public void SetPlacementHidden(bool hidden)
-    {
-        if (_placementHidden == hidden) return;
-        _placementHidden = hidden;
-        ApplyPresentationVisibility();
-    }
-
-    /// <summary>Temporarily hides presentation while retaining live content deadlines and user preferences.</summary>
-    public void SetForegroundSuppressed(bool suppressed)
-    {
-        if (_foregroundSuppressed == suppressed) return;
-        _foregroundSuppressed = suppressed;
-        ApplyPresentationVisibility();
-    }
-
-    private void ApplyPresentationVisibility()
-    {
-        if (PresentationHidden)
-        {
-            _dragStart = null;
-            _resizing = Corner.None;
-            _manualInteraction = false;
-            SetInteractionEnabled(false);
-            if (IsHandleCreated) Capture = false;
-            Hide();
-            _lockButton.Hide();
-        }
-        else
-        {
-            _manualInteraction = false;
-            SetInteractionEnabled(false);
-            RefreshLayout();
-        }
-        _blockAltUntilRelease = true;
     }
 
     protected override void SetVisibleCore(bool value)
@@ -156,7 +63,7 @@ public sealed partial class PetOverlayForm : Form
         {
             // Hide may be called before the first visible frame, so OnVisibleChanged need not run.
             // Empty-content auto-hide deliberately calls base below and keeps accepting new events.
-            if (!PresentationHidden && _settings is not null && _levelUps is not null && _animationTimer is not null && !Disposing && !IsDisposed) ClearLevelUp();
+            if (!HiddenByHost && _settings is not null && _levelUps is not null && _animationTimer is not null && !Disposing && !IsDisposed) ClearLevelUp();
             base.SetVisibleCore(false);
             return;
         }
@@ -166,8 +73,8 @@ public sealed partial class PetOverlayForm : Form
         var enabled = _settings?.Current.OverlayEnabled == true;
         var content = HasActiveNotification(_focusRows, _lootRows, _levelUpRow);
         var previous = _hidingEmptyContent;
-        _hidingEmptyContent = enabled && !_suppressed && !PresentationHidden && !content;
-        try { base.SetVisibleCore(enabled && !_suppressed && !PresentationHidden && content); }
+        _hidingEmptyContent = enabled && !Hidden && !content;
+        try { base.SetVisibleCore(enabled && !Hidden && content); }
         finally { _hidingEmptyContent = previous; }
     }
 
@@ -175,55 +82,17 @@ public sealed partial class PetOverlayForm : Form
     internal static bool HasActiveNotification(IReadOnlyList<LootRow> focus, IReadOnlyList<LootRow> drops, LevelUpRow? levelUp) =>
         levelUp is not null || focus.Any(row => row.Quantity > 0) || drops.Any(row => row.Quantity > 0);
 
-    protected override bool ShowWithoutActivation => true;
-
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var cp = base.CreateParams;
-            cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOPMOST;
-            if (_locked) cp.ExStyle |= NativeMethods.WS_EX_TRANSPARENT;
-            else cp.ExStyle &= ~NativeMethods.WS_EX_TRANSPARENT;
-            return cp;
-        }
-    }
-
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        NativeMethods.SetCaptureVisibility(Handle, _settings.Current.OverlaysInRecordings);
-        ApplyLockState();
         RenderPanel();
-        _settings.Changed += ApplyCaptureVisibility;
-    }
-
-    private void ApplyCaptureVisibility()
-    {
-        if (IsHandleCreated && !IsDisposed)
-            BeginInvoke(() => { NativeMethods.SetCaptureVisibility(Handle, _settings.Current.OverlaysInRecordings); _lockButton.SetVisibleInRecordings(_settings.Current.OverlaysInRecordings); RenderPanel(); });
+        _settings.Changed += SettingsChanged;
     }
 
     protected override void OnHandleDestroyed(EventArgs e)
     {
-        _settings.Changed -= ApplyCaptureVisibility;
+        _settings.Changed -= SettingsChanged;
         base.OnHandleDestroyed(e);
-    }
-
-    internal bool ManualInteractionEnabled => _manualInteraction;
-
-    internal void ToggleManualInteraction() => SetManualInteraction(_locked);
-
-    // A hotkey can itself contain Alt: toggle the persistent choice, not its temporary Alt unlock.
-    internal void ToggleManualInteractionFromHotkey() => SetManualInteraction(!_manualInteraction);
-
-    private void SetManualInteraction(bool enabled)
-    {
-        // An explicit lock wins over an already active Alt signal until its next release.
-        _manualInteraction = enabled && !PresentationHidden;
-        var alt = _altInteractionRequested || OverlayInteraction.IsAltHeld;
-        _blockAltUntilRelease = !enabled && alt;
-        SetInteractionEnabled(alt);
     }
 
     protected override void OnVisibleChanged(EventArgs e)
@@ -236,43 +105,7 @@ public sealed partial class PetOverlayForm : Form
         }
         // Hiding an empty panel must keep accepting later live upgrades. A worker may enqueue one
         // between this UI snapshot and Hide; explicit Hide/suppression still clear it as before.
-        if (!_hidingEmptyContent && !PresentationHidden) ClearLevelUp();
-        _manualInteraction = false;
-        _lockButton?.SetLocked(true);
-        SetInteractionEnabled(false);
-    }
-
-    private bool InteractionAllowed => !_suppressed && !PresentationHidden && (_manualInteraction || (!_blockAltUntilRelease && OverlayInteraction.IsAltHeld));
-
-    /// <summary>Alt temporarily enables mouse input. Releasing it ends a drag or resize and restores click-through.</summary>
-    public void SetInteractionEnabled(bool enabled)
-    {
-        _altInteractionRequested = enabled;
-        if (!enabled) _blockAltUntilRelease = false;
-        enabled = (_manualInteraction || (enabled && !_blockAltUntilRelease)) && !_suppressed && !PresentationHidden;
-        if (_lockButton is { } button && button.Locked != !enabled) button.SetLocked(!enabled);
-        if (_locked == !enabled) return;
-        _locked = !enabled;
-        if (_locked) FinishDrag();
-        ApplyLockState();
-        Cursor = _locked ? Cursors.Default : Cursors.SizeAll;
-        RenderPanel();
-    }
-
-    private void ApplyLockState()
-    {
-        if (!IsHandleCreated) return;
-        NativeMethods.SetClickThrough(Handle, _locked);
-    }
-
-    protected override void WndProc(ref Message message)
-    {
-        if (message.Msg == NativeMethods.WM_MOUSEACTIVATE)
-        {
-            message.Result = NativeMethods.MA_NOACTIVATE;
-            return;
-        }
-        base.WndProc(ref message);
+        if (!_hidingEmptyContent && !HiddenByHost) ClearLevelUp();
     }
 
     private int LogicalWidth => BaseWidth;
@@ -280,7 +113,7 @@ public sealed partial class PetOverlayForm : Form
     /// <summary>Window size from the layout size (360 × content height) and the scale.</summary>
     private void ApplySize()
     {
-        var size = new Size((int)Math.Round(LogicalWidth * _scale), (int)Math.Round(_logicalHeight * _scale));
+        var size = MeasureWindow();
         if (Size != size)
             Size = size;
         UpdateWindowShape();
@@ -307,115 +140,12 @@ public sealed partial class PetOverlayForm : Form
         ApplySize();
     }
 
-    private Corner CornerAt(Point p)
+    internal void RefreshLayout()
     {
-        var corner = Corner.None;
-        if (p.X < CornerGrip) corner |= Corner.Left;
-        else if (p.X >= Width - CornerGrip) corner |= Corner.Right;
-        if (p.Y < CornerGrip) corner |= Corner.Top;
-        else if (p.Y >= Height - CornerGrip) corner |= Corner.Bottom;
-        // Only the four corners resize; edges and the inside move the overlay.
-        return (corner & (Corner.Left | Corner.Right)) != 0 && (corner & (Corner.Top | Corner.Bottom)) != 0 ? corner : Corner.None;
-    }
-
-    private static Cursor CursorFor(Corner corner) => corner switch
-    {
-        Corner.Left | Corner.Top or Corner.Right | Corner.Bottom => Cursors.SizeNWSE,
-        Corner.Right | Corner.Top or Corner.Left | Corner.Bottom => Cursors.SizeNESW,
-        _ => Cursors.SizeAll,
-    };
-
-    protected override void OnMouseDown(MouseEventArgs e)
-    {
-        if (!InteractionAllowed) { SetInteractionEnabled(OverlayInteraction.IsAltHeld); return; }
-        if (_locked || e.Button != MouseButtons.Left)
-            return;
-        _resizing = CornerAt(e.Location);
-        if (_resizing == Corner.None)
-            _dragStart = e.Location;
-        else
-        {
-            _resizeFrom = Cursor.Position;
-            _resizeBounds = Bounds;
-            _resizeScale = _scale;
-        }
-        Capture = true;
-    }
-
-    protected override void OnMouseMove(MouseEventArgs e)
-    {
-        if (!InteractionAllowed) { SetInteractionEnabled(OverlayInteraction.IsAltHeld); return; }
-        if (_resizing != Corner.None)
-        {
-            ResizeTo(Cursor.Position);
-            return;
-        }
-        if (_dragStart is { } start)
-        {
-            Location = new Point(Location.X + e.X - start.X, Location.Y + e.Y - start.Y);
-            return;
-        }
-        if (!_locked)
-            Cursor = CursorFor(CornerAt(e.Location));
-    }
-
-    /// <summary>Scales with the corner under the mouse; the opposite corner stays where it was.</summary>
-    private void ResizeTo(Point mouse)
-    {
-        var dx = mouse.X - _resizeFrom.X;
-        var dy = mouse.Y - _resizeFrom.Y;
-        if (_resizing.HasFlag(Corner.Left)) dx = -dx;
-        if (_resizing.HasFlag(Corner.Top)) dy = -dy;
-        // The larger pull wins, so a diagonal or a straight drag both work.
-        var byWidth = (_resizeBounds.Width + dx) / (double)_resizeBounds.Width;
-        var byHeight = (_resizeBounds.Height + dy) / (double)_resizeBounds.Height;
-        var factor = Math.Abs(byWidth - 1) >= Math.Abs(byHeight - 1) ? byWidth : byHeight;
-        _scale = Math.Clamp(_resizeScale * factor, MinScale, MaxScale);
-        var width = (int)Math.Round(LogicalWidth * _scale);
-        var height = (int)Math.Round(_logicalHeight * _scale);
-        var x = _resizing.HasFlag(Corner.Left) ? _resizeBounds.Right - width : _resizeBounds.X;
-        var y = _resizing.HasFlag(Corner.Top) ? _resizeBounds.Bottom - height : _resizeBounds.Y;
-        Bounds = new Rectangle(x, y, width, height);
-        UpdateWindowShape();
-        RenderPanel();
-    }
-
-    protected override void OnMouseUp(MouseEventArgs e)
-    {
-        base.OnMouseUp(e);
-        if (!InteractionAllowed) { SetInteractionEnabled(OverlayInteraction.IsAltHeld); return; }
-        FinishDrag();
-    }
-
-    protected override void OnMouseCaptureChanged(EventArgs e)
-    {
-        base.OnMouseCaptureChanged(e);
-        if (!Capture) FinishDrag();
-    }
-
-    private void FinishDrag()
-    {
-        if (_dragStart is null && _resizing == Corner.None)
-            return;
-        _dragStart = null;
-        _resizing = Corner.None;
-        Capture = false;
-        _settings.Update(s =>
-        {
-            s.OverlayX = Location.X;
-            s.OverlayY = Location.Y;
-            s.OverlayScale = Math.Round(_scale, 3);
-        });
-        if (_theme.Id != OverlayThemeDefinition.Resolve(_settings.Current.OverlayTheme).Id) RefreshLayout();
-    }
-
-    private void RefreshLayout()
-    {
-        ApplySuppression();
-        if (_suppressed) return;
+        if (Suppressed) return;
         _levelUps.SetEnabled(_settings.Current.OverlayEnabled);
         ApplyTheme();
-        if (_dragStart is null && _resizing == Corner.None)
+        if (!GestureActive)
         {
             // Place mode writes the same persisted physical layout fields as native gestures.
             var scale = Math.Clamp(_settings.Current.OverlayScale, MinScale, MaxScale);
@@ -448,7 +178,7 @@ public sealed partial class PetOverlayForm : Form
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
         g.ScaleTransform((float)_scale, (float)_scale); // laid out at 360 px, everything scales along
-        PaintLootPanel(g, _focusRows, _lootRows, _tracker.Running, _locked, _levelUpRow, _theme);
+        PaintLootPanel(g, _focusRows, _lootRows, _tracker.Running, Locked, _levelUpRow, _theme);
     }
 
     /// <summary>
@@ -751,12 +481,27 @@ public sealed partial class PetOverlayForm : Form
             ClearLevelUp(updateSize: false);
             _animationTimer.Tick -= AnimateLevelUp;
             _animationTimer.Dispose();
-            _lockButton.Toggled -= ToggleManualInteraction;
-            _lockButton.Dispose();
             _timer.Stop();
             _timer.Dispose();
             foreach (var image in _icons.Values) image?.Dispose();
         }
         base.Dispose(disposing);
+    }
+
+    private protected override Size MeasureWindow() => new((int)Math.Round(LogicalWidth * _scale), (int)Math.Round(_logicalHeight * _scale));
+    private protected override double NormalizeScale(double scale) => Math.Clamp(scale, MinScale, MaxScale);
+    private protected override void SavePlacement(AppSettings settings, Point location, double scale) =>
+        (settings.OverlayX, settings.OverlayY, settings.OverlayScale) = (location.X, location.Y, scale);
+    private protected override void RedrawOverlay() => RenderPanel();
+    private protected override void OnScaled() { UpdateWindowShape(); RenderPanel(); }
+    internal override void RefreshOverlay()
+    {
+        RefreshLayout();
+        if (!Hidden && _settings.Current.OverlayEnabled) Show();
+    }
+
+    private void SettingsChanged()
+    {
+        if (IsHandleCreated && !IsDisposed) BeginInvoke(() => { ApplyRecordingVisibility(); RenderPanel(); });
     }
 }

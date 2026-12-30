@@ -12,7 +12,7 @@ namespace Soulcrest.App.Overlay;
 
 /// <summary>Passive, always click-through soul counters integrated into the merchant card feet.</summary>
 // User request 2026-10-20: this shop-native style is fixed and deliberately independent of overlay themes.
-public sealed class MerchantOverlayForm : Form
+public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
 {
     private readonly MerchantService _merchant;
     private readonly SettingsService _settings;
@@ -42,10 +42,6 @@ public sealed class MerchantOverlayForm : Form
         _merchant = merchant;
         _settings = settings;
         _capture = capture;
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        TopMost = true;
-        StartPosition = FormStartPosition.Manual;
         _visibility.Tick += (_, _) => CheckVisibility();
     }
 
@@ -80,17 +76,6 @@ public sealed class MerchantOverlayForm : Form
         showMode == "always" ? gameBounds() : foregroundBounds();
 
     protected override void SetVisibleCore(bool value) => base.SetVisibleCore(value && !PresentationHidden);
-    protected override bool ShowWithoutActivation => true;
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var cp = base.CreateParams;
-            cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TRANSPARENT |
-                NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_TOPMOST;
-            return cp;
-        }
-    }
 
     public void Start()
     {

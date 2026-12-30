@@ -1,9 +1,7 @@
 using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -49,21 +47,23 @@ public sealed class LootDropAlertSettingsTests
     public async Task Mp3MuteAndNoticeChoicesPersistOnlyForTheSelectedTier(LootItemRarity tier)
     {
         await using var fixture = new LootAlertUiFixture();
+        Assert.True(fixture.Alerts.AddSoundFile(fixture.SoundFile));
         await fixture.RenderSettings();
+        var card = LootAlertUiFixture.Card(tier);
         var others = DropRarityAlertSettings.SupportedRarities.Where(other => other != tier)
             .ToDictionary(other => other, fixture.Settings.GetLootDropRarityAlert);
 
-        await fixture.InvokeSettings("ChangeSound", tier, new AlertSoundPicker.Selection("custom", fixture.SoundFile));
+        await fixture.View.Click($"{card} [data-sound='custom']");
         var saved = new SettingsService();
         Assert.Equal("custom", saved.GetLootDropRarityAlert(tier).Sound);
         Assert.Equal(fixture.SoundFile, saved.GetLootDropRarityAlert(tier).SoundFile);
         Assert.True(saved.GetLootDropRarityAlert(tier).SoundEnabled);
-        await fixture.InvokeSettings("ChangeSound", tier, new AlertSoundPicker.Selection("custom", fixture.SoundFile, false));
+        await fixture.View.Click($"{card} [data-sound='off']");
         saved = new SettingsService();
         Assert.False(saved.GetLootDropRarityAlert(tier).SoundEnabled);
         Assert.True(saved.GetLootDropRarityAlert(tier).Enabled);
         Assert.Equal(fixture.SoundFile, saved.GetLootDropRarityAlert(tier).SoundFile);
-        await fixture.InvokeSettings("ChangeEnabled", tier, new ChangeEventArgs { Value = false });
+        await fixture.View.Change(LootAlertUiFixture.EnabledBox(tier), false);
         saved = new SettingsService();
         Assert.False(saved.GetLootDropRarityAlert(tier).Enabled);
         foreach (var (other, expected) in others) Assert.Equal(expected, saved.GetLootDropRarityAlert(other));
@@ -86,7 +86,7 @@ public sealed class LootDropAlertSettingsTests
         Directory.CreateDirectory(AppPaths.SettingsFile);
         try
         {
-            var html = await fixture.InvokeSettings("ChangeEnabled", LootItemRarity.Unique, new ChangeEventArgs { Value = false });
+            var html = await fixture.View.Change(LootAlertUiFixture.EnabledBox(LootItemRarity.Unique), false);
             Assert.Contains("role=\"alert\"", html);
             Assert.Contains("could not be saved", html, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(before, JsonSerializer.Serialize(fixture.Settings.Current));
@@ -102,9 +102,12 @@ public sealed class LootDropAlertSettingsTests
         var before = JsonSerializer.Serialize(fixture.Settings.Current);
         var html = await fixture.RenderSettings(disabled: true);
         Assert.Contains("disabled", html);
-        await fixture.InvokeSettings("ChangeSound", LootItemRarity.Epic, new AlertSoundPicker.Selection("custom", fixture.SoundFile));
-        await fixture.InvokeSettings("ChangeEnabled", LootItemRarity.Unique, new ChangeEventArgs { Value = false });
-        Assert.False(await fixture.PreviewTier(LootItemRarity.Unique));
+        foreach (var tier in DropRarityAlertSettings.SupportedRarities)
+        {
+            Assert.True(await fixture.View.IsDisabled(LootAlertUiFixture.EnabledBox(tier)));
+            foreach (var button in new[] { "[data-sound='off']", "[data-sound='standard']", ".event-reminder-custom", ".alert-sound-test button" })
+                Assert.True(await fixture.View.IsDisabled(LootAlertUiFixture.Card(tier) + " " + button));
+        }
         Assert.Equal(before, JsonSerializer.Serialize(fixture.Settings.Current));
         Assert.Equal(0, fixture.SharedAudioCalls);
         Assert.Equal(0, fixture.DropAudioCalls);
@@ -117,7 +120,7 @@ public sealed class LootDropAlertSettingsTests
         fixture.Settings.SetLootDropRarityAlert(LootItemRarity.Mythic, new(Sound: "custom", SoundFile: fixture.SoundFile));
         await fixture.RenderSettings();
         var before = JsonSerializer.Serialize(fixture.Settings.Current);
-        Assert.True(await fixture.PreviewTier(LootItemRarity.Mythic));
+        await fixture.View.Click(LootAlertUiFixture.Card(LootItemRarity.Mythic) + " .alert-sound-test button");
         Assert.Equal(fixture.SoundFile, fixture.LastDropAudioFile);
         Assert.Equal(1, fixture.DropAudioCalls);
         Assert.Equal(0, fixture.SharedAudioCalls);
@@ -132,11 +135,9 @@ internal sealed class LootAlertUiFixture : IAsyncDisposable
     private readonly byte[]? _settingsBackup = File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null;
     private readonly string _previousLanguage = UiText.Language;
     private readonly ServiceProvider _provider;
-    private readonly HtmlRenderer _renderer;
+    private readonly ViewRenderer _renderer;
     private readonly AlertSoundPlayer _sounds;
-    private HtmlRootComponent _root;
-    private CapturedLootDropAlertSettings? _settingsView;
-    private CapturedDropSoundPicker? _picker;
+    public RenderedView View { get; private set; } = null!;
     public SettingsService Settings { get; }
     public AlertsService Alerts { get; }
     public RareDropAlertService DropAlerts { get; }
@@ -164,64 +165,24 @@ internal sealed class LootAlertUiFixture : IAsyncDisposable
         services.AddLogging(); services.AddSingleton(Settings); services.AddSingleton(Alerts);
         services.AddSingleton(_sounds); services.AddSingleton(DropAlerts);
         _provider = services.BuildServiceProvider();
-        _renderer = new HtmlRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
+        _renderer = new ViewRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
     }
 
-    public async Task<string> RenderSettings(bool disabled = false)
-    {
-        _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<CapturedLootDropAlertSettings>(
-            ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(CapturedLootDropAlertSettings.Captured)] = (Action<CapturedLootDropAlertSettings>)(component => _settingsView = component),
-                [nameof(LootDropAlertSettings.Disabled)] = disabled
-            })));
-        return await Markup();
-    }
-
-    public async Task<string> InvokeSettings(string method, params object[] arguments)
-    {
-        await _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            var result = typeof(LootDropAlertSettings).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_settingsView, arguments);
-            if (result is Task task) await task;
-            await _settingsView!.RefreshNow();
-        });
-        return await Markup();
-    }
-
-    public Task<bool> PreviewTier(LootItemRarity tier) => _renderer.Dispatcher.InvokeAsync(() =>
-        (Task<bool>)typeof(LootDropAlertSettings).GetMethod("Preview", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_settingsView, [tier])!);
+    public async Task<string> RenderSettings(bool disabled = false) =>
+        await (View = await _renderer.RenderAsync<LootDropAlertSettings>((nameof(LootDropAlertSettings.Disabled), disabled))).Html();
+    public static string Card(LootItemRarity tier) => $"[data-rarity-alert='{tier.ToString().ToLowerInvariant()}']";
+    public static string EnabledBox(LootItemRarity tier) => $"#loot-rarity-{tier.ToString().ToLowerInvariant()}-enabled";
 
     public async Task<string> RenderPicker(Action<AlertSoundPicker.Selection> changed, Func<Task<bool>>? preview = null,
-        Func<string?>? status = null, bool disabled = false)
-    {
-        _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<CapturedDropSoundPicker>(
-            ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(CapturedDropSoundPicker.Captured)] = (Action<CapturedDropSoundPicker>)(component => _picker = component),
-                [nameof(AlertSoundPicker.Changed)] = EventCallback.Factory.Create<AlertSoundPicker.Selection>(this, changed),
-                [nameof(AlertSoundPicker.PreviewSound)] = preview,
-                [nameof(AlertSoundPicker.PreviewStatus)] = status,
-                [nameof(AlertSoundPicker.Disabled)] = disabled
-            })));
-        return await Markup();
-    }
+        Func<string?>? status = null, bool disabled = false) =>
+        await (View = await _renderer.RenderAsync<AlertSoundPicker>(
+            (nameof(AlertSoundPicker.Changed), EventCallback.Factory.Create<AlertSoundPicker.Selection>(this, changed)),
+            (nameof(AlertSoundPicker.PreviewSound), preview), (nameof(AlertSoundPicker.PreviewStatus), status),
+            (nameof(AlertSoundPicker.Disabled), disabled))).Html();
 
-    public async Task<string> InvokePicker(string method, params object[] arguments)
-    {
-        await _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            var result = typeof(AlertSoundPicker).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_picker, arguments);
-            if (result is Task task) await task;
-            await _picker!.RefreshNow();
-        });
-        return await Markup();
-    }
-
-    private async Task<string> Markup() => WebUtility.HtmlDecode(await _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString));
     public async ValueTask DisposeAsync()
     {
-        await _renderer.DisposeAsync(); await _provider.DisposeAsync();
+        await _renderer.CloseAsync(); await _provider.DisposeAsync();
         DropAlerts.Dispose(); Alerts.Dispose(); _sounds.Dispose();
         if (_settingsBackup is null) File.Delete(AppPaths.SettingsFile); else File.WriteAllBytes(AppPaths.SettingsFile, _settingsBackup);
         UiText.Language = _previousLanguage;
@@ -243,16 +204,3 @@ internal sealed class LootAlertUiFixture : IAsyncDisposable
     }
 }
 
-public sealed class CapturedLootDropAlertSettings : LootDropAlertSettings
-{
-    [Parameter] public Action<CapturedLootDropAlertSettings>? Captured { get; set; }
-    protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    public Task RefreshNow() => InvokeAsync(StateHasChanged);
-}
-
-public sealed class CapturedDropSoundPicker : AlertSoundPicker
-{
-    [Parameter] public Action<CapturedDropSoundPicker>? Captured { get; set; }
-    protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    public Task RefreshNow() => InvokeAsync(StateHasChanged);
-}

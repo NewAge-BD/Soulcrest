@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components.Web;
@@ -64,9 +63,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
             var disposed = false;
             try
             {
-                var subscribers = LootSubscribers(f.Service);
                 var root = await renderer.Dispatcher.InvokeAsync(async () => await renderer.RenderComponentAsync<LootRecordingObservationData>());
-                Assert.Equal(subscribers + 1, LootSubscribers(f.Service));
                 using var healthy = LootObservation(await renderer.Dispatcher.InvokeAsync(root.ToHtmlString));
                 Assert.Equal(JsonValueKind.Null, healthy.RootElement.GetProperty("fault").ValueKind);
                 f.FailAppend = true; f.Source.Harvest(1, new NetworkGatheringItem(610620013, 1)); await f.Ready();
@@ -85,7 +82,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
                 foreach (var value in new[] { f.Root, "Synthetic character", "Synthetic append failure", "ProfileId", "SessionId", "Message", "Path" })
                     Assert.DoesNotContain(value, html);
                 await renderer.DisposeAsync(); disposed = true;
-                Assert.Equal(subscribers, LootSubscribers(f.Service));
+                Assert.True(await ViewRenderer.ReleasesAsync<LootRecordingObservationData>(provider));
             }
             finally { if (!disposed) await renderer.DisposeAsync(); }
         }
@@ -113,8 +110,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         }
     }
 
-    private static int LootSubscribers(UnifiedLootTrackerService service) =>
-        (typeof(UnifiedLootTrackerService).GetField("Changed", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(service) as Action)?.GetInvocationList().Length ?? 0;
     private static JsonDocument LootObservation(string html)
     {
         var match = Regex.Match(html, "<script[^>]*data-loot-recording-observation[^>]*>([\\s\\S]*?)</script>");

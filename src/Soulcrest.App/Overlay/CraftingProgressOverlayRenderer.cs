@@ -63,8 +63,7 @@ internal static class CraftingProgressOverlayRenderer
         var area = new RectangleF(7, HeaderHeight + 3, 346, GoalHeight - 5);
         if (snapshot.IsComplete)
             LootRarityVisuals.PaintBackground(graphics, area, ProgressGold, snapshot.CompletionAgeSeconds,
-                animated && snapshot.IsCompletionVisible && snapshot.CompletionAgeSeconds < 1, .42, .6, true,
-                4, 2);
+                animated && snapshot.IsCompletionVisible && snapshot.CompletionAgeSeconds < 1, .42, .6, 4, 2);
         var icon = new RectangleF(12, HeaderHeight + 12, 40, 40);
         if (!icons.Draw(graphics, Asset(snapshot.TargetIcon), icon)) theme.Diamond(graphics, new(32, HeaderHeight + 32), 7, theme.Secondary);
         using var name = theme.Body(12.5f, FontStyle.Bold);
@@ -91,7 +90,7 @@ internal static class CraftingProgressOverlayRenderer
         var bounds = new RectangleF(7, y + 1, 346, RowHeight - 3);
         if (row.IsComplete)
             LootRarityVisuals.PaintBackground(graphics, bounds, ProgressGold, row.EventAgeSeconds,
-                animated && row.EventAgeSeconds < 1, .32, .7, true, 4, 2);
+                animated && row.EventAgeSeconds < 1, .32, .7, 4, 2);
         else if (row.EventAgeSeconds < .8)
         {
             using var highlight = new SolidBrush(Color.FromArgb(38, ProgressGold));

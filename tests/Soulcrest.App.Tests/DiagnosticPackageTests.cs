@@ -250,8 +250,7 @@ public sealed class DiagnosticPackageTests
             _map = new MapTrackingService(settings, progress, Capture);
             Network = new NetworkLootService(progress);
             if (syntheticRecorder)
-                typeof(NetworkLootService).GetField("_diagnosticRecorder", BindingFlags.Instance | BindingFlags.NonPublic)!
-                    .SetValue(Network, new NetworkDiagnosticRecorder(begin => begin(), Path.Combine(Directory, "captures")));
+                Network.Capture._diagnosticRecorder = new NetworkDiagnosticRecorder(begin => begin(), Path.Combine(Directory, "captures"));
             Diagnostics = new(settings, Capture, _loot, _map, Network, [contributor], runTimer: false, contributorTimeout: timeout);
         }
 

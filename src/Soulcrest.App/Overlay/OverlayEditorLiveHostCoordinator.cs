@@ -24,8 +24,8 @@ public sealed class OverlayEditorLiveHostCoordinator : IDisposable
     private CancellationTokenSource? _renderCancellation;
     private IDisposable? _lease;
     private bool? _leasedMarket;
-    private bool _started, _paused, _disposed, _rendering, _requested, _acquiringLease;
-    private long _epoch;
+    internal bool _started, _paused, _disposed, _rendering, _requested, _acquiringLease;
+    internal long _epoch;
     private long _appliedEpoch;
 
     private sealed class Slot(IOverlayEditorLiveSurface window, IOverlayEditorLiveRenderSession session, OverlaySettings settings)
@@ -155,7 +155,7 @@ public sealed class OverlayEditorLiveHostCoordinator : IDisposable
         Invalidate();
     }
 
-    private void Tick(object? sender, EventArgs e)
+    internal void Tick(object? sender, EventArgs e)
     {
         if (_disposed || !_started || _paused) return;
         var monitors = _monitors();

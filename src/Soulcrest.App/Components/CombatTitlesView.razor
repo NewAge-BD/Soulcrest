@@ -2,8 +2,8 @@
 @using Soulcrest.App.Services
 @using Soulcrest.Core.Network
 @using Soulcrest.Core.Combat
-@using static Soulcrest.App.Components.CombatSourceCategoryPresentation
-@using static Soulcrest.App.Components.CombatTitlesPresentation
+@using static Soulcrest.App.Combat.CombatSourceCategoryPresentation
+@using static Soulcrest.App.Combat.CombatTitlesPresentation
 
 <section class="ct-view" data-combat-titles data-source-observation="titles" data-title-category="@_category" data-title-origin="@_origin" data-title-estimate-status="@(EstimatedRoster is null ? "Unavailable" : "Estimated")" data-title-ownership-source="@OwnershipSource" data-saved-title-observed-at="@(UsingSavedOwnership ? SavedOwnership!.ObservedAt.ToString("O") : null)" data-source-observed-at="@(!UsingSavedOwnership && OwnershipCurrent ? Snapshot.TitleOwnership.ObservedAt?.ToString("O") : null)" data-title-slots-observed-at="@(SlotsCurrent ? Snapshot.Titles.ObservedAt?.ToString("O") : null)">
     <header class="ct-collection-heading">

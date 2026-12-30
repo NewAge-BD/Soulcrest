@@ -1,5 +1,5 @@
 @using Soulcrest.App.Services
-@using static Soulcrest.App.Components.CombatTitlesPresentation
+@using static Soulcrest.App.Combat.CombatTitlesPresentation
 
 <article class="ct-title-card ct-detail-card @GradeClass(Definition?.Grade)" data-title-detail-id="@TitleId" data-title-grade="@Definition?.Grade">
     <button type="button" class="ct-favorite @(Favorite ? "selected" : "")" data-title-detail-favorite-id="@TitleId" aria-pressed="@(Favorite ? "true" : "false")" disabled="@(!CanFavorite)" title="@FavoriteLabel" aria-label="@FavoriteLabel" @onclick="@(() => ToggleFavorite.InvokeAsync(TitleId))" @onclick:stopPropagation="true"><span aria-hidden="true">@(Favorite ? "★" : "☆")</span></button>

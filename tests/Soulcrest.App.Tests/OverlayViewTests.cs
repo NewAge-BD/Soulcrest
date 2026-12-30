@@ -1,11 +1,9 @@
 using System.Drawing;
 using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -88,7 +86,7 @@ public sealed class OverlayViewTests
         html = await fixture.Show("boss");
         Assert.Contains("src=\"overlay-samples/boss-spawns.png\"", html);
         Assert.DoesNotContain(historicalCaption, html);
-        await fixture.FailImage();
+        await fixture.View.FailToLoad("img");
         html = await fixture.Html();
         Assert.DoesNotContain("<img", html);
         Assert.DoesNotContain(historicalCaption, html);
@@ -101,7 +99,7 @@ public sealed class OverlayViewTests
         await using var fixture = new ScreenshotFixture("en");
         fixture.SetAvailable("map", true);
         Assert.Contains("src=\"overlay-samples/map-overlay.png\"", await fixture.Show("map"));
-        await fixture.FailImage();
+        await fixture.View.FailToLoad("img");
         var html = await fixture.Show("map");
         Assert.Contains("In-game example not available yet.", html);
         Assert.DoesNotContain("<img", html);
@@ -153,8 +151,6 @@ public sealed class OverlayViewTests
     {
         await using var fixture = new Fixture(language);
         fixture.Ui.ShowOverlay(retired);
-        fixture.Settings.Current.LootOverlayEnabled = true;
-        fixture.Settings.Current.AbyssRankOverlayEnabled = true;
         var before = JsonSerializer.Serialize(fixture.Settings.Current);
         var html = await fixture.Render();
         Assert.Contains("data-overlay-detail=\"loot\"", html);
@@ -207,7 +203,7 @@ public sealed class OverlayViewTests
         await fixture.Render();
         foreach (var overlay in OverlayRegistry.All.Where(item => item.CanPlace))
         {
-            var html = await fixture.Invoke("SelectOverlay", overlay.Id);
+            var html = await fixture.SelectOverlay(overlay.Id);
             foreach (var context in new[] { "worldmap", "menu", "instances", "missing-minimap" })
                 Assert.Contains($"id=\"overlay-context-{context}\"", html);
             Assert.Contains("id=\"overlay-scale\"", html);
@@ -215,15 +211,14 @@ public sealed class OverlayViewTests
             Assert.Contains("id=\"overlay-y\"", html);
             Assert.Equal(overlay.Id != "notifications", html.Contains("id=\"overlay-enabled\"", StringComparison.Ordinal));
             Assert.Equal(overlay.Id is "notifications" or "event-timeline", html.Contains("id=\"overlay-width\"", StringComparison.Ordinal));
-
         }
-        var boss = await fixture.Invoke("SelectOverlay", "boss");
+        var boss = await fixture.SelectOverlay("boss");
         Assert.Contains("id=\"boss-overlay-enabled\"", boss);
         Assert.Contains("id=\"boss-overlay-count\"", boss);
-        var timeline = await fixture.Invoke("SelectOverlay", "event-timeline");
+        var timeline = await fixture.SelectOverlay("event-timeline");
         Assert.Contains("id=\"event-timeline-hours\"", timeline);
         Assert.Contains("value=\"48\"", timeline);
-        var timers = await fixture.Invoke("SelectOverlay", "alerts");
+        var timers = await fixture.SelectOverlay("alerts");
         Assert.Contains("id=\"timer-overlay-settings\"", timers);
         Assert.Contains("id=\"timer-overlay-gap\"", timers);
         Assert.Contains("id=\"timer-overlay-seconds\"", timers);
@@ -254,13 +249,13 @@ public sealed class OverlayViewTests
         Assert.Contains(foreground, html);
         Assert.Contains(always, html);
         Assert.Matches("id=\"overlay-show-mode\"[^>]*value=\"foreground\"", html);
-        await fixture.Invoke("SetShowMode", new ChangeEventArgs { Value = "always" });
+        await fixture.View.Change("#overlay-show-mode", "always");
         Assert.Equal("always", fixture.Settings.Current.OverlayShowMode);
         Assert.Equal("always", new SettingsService().Current.OverlayShowMode);
         Assert.Equal(before, OtherSettings(fixture.Settings.Current));
-        await fixture.Invoke("SetShowMode", new ChangeEventArgs { Value = "invalid" });
+        await fixture.View.Change("#overlay-show-mode", "invalid");
         Assert.Equal("always", fixture.Settings.Current.OverlayShowMode);
-        await fixture.Invoke("SetShowMode", new ChangeEventArgs { Value = "foreground" });
+        await fixture.View.Change("#overlay-show-mode", "foreground");
         Assert.Equal("foreground", new SettingsService().Current.OverlayShowMode);
         Assert.Equal(before, OtherSettings(fixture.Settings.Current));
         Assert.Empty(fixture.Alerts.Items);
@@ -302,7 +297,7 @@ public sealed class OverlayViewTests
         var previews = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in expectedIds)
         {
-            html = await fixture.Invoke("SetTheme", new ChangeEventArgs { Value = id });
+            html = await fixture.View.Change("#overlay-theme", id);
             Assert.Equal(id, fixture.Settings.Current.OverlayTheme);
             Assert.Equal(id, new SettingsService().Current.OverlayTheme);
             Assert.Matches("id=\"overlay-theme\"[^>]*value=\"" + id + "\"", html);
@@ -310,9 +305,9 @@ public sealed class OverlayViewTests
             Assert.NotEmpty(PreviewImage(html));
             Assert.True(previews.Add(PreviewImage(html)), id + " must refresh the production preview");
         }
-        await fixture.Invoke("SetTheme", new ChangeEventArgs { Value = "unknown" });
+        await fixture.View.Change("#overlay-theme", "unknown");
         Assert.Equal("soulcrest-legacy", fixture.Settings.Current.OverlayTheme);
-        await fixture.Invoke("SetTheme", new ChangeEventArgs { Value = "aion2" });
+        await fixture.View.Change("#overlay-theme", "aion2");
         Assert.Equal(OverlayThemeDefinition.DefaultId, new SettingsService().Current.OverlayTheme);
         Assert.Equal(before, OtherSettings(fixture.Settings.Current));
         Assert.Empty(fixture.Alerts.Items);
@@ -327,13 +322,13 @@ public sealed class OverlayViewTests
         fixture.Settings.Current.BossOverlayEnabled = false;
         var alertsBefore = JsonSerializer.Serialize(fixture.Alerts.Items);
         await fixture.Render();
-        await fixture.Invoke("SetScale", new ChangeEventArgs { Value = "135" });
-        await fixture.Invoke("SetRule", "menu", true);
+        await fixture.View.Change("#overlay-scale", "135");
+        await fixture.View.Change("#overlay-context-menu", true);
         Assert.False(fixture.Settings.Current.OverlayEnabled);
-        await fixture.Invoke("SelectOverlay", "boss");
-        await fixture.Invoke("SetEnabled", new ChangeEventArgs { Value = false });
+        await fixture.SelectOverlay("boss");
+        await fixture.View.Change("#overlay-enabled", false);
         Assert.False(fixture.Settings.Current.BossOverlayEnabled);
-        await fixture.Invoke("SetRule", "instances", false);
+        await fixture.View.Change("#overlay-context-instances", false);
         var saved = new SettingsService().Current;
         Assert.Equal(1.35, saved.OverlayScale);
         Assert.True(OverlayVisibilityPolicy.Get(saved, "loot").Menu);
@@ -348,13 +343,13 @@ public sealed class OverlayViewTests
     {
         await using var fixture = new Fixture("en");
         await fixture.Render();
-        await fixture.Invoke("BringToMonitor");
+        await fixture.View.Click(".overlay-position-fields button", UiText.T("Auf Monitor holen"));
         Assert.Equal((-1240, 80), (fixture.Settings.Current.OverlayX, fixture.Settings.Current.OverlayY));
-        await fixture.Invoke("StartPlaceMode");
+        await fixture.View.Click("#overlay-place-start");
         Assert.True(fixture.Placement.Active);
         Assert.Equal("game", fixture.Placement.Monitor!.Id);
-        await fixture.Invoke("SetScale", new ChangeEventArgs { Value = "125" });
-        var html = await fixture.Invoke("StopPlaceMode");
+        await fixture.View.Change("#overlay-scale", "125");
+        var html = await fixture.View.Click("#overlay-place-stop");
         Assert.False(fixture.Placement.Active);
         Assert.Equal(1.25, new SettingsService().Current.OverlayScale);
         Assert.Contains("Start Place Mode", html);
@@ -374,17 +369,15 @@ public sealed class OverlayViewTests
         Assert.DoesNotContain("data-overlay-select=\"farm-loot\"", html);
         Assert.DoesNotContain("data-overlay-select=\"abyss-rank\"", html);
         Assert.DoesNotContain("class=\"page overlay-page\"", html);
-        html = await fixture.Invoke("SelectOverlay", "farm-loot");
-        Assert.Contains("data-overlay-detail=\"loot\"", html);
-        html = await fixture.Invoke("SelectOverlay", "map");
+        html = await fixture.SelectOverlay("map");
         Assert.Contains("data-overlay-detail=\"map\"", html);
         Assert.Contains("id=\"map-overlay-routes\"", html);
         Assert.DoesNotContain("id=\"overlay-scale\"", html);
-        await fixture.Invoke("StartPlaceMode");
+        await fixture.View.Click("#overlay-place-start");
         Assert.True(fixture.Placement.Active);
         Assert.Equal(families, fixture.Placement.Overlays.Select(overlay => overlay.Id));
         Assert.DoesNotContain(fixture.Placement.PlaceableOverlays, overlay => overlay.Id is "farm-loot" or "abyss-rank");
-        await fixture.Invoke("StopPlaceMode");
+        await fixture.View.Click("#overlay-place-stop");
         Assert.Equal(before, JsonSerializer.Serialize(fixture.Settings.Current));
         Assert.False(fixture.Placement.Active);
         Assert.Empty(fixture.Alerts.Items);
@@ -399,7 +392,7 @@ public sealed class OverlayViewTests
         var settingsBefore = JsonSerializer.Serialize(fixture.Settings.Current);
         var editorBefore = JsonSerializer.Serialize(fixture.EditorService.Overlays);
         await fixture.Render(staticOnly: true, embedded: true);
-        var html = await fixture.Invoke("SelectOverlay", "genus-insight");
+        var html = await fixture.SelectOverlay("genus-insight");
         Assert.Contains("data-overlay-detail=\"genus-insight\"", html);
         Assert.Contains("Genus Insight", html);
         Assert.Contains("data:image/png;base64,", html);
@@ -427,11 +420,11 @@ public sealed class OverlayViewTests
         var before = JsonSerializer.Serialize(fixture.Settings.Current);
         var html = await fixture.Render(staticOnly: staticOnly, embedded: staticOnly);
         Assert.DoesNotContain("data-achievement-overlay-options", html);
-        html = await fixture.Invoke("SelectOverlay", "achievements");
+        html = await fixture.SelectOverlay("achievements");
         Assert.Contains("data-achievement-overlay-options", html);
         Assert.Contains("id=\"achievement-overlay-display-seconds\"", html);
         Assert.Contains(UiText.T("Favoriten bleiben dauerhaft sichtbar."), html);
-        html = await fixture.Invoke("SelectOverlay", "boss");
+        html = await fixture.SelectOverlay("boss");
         Assert.DoesNotContain("data-achievement-overlay-options", html);
         Assert.Equal(before, JsonSerializer.Serialize(fixture.Settings.Current));
     }
@@ -442,29 +435,20 @@ public sealed class OverlayViewTests
         await using var fixture = new Fixture("en");
         var before = JsonSerializer.Serialize(fixture.Settings.Current);
         await fixture.RenderEditor();
-        var editor = fixture.Editor;
+        var editor = await fixture.Editor();
         var templateCount = fixture.EditorService.Templates.Count;
         var html = await fixture.NavigateOverlay("boss");
-        Assert.Same(editor, fixture.Editor);
+        Assert.Same(editor, await fixture.Editor());
         Assert.Equal("static", fixture.Ui.OverlayEditorSection);
         Assert.Contains("section=static\" aria-current=\"page\"", html);
         Assert.Contains("data-overlay-detail=\"boss\"", html);
         html = await fixture.NavigateOverlay("map");
-        Assert.Same(editor, fixture.Editor);
+        Assert.Same(editor, await fixture.Editor());
         Assert.Contains("data-overlay-detail=\"map\"", html);
-        html = await fixture.InvokeEditor("SelectSection", "templates");
+        html = await fixture.View.Click("[href='/?tab=overlay-editor&section=presets']");
         Assert.Equal("presets", fixture.Ui.OverlayEditorSection);
         Assert.Contains("section=presets\" aria-current=\"page\"", html);
         Assert.DoesNotContain("data-static-overlays", html);
-        foreach (var id in new[] { "farm-loot", "abyss-rank" })
-        {
-            html = await fixture.NavigateOverlay(id);
-            Assert.Same(editor, fixture.Editor);
-            Assert.Equal("overlay-editor", fixture.Ui.Tab);
-            Assert.Equal("templates", fixture.Ui.OverlayEditorSection);
-            Assert.Contains("section=presets\" aria-current=\"page\"", html);
-            Assert.DoesNotContain("data-static-overlays", html);
-        }
         Assert.Equal(templateCount, fixture.EditorService.Templates.Count);
         Assert.Equal(before, JsonSerializer.Serialize(fixture.Settings.Current));
         Assert.False(fixture.Placement.Active);
@@ -515,10 +499,11 @@ public sealed class OverlayViewTests
         private readonly Dictionary<string, byte[]?> _backups = [];
         private readonly byte[] _fixtureImage;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
+        private readonly ViewRenderer _renderer;
         private readonly SettingsService? _settings;
-        private HtmlRootComponent _html;
-        private CapturedStaticOverlaySample? _sample;
+        private RenderedView? _view;
+        public RenderedView View => _view!;
+        private readonly byte[]? _savedSettings = File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null;
 
         public ScreenshotFixture(string language, bool localeEvents = false)
         {
@@ -550,52 +535,24 @@ public sealed class OverlayViewTests
             if (available) File.WriteAllBytes(path, _fixtureImage); else File.Delete(path);
         }
         public void SetHistoricalBossAvailable() => File.WriteAllBytes(Path.Combine(_root, HistoricalBossSample), _fixtureImage);
-        public Task PublishLanguage(string language) => _renderer.Dispatcher.InvokeAsync(() =>
-        {
-            UiText.Language = language;
-            (typeof(SettingsService).GetField("Changed", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_settings) as Action)?.Invoke();
-        });
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_html.ToHtmlString()));
+        public Task PublishLanguage(string language) => View.Run(() => _settings!.Update(settings => settings.UiLanguage = language));
+        public Task<string> Html() => View.Html();
 
         public async Task<string> Show(string overlayId)
         {
-            await _renderer.Dispatcher.InvokeAsync(async () =>
-            {
-                var parameters = ParameterView.FromDictionary(new Dictionary<string, object?>
-                {
-                    [nameof(StaticOverlaySample.OverlayId)] = overlayId,
-                    [nameof(CapturedStaticOverlaySample.Captured)] = (Action<CapturedStaticOverlaySample>)(sample => _sample = sample),
-                });
-                if (_sample is null) _html = await _renderer.RenderComponentAsync<CapturedStaticOverlaySample>(parameters);
-                else await _sample.SetParametersAsync(parameters);
-            });
-            return WebUtility.HtmlDecode(await _renderer.Dispatcher.InvokeAsync(_html.ToHtmlString));
+            if (_view is { } view) return await view.Set((nameof(StaticOverlaySample.OverlayId), overlayId));
+            _view = await _renderer.RenderAsync<StaticOverlaySample>((nameof(StaticOverlaySample.OverlayId), overlayId));
+            return await _view.Html();
         }
-
-#pragma warning disable BL0006 // Invoke the actual image error callback emitted by the production component.
-        public Task FailImage() => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(StaticOverlaySample).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_sample, [tree]);
-            var frames = tree.GetFrames();
-            var callback = Enumerable.Range(0, frames.Count).Select(index => frames.Array[index])
-                .Single(frame => frame.FrameType == Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrameType.Attribute && frame.AttributeName == "onerror").AttributeValue;
-            if (callback is EventCallback<Microsoft.AspNetCore.Components.Web.ErrorEventArgs> error) await error.InvokeAsync(new());
-            else if (callback is EventCallback<EventArgs> generic) await generic.InvokeAsync(new());
-            else if (callback is EventCallback untyped) await untyped.InvokeAsync();
-            else if (callback is Action synchronous) synchronous();
-            else throw new InvalidOperationException("Unsupported image error callback.");
-            await _sample!.RefreshNow();
-        });
-#pragma warning restore BL0006
 
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await _provider.DisposeAsync();
             foreach (var (path, original) in _backups)
                 if (original is null) File.Delete(path); else File.WriteAllBytes(path, original);
             if (!_existed && !Directory.EnumerateFileSystemEntries(_root).Any()) Directory.Delete(_root);
+            if (_savedSettings is null) File.Delete(AppPaths.SettingsFile); else File.WriteAllBytes(AppPaths.SettingsFile, _savedSettings);
             UiText.Language = _language;
         }
     }
@@ -607,11 +564,9 @@ public sealed class OverlayViewTests
         private readonly string _previousLanguage = UiText.Language;
         private readonly string _language;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
-        private OverlayView? _view;
-        private StaticEditorNavigationHost? _editorHost;
-        public OriginalKitOverlayEditor Editor => _editorHost!.Editor;
+        private readonly ViewRenderer _renderer;
+        public RenderedView View { get; private set; } = null!;
+        public Task<OriginalKitOverlayEditor> Editor() => View.Component<OriginalKitOverlayEditor>();
         public IOverlayService EditorService => _provider.GetRequiredService<IOverlayService>();
         public SettingsService Settings => _provider.GetRequiredService<SettingsService>();
         public UiState Ui => _provider.GetRequiredService<UiState>();
@@ -643,52 +598,20 @@ public sealed class OverlayViewTests
             _provider = services.BuildServiceProvider();
             Settings.Current.UiLanguage = Settings.Current.NameLanguage = UiText.Language = language;
             Settings.Current.OverlayVisibility = new(StringComparer.Ordinal);
+            SettingsRules.Normalize(Settings.Current); // as after loading: every overlay has its rules
             _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
-        public async Task<string> Render(bool staticOnly = false, bool embedded = false)
-        {
-            _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<CapturedOverlayView>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(CapturedOverlayView.Captured)] = (Action<OverlayView>)(view => _view = view),
-                [nameof(OverlayView.StaticOnly)] = staticOnly,
-                [nameof(OverlayView.Embedded)] = embedded,
-            })));
-            return await Markup();
-        }
-        public async Task<string> RenderEditor()
-        {
-            _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<StaticEditorNavigationHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(StaticEditorNavigationHost.Captured)] = (Action<StaticEditorNavigationHost>)(host => _editorHost = host)
-            })));
-            return await Markup();
-        }
+        public async Task<string> Render(bool staticOnly = false, bool embedded = false) =>
+            await (View = await _renderer.RenderAsync<OverlayView>(
+                (nameof(OverlayView.StaticOnly), staticOnly), (nameof(OverlayView.Embedded), embedded))).Html();
+        public Task<string> SelectOverlay(string id) => View.Click($"[data-overlay-select='{id}']");
+        public async Task<string> RenderEditor() =>
+            await (View = await _renderer.RenderAsync<StaticEditorNavigationHost>()).Html();
         public async Task<string> NavigateOverlay(string id)
         {
             await _renderer.Dispatcher.InvokeAsync(() => Ui.ShowOverlay(id));
-            return await Markup();
+            return await View.Html();
         }
-        public async Task<string> InvokeEditor(string method, params object[] args)
-        {
-            await _renderer.Dispatcher.InvokeAsync(async () =>
-            {
-                var result = typeof(OriginalKitOverlayEditor).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Editor, args);
-                if (result is Task task) await task;
-                await _editorHost!.RefreshNow();
-            });
-            return await Markup();
-        }
-        public async Task<string> Invoke(string method, params object[] args)
-        {
-            await _renderer.Dispatcher.InvokeAsync(async () =>
-            {
-                var result = typeof(OverlayView).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_view, args);
-                if (result is Task task) await task;
-                await ((CapturedOverlayView)_view!).RefreshNow();
-            });
-            return await Markup();
-        }
-        private async Task<string> Markup() => WebUtility.HtmlDecode(await _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString));
         public Task Export(string markup, string id)
         {
             if (Environment.GetEnvironmentVariable("SOULCREST_OVERLAY_UI_PREVIEW") is not { Length: > 0 } output) return Task.CompletedTask;
@@ -697,7 +620,7 @@ public sealed class OverlayViewTests
         }
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await _provider.DisposeAsync();
             if (_backup is null) File.Delete(AppPaths.SettingsFile); else File.WriteAllBytes(AppPaths.SettingsFile, _backup);
             UiText.Language = _previousLanguage;
@@ -721,34 +644,16 @@ public sealed class OverlayViewTests
     }
 }
 
-public sealed class CapturedOverlayView : OverlayView
-{
-    [Parameter] public Action<OverlayView>? Captured { get; set; }
-    protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    public Task RefreshNow() => InvokeAsync(StateHasChanged);
-}
-
-public sealed class CapturedStaticOverlaySample : StaticOverlaySample
-{
-    [Parameter] public Action<CapturedStaticOverlaySample>? Captured { get; set; }
-    protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    public Task RefreshNow() => InvokeAsync(StateHasChanged);
-}
-
 public sealed class StaticEditorNavigationHost : ComponentBase, IDisposable
 {
     [Inject] public UiState Ui { get; set; } = null!;
-    [Parameter] public Action<StaticEditorNavigationHost>? Captured { get; set; }
-    public OriginalKitOverlayEditor Editor { get; private set; } = null!;
-    protected override void OnInitialized() { Captured?.Invoke(this); Ui.Changed += Refresh; }
+    protected override void OnInitialized() => Ui.Changed += Refresh;
     private void Refresh() => _ = InvokeAsync(StateHasChanged);
-    public Task RefreshNow() => InvokeAsync(StateHasChanged);
     protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
     {
         builder.OpenComponent<OriginalKitOverlayEditor>(0);
         builder.AddAttribute(1, nameof(OriginalKitOverlayEditor.Section), Ui.OverlayEditorSection);
         builder.AddAttribute(2, nameof(OriginalKitOverlayEditor.SectionChanged), EventCallback.Factory.Create<string>(this, Ui.ShowOverlayEditorSection));
-        builder.AddComponentReferenceCapture(3, instance => Editor = (OriginalKitOverlayEditor)instance);
         builder.CloseComponent();
     }
     public void Dispose() { Ui.Changed -= Refresh; GC.SuppressFinalize(this); }

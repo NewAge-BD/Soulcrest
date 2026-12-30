@@ -165,8 +165,7 @@ public sealed class OverlayKitServiceTests
         var widget = OverlayCatalog.CreateWidget("clock");
         Assert.True((await service.SaveAsync(service.Settings with { CaptureExcluded = true, Widgets = [widget] })).Succeeded);
         var stale = service.Settings;
-        var gate = (SemaphoreSlim)typeof(OverlayService).GetField("_saveGate",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(service)!;
+        var gate = service._saveGate;
         await gate.WaitAsync();
         Task<OverlaySaveResult> recording, content;
         try
@@ -495,8 +494,7 @@ public sealed class OverlayKitServiceTests
         using var service = fixture.Create();
         Assert.True((await service.SaveLockAsync("default", !locked)).Succeeded);
         var stale = service.Settings;
-        var gate = (SemaphoreSlim)typeof(OverlayService).GetField("_saveGate",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(service)!;
+        var gate = service._saveGate;
         await gate.WaitAsync();
         Task<OverlaySaveResult> choice, content;
         try

@@ -64,7 +64,7 @@ public sealed class BossRushService : IDisposable
     // User request 2026-10-26: spawned navigation markers are visible through the first minute only.
     internal static readonly TimeSpan SpawnMarkerLifetime = TimeSpan.FromMinutes(1);
     private readonly object _gate = new();
-    private readonly BossRushState _state;
+    internal readonly BossRushState _state;
     private readonly BossTimerCache _cache;
     private readonly Dictionary<int, BossRushState> _savedSchedules = [];
     private readonly SettingsService _settings;

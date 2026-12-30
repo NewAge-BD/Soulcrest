@@ -13,10 +13,29 @@ public static class SmokeTest
     public static string Theme = "nicht angewendet";
     public static volatile string? Error;
     public static string Capture = "nicht gestartet";
-    public static string OpenCv = "nicht geprüft";
+    public static string OpenCv = "nicht geprüft", Solver = "nicht geprüft";
 
     public static string Describe() =>
-        $"ui={UiRendered} map={MapShown} theme={Theme} themeApplied={ThemeApplied} capture={Capture} opencv={OpenCv} error={Error ?? "-"}";
+        $"ui={UiRendered} map={MapShown} theme={Theme} themeApplied={ThemeApplied} capture={Capture} opencv={OpenCv} solver={Solver} error={Error ?? "-"}";
+
+    /// <summary>The planners need the bundled native solver; one small real route proves that it loads and calculates.</summary>
+    public static bool CheckSolver()
+    {
+        try
+        {
+            var board = Soulcrest.Core.Daevanion.DaevanionRuleCatalog.Default.ForClass("Cleric")
+                .First(b => b.Pool == Soulcrest.Core.Daevanion.DaevanionBudgetPool.Normal);
+            int skill = board.Nodes.SelectMany(n => n.Node.Effects).Select(e => e.SkillId).OfType<int>().First();
+            var cost = Soulcrest.Core.Daevanion.DaevanionMinimum.Points("Cleric", new Dictionary<int, int> { [skill] = 1 });
+            Solver = cost > 0 ? "ok" : "FEHLER: keine Route";
+            return cost > 0;
+        }
+        catch (Exception exception)
+        {
+            Solver = "FEHLER: " + exception.GetBaseException().Message;
+            return false;
+        }
+    }
 
     /// <summary>Loads the native OpenCV library and checks image matching once (map tracking), as a single-file build must.</summary>
     public static bool CheckOpenCv()

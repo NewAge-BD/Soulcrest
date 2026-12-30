@@ -8,11 +8,6 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args.Contains("--daevanion-solver-smoke-test", StringComparer.OrdinalIgnoreCase))
-        {
-            var index = Array.IndexOf(args, "--solver-smoke-output");
-            return DaevanionSolverSmokeTest.Run(index >= 0 && index + 1 < args.Length ? args[index + 1] : null);
-        }
         try { DaevanionNativeRuntime.LoadBundledRuntime(); }
         catch (Exception error) when (error is DllNotFoundException or BadImageFormatException or FileLoadException)
         { System.Diagnostics.Trace.TraceWarning("Daevanion native runtime: {0}", error.GetType().Name); }
@@ -93,7 +88,8 @@ internal static class Program
             timer.Stop();
             Services.SmokeTest.Capture = "nicht gestartet (UI-Selbsttest)";
             var openCvOk = Services.SmokeTest.CheckOpenCv();
-            exitCode = uiDone && openCvOk ? 0 : 3;
+            var solverOk = Services.SmokeTest.CheckSolver();
+            exitCode = uiDone && openCvOk && solverOk ? 0 : 3;
             Directory.CreateDirectory(Services.AppPaths.DataDirectory);
             File.WriteAllText(Path.Combine(Services.AppPaths.DataDirectory, "smoke-test.txt"),
                 $"{DateTime.Now:O} exit={exitCode} {Services.SmokeTest.Describe()} after {(DateTime.UtcNow - started).TotalSeconds:0.0}s");

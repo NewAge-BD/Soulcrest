@@ -1,6 +1,6 @@
 using System.Collections.Frozen;
 using System.Text.Json.Nodes;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Network;
 using Xunit;
 
@@ -93,7 +93,7 @@ public sealed class CombatAchievementRewardScopeTests
         Assert.Same(scopes, CombatAchievementRewardScopes.Default);
         Assert.Equal(contracts.MetadataBuild, scopes.MetadataBuild);
         var families = contracts.Contracts.SelectMany(type => type.Families).ToDictionary(family => family.Id);
-        Assert.Equal(716, families.Count);
+        Assert.Equal(722, families.Count);
         Assert.Equal(families.Keys.Order(), scopes.Families.Keys.Order());
         foreach (var type in contracts.Contracts)
         {

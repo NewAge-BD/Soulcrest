@@ -42,6 +42,8 @@ public partial class OriginalKitOverlayEditor
     private string? _selectedId, _error;
     private bool _saving, _disposed;
     private OverlayEditorRefreshPump? _refreshPump;
+    /// <summary>Completes when every reported source change is shown.</summary>
+    internal Task RefreshesDone => _refreshPump?.WhenIdle ?? Task.CompletedTask;
     private int _overlayRefreshPending;
     private string? _parameterSection;
     private SettingsService? _themeSettings;
@@ -478,14 +480,6 @@ public partial class OriginalKitOverlayEditor
     }
 
     [JSInvokable]
-    public async Task CommitCanvasSize(double width, double height)
-    {
-        if (_disposed || !double.IsFinite(width) || !double.IsFinite(height)) return;
-        await Change(s => OverlayLayout.ResizeCanvas(s, width, height));
-        StateHasChanged();
-    }
-
-    [JSInvokable]
     public async Task CommitCanvasCorner(double width, double height, string corner)
     {
         if (_disposed || !double.IsFinite(width) || !double.IsFinite(height)) return;
@@ -602,12 +596,6 @@ public partial class OriginalKitOverlayEditor
             }
         }
         finally { _confirmingLayout = false; }
-    }
-
-    private async Task TogglePreview()
-    {
-        try { await Overlay.SetPreviewAsync(!Overlay.State.Previewing); }
-        catch (Exception exception) { _error = F("Die Bildschirmvorschau konnte nicht geändert werden: {0}", exception.Message); }
     }
 
     private async Task ToggleWindowActivation()

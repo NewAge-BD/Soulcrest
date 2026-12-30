@@ -1,9 +1,5 @@
 using System.Net;
-using System.Reflection;
 using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -72,9 +68,7 @@ public sealed class MapNetworkLocationTests
     public async Task OwnTransitionAndNextOwnRefreshImmediatelyWhileMapTrackingIsStopped(string language)
     {
         await using var f = new Fixture(language);
-        var view = await f.RenderMap();
-        // Suppress the independent loot refresh path: location updates must use WorldContext.Changed.
-        typeof(MapView).GetField("_lastLootRender", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(view, DateTime.MaxValue);
+        await f.RenderMap(); // its loot source never reports a change, so only the world context can refresh the tile
         Assert.Contains("data-world-status=\"unknown\"", await f.Html());
         f.World.ObserveOwn(600001, 1, At);
         f.World.ObserveDungeon(new(600001, DungeonRunState.Process, 0, 0), 1, At);
@@ -130,22 +124,22 @@ public sealed class MapNetworkLocationTests
     }
 
     [Fact]
-    public async Task DisposingMapViewRemovesItsDirectWorldContextSubscription()
+    public async Task ClosedMapPageIsReleasedAndNoLongerFollowsTheWorldContext()
     {
         await using var f = new Fixture("en");
-        var before = SubscriberCount(f.World);
-        await f.RenderMap();
-        Assert.Equal(before + 1, SubscriberCount(f.World));
-        await f.DisposeRenderer();
-        Assert.Equal(before, SubscriberCount(f.World));
-        f.World.ObserveOwn(600001, 1, At);
+        var page = await f.RenderAndCloseMap();
+        for (var attempt = 0; attempt < 10 && page.IsAlive; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        // Every service outlives the page; one forgotten subscription would keep it and its work alive.
+        Assert.False(page.IsAlive);
+        f.World.ObserveOwn(1010, 1, At);
+        Assert.Equal("altgard", f.Settings.Current.LastMap);
         Assert.False(f.Tracking.Running);
         Assert.Equal(0, f.Capture.Diagnostics.Grabs);
     }
-
-    private static int SubscriberCount(WorldContextService source) =>
-        (typeof(WorldContextService).GetField("Changed", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(source) as Delegate)?.GetInvocationList().Length ?? 0;
 
     private static string NetworkTile(string html)
     {
@@ -168,10 +162,9 @@ public sealed class MapNetworkLocationTests
         private readonly string _previousLanguage = UiText.Language;
         private readonly Dictionary<string, byte[]?> _backups = [];
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
+        private ViewRenderer _renderer;
         private readonly string _language;
-        private Func<string>? _html;
-        private bool _rendererDisposed;
+        private RenderedView? _view;
         public SettingsService Settings { get; }
         public NetworkLootService Network { get; }
         public WorldContextService World => Network.WorldContext;
@@ -218,7 +211,7 @@ public sealed class MapNetworkLocationTests
             _provider.GetRequiredService<TrackerService>().StartIfEnabled();
             Tracking = _provider.GetRequiredService<MapTrackingService>();
             Capture = _provider.GetRequiredService<GameCaptureService>();
-            _renderer = new HtmlRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
+            _renderer = NewRenderer();
         }
 
         public void ConfirmKrao()
@@ -227,23 +220,22 @@ public sealed class MapNetworkLocationTests
             World.ObserveDungeon(new(600001, DungeonRunState.Process, 0, 0), World.Snapshot.BindingGeneration!.Value, At);
         }
 
-        public async Task<MapView> RenderMap()
+        private ViewRenderer NewRenderer() => new(_provider, _provider.GetRequiredService<ILoggerFactory>());
+        public async Task RenderMap() => _view = await _renderer.RenderAsync<MapView>();
+        public Task<string> Html() => _view!.Html();
+        public async Task<string> RenderPetStatus() =>
+            await (await _renderer.RenderAsync<NetworkProgressStatus>((nameof(NetworkProgressStatus.Scope), "pet"))).Html();
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public async Task<WeakReference> RenderAndCloseMap()
         {
-            MapView? view = null;
-            await _renderer.Dispatcher.InvokeAsync(async () =>
-            {
-                var root = await _renderer.RenderComponentAsync<CaptureMapView>(ParameterView.FromDictionary(new Dictionary<string, object?>
-                { [nameof(CaptureMapView.Capture)] = (Action<MapView>)(value => view = value) }));
-                _html = () => root.ToHtmlString();
-            });
-            return Assert.IsType<MapView>(view);
+            await RenderMap();
+            var page = new WeakReference(await _view!.Component<MapView>());
+            await _renderer.CloseAsync();
+            _view = null;
+            _renderer = NewRenderer();
+            return page;
         }
-
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => _html!());
-
-        public Task<string> RenderPetStatus() => _renderer.Dispatcher.InvokeAsync(async () =>
-            WebUtility.HtmlDecode((await _renderer.RenderComponentAsync<NetworkProgressStatus>(ParameterView.FromDictionary(
-                new Dictionary<string, object?> { [nameof(NetworkProgressStatus.Scope)] = "pet" }))).ToHtmlString()));
 
         public async Task Export(string markup, string state = "")
         {
@@ -256,16 +248,9 @@ public sealed class MapNetworkLocationTests
                 + markup + "</body></html>");
         }
 
-        public async Task DisposeRenderer()
-        {
-            if (_rendererDisposed) return;
-            _rendererDisposed = true;
-            await _renderer.DisposeAsync();
-        }
-
         public async ValueTask DisposeAsync()
         {
-            await DisposeRenderer();
+            await _renderer.CloseAsync();
             await _provider.DisposeAsync();
             foreach (var (path, bytes) in _backups)
             {
@@ -274,17 +259,6 @@ public sealed class MapNetworkLocationTests
             Environment.SetEnvironmentVariable("SOULCREST_MAPDATA", _previousMapData);
             UiText.Language = _previousLanguage;
             Directory.Delete(_folder, recursive: true);
-        }
-    }
-
-    private sealed class CaptureMapView : ComponentBase
-    {
-        [Parameter] public Action<MapView> Capture { get; set; } = default!;
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<MapView>(0);
-            builder.AddComponentReferenceCapture(1, value => Capture((MapView)value));
-            builder.CloseComponent();
         }
     }
 

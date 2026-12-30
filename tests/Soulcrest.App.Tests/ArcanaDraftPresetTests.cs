@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -73,55 +72,30 @@ public sealed class ArcanaDraftPresetTests
     }
 
     [Fact]
-    public async Task AnEnteredCooldownIsSavedInTheSelectedPresetAtOnceWithoutItsOtherChanges()
+    public async Task OldCooldownsWithoutAFieldNeverCountAsUnsavedInputs()
     {
         using var folder = new ArcanaDraftTests.TempFolder();
         var path = Path.Combine(folder.FullName, "planner.json");
+        var older = new ArcanaDraft(path);
+        older.FollowCharacter("profile-a", 1, "Cleric");
+        Assert.True(older.AddPreset("A"));
+        Assert.True(older.AddPreset("B"));
+        // An older version saved seconds the player had entered: 30 in preset A, 20 in B and in the plan.
+        var file = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        System.Text.Json.Nodes.JsonObject Seconds(int value) => new() { [Skill.ToString(System.Globalization.CultureInfo.InvariantCulture)] = value };
+        file["Cooldowns"] = new System.Text.Json.Nodes.JsonObject { [older.PlanKey] = Seconds(20) };
+        var saved = file["Presets"]!["profile-a"]!.AsArray();
+        saved[0]!["Cooldowns"] = Seconds(30);
+        saved[1]!["Cooldowns"] = Seconds(20);
+        File.WriteAllText(path, file.ToJsonString());
+
         var draft = new ArcanaDraft(path);
         draft.FollowCharacter("profile-a", 1, "Cleric");
-        await Plan(draft, 4);
-        Assert.True(draft.SetCooldown(Skill, 30));
-        Assert.True(draft.PlanUnsaved);
-        Assert.True(draft.AddPreset("PvE"));
-        Assert.True(draft.AddPreset("PvP"));
-        Assert.True(draft.SetCooldown(Skill, 12.345m));
         Assert.False(draft.PresetChanged);
-        // Other unsaved changes stay unsaved.
-        await Plan(draft, 1);
-        Assert.True(draft.SetCooldown(Skill, 11.5m));
-        Assert.True(draft.PresetChanged);
-        Assert.Equal(4, draft.ActivePreset!.Build.For(Skill).Arcana);
-        foreach (var refused in new[] { -1m, ArcanaDraft.MaximumCooldown + 1 }) Assert.False(draft.SetCooldown(Skill, refused));
-        Assert.False(draft.SetCooldown(1, 5));
-
-        var restored = new ArcanaDraft(path);
-        restored.FollowCharacter("profile-a", 1, "Cleric");
-        Assert.Equal(11.5m, restored.Cooldowns[Skill]);
-        Assert.Equal([30m, 11.5m], restored.Presets.Select(p => p.Cooldowns![Skill]));
-        await restored.LoadPreset(restored.Presets[0].Id);
-        Assert.Equal(30, restored.Cooldowns[Skill]);
-        Assert.False(restored.PresetChanged);
-        Assert.True(restored.SetCooldown(Skill, null));
-        Assert.Empty(restored.Cooldowns); Assert.Empty(restored.ActivePreset!.Cooldowns!);
-        Assert.Equal(11.5m, restored.Presets[1].Cooldowns![Skill]);
-        // Another character has its own cooldowns.
-        restored.FollowCharacter("profile-b", 2, "Cleric");
-        Assert.Empty(restored.Cooldowns);
-    }
-
-    [Fact]
-    public async Task OldCooldownsWithoutAFieldNeverCountAsUnsavedInputs()
-    {
-        var draft = new ArcanaDraft();
-        draft.FollowCharacter("profile-a", 1, "Cleric");
         // The own reduction still has a field and counts.
-        Assert.True(draft.SetCooldownReduction(5)); Assert.True(draft.PlanUnsaved);
-        Assert.True(draft.SetCooldownReduction(null)); Assert.False(draft.PlanUnsaved);
-        Assert.True(draft.SetCooldown(Skill, 30));
-        Assert.False(draft.PlanUnsaved);
-        Assert.True(draft.AddPreset("A"));
-        Assert.True(draft.AddPreset("B"));
-        Assert.True(draft.SetCooldown(Skill, 20));
+        Assert.True(draft.SetCooldownReduction(5)); Assert.Equal(5, draft.ActivePreset!.CooldownReduction);
+        Assert.True(draft.SetCooldownReduction(null)); Assert.False(draft.PresetChanged);
+        Assert.Equal(20, draft.Cooldowns[Skill]);
         await draft.LoadPreset(draft.Presets[0].Id);
         Assert.False(draft.PresetChanged);
         Assert.Equal(30, draft.Cooldowns[Skill]); // The values themselves are kept.
@@ -262,16 +236,12 @@ public sealed class ArcanaDraftPresetTests
         // A preset the planner has to reject, for example after changed game data.
         draft.Presets.Single(p => p.Id == broken).Build.Skills[1] = new(Arcana: 2);
 
-#pragma warning disable BL0005 // Only the load action is exercised, without a renderer.
-        var bar = new Soulcrest.App.Components.CharacterProfileBar { Draft = draft };
-#pragma warning restore BL0005
-        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic
-            | System.Reflection.BindingFlags.Static;
-        object? Call(string name, params object?[] values) => bar.GetType().GetMethod(name, hidden)!.Invoke(bar, values);
-        await (Task)Call("Load", broken)!;
+        await using var page = new PresetPage(folder);
+        var view = await page.Show(draft);
+        await view.Choose("[data-preset-select]", 0);
         Assert.Equal(active, draft.ActivePreset!.Id);
         // The list takes its selection from the active preset, never from the click.
-        Assert.Equal(1, Call("Index", draft.Presets, draft.ActivePreset));
+        Assert.Contains("aria-selected=\"true\" data-item-select-option=\"1\"", await view.OpenList("[data-preset-select]"));
     }
 
     [Theory]
@@ -285,8 +255,8 @@ public sealed class ArcanaDraftPresetTests
         {
             UiText.Language = language;
             var draft = new ArcanaDraft();
-            var exploration = new ExplorationService(Path.Combine(folder.FullName, "exploration.json"), []);
-            draft.FollowCharacter(exploration.ViewedId, 1, "Cleric");
+            await using var page = new PresetPage(folder);
+            draft.FollowCharacter(page.Exploration.ViewedId, 1, "Cleric");
             await Plan(draft, 2);
             Assert.True(draft.AddPreset("Support"));
             // Passive skills and lower targets are not listed.
@@ -298,37 +268,20 @@ public sealed class ArcanaDraftPresetTests
             Assert.Equal(20, Assert.Single(ArcanaDraft.PlannedMaximumSkills(preset with
                 { Build = new(new() { [Skill] = new(Ranks: 9, Board: 4, Arcana: 6) }, []) })).Level);
 
-            var presets = (Dictionary<string, List<PlannerPreset>>)typeof(ArcanaDraft).GetField("_presets",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(draft)!;
-            presets[draft.PresetProfile!].Add(preset with { Id = "boss", Name = "Boss" });
-            var network = new QuietSource();
-            using var skills = new OwnSkillStateService(network, exploration);
-            using var character = new CharacterCombatStateService(network, skills, static _ => null, exploration: exploration);
-            using var services = new ServiceCollection().AddLogging().AddSingleton(character).AddSingleton(exploration).BuildServiceProvider();
-            await using var renderer = new OpenRenderer(services, services.GetRequiredService<ILoggerFactory>());
-            var html = await renderer.Dispatcher.InvokeAsync(async () =>
-            {
-                var root = renderer.BeginRenderingComponent(typeof(Soulcrest.App.Components.CharacterProfileBar),
-                    ParameterView.FromDictionary(new Dictionary<string, object?> { ["Draft"] = draft }));
-                await root.QuiescenceTask;
-                await renderer.Click("item-select-trigger");
-                return System.Net.WebUtility.HtmlDecode(root.ToHtmlString());
-            });
+            await Plan(draft, 4);
+            Assert.True(draft.AddPreset("Boss"));
+            foreach (var (id, plan) in build.Skills) draft.ActivePreset!.Build.Skills[id] = plan;
+            var view = await page.Show(draft);
+            var html = await view.OpenList("[data-preset-select]");
             if (Environment.GetEnvironmentVariable("SOULCREST_PRESET_HTML") is { Length: > 0 } path && language == "en") File.WriteAllText(path, html);
             Assert.Contains("data-preset-skills=\"0\"", html); Assert.Contains(none, html);
             Assert.Contains("data-preset-skills=\"4\"", html);
             Assert.Equal(4, System.Text.RegularExpressions.Regex.Count(html, "data-preset-skill=\"\\d+\"><img src=\"[^\"]+\""));
-            Assert.Contains(Soulcrest.App.Components.CombatScoreCalculatorPresentation.SkillName(Skill), html);
+            Assert.Contains(Soulcrest.App.Combat.CombatScoreCalculatorPresentation.SkillName(Skill), html);
             Assert.Contains("<b>21</b>", html);
 
             // Live Gear offers nothing that saves, loads or deletes the target plan.
-            html = await renderer.Dispatcher.InvokeAsync(async () =>
-            {
-                var root = renderer.BeginRenderingComponent(typeof(Soulcrest.App.Components.CharacterProfileBar),
-                    ParameterView.FromDictionary(new Dictionary<string, object?> { ["Draft"] = draft, ["LiveGear"] = true }));
-                await root.QuiescenceTask;
-                return System.Net.WebUtility.HtmlDecode(root.ToHtmlString());
-            });
+            html = await view.Set(("Draft", draft), ("LiveGear", true));
             Assert.Contains("data-preset-target-only", html);
             foreach (var control in new[] { "select", "new", "update", "revert", "rename", "delete" })
                 Assert.DoesNotContain("data-preset-" + control, html);
@@ -345,28 +298,31 @@ public sealed class ArcanaDraftPresetTests
         public event Action? OwnCharacterChanged { add { } remove { } }
     }
 
-#pragma warning disable BL0006 // The open list is the production markup after a real click.
-    private sealed class OpenRenderer(IServiceProvider services, ILoggerFactory logs)
-        : Microsoft.AspNetCore.Components.HtmlRendering.Infrastructure.StaticHtmlRenderer(services, logs)
+    /// <summary>The bar with the presets as the planner page shows it.</summary>
+    private sealed class PresetPage : IAsyncDisposable
     {
-        internal Task Click(string cssClass)
+        private readonly OwnSkillStateService _skills;
+        private readonly CharacterCombatStateService _character;
+        private readonly ServiceProvider _services;
+        private readonly ViewRenderer _renderer;
+        internal ExplorationService Exploration { get; }
+
+        internal PresetPage(ArcanaDraftTests.TempFolder folder)
         {
-            for (var component = 0; component < 20; component++)
-            {
-                var frames = GetCurrentRenderTreeFrames(component);
-                for (var i = 0; i < frames.Count; i++)
-                {
-                    if (frames.Array[i] is not { FrameType: RenderTreeFrameType.Element } element) continue;
-                    var attributes = frames.Array.Skip(i + 1).TakeWhile(frame => frame.FrameType == RenderTreeFrameType.Attribute).ToArray();
-                    if (!attributes.Any(frame => frame.AttributeName == "class" && Equals(frame.AttributeValue, cssClass))) continue;
-                    return DispatchEventAsync(attributes.Single(frame => frame.AttributeName == "onclick").AttributeEventHandlerId,
-                        null, new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
-                }
-            }
-            throw new InvalidOperationException("Button not found.");
+            Exploration = new(Path.Combine(folder.FullName, "exploration.json"), []);
+            var network = new QuietSource();
+            _skills = new(network, Exploration);
+            _character = new(network, _skills, static _ => null, exploration: Exploration);
+            _services = new ServiceCollection().AddLogging().AddSingleton(_character).AddSingleton(Exploration).BuildServiceProvider();
+            _renderer = new(_services, _services.GetRequiredService<ILoggerFactory>());
+        }
+        internal Task<RenderedView> Show(ArcanaDraft draft) => _renderer.RenderAsync<Soulcrest.App.Components.CharacterProfileBar>(("Draft", draft));
+        public async ValueTask DisposeAsync()
+        {
+            await _renderer.CloseAsync(); await _services.DisposeAsync();
+            _character.Dispose(); _skills.Dispose();
         }
     }
-#pragma warning restore BL0006
 
     [Fact]
     public async Task KeptSoulbindsCountAsAChangeOfThePreset()

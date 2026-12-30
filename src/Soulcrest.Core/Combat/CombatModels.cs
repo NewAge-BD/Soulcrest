@@ -132,9 +132,6 @@ public sealed record CombatEvaluation
     public IReadOnlyList<string> MissingRequirements { get; init; } = [];
 }
 
-public sealed record CombatCounterfactual(CombatEvaluation Before, CombatEvaluation After,
-    decimal? ModelDelta, decimal KnownSubtotalDelta);
-
 /// <summary>Transport and own-character authority have already been checked by the caller.</summary>
 public sealed record CombatObserved<T>(T? Value, CombatKnowledgeStatus Status = CombatKnowledgeStatus.Unknown);
 

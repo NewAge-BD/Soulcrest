@@ -1,8 +1,5 @@
 using System.Collections.Immutable;
 using System.Net;
-using System.Reflection;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -222,17 +219,11 @@ public sealed class CraftingScenarioPreferencesViewTests
         ]);
     }
 
-    public sealed class CapturedView : CraftingCalculatorView
-    {
-        [Parameter] public Action<CraftingCalculatorView>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    }
-
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly string _previous;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
+        private readonly ViewRenderer _renderer;
         public Fixture(string language)
         {
             _previous = UiText.Language; UiText.Language = language;
@@ -240,35 +231,18 @@ public sealed class CraftingScenarioPreferencesViewTests
             _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
         public IReadOnlyList<int> VariantIds { get; private set; } = [];
-        public Task<string> Render<T>(CraftingCatalog catalog, CraftingCalculatorSnapshot state) where T : IComponent =>
-            _renderer.Dispatcher.InvokeAsync(async () =>
-            {
-                CraftingCalculatorView? captured = null;
-                var root = await _renderer.RenderComponentAsync<CapturedView>(ParameterView.FromDictionary(new Dictionary<string, object?>
-                { ["Catalog"] = catalog, ["State"] = state, ["Captured"] = (Action<CraftingCalculatorView>)(value => captured = value) }));
-                ReadVariants(captured!);
-                return WebUtility.HtmlDecode(root.ToHtmlString());
-            });
-#pragma warning disable BL0006
-        private void ReadVariants(CraftingCalculatorView component)
+        public async Task<string> Render<T>(CraftingCatalog catalog, CraftingCalculatorSnapshot state) where T : IComponent
         {
-            using var builder = new RenderTreeBuilder();
-            typeof(CraftingCalculatorView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(component, [builder]);
-            var frames = builder.GetFrames();
-            for (var index = 0; index < frames.Count; index++)
-            {
-                if (frames.Array[index].FrameType != RenderTreeFrameType.Component || frames.Array[index].ComponentType != typeof(ItemSelect)) continue;
-                var attributes = new Dictionary<string, object?>();
-                for (var next = index + 1; next < frames.Count && frames.Array[next].FrameType == RenderTreeFrameType.Attribute; next++)
-                    attributes[frames.Array[next].AttributeName] = frames.Array[next].AttributeValue;
-                if (attributes.ContainsKey("data-crafting-target-variant"))
-                    VariantIds = Assert.IsAssignableFrom<IReadOnlyList<ItemSelectOption>>(attributes[nameof(ItemSelect.Options)]).Select(option => option.Value).ToArray();
-            }
+            var view = await _renderer.RenderAsync<T>(("Catalog", catalog), ("State", state));
+            var html = await view.Html();
+            if (html.Contains("data-crafting-target-variant", StringComparison.Ordinal))
+                VariantIds = Regex.Matches(await view.OpenList("[data-crafting-target-variant]"), "data-item-select-option=\"(\\d+)\"")
+                    .Select(match => int.Parse(match.Groups[1].Value)).ToArray();
+            return html;
         }
-#pragma warning restore BL0006
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync(); await _provider.DisposeAsync(); UiText.Language = _previous;
+            await _renderer.CloseAsync(); await _provider.DisposeAsync(); UiText.Language = _previous;
         }
     }
 }

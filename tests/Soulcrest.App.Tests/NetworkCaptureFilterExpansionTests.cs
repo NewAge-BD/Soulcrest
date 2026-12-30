@@ -42,7 +42,7 @@ public sealed class NetworkCaptureFilterExpansionTests
             Assert.Equal(Own.Name, f.Network.Character);
         };
 
-        f.Network.UpdateCaptureTarget(Target(World, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Added));
         f.Send(World, gain[5..]);
 
         Assert.Equal(10, f.Progress.Souls("fossa"));
@@ -76,7 +76,7 @@ public sealed class NetworkCaptureFilterExpansionTests
         var originalCoverage = f.Coverage;
         var originalStream = f.Streams[World];
         f.ConfigureNextHandle = handle => handle.FilterError = invalidOperation ? new InvalidOperationException("Synthetic filter failure") : PcapFailure();
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
 
         Assert.True(f.Network.Running);
         Assert.True(f.Network.StatusIsError);
@@ -93,7 +93,7 @@ public sealed class NetworkCaptureFilterExpansionTests
         AssertHandleNeverRestarted(f);
 
         Assert.Equal(1, f.Extensions.Single().Calls.Count("Close"));
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
         Assert.False(f.Network.StatusIsError);
         Assert.Equal(2, f.Extensions.Count);
         Assert.All(f.Extensions, handle => Assert.Single(handle.Calls.Filters));
@@ -111,7 +111,7 @@ public sealed class NetworkCaptureFilterExpansionTests
         f.Bind();
         var coverage = f.Coverage;
         f.ConfigureNextHandle = handle => handle.FilterError = PcapFailure();
-        f.Network.UpdateCaptureTarget(Target(Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(Web, Added));
         Assert.True(f.Network.StatusIsError);
         Assert.Same(coverage, f.Coverage);
         Assert.True(f.Target.Connections!.SetEquals(new[] { Web }));
@@ -132,9 +132,9 @@ public sealed class NetworkCaptureFilterExpansionTests
         using var f = new Fixture();
         f.Bind();
         f.ConfigureNextHandle = handle => handle.FilterError = PcapFailure();
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
         Assert.True(f.Network.StatusIsError);
-        f.Network.UpdateCaptureTarget(Target(World, Web));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web));
         Assert.False(f.Network.StatusIsError);
         Assert.Single(f.Extensions); // No retry is necessary for the unchanged installed coverage.
         Assert.Equal(Own.Name, f.Network.Character);
@@ -147,10 +147,10 @@ public sealed class NetworkCaptureFilterExpansionTests
     {
         using var f = new Fixture();
         f.Bind();
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
         var expanded = f.Coverage;
-        f.Network.UpdateCaptureTarget(Target(World));
-        f.Network.UpdateCaptureTarget(Target(World, Web with { LocalPort = 50003 }, Added with { LocalPort = 50004 }));
+        f.Network.Capture.UpdateCaptureTarget(Target(World));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web with { LocalPort = 50003 }, Added with { LocalPort = 50004 }));
         Assert.Single(f.Extensions);
         Assert.Single(f.Extensions[0].Calls.Filters);
         Assert.Same(expanded, f.Coverage);
@@ -163,7 +163,7 @@ public sealed class NetworkCaptureFilterExpansionTests
     {
         using var f = new Fixture();
         f.Bind();
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
         f.Network.ProcessProgressGap(World.StreamKey);
         f.Send(World, Frame(Gain()));
         Assert.Null(f.Network.Character);
@@ -194,7 +194,7 @@ public sealed class NetworkCaptureFilterExpansionTests
             if (failure == "open") handle.OpenError = new InvalidOperationException("Synthetic open failure");
             else handle.StartError = new InvalidOperationException("Synthetic start failure");
         };
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
         Assert.True(f.Network.StatusIsError);
         Assert.Same(coverage, f.Coverage);
         Assert.True(f.Target.Connections!.SetEquals(new[] { World, Web }));
@@ -210,7 +210,7 @@ public sealed class NetworkCaptureFilterExpansionTests
         });
 
         f.FactoryError = null;
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
         Assert.False(f.Network.StatusIsError);
         Assert.Equal(2, f.FactoryCalls);
         var live = f.Extensions.Last();
@@ -228,16 +228,16 @@ public sealed class NetworkCaptureFilterExpansionTests
     {
         using var f = new Fixture();
         f.Bind();
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
         var sender = additionalSender ? f.Extensions.Single().Device : f.Device;
         var newWorld = (additionalSender ? Added : World) with { LocalPort = 50009 };
-        f.Network.IncomingOwnershipReader = () => Target(Web, newWorld);
+        f.Network.Capture.IncomingOwnershipReader = () => Target(Web, newWorld);
         var login = Login();
         var sequence = f.Next(newWorld);
         var packets = f.Network.Packets;
         f.Send(newWorld, login, sender);
         await f.WaitForOwnership();
-        f.Network.ProcessDevicePacket(sender, Capture(newWorld, sequence, login));
+        f.Network.Capture.ProcessDevicePacket(sender, Capture(newWorld, sequence, login));
         await f.WaitForOwnership();
 
         Assert.Equal(Own.Name, f.Network.Character);
@@ -247,8 +247,8 @@ public sealed class NetworkCaptureFilterExpansionTests
         Assert.Equal(2, Assert.Single(f.Gains).Souls);
         Assert.Equal(packets + 2, f.Network.Packets);
         Assert.True(f.Target.Connections!.Contains(newWorld));
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Packets);
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Bytes);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Packets);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Bytes);
         AssertHandleNeverRestarted(f);
         Assert.True(f.Extensions.Single().Calls.NativeCallsOutsideGate);
     }
@@ -258,13 +258,13 @@ public sealed class NetworkCaptureFilterExpansionTests
     {
         using var f = new Fixture();
         f.Bind();
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
         var sequence = f.Next(World);
         var gain = Frame(Gain());
         var stream = f.Streams[World];
         var packets = f.Network.Packets;
         f.Send(World, gain);
-        f.Network.ProcessDevicePacket(f.Extensions.Single().Device, Capture(World, sequence, gain));
+        f.Network.Capture.ProcessDevicePacket(f.Extensions.Single().Device, Capture(World, sequence, gain));
 
         Assert.Equal(10, f.Progress.Souls("fossa"));
         Assert.Equal(2, Assert.Single(f.Gains).Souls);
@@ -280,7 +280,7 @@ public sealed class NetworkCaptureFilterExpansionTests
     {
         using var f = new Fixture();
         f.Bind();
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
         var sender = f.Extensions.Single().Device;
         var foreign = Added with { LocalPort = 50009 };
         var baseline = f.Network.PetBaselineAt;
@@ -292,7 +292,7 @@ public sealed class NetworkCaptureFilterExpansionTests
         Assert.Equal(8, f.Progress.Souls("fossa"));
         Assert.Empty(f.Gains);
         Assert.False(f.Streams.ContainsKey(foreign));
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Packets);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Packets);
         AssertHandleNeverRestarted(f);
     }
 
@@ -303,7 +303,7 @@ public sealed class NetworkCaptureFilterExpansionTests
         f.Bind();
         f.ConfigureNextHandle = handle => handle.BeforeStart = () =>
             f.Send(Added, Login(), f.Extensions.Single().Device);
-        f.Network.UpdateCaptureTarget(Target(Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(Web, Added));
 
         Assert.Equal(Own.Name, f.Network.Character);
         Assert.NotNull(f.Network.PetBaselineAt);
@@ -326,11 +326,11 @@ public sealed class NetworkCaptureFilterExpansionTests
             handle.BeforeStart = () => f.Send(unproved, Login(), f.Extensions.Single().Device);
             handle.StartError = new InvalidOperationException("Synthetic start failure after callback");
         };
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
         await f.WaitForOwnership();
         var failed = f.Extensions.Single();
         var packets = f.Network.Packets;
-        f.Network.ProcessDevicePacket(failed.Device, Capture(World, f.Next(World), Frame(Gain())));
+        f.Network.Capture.ProcessDevicePacket(failed.Device, Capture(World, f.Next(World), Frame(Gain())));
 
         Assert.True(f.Network.StatusIsError);
         Assert.Same(coverage, f.Coverage);
@@ -341,8 +341,8 @@ public sealed class NetworkCaptureFilterExpansionTests
         Assert.Same(stream.Messages, f.Streams[World].Messages);
         Assert.Equal(8, f.Progress.Souls("fossa"));
         Assert.Equal(packets, f.Network.Packets);
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Packets);
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Bytes);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Packets);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Bytes);
         Assert.Equal(1, failed.Calls.Count("StopCapture"));
         Assert.Equal(1, failed.Calls.Count("Close"));
         Assert.True(failed.Calls.NativeCallsOutsideGate);
@@ -357,8 +357,8 @@ public sealed class NetworkCaptureFilterExpansionTests
         f.Network.SoulGained += _ => f.Network.Stop();
         f.ConfigureNextHandle = handle => handle.BeforeStart = () =>
             f.Send(Added, Login(), f.Extensions.Single().Device);
-        f.Network.UpdateCaptureTarget(Target(Web, Added));
-        await f.Network.DeviceLifecycleTask.WaitAsync(TimeSpan.FromSeconds(5));
+        f.Network.Capture.UpdateCaptureTarget(Target(Web, Added));
+        await f.Network.Capture.DeviceLifecycleTask.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.False(f.Network.Running);
         Assert.Null(f.Network.Character);
@@ -381,13 +381,13 @@ public sealed class NetworkCaptureFilterExpansionTests
     {
         using var f = new Fixture();
         f.Bind();
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
         var another = Added with { RemoteAddress = "203.0.113.2", LocalPort = 50003 };
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added, another));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added, another));
         var retired = f.Extensions.ToArray();
         Assert.Equal(2, retired.Length);
         f.Network.Stop();
-        await f.Network.DeviceLifecycleTask.WaitAsync(TimeSpan.FromSeconds(5));
+        await f.Network.Capture.DeviceLifecycleTask.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(1, f.Handle.Count("StopCapture"));
         Assert.Equal(1, f.Handle.Count("Close"));
         Assert.All(retired, handle =>
@@ -401,7 +401,7 @@ public sealed class NetworkCaptureFilterExpansionTests
         f.RestartSynthetic();
         var packets = f.Network.Packets;
         foreach (var sender in retired.Select(handle => handle.Device).Append(f.Device))
-            f.Network.ProcessDevicePacket(sender, Capture(World, 1000, Login()));
+            f.Network.Capture.ProcessDevicePacket(sender, Capture(World, 1000, Login()));
         Assert.True(f.Network.Running);
         Assert.Equal(packets, f.Network.Packets);
         Assert.Null(f.Network.Character);
@@ -419,7 +419,7 @@ public sealed class NetworkCaptureFilterExpansionTests
         f.Bind();
         if (ownsAdditional) f.ConfigureNextHandle = handle => handle.BeforeStart = () =>
             f.Send(Added, Login(), f.Extensions.Single().Device);
-        f.Network.UpdateCaptureTarget(ownsAdditional ? Target(Web, Added) : Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(ownsAdditional ? Target(Web, Added) : Target(World, Web, Added));
         var failed = f.Extensions.Single();
         var savedSouls = f.Progress.Souls("fossa");
         var originalBaseline = f.Network.PetBaselineAt;
@@ -428,7 +428,7 @@ public sealed class NetworkCaptureFilterExpansionTests
         using var release = new ManualResetEventSlim();
         var unproved = Added with { LocalPort = 50009 };
         var priorProof = Target(f.Target.Connections!.Append(unproved).ToArray());
-        f.Network.IncomingOwnershipReader = () =>
+        f.Network.Capture.IncomingOwnershipReader = () =>
         {
             entered.Set();
             if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("Synthetic ownership read was not released.");
@@ -439,14 +439,14 @@ public sealed class NetworkCaptureFilterExpansionTests
         {
             Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
             failed.Calls.RaiseStopped(failed.Device, CaptureStoppedEventStatus.ErrorWhileCapturing);
-            await f.Network.DeviceLifecycleTask.WaitAsync(TimeSpan.FromSeconds(5));
+            await f.Network.Capture.DeviceLifecycleTask.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.True(f.Network.Running);
             Assert.Equal(generation, f.Generation);
             Assert.False(f.Coverage.Contains(Added.RemoteEndpoint));
             Assert.DoesNotContain(Added, f.Target.Connections!);
             Assert.Equal(savedSouls, f.Progress.Souls("fossa"));
-            Assert.Equal(0, f.Network.IncomingOwnershipQueue.Packets);
-            Assert.Equal(0, f.Network.IncomingOwnershipQueue.Bytes);
+            Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Packets);
+            Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Bytes);
             Assert.Equal(1, failed.Calls.Count("Close"));
             if (ownsAdditional)
             {
@@ -460,15 +460,15 @@ public sealed class NetworkCaptureFilterExpansionTests
                 Assert.True(f.Network.ProgressSources.InitialProgressConfirmed);
             }
             var packets = f.Network.Packets;
-            f.Network.ProcessDevicePacket(failed.Device, Capture(World, f.Next(World), Frame(Gain())));
+            f.Network.Capture.ProcessDevicePacket(failed.Device, Capture(World, f.Next(World), Frame(Gain())));
             Assert.Equal(packets, f.Network.Packets);
             AssertHandleNeverRestarted(f);
         }
         finally { release.Set(); }
         await f.WaitForOwnership();
         Assert.DoesNotContain(unproved, f.Target.Connections!);
-        f.Network.IncomingOwnershipReader = () => f.Target;
-        f.Network.UpdateCaptureTarget(ownsAdditional ? Target(Web, Added) : Target(World, Web, Added));
+        f.Network.Capture.IncomingOwnershipReader = () => f.Target;
+        f.Network.Capture.UpdateCaptureTarget(ownsAdditional ? Target(Web, Added) : Target(World, Web, Added));
         Assert.Equal(2, f.Extensions.Count);
         Assert.NotSame(failed.Device, f.Extensions.Last().Device);
         Assert.Contains(Added.RemoteEndpoint, f.Coverage);
@@ -483,7 +483,7 @@ public sealed class NetworkCaptureFilterExpansionTests
     {
         using var f = new Fixture();
         f.Bind();
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
         var additional = f.Extensions.Single();
         var coverage = f.Coverage;
         var target = f.Target;
@@ -508,14 +508,14 @@ public sealed class NetworkCaptureFilterExpansionTests
         for (var index = 0; index < 31; index++)
         {
             connections.Add(Added with { RemoteAddress = $"203.0.113.{index + 3}", LocalPort = 50020 + index });
-            f.Network.UpdateCaptureTarget(Target(connections.ToArray()));
+            f.Network.Capture.UpdateCaptureTarget(Target(connections.ToArray()));
         }
         Assert.Equal(31, f.Extensions.Count);
         var coverage = f.Coverage;
         var target = f.Target;
         var stream = f.Streams[World];
         connections.Add(Added with { RemoteAddress = "203.0.113.99", LocalPort = 50150 });
-        f.Network.UpdateCaptureTarget(Target(connections.ToArray()));
+        f.Network.Capture.UpdateCaptureTarget(Target(connections.ToArray()));
 
         Assert.True(f.Network.StatusIsError);
         Assert.Same(coverage, f.Coverage);
@@ -544,7 +544,7 @@ public sealed class NetworkCaptureFilterExpansionTests
     {
         using var f = new Fixture();
         f.Bind();
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
         var first = f.Extensions.Single();
         var another = Added with { RemoteAddress = "203.0.113.2", LocalPort = 50003 };
         f.ConfigureNextHandle = handle =>
@@ -552,8 +552,8 @@ public sealed class NetworkCaptureFilterExpansionTests
             handle.BeforeStart = () => first.Calls.RaiseStopped(first.Device, CaptureStoppedEventStatus.ErrorWhileCapturing);
             handle.StartError = new InvalidOperationException("Synthetic second start failure after first handle died");
         };
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added, another));
-        await f.Network.DeviceLifecycleTask.WaitAsync(TimeSpan.FromSeconds(5));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added, another));
+        await f.Network.Capture.DeviceLifecycleTask.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.True(f.Coverage.SetEquals(new[] { World.RemoteEndpoint, Web.RemoteEndpoint }));
         Assert.True(f.Target.Connections!.SetEquals(new[] { World, Web }));
@@ -563,7 +563,7 @@ public sealed class NetworkCaptureFilterExpansionTests
         Assert.All(f.Extensions, handle => Assert.Equal(1, handle.Calls.Count("Close")));
         AssertHandleNeverRestarted(f);
 
-        f.Network.UpdateCaptureTarget(Target(World, Web, Added, another));
+        f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added, another));
         Assert.Equal(3, f.Extensions.Count);
         var replacement = f.Extensions.Last();
         Assert.NotSame(first.Device, replacement.Device);
@@ -586,7 +586,7 @@ public sealed class NetworkCaptureFilterExpansionTests
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         var pending = Added with { LocalPort = 50009 };
-        f.Network.IncomingOwnershipReader = () =>
+        f.Network.Capture.IncomingOwnershipReader = () =>
         {
             entered.Set();
             if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("Synthetic ownership read was not released.");
@@ -607,15 +607,15 @@ public sealed class NetworkCaptureFilterExpansionTests
                 Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
                 // A native target refresh can prove a tuple while its earlier first packet remains
                 // behind the quarantine barrier. A bound Own makes its later loss authoritative.
-                f.Network.UpdateCaptureTarget(Target(World, Web, Added, pending));
+                f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added, pending));
                 f.Network.ObserveIdentity(pending.StreamKey, Own, At);
             };
             handle.StartError = new InvalidOperationException("Synthetic start failure with owned quarantine");
         };
         try
         {
-            f.Network.UpdateCaptureTarget(Target(World, Web, Added));
-            await f.Network.DeviceLifecycleTask.WaitAsync(TimeSpan.FromSeconds(5));
+            f.Network.Capture.UpdateCaptureTarget(Target(World, Web, Added));
+            await f.Network.Capture.DeviceLifecycleTask.WaitAsync(TimeSpan.FromSeconds(5));
         }
         finally { release.Set(); }
         await f.WaitForOwnership();
@@ -626,8 +626,8 @@ public sealed class NetworkCaptureFilterExpansionTests
         Assert.Null(f.Target);
         Assert.Empty(f.Coverage);
         Assert.Equal("Netzwerk-Quelle gestoppt.", f.Network.Status);
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Packets);
-        Assert.Equal(0, f.Network.IncomingOwnershipQueue.Bytes);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Packets);
+        Assert.Equal(0, f.Network.Capture.IncomingOwnershipQueue.Bytes);
         Assert.Equal(1, f.Extensions.Single().Calls.Count("Close"));
         Assert.Equal(1, f.Extensions.Single().Calls.Count("StopCapture"));
         Assert.Equal(1, f.Handle.Count("Close"));
@@ -704,12 +704,12 @@ public sealed class NetworkCaptureFilterExpansionTests
         public int FactoryCalls { get; private set; }
         public List<NetworkSoul> Gains { get; } = [];
         public List<string> Gaps { get; } = [];
-        public object Gate => Field("_gate").GetValue(Network)!;
-        public long Generation => (long)Field("_generation").GetValue(Network)!;
-        public CaptureTarget Target => (CaptureTarget)Field("_target").GetValue(Network)!;
-        public IReadOnlySet<CaptureEndpoint> Coverage => (IReadOnlySet<CaptureEndpoint>)Field("_installedCoverage").GetValue(Network)!;
+        public object Gate => Network._gate;
+        public long Generation => Network.Capture._generation;
+        public CaptureTarget Target => Network.Capture._target!;
+        public IReadOnlySet<CaptureEndpoint> Coverage => Network.Capture._installedCoverage;
         public Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)> Streams =>
-            (Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)>)Field("_streams").GetValue(Network)!;
+            Network.Capture._streams;
         public Fixture()
         {
             Directory.CreateDirectory(_folder);
@@ -720,10 +720,9 @@ public sealed class NetworkCaptureFilterExpansionTests
             var target = NetworkCaptureFilterExpansionTests.Target(World, Web);
             Device = DispatchProxy.Create<ILiveDevice, DeviceProxy>();
             Handle = (DeviceProxy)(object)Device; Handle.Gate = Gate;
-            Field("_device").SetValue(Network, Device); Field("_target").SetValue(Network, target);
-            Field("_installedCoverage").SetValue(Network, target.RemoteEndpoints);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
-            Network.CaptureDeviceFactory = _ =>
+            Network.Capture.Attach(target, Device);
+            Network.Running = true;
+            Network.Capture.CaptureDeviceFactory = _ =>
             {
                 FactoryCalls++;
                 if (FactoryError is { } error) throw error;
@@ -734,10 +733,10 @@ public sealed class NetworkCaptureFilterExpansionTests
                 configure?.Invoke(calls);
                 return device;
             };
-            Network.IncomingOwnershipUtcNow = () => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
-            Network.IncomingOwnershipWait = delay => { Interlocked.Add(ref _ticks, delay.Ticks); return Task.CompletedTask; };
-            Network.IncomingOwnershipReader = () => Target;
-            Network.PeriodicOwnershipReader = () => Target;
+            Network.Capture.IncomingOwnershipUtcNow = () => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
+            Network.Capture.IncomingOwnershipWait = delay => { Interlocked.Add(ref _ticks, delay.Ticks); return Task.CompletedTask; };
+            Network.Capture.IncomingOwnershipReader = () => Target;
+            Network.Capture.PeriodicOwnershipReader = () => Target;
             Network.SoulGained += Gains.Add; Network.BossStreamGap += Gaps.Add;
         }
         public void Bind()
@@ -755,15 +754,14 @@ public sealed class NetworkCaptureFilterExpansionTests
         {
             var sequence = Next(connection);
             _sequences[connection] = sequence + (uint)payload.Length;
-            Network.ProcessDevicePacket(device ?? Device, Capture(connection, sequence, payload));
+            Network.Capture.ProcessDevicePacket(device ?? Device, Capture(connection, sequence, payload));
         }
-        public Task WaitForOwnership() => Network.IncomingOwnershipTask.WaitAsync(TimeSpan.FromSeconds(5));
+        public Task WaitForOwnership() => Network.Capture.IncomingOwnershipTask.WaitAsync(TimeSpan.FromSeconds(5));
         public void RestartSynthetic()
         {
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
-            Network.UpdateCaptureTarget(NetworkCaptureFilterExpansionTests.Target(World, Web));
+            Network.Running = true;
+            Network.Capture.UpdateCaptureTarget(NetworkCaptureFilterExpansionTests.Target(World, Web));
         }
-        private static FieldInfo Field(string name) => typeof(NetworkLootService).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
         public void Dispose() { Network.Dispose(); Directory.Delete(_folder, recursive: true); }
     }
 

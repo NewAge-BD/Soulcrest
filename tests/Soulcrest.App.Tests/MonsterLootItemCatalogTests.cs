@@ -33,7 +33,7 @@ public sealed class MonsterLootItemCatalogTests
         using var document = JsonDocument.Parse(stream);
         Assert.Equal(["schemaVersion", "items"], document.RootElement.EnumerateObject().Select(property => property.Name).ToArray());
         var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
-        Assert.Equal(10483, items.Length);
+        Assert.Equal(10533, items.Length);
         Assert.Equal(items.Length, MonsterLootItemCatalog.Default.Count);
         string[] allowed = ["id", "nameDe", "nameEn", "automaticallyConsumedSoul", "currency", "rarity", "exchangeType", "hasTradeCategory", "gear"];
         foreach (var item in items)
@@ -64,6 +64,23 @@ public sealed class MonsterLootItemCatalogTests
         Assert.Equal(new(exchange, null), catalog.TradeFacts(id));
         Assert.NotNull(MonsterLootIconCatalog.Default.ItemAsset(id));
         Assert.Equal("Epic", ItemNamePresentation.ForItem(id).Grade);
+    }
+
+    [Theory]
+    [InlineData(503700247, "Abyss-Rissstein: Mittlere Ebene (Gebunden)", "Middle Abyss Rift Stone (Bound)", LootItemRarity.Special)]
+    [InlineData(533700302, "Ehrentruhe des wütenden Nahma: Einzigartig (Gebunden)", null, LootItemRarity.Unique)]
+    [InlineData(535711277, "Echo des Anbeginns (Skin: Großschwert) (Gebunden)", null, LootItemRarity.Unique)]
+    [InlineData(632510102, "Beweis des Helden: Mittlere Ebene von Reshanta (Gebunden)", null, LootItemRarity.Special)]
+    public void ItemsOfTheOutlandBuildHaveLabelsIconAndColour(int id, string german, string? english, LootItemRarity rarity)
+    {
+        var catalog = MonsterLootItemCatalog.Default;
+        Assert.Equal(german, catalog.Name(id, "de"));
+        if (english is not null) Assert.Equal(english, catalog.Name(id, "en"));
+        Assert.False(catalog.IsGear(id));
+        Assert.Equal(rarity, catalog.Rarity(id));
+        Assert.Equal(new(LootItemExchangeType.NonExchangeable, false), catalog.TradeFacts(id));
+        Assert.NotNull(MonsterLootIconCatalog.Default.ItemAsset(id));
+        Assert.Equal(rarity.ToString(), ItemNamePresentation.ForItem(id).Grade);
     }
 
     [Theory]

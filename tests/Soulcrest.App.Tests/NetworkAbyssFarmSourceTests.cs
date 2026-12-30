@@ -232,11 +232,10 @@ public sealed class NetworkAbyssFarmSourceTests
         internal Fixture()
         {
             Directory.CreateDirectory(_root); Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             // AP comparisons require the same actual transport, keyed exactly like incoming capture.
             // This synthetic stream never opens a device or reads the OS connection table.
-            var streams = (Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)>)
-                typeof(NetworkLootService).GetField("_streams", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Network)!;
+            var streams = Network.Capture._streams;
             streams.Add(Connection, (new TcpReassembler(), new GameMessageStream(requireVerifiedSync: true)));
             Network.AbyssPointsGained += ApGains.Add; Network.RankPointsChanged += RankGains.Add; Network.CombatEvent += _ => CombatEvents++;
         }

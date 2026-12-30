@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Reflection;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Network;
@@ -81,7 +80,7 @@ public sealed class WorldContextMapSafetyTests : IDisposable
         context.ObserveOwn(100, 1, DateTimeOffset.UtcNow); Publish(tracking, 100);
         var oldGeneration = tracking.ContextGeneration;
         var oldPosition = tracking.Position!;
-        var flowGate = typeof(MapTrackingService).GetField("_flowGate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tracking)!;
+        var flowGate = tracking._flowGate;
         Task? publication = null;
         Monitor.Enter(flowGate);
         try
@@ -126,7 +125,7 @@ public sealed class WorldContextMapSafetyTests : IDisposable
         using var targets = new MapTargetsService();
         using var network = new NetworkLootService(progress, worldContext: context);
         using var arrival = new NavigationArrivalService(tracking, targets, settings);
-        var list = (List<MapTarget>)typeof(MapTargetsService).GetField("_targets", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(targets)!;
+        var list = targets._targets;
         list.Clear();
         list.Add(new("first", "synthetic-world", 100, 100, "First", "Locations", null));
         list.Add(new("second", "synthetic-world", 100, 100, "Second", "Locations", null, After: "first"));
@@ -136,8 +135,7 @@ public sealed class WorldContextMapSafetyTests : IDisposable
         targets.Changed += () =>
         {
             notifications++;
-            foreach (var (owner, field) in new (object, string)[] { (context, "_gate"), (tracking, "_flowGate"), (arrival, "_gate") })
-                Assert.False(Monitor.IsEntered(owner.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!));
+            foreach (var gate in new[] { context._gate, tracking._flowGate, arrival._gate }) Assert.False(Monitor.IsEntered(gate));
             var reset = Task.Run(() =>
             {
                 network.Stop();
@@ -158,7 +156,7 @@ public sealed class WorldContextMapSafetyTests : IDisposable
         using var capture = new GameCaptureService();
         using var tracking = new MapTrackingService(NetworkSettings(), new ProgressService(), capture, context);
         using var targets = new MapTargetsService();
-        var list = (List<MapTarget>)typeof(MapTargetsService).GetField("_targets", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(targets)!;
+        var list = targets._targets;
         list.Clear(); list.Add(new("synthetic-target", "synthetic-world", 100, 100, "Synthetic", "Locations", null));
         context.ObserveOwn(100, 1, DateTimeOffset.UtcNow); Publish(tracking, 100);
         var oldPosition = tracking.Position!;
@@ -208,7 +206,7 @@ public sealed class WorldContextMapSafetyTests : IDisposable
         using var capture = new GameCaptureService();
         using var tracking = new MapTrackingService(settings, new ProgressService(), capture, context);
         using var targets = new MapTargetsService();
-        var list = (List<MapTarget>)typeof(MapTargetsService).GetField("_targets", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(targets)!;
+        var list = targets._targets;
         list.Clear();
         list.Add(new("synthetic-target", "synthetic-world", 100, 100, "Synthetic stop", "Locations", null,
             RouteId: leveling ? "synthetic-route" : null, Leveling: leveling, StopIndex: leveling ? 0 : null));
@@ -269,7 +267,7 @@ public sealed class WorldContextMapSafetyTests : IDisposable
         using var capture = new GameCaptureService();
         using var tracking = new MapTrackingService(settings, new ProgressService(), capture, context);
         using var targets = new MapTargetsService();
-        var list = (List<MapTarget>)typeof(MapTargetsService).GetField("_targets", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(targets)!;
+        var list = targets._targets;
         list.Clear(); list.Add(new("synthetic-target", "synthetic-world", 100, 100, "Synthetic stop", "Locations", null,
             RouteId: "synthetic-route", Leveling: true, StopIndex: 0));
         using var arrival = new NavigationArrivalService(tracking, targets, settings);
@@ -289,26 +287,26 @@ public sealed class WorldContextMapSafetyTests : IDisposable
         using var capture = new GameCaptureService();
         using var tracking = new MapTrackingService(settings, new ProgressService(), capture, context);
         using var targets = new MapTargetsService();
-        var list = (List<MapTarget>)typeof(MapTargetsService).GetField("_targets", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(targets)!;
+        var list = targets._targets;
         list.Clear(); list.Add(new("synthetic-target", "synthetic-abyss", 100, 100, "Synthetic stop", "Locations", null,
             RouteId: "synthetic-route", Leveling: true, StopIndex: 0));
         using var arrival = new NavigationArrivalService(tracking, targets, settings);
         context.ObserveOwn(300, 1, DateTimeOffset.UtcNow);
         Publish(tracking, 300, "synthetic-abyss");
-        typeof(NavigationArrivalService).GetMethod("Check", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(arrival, null);
+        arrival.Check();
         var revision = context.Snapshot.Generation;
         context.ObserveDungeon(new(3000, Soulcrest.Core.Network.DungeonRunState.Process, 0, 0), 1, DateTimeOffset.UtcNow);
         Assert.True(context.Snapshot.Generation > revision);
         Assert.Equal(1, context.Snapshot.BindingGeneration);
         Publish(tracking, 100, "synthetic-abyss");
-        typeof(NavigationArrivalService).GetMethod("Check", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(arrival, null);
+        arrival.Check();
         Assert.Empty(targets.Targets);
     }
 
     private static void PublishAndCheck(MapTrackingService tracking, NavigationArrivalService arrival, double x)
     {
         Publish(tracking, x);
-        typeof(NavigationArrivalService).GetMethod("Check", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(arrival, null);
+        arrival.Check();
     }
 
     [Fact]

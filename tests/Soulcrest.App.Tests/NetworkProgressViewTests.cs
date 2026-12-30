@@ -46,8 +46,7 @@ public sealed class NetworkProgressViewTests
     public async Task RetainedTimestampsAloneNeverClaimALiveIdentity()
     {
         await using var fixture = new Fixture("en");
-        typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.PetBaselineAt))!
-            .SetValue(fixture.Network, new DateTimeOffset(2026, 10, 12, 10, 0, 0, TimeSpan.Zero));
+        fixture.Network.PetBaselineAt = new DateTimeOffset(2026, 10, 12, 10, 0, 0, TimeSpan.Zero);
         var html = await fixture.Render<NetworkProgressStatus>(new() { [nameof(NetworkProgressStatus.Scope)] = "pet" });
         Assert.DoesNotContain("Not confirmed in this session yet", html);
         Assert.Contains("data-progress-live=\"false\"", html);

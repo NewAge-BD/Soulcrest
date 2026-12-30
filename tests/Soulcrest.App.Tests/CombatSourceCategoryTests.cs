@@ -2,11 +2,10 @@ using System.Collections.Immutable;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -154,18 +153,18 @@ public sealed class CombatSourceCategoryTests
     public async Task ParameterChangesRefreshCurrentListsAndRemoveFactsAfterOwnAuthorityIsLost()
     {
         await using var fixture = new RendererFixture();
-        Host? host = null;
-        var root = await fixture.RenderHost("pets", Snapshot(), value => host = value);
-        Assert.Contains("data-combat-pets", await fixture.Html(root));
-        await fixture.Renderer.Dispatcher.InvokeAsync(() => host!.Update("genus-insight", Snapshot()));
-        var genus = await fixture.Html(root);
+        var view = await fixture.Render("pets", Snapshot());
+        Assert.Contains("data-combat-pets", await view.Html());
+        var genus = await Update("genus-insight", Snapshot());
         Assert.Contains("data-genus-applied-stat=\"FixingDamage\"", genus); Assert.DoesNotContain("data-source-pet-level", genus);
-        await fixture.Renderer.Dispatcher.InvokeAsync(() => host!.Update("genus-insight", Snapshot() with { IsFresh = false }));
-        var expired = await fixture.Html(root);
+        var expired = await Update("genus-insight", Snapshot() with { IsFresh = false });
         Assert.Contains("data-genus-current=\"false\"", expired);
         Assert.DoesNotContain("data-genus-applied-stat=", expired);
         Assert.DoesNotContain("data-source-genus-option", expired);
         Assert.DoesNotContain("data-source-report-kind", expired);
+
+        Task<string> Update(string section, CharacterCombatSnapshot snapshot) => view.Set((nameof(CombatSourceCategoryView.Section), section),
+            (nameof(CombatSourceCategoryView.Snapshot), snapshot), (nameof(CombatSourceCategoryView.GenusState), GenusInsightProjection.Create(snapshot)));
     }
 
     [Fact]
@@ -271,38 +270,19 @@ public sealed class CombatSourceCategoryTests
     private sealed class RendererFixture : IAsyncDisposable
     {
         private readonly ServiceProvider _services;
-        internal HtmlRenderer Renderer { get; }
+        private readonly ViewRenderer _renderer;
         internal RendererFixture()
         {
             var services = new ServiceCollection(); services.AddLogging(); _services = services.BuildServiceProvider();
-            Renderer = new(_services, _services.GetRequiredService<ILoggerFactory>());
+            _renderer = new(_services, _services.GetRequiredService<ILoggerFactory>());
         }
-        internal Task<HtmlRootComponent> Render(string section, CharacterCombatSnapshot snapshot, AchievementViewState? achievementState = null,
-            CombatPetsSnapshot? petCollection = null) => Renderer.Dispatcher.InvokeAsync(() =>
-            Renderer.RenderComponentAsync<CombatSourceCategoryView>(ParameterView.FromDictionary(new Dictionary<string, object?>
-                { [nameof(CombatSourceCategoryView.Section)] = section, [nameof(CombatSourceCategoryView.Snapshot)] = snapshot,
-                  [nameof(CombatSourceCategoryView.AchievementState)] = achievementState,
-                  [nameof(CombatSourceCategoryView.GenusState)] = GenusInsightProjection.Create(snapshot),
-                  [nameof(CombatSourceCategoryView.PetCollection)] = petCollection ?? CombatPetsSnapshot.Empty })));
-        internal Task<HtmlRootComponent> RenderHost(string section, CharacterCombatSnapshot snapshot, Action<Host> capture) => Renderer.Dispatcher.InvokeAsync(() =>
-            Renderer.RenderComponentAsync<Host>(ParameterView.FromDictionary(new Dictionary<string, object?>
-                { [nameof(Host.Section)] = section, [nameof(Host.Snapshot)] = snapshot, [nameof(Host.Capture)] = capture })));
-        internal async Task<string> Html(HtmlRootComponent root) => WebUtility.HtmlDecode(await Renderer.Dispatcher.InvokeAsync(root.ToHtmlString));
-        public async ValueTask DisposeAsync() { await Renderer.DisposeAsync(); await _services.DisposeAsync(); }
-    }
-
-    private sealed class Host : ComponentBase
-    {
-        [Parameter] public string Section { get; set; } = "pets";
-        [Parameter] public CharacterCombatSnapshot Snapshot { get; set; } = CharacterCombatSnapshot.Empty;
-        [Parameter] public Action<Host>? Capture { get; set; }
-        protected override void OnInitialized() => Capture?.Invoke(this);
-        internal void Update(string section, CharacterCombatSnapshot snapshot) { Section = section; Snapshot = snapshot; StateHasChanged(); }
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<CombatSourceCategoryView>(0); builder.AddAttribute(1, nameof(CombatSourceCategoryView.Section), Section);
-            builder.AddAttribute(2, nameof(CombatSourceCategoryView.Snapshot), Snapshot);
-            builder.AddAttribute(3, nameof(CombatSourceCategoryView.GenusState), GenusInsightProjection.Create(Snapshot)); builder.CloseComponent();
-        }
+        internal Task<RenderedView> Render(string section, CharacterCombatSnapshot snapshot, AchievementViewState? achievementState = null,
+            CombatPetsSnapshot? petCollection = null) => _renderer.RenderAsync<CombatSourceCategoryView>(
+                (nameof(CombatSourceCategoryView.Section), section), (nameof(CombatSourceCategoryView.Snapshot), snapshot),
+                (nameof(CombatSourceCategoryView.AchievementState), achievementState),
+                (nameof(CombatSourceCategoryView.GenusState), GenusInsightProjection.Create(snapshot)),
+                (nameof(CombatSourceCategoryView.PetCollection), petCollection ?? CombatPetsSnapshot.Empty));
+        internal Task<string> Html(RenderedView view) => view.Html();
+        public async ValueTask DisposeAsync() { await _renderer.CloseAsync(); await _services.DisposeAsync(); }
     }
 }

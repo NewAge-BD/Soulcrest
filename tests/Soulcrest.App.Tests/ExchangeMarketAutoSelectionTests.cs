@@ -141,7 +141,7 @@ public sealed class ExchangeMarketAutoSelectionTests
     public void StartupEnablesOnlinePricesInMemoryWithoutRewritingTheSettingsFile()
     {
         using var f = new Fixture();
-        f.Settings.SetOnlineMarketPricesEnabled(false);
+        f.Settings.Update(value => value.OnlineMarketPricesEnabled = false);
         Assert.False(f.Settings.Current.OnlineMarketPricesEnabled);
         var before = File.ReadAllBytes(AppPaths.SettingsFile);
         var loaded = new SettingsService();
@@ -280,7 +280,7 @@ public sealed class ExchangeMarketAutoSelectionTests
     {
         using var f = new Fixture(); f.Client.Pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var service = f.Create(); await f.Client.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        f.Settings.SetOnlineMarketPricesEnabled(false);
+        f.Settings.Update(value => value.OnlineMarketPricesEnabled = false);
         Assert.True(f.Client.LastToken.IsCancellationRequested);
         f.Client.Pending.SetResult([Server]); await service.FlushAsync();
         Assert.False(f.Settings.GetExchangeMarketProfile(First).HasServerSelection);
@@ -328,7 +328,7 @@ public sealed class ExchangeMarketAutoSelectionTests
         f.Settings.SetExchangeMarketProfile(First, Model(false));
         f.Cache.SaveServers([Server]);
         var before = File.ReadAllBytes(AppPaths.SettingsFile);
-        var settingsGate = typeof(SettingsService).GetField("_gate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.Settings)!;
+        var settingsGate = f.Settings._gate;
         var revoked = false;
         ExchangeMarketAutoSelectionAuthority? ReadAuthority()
         {
@@ -347,7 +347,7 @@ public sealed class ExchangeMarketAutoSelectionTests
     public async Task NativeAuthorityPointerCanBeReadWhileTheTransportGateIsOwnedElsewhere()
     {
         using var source = new NetworkLootService(new ProgressService());
-        var gate = typeof(NetworkLootService).GetField("_gate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(source)!;
+        var gate = source._gate;
         var acquired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
         var holder = Task.Run(() =>

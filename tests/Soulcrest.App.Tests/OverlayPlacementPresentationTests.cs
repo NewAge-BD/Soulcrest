@@ -1,9 +1,9 @@
 using System.Drawing;
-using System.Reflection;
 using System.Windows.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
+using Soulcrest.Core.Network;
 using Xunit;
 
 namespace Soulcrest.App.Tests;
@@ -22,7 +22,7 @@ public sealed class OverlayPlacementPresentationTests : IDisposable
         foreach (var path in new[]
         {
             AppPaths.SettingsFile, AppPaths.RoutesFile, AppPaths.LegacyRoutesFile, AppPaths.TargetsFile,
-            Path.Combine(AppPaths.DataDirectory, "exploration.json"),
+            Path.Combine(AppPaths.DataDirectory, "exploration.json"), AppPaths.ProgressFile,
             Path.Combine(AppPaths.DataDirectory, "leveling-progress.json")
         })
         {
@@ -50,114 +50,145 @@ public sealed class OverlayPlacementPresentationTests : IDisposable
         using var host = new MainForm();
         var settings = host.Services.GetRequiredService<SettingsService>();
         settings.Current.OverlayShowMode = mode;
+        SeedPetNotification(host);
         var before = File.ReadAllBytes(AppPaths.SettingsFile);
+        foreach (var id in host.Overlays.Ids) host.Overlays.Get<Form>(id).Show();
+        Assert.True(host.Overlays.Get<Form>("loot").Visible);
+
         host.UpdateForegroundVisibility(foreground);
-        foreach (var name in new[] { "_overlay", "_achievementOverlay", "_bossOverlay", "_levelingOverlay", "_alertsOverlay",
-                     "_alertNotifications", "_eventTimelineOverlay", "_routeOverlay", "_merchantOverlay" })
-        {
-            var panel = (Form)Field(host, name).GetValue(host)!;
-            Assert.Equal(suppressed, (bool)Field(panel, "_foregroundSuppressed").GetValue(panel)!);
-            if (suppressed) { panel.Show(); Assert.False(panel.Visible); }
-        }
+
+        if (suppressed) Assert.All(host.Overlays.Ids, id => Assert.False(host.Overlays.Get<Form>(id).Visible, id));
+        else Assert.True(host.Overlays.Get<Form>("loot").Visible);
         Assert.Equal(before, File.ReadAllBytes(AppPaths.SettingsFile));
     });
 
+    [Fact]
+    public Task HostManagesEveryRegisteredOverlayAccordingToItsSettings() => RunSta(() =>
+    {
+        using var host = new MainForm();
+        SeedPetNotification(host);
+        Assert.Empty(OverlayRegistry.All.Select(overlay => overlay.Id).Except(host.Overlays.Ids));
+
+        var lockable = OverlayHotkeys.Actions.Where(action => action.Unlock)
+            .Select(action => host.Overlays.Get<Form>(action.Id[..^".unlock".Length])).ToArray();
+        host.SetOverlayInteractionEnabled(true);
+        // Genus Insight has nothing to show here and therefore stays locked.
+        Assert.All(lockable, panel => Assert.Equal(panel is GenusInsightOverlayForm, OverlayInput.ClickThrough(panel)));
+        host.SetOverlayInteractionEnabled(false);
+        Assert.All(lockable, panel => Assert.True(OverlayInput.ClickThrough(panel), panel.Text));
+
+        // Every overlay with visibility rules obeys them.
+        var settings = new AppSettings { OverlayVisibility = new(StringComparer.Ordinal) };
+        var placeable = OverlayRegistry.All.Where(overlay => overlay.CanPlace).Select(overlay => overlay.Id).ToArray();
+        foreach (var id in placeable)
+        {
+            settings.OverlayVisibility[id] = new(false, false, false, false);
+            host.Overlays.Get<Form>(id).Show();
+        }
+        Assert.True(host.Overlays.Get<Form>("loot").Visible);
+        host.Overlays.ApplyContext(settings, new OverlayContext(true, true, false, true, false));
+        Assert.All(placeable, id => Assert.False(host.Overlays.Get<Form>(id).Visible, id));
+    });
+
     [Theory]
-    [InlineData("_overlay")]
-    [InlineData("_bossOverlay")]
-    [InlineData("_levelingOverlay")]
-    [InlineData("_alertsOverlay")]
-    [InlineData("_alertNotifications")]
-    [InlineData("_eventTimelineOverlay")]
-    [InlineData("_routeOverlay")]
-    [InlineData("_merchantOverlay")]
+    [InlineData("loot")]
+    [InlineData("boss")]
+    [InlineData("leveling")]
+    [InlineData("alerts")]
+    [InlineData("notifications")]
+    [InlineData("event-timeline")]
+    [InlineData("map")]
+    [InlineData("merchant")]
     public Task PlacementHidesEveryLiveSurfaceAndLocksUntilAFreshAltPress(string name) => RunSta(() =>
     {
         using var host = new MainForm();
-        var panel = (Form)Field(host, name).GetValue(host)!;
-        var pet = host.Services.GetRequiredService<ProgressService>();
-        if (panel is PetOverlayForm)
-        {
-            ((List<LoggedSoul>)Field(pet, "_recent").GetValue(pet)!).Insert(0,
-                new(DateTimeOffset.Now, "synthetic-placement-pet", 1, "network", "synthetic notification"));
-            Refresh(panel);
-        }
+        var panel = host.Overlays.Get<Form>(name);
+        SeedPetNotification(host);
         _ = panel.Handle;
         panel.Show();
-        var interactive = Method(panel, "SetInteractionEnabled");
-        interactive?.Invoke(panel, [true]);
+        var overlay = (IOverlayWindow)panel;
+        var interactive = panel as IInteractiveOverlayWindow;
+        interactive?.SetInteractionEnabled(true);
         var settingsBefore = File.ReadAllBytes(AppPaths.SettingsFile);
-        Method(panel, "SetPlacementHidden")!.Invoke(panel, [true]);
+        overlay.SetPlacementHidden(true);
         panel.Show();
         Refresh(panel);
-        Method(panel, "SetSuppressed")?.Invoke(panel, [false]);
-        interactive?.Invoke(panel, [true]);
-        Method(panel, "ToggleManualInteractionFromHotkey")?.Invoke(panel, null);
+        (panel as IContextOverlayWindow)?.SetSuppressed(false);
+        interactive?.SetInteractionEnabled(true);
+        interactive?.ToggleManualInteractionFromHotkey();
         Assert.False(panel.Visible);
         Assert.False(panel.Capture);
         if (interactive is not null)
         {
-            Assert.True((bool)Field(panel, "_locked").GetValue(panel)!);
-            Assert.False((bool)Field(panel, "_manualInteraction").GetValue(panel)!);
-            Assert.False(((Form)Field(panel, "_lockButton").GetValue(panel)!).Visible);
+            Assert.True(OverlayInput.ClickThrough(panel));
+            Assert.False(((InteractiveOverlayForm)panel).LockButton.Visible);
         }
-        Method(panel, "SetPlacementHidden")!.Invoke(panel, [false]);
+        overlay.SetPlacementHidden(false);
         if (interactive is not null)
         {
-            Assert.True((bool)Field(panel, "_locked").GetValue(panel)!);
-            interactive.Invoke(panel, [true]);
-            Assert.True((bool)Field(panel, "_locked").GetValue(panel)!);
-            interactive.Invoke(panel, [false]);
-            interactive.Invoke(panel, [true]);
-            Assert.False((bool)Field(panel, "_locked").GetValue(panel)!);
-            interactive.Invoke(panel, [false]);
+            Assert.True(OverlayInput.ClickThrough(panel));
+            interactive.SetInteractionEnabled(true);
+            Assert.True(OverlayInput.ClickThrough(panel));
+            interactive.SetInteractionEnabled(false);
+            interactive.SetInteractionEnabled(true);
+            Assert.False(OverlayInput.ClickThrough(panel));
+            interactive.SetInteractionEnabled(false);
         }
         Assert.Equal(settingsBefore, File.ReadAllBytes(AppPaths.SettingsFile));
     });
 
     [Theory]
-    [InlineData("_overlay", "_dragStart")]
-    [InlineData("_bossOverlay", "_drag")]
-    [InlineData("_levelingOverlay", "_drag")]
-    [InlineData("_alertsOverlay", "_drag")]
-    [InlineData("_alertNotifications", "_drag")]
-    [InlineData("_eventTimelineOverlay", "_drag")]
-    public Task EnteringPlacementCancelsNativeGesturesWithoutSavingOrExecutingThem(string name, string dragField) => RunSta(() =>
+    [InlineData("loot", false)]
+    [InlineData("loot", true)]
+    [InlineData("boss", false)]
+    [InlineData("boss", true)]
+    [InlineData("alerts", false)]
+    [InlineData("alerts", true)]
+    [InlineData("notifications", false)]
+    [InlineData("notifications", true)]
+    [InlineData("event-timeline", false)]
+    [InlineData("event-timeline", true)]
+    [InlineData("achievements", false)]
+    [InlineData("achievements", true)]
+    public Task ADragIsDroppedForPlacementAndKeptWhenTheGameHidesTheOverlay(string name, bool hiddenByGame) => RunSta(() =>
     {
         using var host = new MainForm();
-        var panel = (Form)Field(host, name).GetValue(host)!;
+        var panel = host.Overlays.Get<InteractiveOverlayForm>(name);
+        SeedPetNotification(host);
         _ = panel.Handle;
-        Method(panel, "SetInteractionEnabled")!.Invoke(panel, [true]);
-        Field(panel, dragField).SetValue(panel, new Point(4, 4));
-        if (panel is LevelingOverlayForm)
-            Field(panel, "_pressed").SetValue(panel, LevelingOverlayAction.Next);
-        panel.Capture = true;
-        var settingsBefore = File.ReadAllBytes(AppPaths.SettingsFile);
-        Method(panel, "SetPlacementHidden")!.Invoke(panel, [true]);
-        Assert.Null(Field(panel, dragField).GetValue(panel));
+        Refresh(panel);
+        panel.ToggleManualInteractionFromHotkey();
+        var before = panel.Location;
+        var settings = File.ReadAllBytes(AppPaths.SettingsFile);
+        SendMouse(panel, 0x0201, new(30, 20));
+        SendMouse(panel, 0x0200, new(50, 35));
+        Assert.Equal(new Point(before.X + 20, before.Y + 15), panel.Location);
+        if (hiddenByGame) panel.SetSuppressed(true); else panel.SetPlacementHidden(true);
         Assert.False(panel.Capture);
-        if (panel is LevelingOverlayForm)
-            Assert.Equal(LevelingOverlayAction.None, Field(panel, "_pressed").GetValue(panel));
-        Assert.Equal(settingsBefore, File.ReadAllBytes(AppPaths.SettingsFile));
+        Assert.Equal(!hiddenByGame, settings.SequenceEqual(File.ReadAllBytes(AppPaths.SettingsFile)));
+        if (!hiddenByGame) return;
+        panel.SetSuppressed(false);
+        Refresh(panel);
+        Assert.Equal(new Point(before.X + 20, before.Y + 15), panel.Location);
     });
 
     [Theory]
-    [InlineData("_overlay")]
-    [InlineData("_bossOverlay")]
-    [InlineData("_levelingOverlay")]
-    [InlineData("_alertsOverlay")]
-    [InlineData("_alertNotifications")]
-    [InlineData("_eventTimelineOverlay")]
-    [InlineData("_routeOverlay")]
-    [InlineData("_merchantOverlay")]
+    [InlineData("loot")]
+    [InlineData("boss")]
+    [InlineData("leveling")]
+    [InlineData("alerts")]
+    [InlineData("notifications")]
+    [InlineData("event-timeline")]
+    [InlineData("map")]
+    [InlineData("merchant")]
     public Task ForegroundGateHidesEverySurfaceAndRemainsIndependentOfPlacement(string name) => RunSta(() =>
     {
         using var host = new MainForm();
-        var panel = (Form)Field(host, name).GetValue(host)!;
+        var panel = host.Overlays.Get<Form>(name);
         if (panel is PetOverlayForm)
         {
             var progress = host.Services.GetRequiredService<ProgressService>();
-            ((List<LoggedSoul>)Field(progress, "_recent").GetValue(progress)!).Insert(0,
+            progress._recent.Insert(0,
                 new(DateTimeOffset.Now, "synthetic-foreground-pet", 1, "network", "synthetic notification"));
             Refresh(panel);
         }
@@ -165,35 +196,54 @@ public sealed class OverlayPlacementPresentationTests : IDisposable
         panel.Show();
         Assert.True(panel.Visible);
         var before = File.ReadAllBytes(AppPaths.SettingsFile);
-        var interactive = Method(panel, "SetInteractionEnabled");
-        interactive?.Invoke(panel, [true]);
-        Method(panel, "SetForegroundSuppressed")!.Invoke(panel, [true]);
+        var window = (IOverlayWindow)panel;
+        var interactive = panel as IInteractiveOverlayWindow;
+        interactive?.SetInteractionEnabled(true);
+        window.SetForegroundSuppressed(true);
         panel.Show(); Refresh(panel);
-        interactive?.Invoke(panel, [true]);
-        Method(panel, "ToggleManualInteractionFromHotkey")?.Invoke(panel, null);
+        interactive?.SetInteractionEnabled(true);
+        interactive?.ToggleManualInteractionFromHotkey();
         Assert.False(panel.Visible);
         Assert.False(panel.Capture);
         if (interactive is not null)
         {
-            Assert.True((bool)Field(panel, "_locked").GetValue(panel)!);
-            Assert.False((bool)Field(panel, "_manualInteraction").GetValue(panel)!);
-            Assert.False(((Form)Field(panel, "_lockButton").GetValue(panel)!).Visible);
+            Assert.True(OverlayInput.ClickThrough(panel));
+            Assert.False(((InteractiveOverlayForm)panel).ManualInteractionEnabled);
+            Assert.False(((InteractiveOverlayForm)panel).LockButton.Visible);
         }
-        Method(panel, "SetPlacementHidden")!.Invoke(panel, [true]);
-        Method(panel, "SetForegroundSuppressed")!.Invoke(panel, [false]);
+        window.SetPlacementHidden(true);
+        window.SetForegroundSuppressed(false);
         panel.Show(); Refresh(panel);
         Assert.False(panel.Visible); // Foreground return cannot remove the independent placement gate.
-        Method(panel, "SetPlacementHidden")!.Invoke(panel, [false]);
+        window.SetPlacementHidden(false);
         panel.Show();
         Assert.True(panel.Visible);
         Assert.Equal(before, File.ReadAllBytes(AppPaths.SettingsFile));
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task AVisibleLevelUpOutlivesPlacementButNotAGameMenu(bool hiddenByGame) => RunSta(() =>
+    {
+        using var host = new MainForm();
+        var panel = host.Overlays.Get<PetOverlayForm>("loot");
+        var progress = host.Services.GetRequiredService<ProgressService>();
+        Assert.True(progress.BindPetSession(new(1, 0, DateTimeOffset.UtcNow)));
+        _ = panel.Handle;
+        Assert.True(progress.ApplyPetUpgrade(new(0, 1135, 2), new(1, 1, DateTimeOffset.UtcNow)));
+        Refresh(panel);
+        Assert.True(panel.Visible);
+        if (hiddenByGame) { panel.SetSuppressed(true); panel.SetSuppressed(false); }
+        else { panel.SetPlacementHidden(true); panel.SetPlacementHidden(false); }
+        Assert.Equal(!hiddenByGame, panel.Visible);
     });
 
     [Fact]
     public Task NotificationSuppressionUsesItsOwnPolicyAndDoesNotMutateTheReminderService() => RunSta(() =>
     {
         using var host = new MainForm();
-        var notifications = (AlertNotificationsForm)Field(host, "_alertNotifications").GetValue(host)!;
+        var notifications = host.Overlays.Get<AlertNotificationsForm>("notifications");
         var alerts = host.Services.GetRequiredService<AlertsService>();
         var before = alerts.NotificationRows.ToArray();
         var settingsBefore = File.ReadAllBytes(AppPaths.SettingsFile);
@@ -203,7 +253,6 @@ public sealed class OverlayPlacementPresentationTests : IDisposable
         notifications.Show();
         notifications.RefreshPanel();
         Assert.False(notifications.Visible);
-        Assert.True((bool)Field(notifications, "_suppressed").GetValue(notifications)!);
         notifications.SetPlacementHidden(true);
         notifications.SetSuppressed(false);
         notifications.Show();
@@ -212,18 +261,24 @@ public sealed class OverlayPlacementPresentationTests : IDisposable
         Assert.Equal(settingsBefore, File.ReadAllBytes(AppPaths.SettingsFile));
     });
 
-    private static FieldInfo Field(object instance, string name)
+    // Without an active notification the pet overlay stays hidden.
+    private static void SeedPetNotification(MainForm host)
     {
-        for (var type = instance.GetType(); type is not null; type = type.BaseType)
-            if (type.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) is { } field)
-                return field;
-        throw new MissingFieldException(instance.GetType().FullName, name);
+        var progress = host.Services.GetRequiredService<ProgressService>();
+        progress._recent.Insert(0,
+            new(DateTimeOffset.Now, "synthetic-placement-pet", 1, "network", "synthetic notification"));
+        Refresh(host.Overlays.Get<PetOverlayForm>("loot"));
     }
 
-    private static MethodInfo? Method(object instance, string name) => instance.GetType().GetMethod(name,
-        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+    private static void SendMouse(Form panel, int message, Point point) =>
+        SendMessage(panel.Handle, message, 1, (point.Y << 16) | (point.X & 0xffff));
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint hwnd, int message, nint wParam, nint lParam);
 
-    private static void Refresh(Form form) => (Method(form, "RefreshPanel") ?? Method(form, "RefreshLayout"))?.Invoke(form, null);
+    private static void Refresh(Form form)
+    {
+        if (form is InteractiveOverlayForm interactive) interactive.RefreshOverlay();
+    }
 
     private static Task RunSta(Action action)
     {

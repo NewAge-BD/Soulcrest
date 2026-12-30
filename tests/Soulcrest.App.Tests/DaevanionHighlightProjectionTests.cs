@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Drawing.Imaging;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
@@ -19,14 +18,13 @@ public sealed class DaevanionHighlightProjectionTests
         var source = Source();
         var selected = source.Board.Nodes.SelectMany(node => node.Effects).Select(effect => effect.StatId!).ToHashSet(StringComparer.Ordinal);
         using var form = new DaevanionHighlightForm(() => null, () => selected);
-        var raster = typeof(DaevanionHighlightForm).GetMethod("Raster", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        _ = (Bitmap)raster.Invoke(form, [source, selected, new Rectangle(Point.Empty, source.GameBounds.Size), .42])!;
+        _ = form.Raster(source, selected, new Rectangle(Point.Empty, source.GameBounds.Size), .42);
         var current = source with { Detection = source.Detection with { Nodes = [source.Detection.Nodes[1]] } };
-        var actual = (Bitmap)raster.Invoke(form, [current, selected, new Rectangle(Point.Empty, source.GameBounds.Size), .42])!;
+        var actual = form.Raster(current, selected, new Rectangle(Point.Empty, source.GameBounds.Size), .42);
         using var expected = Render(current);
         Assert.Equal(Pixels(expected), Pixels(actual));
-        var cleared = (Bitmap)raster.Invoke(form, [current, new HashSet<string>(StringComparer.Ordinal),
-            new Rectangle(Point.Empty, source.GameBounds.Size), .8])!;
+        var cleared = form.Raster(current, new HashSet<string>(StringComparer.Ordinal),
+            new Rectangle(Point.Empty, source.GameBounds.Size), .8);
         Assert.All(Pixels(cleared), pixel => Assert.Equal(0, pixel));
         Assert.False(form.IsHandleCreated);
     });

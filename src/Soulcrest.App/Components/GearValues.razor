@@ -33,7 +33,7 @@
 @code {
     private readonly HashSet<GearLevels.Kind> _open = [];
     /// <summary>The single levels are only calculated while they are open.</summary>
-    protected void ToggleSteps(GearLevels.Kind kind)
+    private void ToggleSteps(GearLevels.Kind kind)
     {
         if (!_open.Remove(kind)) _open.Add(kind);
         Revision++;

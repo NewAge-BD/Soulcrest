@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Soulcrest.App.Overlay;
@@ -55,9 +54,9 @@ public sealed class WorldMapInteractionTests : IDisposable
         {
             host.SetOverlayInteractionEnabled(altHeld);
             AssertPassive(overlay);
-            typeof(Control).GetMethod("UpdateStyles", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(overlay, null);
+            overlay.UpdateStyles();
             AssertPassive(overlay);
-            typeof(Control).GetMethod("RecreateHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(overlay, null);
+            overlay.RecreateHandle();
             AssertPassive(overlay);
         }
         Assert.False(overlay.Visible);
@@ -80,7 +79,7 @@ public sealed class WorldMapInteractionTests : IDisposable
         overlay.Bounds = behind.Bounds;
         using var frame = RouteOverlayForm.RenderFrame(Placement(behind.Bounds, worldMap: true), [(Target(), 0)], []);
         overlay.Show(behind);
-        typeof(RouteOverlayForm).GetMethod("Present", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(overlay, [frame]);
+        overlay.Present(frame);
         overlay.Update();
         var marker = new Point(overlay.Left + 112, overlay.Top + 100);
         Assert.Equal(behind.Handle, HitWindow(behind, overlay));
@@ -95,7 +94,7 @@ public sealed class WorldMapInteractionTests : IDisposable
             StartPosition = FormStartPosition.Manual, Bounds = behind.Bounds
         };
         foreign.Show();
-        Assert.NotEqual(behind.Handle, WindowFromPoint(marker));
+        Assert.NotEqual(behind.Handle, WindowHit.At(marker));
         Assert.Equal(behind.Handle, HitWindow(behind, overlay));
     });
 
@@ -118,8 +117,7 @@ public sealed class WorldMapInteractionTests : IDisposable
     private static MapPlacement Placement(Rectangle area, bool worldMap) => new("altgard",
         new MapFix(1, 0, 0, 0, 1, 0, 50, 60, .3, false), 1, area, new OpenCvSharp.Point2d(40, 40), WorldMap: worldMap);
 
-    private static RouteOverlayForm RouteOverlay(MainForm host) => (RouteOverlayForm)typeof(MainForm)
-        .GetField("_routeOverlay", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(host)!;
+    private static RouteOverlayForm RouteOverlay(MainForm host) => host.Overlays.Get<RouteOverlayForm>("map");
 
     private static void AssertPassive(RouteOverlayForm overlay)
     {
@@ -135,7 +133,7 @@ public sealed class WorldMapInteractionTests : IDisposable
     /// </summary>
     private static nint HitWindow(Form behind, Form overlay)
     {
-        nint Hit() => WindowFromPoint(new Point(overlay.Left + 112, overlay.Top + 100));
+        nint Hit() => WindowHit.At(new Point(overlay.Left + 112, overlay.Top + 100));
         var hit = Hit();
         var places = from screen in Screen.AllScreens
             let area = screen.WorkingArea
@@ -177,8 +175,6 @@ public sealed class WorldMapInteractionTests : IDisposable
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(nint window, out WindowBounds bounds);
 
-    [DllImport("user32.dll")]
-    private static extern nint WindowFromPoint(Point point);
 
     /// <summary>Own hit-test surface that never activates or takes keyboard focus.</summary>
     private sealed class PassiveTestBackground : Form

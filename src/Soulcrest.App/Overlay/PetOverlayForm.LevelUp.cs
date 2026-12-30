@@ -8,8 +8,8 @@ public sealed partial class PetOverlayForm
 {
     private const int LevelUpHeight = 82;
     internal sealed record LevelUpRow(string Name, int Level, bool IsMax, Image? Icon, double Progress, string? PetId = null);
-    private readonly PetLevelUpAnimation _levelUps = new();
-    private LevelUpRow? _levelUpRow;
+    internal readonly PetLevelUpAnimation _levelUps = new();
+    internal LevelUpRow? _levelUpRow;
     private IReadOnlyList<LootRow> _baseFocusRows = [], _baseLootRows = [];
     private LootRow? _baseLevelUpFallback;
     private readonly System.Windows.Forms.Timer _animationTimer = new() { Interval = 33 };
@@ -21,7 +21,7 @@ public sealed partial class PetOverlayForm
             _levelUps.Enqueue(change, Stopwatch.GetTimestamp());
     }
 
-    private LevelUpRow? CurrentLevelUp()
+    internal LevelUpRow? CurrentLevelUp()
     {
         if (_levelUps.Sample(Stopwatch.GetTimestamp()) is not { } frame) return null;
         var change = frame.Change;
@@ -29,9 +29,9 @@ public sealed partial class PetOverlayForm
         return new(name, change.Level, change.IsMax, PetIcon(change.PetId), frame.Progress, change.PetId);
     }
 
-    private void AnimateLevelUp(object? sender, EventArgs e)
+    internal void AnimateLevelUp(object? sender, EventArgs e)
     {
-        if (PresentationHidden)
+        if (HiddenByHost)
         {
             // Sampling advances the original monotonic deadline; hidden time is never replayed.
             if (_settings.Current.OverlayEnabled) RefreshLevelUpFrame();

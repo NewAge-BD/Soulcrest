@@ -1,10 +1,5 @@
-using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -37,8 +32,6 @@ public sealed class DungeonPetMapDialogTests
         Assert.Contains(availableLabel, html);
         Assert.Contains("aion2.gaming.tools", html);
         Assert.DoesNotContain("900001", html); // Native IDs are keys, not the user's map labels.
-        Assert.Empty(fixture.Js.Calls);
-        await fixture.Initialize();
         Assert.Equal(new[] { "soulcrestDungeonMaps.openDialog", "soulcrestDungeonMaps.create" }, fixture.Js.Calls.Select(call => call.Identifier));
         var scene = Assert.IsType<DungeonPetMapScene>(fixture.Js.Calls[1].Args[1]);
         Assert.Equal("available-dense", scene.Key);
@@ -54,9 +47,7 @@ public sealed class DungeonPetMapDialogTests
     {
         await using var fixture = new Fixture("en");
         await fixture.Render(Selection());
-        await fixture.Initialize();
         await fixture.Change("upcoming");
-        await fixture.Initialize();
         var call = Assert.Single(fixture.Js.Calls, call => call.Identifier == "soulcrestDungeonMaps.setScene");
         Assert.Equal("upcoming", Assert.IsType<DungeonPetMapScene>(call.Args[1]).Key);
         await fixture.View.OnDungeonMapReady("available-dense");
@@ -68,7 +59,7 @@ public sealed class DungeonPetMapDialogTests
         Assert.Contains("aria-busy=\"true\"", html);
         Assert.DoesNotContain("private-error", html);
         await fixture.View.OnDungeonMapReady("upcoming");
-        await fixture.Invoke("FitSelected");
+        await fixture.Fit();
         Assert.Contains(fixture.Js.Calls, call => call.Identifier == "soulcrestDungeonMaps.fitSelected");
         await fixture.Change("not-in-this-pet");
         Assert.Contains("data-dungeon-map-scene=\"upcoming\"", await fixture.Html());
@@ -80,7 +71,6 @@ public sealed class DungeonPetMapDialogTests
     {
         await using var fixture = new Fixture("en");
         await fixture.Render(Selection());
-        await fixture.Initialize();
         await fixture.View.OnDungeonMapError("available-dense", "private-path-192.0.2.5");
         var html = await fixture.Html();
         Assert.Contains("The dungeon map could not be loaded.", html);
@@ -126,8 +116,7 @@ public sealed class DungeonPetMapDialogTests
             var selection = maps.For(pet, language);
             Assert.NotEmpty(selection.Scenes);
             var html = await fixture.Render(selection);
-            Assert.Contains(WebUtility.HtmlDecode(pet.DisplayName(language)), html);
-            await fixture.Initialize();
+            Assert.Contains(System.Net.WebUtility.HtmlDecode(pet.DisplayName(language)), html);
             var selected = Assert.IsType<DungeonPetMapScene>(fixture.Js.Calls.Single(call => call.Identifier == "soulcrestDungeonMaps.create").Args[1]);
             Assert.Contains(selected.Pins, pin => pin.Selected && pin.PetNumber == 1028);
             await fixture.View.OnDungeonMapReady(selected.Key);
@@ -136,7 +125,6 @@ public sealed class DungeonPetMapDialogTests
             if (other is not null)
             {
                 await fixture.Change(other.Key);
-                await fixture.Initialize();
                 await fixture.View.OnDungeonMapReady(other.Key);
                 await fixture.Export(selection, other, "dungeon-pet-map-variant");
             }
@@ -168,8 +156,8 @@ public sealed class DungeonPetMapDialogTests
         private readonly string _previousLanguage = UiText.Language;
         private readonly string _language;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
+        private readonly ViewRenderer _renderer;
+        private RenderedView _view = null!;
         public RecordingJs Js { get; } = new();
         public DungeonPetMapDialog View { get; private set; } = default!;
         public int CloseCalls { get; private set; }
@@ -182,26 +170,20 @@ public sealed class DungeonPetMapDialogTests
             services.AddLogging();
             services.AddSingleton<IJSRuntime>(Js);
             _provider = services.BuildServiceProvider();
-            _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
+            _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>(), afterRender: true);
         }
         internal async Task<string> Render(DungeonPetMapSelection selection)
         {
-            _root = await _renderer.Dispatcher.InvokeAsync(async () => await _renderer.RenderComponentAsync<Host>(ParameterView.FromDictionary(
-                new Dictionary<string, object?> { [nameof(Host.Selection)] = selection,
-                    [nameof(Host.Capture)] = (Action<DungeonPetMapDialog>)(view => View = view),
-                    [nameof(Host.Closed)] = (Action)(() => CloseCalls++),
-                    [nameof(Host.DisplayChanged)] = (Action<DungeonPetMapDisplayState>)(state => DisplayStates.Add(state)) })));
+            _view = await _renderer.RenderAsync<DungeonPetMapDialog>((nameof(DungeonPetMapDialog.Selection), selection),
+                (nameof(DungeonPetMapDialog.ReturnFocusId), "source-button"),
+                (nameof(DungeonPetMapDialog.Closed), EventCallback.Factory.Create(this, () => CloseCalls++)),
+                (nameof(DungeonPetMapDialog.DisplayChanged), EventCallback.Factory.Create<DungeonPetMapDisplayState>(this, DisplayStates.Add)));
+            View = await _view.Component<DungeonPetMapDialog>();
             return await Html();
         }
-        internal Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_root.ToHtmlString()));
-        internal Task Initialize() => Invoke("OnAfterRenderAsync", true);
-        internal Task Change(string key) => Invoke("ChangeScene", new ChangeEventArgs { Value = key });
-        internal Task Invoke(string method, params object?[] args) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            var result = typeof(DungeonPetMapDialog).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(View, args);
-            if (result is Task task) await task;
-            typeof(ComponentBase).GetMethod("StateHasChanged", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(View, null);
-        });
+        internal Task<string> Html() => _view.Html();
+        internal Task Change(string key) => _view.Change("[data-dungeon-map-select]", key);
+        internal Task Fit() => _view.Click("[data-dungeon-map-fit]");
         internal async Task Export(DungeonPetMapSelection selection, DungeonPetMapScene scene, string state)
         {
             var output = Environment.GetEnvironmentVariable("SOULCREST_DUNGEON_MAP_UI_PREVIEW");
@@ -210,7 +192,7 @@ public sealed class DungeonPetMapDialogTests
             var assets = Path.Combine(repository, "src", "Soulcrest.App", "wwwroot");
             var mapBase = new Uri(Path.Combine(repository, "imports", "generated", "mapdata") + Path.DirectorySeparatorChar).AbsoluteUri;
             string Local(string url) => url.Replace("https://mapdata.soulcrest/", mapBase, StringComparison.Ordinal);
-            var raw = Local(await _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString));
+            var raw = Local(await Html());
             var json = JsonSerializer.Serialize(scene with { ImageUrl = Local(scene.ImageUrl) }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
             string Asset(string path) => new Uri(Path.Combine(assets, path)).AbsoluteUri;
             var css = string.Join("", new[] { "css/app.css", "css/app-themes.css", "lib/leaflet/leaflet.css", "css/dungeon-pet-map.css" }
@@ -223,27 +205,9 @@ public sealed class DungeonPetMapDialogTests
         }
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await _provider.DisposeAsync();
             UiText.Language = _previousLanguage;
-        }
-    }
-
-    private sealed class Host : ComponentBase
-    {
-        [Parameter] public DungeonPetMapSelection Selection { get; set; } = default!;
-        [Parameter] public Action<DungeonPetMapDialog> Capture { get; set; } = default!;
-        [Parameter] public Action Closed { get; set; } = default!;
-        [Parameter] public Action<DungeonPetMapDisplayState> DisplayChanged { get; set; } = default!;
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<DungeonPetMapDialog>(0);
-            builder.AddAttribute(1, nameof(DungeonPetMapDialog.Selection), Selection);
-            builder.AddAttribute(2, nameof(DungeonPetMapDialog.ReturnFocusId), "source-button");
-            builder.AddAttribute(3, nameof(DungeonPetMapDialog.Closed), EventCallback.Factory.Create(this, Closed));
-            builder.AddAttribute(4, nameof(DungeonPetMapDialog.DisplayChanged), EventCallback.Factory.Create(this, DisplayChanged));
-            builder.AddComponentReferenceCapture(5, view => Capture((DungeonPetMapDialog)view));
-            builder.CloseComponent();
         }
     }
 

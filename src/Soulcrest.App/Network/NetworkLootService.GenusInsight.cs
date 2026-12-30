@@ -35,15 +35,15 @@ public sealed partial class NetworkLootService
         }
     }
 
-    private bool GenusInsightWitnessCurrent() => Running && Volatile.Read(ref _disposed) == 0
-        && _genusInsightCaptureGeneration == _generation && _genusInsightPetGeneration == _petGeneration
+    private bool GenusInsightWitnessCurrent() => Running && !Capture.Disposed
+        && _genusInsightCaptureGeneration == Capture.Generation && _genusInsightPetGeneration == _petGeneration
         && _genusInsightStream is { } stream && _petStreams.Contains(stream);
 
     /// <summary>Only the parser object already accepted by the global pet transaction can enter this RAM source.</summary>
     private void PublishAcceptedGenusInsight(string stream, PetProgressSnapshot accepted, DateTimeOffset at,
         long petGeneration, long captureGeneration, long sourceRevision)
     {
-        if (!Running || Volatile.Read(ref _disposed) != 0 || petGeneration != _petGeneration || captureGeneration != _generation
+        if (!Running || Capture.Disposed || petGeneration != _petGeneration || captureGeneration != Capture.Generation
             || sourceRevision != _sourceRevisions[0] || !_petStreams.Contains(stream)
             || _genusInsightSnapshot.Domain.ObservedAt is { } previous && at < previous) return;
         var generation = _genusInsightSnapshot.Generation;

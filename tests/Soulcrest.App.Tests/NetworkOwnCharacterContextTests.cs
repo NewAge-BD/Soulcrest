@@ -29,7 +29,7 @@ public sealed class NetworkOwnCharacterContextTests
             Exploration = new(Path.Combine(_root, "exploration.json"), [
                 new("pillar", "altgard", "kibelisk", 1, "Synthetic Pillar", null, TeleportId: 1052020)]);
             Network = new(Progress, Exploration);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
         }
         internal void Send(byte[] message, string stream = Game, DateTimeOffset? at = null) =>
             Network.ProcessProgressMessage(stream, message, at ?? At);

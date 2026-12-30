@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
@@ -137,9 +136,9 @@ public sealed class DaevanionStatRailTests
         Assert.Equal((nint)NativeMethods.MA_NOACTIVATE, SendMessage(rail.Handle, NativeMethods.WM_MOUSEACTIVATE, 0, 0));
         Assert.Equal(foreground, GetForegroundWindow());
         var first = rail.RailLayout.Items[0]; var center = Center(first.Bounds);
-        Assert.Equal(rail.Handle, WindowFromPoint(rail.PointToScreen(center)));
-        Assert.NotEqual(rail.Handle, WindowFromPoint(rail.PointToScreen(new(center.X, first.Bounds.Bottom + 1))));
-        Assert.NotEqual(rail.Handle, WindowFromPoint(rail.PointToScreen(Point.Empty)));
+        Assert.Equal(rail.Handle, WindowHit.At(rail.PointToScreen(center)));
+        Assert.NotEqual(rail.Handle, WindowHit.At(rail.PointToScreen(new(center.X, first.Bounds.Bottom + 1))));
+        Assert.NotEqual(rail.Handle, WindowHit.At(rail.PointToScreen(Point.Empty)));
     });
 
     [RequiresFact(TestRequirement.InteractiveDesktop)]
@@ -164,7 +163,7 @@ public sealed class DaevanionStatRailTests
         SendMessage(rail.Handle, 0x0201, 1, point); rail.Capture = false;
         SendMessage(rail.Handle, 0x0202, 0, point); Assert.Equal(1, count);
         SendMessage(rail.Handle, 0x0201, 1, point);
-        typeof(Control).GetMethod("RecreateHandle", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(rail, null);
+        rail.RecreateHandle();
         rail.Present(source, selected, Rectangle.Empty, true); SendMessage(rail.Handle, 0x0202, 0, point); Assert.Equal(1, count);
         SendMessage(rail.Handle, 0x0201, 1, point); allowed = false;
         SendMessage(rail.Handle, 0x0202, 0, point); Assert.Equal(1, count);
@@ -197,6 +196,5 @@ public sealed class DaevanionStatRailTests
         thread.SetApartmentState(ApartmentState.STA); thread.Start(); return completion.Task;
     }
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
-    [DllImport("user32.dll")] private static extern nint WindowFromPoint(Point point);
     [DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
 }

@@ -12,7 +12,7 @@ namespace Soulcrest.App.Overlay;
 /// (the marked map area). Per-pixel alpha (UpdateLayeredWindow), click-through, excluded from screen
 /// capture, so neither the map tracking nor the OCR ever sees it.
 /// </summary>
-public sealed partial class RouteOverlayForm : Form
+public sealed partial class RouteOverlayForm : OverlayForm, IContextOverlayWindow
 {
     private readonly MapTrackingService _tracking;
     private readonly MapTargetsService _targets;
@@ -20,7 +20,7 @@ public sealed partial class RouteOverlayForm : Form
     private readonly BossRushService _bosses;
     private readonly LatestFrameDispatcher<Frame> _frames;
     private bool _inRecordings;
-    private volatile bool _suppressed;
+    internal volatile bool _suppressed;
     private volatile bool _placementHidden, _foregroundSuppressed;
     private bool PresentationHidden => _placementHidden || _foregroundSuppressed;
     private volatile bool _disposing;
@@ -40,10 +40,6 @@ public sealed partial class RouteOverlayForm : Form
         _bosses = bosses;
         _frames = new LatestFrameDispatcher<Frame>(ComposeLatest, action => { BeginInvoke(action); }, ShowFrame,
             error => System.Diagnostics.Trace.TraceWarning("Route overlay picture failed: {0}", error.Message));
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        TopMost = true;
-        StartPosition = FormStartPosition.Manual;
         _tracking.Changed += TrackingChanged;
         _tracking.PlacementMoved += Schedule;
         _targets.Changed += PreparationChanged;
@@ -86,19 +82,6 @@ public sealed partial class RouteOverlayForm : Form
     }
 
     protected override void SetVisibleCore(bool value) => base.SetVisibleCore(value && !_suppressed && !PresentationHidden);
-
-    protected override bool ShowWithoutActivation => true;
-
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var cp = base.CreateParams;
-            cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE
-                | NativeMethods.WS_EX_TOPMOST | NativeMethods.WS_EX_TRANSPARENT;
-            return cp;
-        }
-    }
 
     protected override void OnHandleCreated(EventArgs e)
     {
@@ -171,7 +154,7 @@ public sealed partial class RouteOverlayForm : Form
         public void Dispose() => NativeMethods.DeleteObject(Bitmap);
     }
 
-    private Frame? Compose()
+    internal Frame? Compose()
     {
         if (_suppressed || !_settings.Current.MapOverlayEnabled || _tracking.EscMenuOpen
             || _tracking.Placement is not { } placement || !_tracking.IsCurrentVisualContext(placement.ContextGeneration))
@@ -825,7 +808,7 @@ public sealed partial class RouteOverlayForm : Form
         return (dx, dy);
     }
 
-    private void Present(Frame frame)
+    internal void Present(Frame frame)
     {
         var screen = NativeMethods.GetDC(0);
         var memory = NativeMethods.CreateCompatibleDC(screen);

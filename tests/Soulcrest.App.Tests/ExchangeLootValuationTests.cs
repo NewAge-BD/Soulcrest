@@ -156,7 +156,7 @@ public sealed class ExchangeLootValuationTests
         f.Source.Commit(unclassified, 2, Model()); await f.Service.FlushAsync();
         Assert.Equal(new[] { unclassified }, Assert.Single(f.Client.Requests).Items);
         Assert.Equal(offered ? 17L : null, f.Service.GetSessionSummary(f.Source.Session).NetKina);
-        f.Clock.Advance(TimeSpan.FromMinutes(11)); await f.Service.RefreshPendingAsync();
+        f.Clock.Advance(TimeSpan.FromMinutes(11)); await f.Service.FlushAsync();
         Assert.Equal(offered ? ExchangeLootValueStatus.Estimated : ExchangeLootValueStatus.Unknown,
             Assert.Single(f.Service.Snapshot.Entries).Status);
     }
@@ -167,10 +167,10 @@ public sealed class ExchangeLootValuationTests
         await using var f = new Fixture(); f.Client.Reply = (_, _, _) => Task.FromResult(ImmutableArray<ExchangeMarketQuote>.Empty);
         f.Source.Commit(Material, 1, Model()); await f.Service.FlushAsync();
         Assert.Equal(1, f.Service.Snapshot.PendingCount); Assert.Null(f.Service.GetSessionSummary(f.Source.Session).NetKina);
-        f.Clock.Advance(TimeSpan.FromMinutes(1)); await f.Service.RefreshPendingAsync(); Assert.Equal(2, f.Client.Requests.Count);
-        f.Clock.Advance(TimeSpan.FromMinutes(10)); await f.Service.RefreshPendingAsync();
+        f.Clock.Advance(TimeSpan.FromMinutes(1)); await f.Service.FlushAsync(); Assert.Equal(2, f.Client.Requests.Count);
+        f.Clock.Advance(TimeSpan.FromMinutes(10)); await f.Service.FlushAsync();
         Assert.Equal(ExchangeLootValueStatus.Unknown, Assert.Single(f.Service.Snapshot.Entries).Status);
-        f.Client.Reply = null; await f.Service.RefreshPendingAsync(); Assert.Equal(2, f.Client.Requests.Count);
+        f.Client.Reply = null; await f.Service.FlushAsync(); Assert.Equal(2, f.Client.Requests.Count);
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public sealed class ExchangeLootValuationTests
     {
         await using var f = new Fixture(); f.Client.Reply = (_, _, _) => Task.FromResult(ImmutableArray<ExchangeMarketQuote>.Empty);
         f.Source.Commit(Material, 2, Model()); await f.Service.FlushAsync(); Assert.Equal(1, f.Service.Snapshot.PendingCount);
-        f.Clock.Advance(TimeSpan.FromMinutes(1)); f.Client.Reply = null; await f.Service.RefreshPendingAsync();
+        f.Clock.Advance(TimeSpan.FromMinutes(1)); f.Client.Reply = null; await f.Service.FlushAsync();
         Assert.Equal(17, f.Service.GetSessionSummary(f.Source.Session).NetKina); Assert.Equal(0, f.Service.Snapshot.PendingCount);
     }
 
@@ -270,12 +270,12 @@ public sealed class ExchangeLootValuationTests
         f.Client.Reply = (_, _, _) => throw new ExchangeMarketApiException("Synthetic busy", HttpStatusCode.TooManyRequests, TimeSpan.FromMinutes(5));
         f.Source.Commit(OtherMaterial, 3, Model(8, 20, 4)); await f.Service.FlushAsync();
         var calls = f.Client.Requests.Count;
-        f.Clock.Advance(TimeSpan.FromMinutes(4)); await f.Service.RefreshPendingAsync(); Assert.Equal(calls, f.Client.Requests.Count);
+        f.Clock.Advance(TimeSpan.FromMinutes(4)); await f.Service.FlushAsync(); Assert.Equal(calls, f.Client.Requests.Count);
         var summary = f.Service.GetSessionSummary(f.Source.Session);
         Assert.Equal(5, summary.EligibleQuantity); Assert.Equal(2, summary.PricedQuantity);
         Assert.Equal(3, summary.UnknownQuantity); Assert.Equal(3, summary.PendingQuantity);
         Assert.Contains(summary.Bases, b => b.ServerId == 8 && b.SalesTaxPercent == 20 && b.RegistrationFeePercent == 4);
-        f.Clock.Advance(TimeSpan.FromMinutes(1)); f.Client.Reply = null; await f.Service.RefreshPendingAsync();
+        f.Clock.Advance(TimeSpan.FromMinutes(1)); f.Client.Reply = null; await f.Service.FlushAsync();
         Assert.Equal(calls + 1, f.Client.Requests.Count); Assert.Equal(5, f.Service.GetSessionSummary(f.Source.Session).PricedQuantity);
     }
 
@@ -356,7 +356,7 @@ public sealed class ExchangeLootValuationTests
         Assert.Equal(17, f.Service.GetSessionSummary(f.Source.Session).NetKina); // Frozen offer10.
         var frozen = f.Service.Snapshot.Entries;
         f.Cache.PutQuotes([new(7, Material, 20, 2, f.Clock.GetUtcNow(), f.Clock.GetUtcNow())]);
-        await editor.RefreshAsync(); await f.Service.RefreshPendingAsync();
+        await editor.RefreshAsync(); await f.Service.FlushAsync();
         Assert.Equal(35, editor.Snapshot.NetKina);
         Assert.Equal(frozen, f.Service.Snapshot.Entries);
         Assert.Equal(17, f.Service.GetSessionSummary(f.Source.Session).NetKina);

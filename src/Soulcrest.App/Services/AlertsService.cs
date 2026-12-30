@@ -70,7 +70,7 @@ public sealed class AlertsService : IDisposable
     private List<EventAlert> _items = [];
     private string[] _soundFiles = [];
     private readonly Dictionary<string, DateTimeOffset> _activatedAt = new(StringComparer.Ordinal);
-    private List<Receipt> _receipts = [];
+    internal List<Receipt> _receipts = [];
     private Dictionary<string, BossAlertPresentation> _bossPresentation = new(StringComparer.Ordinal);
     private Dictionary<string, EventTimerPresentation> _eventPresentation = new(StringComparer.Ordinal);
     private readonly List<DisplayedNotice> _active = [];
@@ -82,7 +82,7 @@ public sealed class AlertsService : IDisposable
     private string? _status;
     private long _storageFailures;
 
-    private sealed record Receipt(string Key, DateTimeOffset At);
+    internal sealed record Receipt(string Key, DateTimeOffset At);
     private sealed record DisplayedNotice(AlertNotice Notice, string Owner, long? UntilSpawnSourceId = null);
     private sealed class Store
     {
@@ -271,8 +271,6 @@ public sealed class AlertsService : IDisposable
                 ? Clone(reminder) : EventCatalog.Reminder(definition);
         }
     }
-
-    public bool SetEventReminderEnabled(string id, bool enabled) => Save(GetEventReminder(id) with { Enabled = enabled });
 
     public bool SetEventPresentation(string id, EventTimerPresentation presentation)
     {

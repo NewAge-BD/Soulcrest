@@ -23,7 +23,7 @@ public sealed class OwnSkillStateTests
             Directory.CreateDirectory(_root);
             var exploration = new ExplorationService(Path.Combine(_root, "exploration.json"), []);
             Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])), exploration);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             State = new(Network, exploration);
         }
         internal void Send(byte[] message, int second, string stream = "synthetic-own") =>

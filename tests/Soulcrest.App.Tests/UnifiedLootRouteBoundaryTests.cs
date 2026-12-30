@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Soulcrest.App.Network;
@@ -21,8 +20,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         var jitter = TimeSpan.FromTicks(277_000);
         f.Clock.Advance(TimeSpan.FromSeconds(10) + jitter); await f.Ready();
         var factAt = f.Clock.GetUtcNow() - jitter;
-        typeof(UnifiedLootTrackerService).GetMethod("Gathered", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(f.Service,
-            [new NetworkGathering(factAt, 1, f.Source.OwnCharacter!, 123, [new(610620013, 2)])]);
+        f.Service.Gathered(new NetworkGathering(factAt, 1, f.Source.OwnCharacter!, 123, [new(610620013, 2)]));
         await f.Ready();
         var live = Assert.Single(f.Service.Snapshot.Sessions);
         Assert.Equal(3, live.ItemCount); Assert.Equal(1, live.HarvestCount);

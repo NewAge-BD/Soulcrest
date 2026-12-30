@@ -19,7 +19,7 @@ public sealed class NetworkWingSourceTests
             Directory.CreateDirectory(_root);
             Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])),
                 new ExplorationService(Path.Combine(_root, "exploration.json"), []));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
         }
         internal void Send(byte[] message, int second, string stream = "synthetic-own") =>
             Network.ProcessProgressMessage(stream, message, At.AddSeconds(second));

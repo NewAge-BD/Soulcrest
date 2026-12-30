@@ -1,7 +1,7 @@
 using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 
 namespace Soulcrest.App.Services;
 

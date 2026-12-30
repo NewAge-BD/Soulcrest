@@ -64,18 +64,6 @@ public static class CombatScoreWeights
         (kind == DaevanionSkillKind.Active ? ActiveSteps : PassiveSteps).TryGetValue(level, out var measured) ? measured
             : SingleSteps.TryGetValue((kind, level), out var single) ? single : null;
 
-    /// <summary>Sum of all steps above <paramref name="from"/> up to <paramref name="to"/>; null when one of them is unknown.</summary>
-    public static int? SkillSteps(DaevanionSkillKind kind, int from, int to)
-    {
-        int total = 0;
-        for (int level = from + 1; level <= to; level++)
-        {
-            if (SkillStep(kind, level) is not { } step) return null;
-            total += step;
-        }
-        return total;
-    }
-
     // Community table for the steps nobody measured here (2026-12-22). It equals every known passive step; of the active
     // ones it misses level 12 (100 instead of the measured 500). So it stays an estimate: never part of SkillStep, SkillScore or the optimizer.
     private static int? EstimatedStep(DaevanionSkillKind kind, int level) => (kind, level) switch

@@ -18,38 +18,11 @@ internal static class LootRarityVisuals
         _ => Color.FromArgb(235, 233, 222)
     };
 
-    // Name foregrounds share the bundled presentation palette. Lighting keeps its separate treatment.
-    internal static Color? NameColor(LootItemRarity rarity) => ItemNamePresentation.ForGrade(rarity).Color;
-    internal static string? NameCssColor(LootItemRarity rarity) => ItemNamePresentation.ForGrade(rarity).CssColor;
-
-    internal static void PaintBackground(Graphics graphics, RectangleF bounds, LootItemRarity rarity,
-        double seconds, bool animated)
-    {
-        if (!HasAnimatedBackground(rarity)) return;
-        var strength = LightingStrength(rarity);
-        PaintBackground(graphics, bounds, Accent(rarity), seconds, animated, strength,
-            .4 + strength * .6, accentLine: true, particleCount: ParticleCount(rarity),
-            ribbonCount: rarity == LootItemRarity.Rare ? 1 : rarity == LootItemRarity.Legend ? 2 : 3);
-    }
-
     internal static bool HasAnimatedBackground(LootItemRarity rarity) => rarity is LootItemRarity.Rare
         or LootItemRarity.Legend or LootItemRarity.Unique or LootItemRarity.Epic or LootItemRarity.Mythic or LootItemRarity.Special;
-    internal static int ParticleCount(LootItemRarity rarity) => rarity switch
-    {
-        LootItemRarity.Unique => 4, LootItemRarity.Epic => 8, LootItemRarity.Mythic => 13,
-        LootItemRarity.Special => 18, _ => 0
-    };
-    internal static double LightingStrength(LootItemRarity rarity) => rarity switch
-    {
-        LootItemRarity.Rare => .23, LootItemRarity.Legend => .34, LootItemRarity.Unique => .52,
-        LootItemRarity.Epic => .68, LootItemRarity.Mythic => .84, LootItemRarity.Special => 1, _ => 0
-    };
 
-    // Shared lighting only; callers choose their own semantics and treatment. Unit parameters
-    // preserve the existing item-card pixels exactly, including the dust alpha truncation.
     internal static void PaintBackground(Graphics graphics, RectangleF bounds, Color accent,
-        double seconds, bool animated, double strength = 1, double motionIntensity = 1, bool accentLine = true,
-        int particleCount = 13, int ribbonCount = 3)
+        double seconds, bool animated, double strength, double motionIntensity, int particleCount, int ribbonCount)
     {
         strength = double.IsFinite(strength) ? Math.Clamp(strength, 0, 1) : 0;
         motionIntensity = double.IsFinite(motionIntensity) ? Math.Clamp(motionIntensity, 0, 1) : 0;
@@ -86,11 +59,8 @@ internal static class LootRarityVisuals
                 graphics.FillEllipse(dust, bounds.Left + (float)px * bounds.Width,
                     bounds.Top + (float)py * bounds.Height, radius, radius);
             }
-            if (accentLine)
-            {
-                using var left = new Pen(Color.FromArgb(Alpha(160), accent), 2);
-                graphics.DrawLine(left, bounds.Left + 1, bounds.Top + 3, bounds.Left + 1, bounds.Bottom - 3);
-            }
+            using var left = new Pen(Color.FromArgb(Alpha(160), accent), 2);
+            graphics.DrawLine(left, bounds.Left + 1, bounds.Top + 3, bounds.Left + 1, bounds.Bottom - 3);
         }
         finally { graphics.Restore(state); }
     }

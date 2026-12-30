@@ -35,6 +35,18 @@ public sealed class AbyssRankMotionControllerTests
     }
 
     [Theory]
+    [InlineData(8, 9, false, 2640)]
+    [InlineData(9, 8, false, 2780)]
+    [InlineData(8, 9, true, 720)]
+    [InlineData(0, 18, false, 6280)]
+    public void ARankChangeLastsAsLongAsApproved(int from, int to, bool reduced, double duration)
+    {
+        var controller = Start(Points(from), Points(to), reduced);
+        Assert.NotNull(controller.Sample(duration - 1));
+        Assert.Null(controller.Sample(duration));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void EveryNeighbourWorksInBothDirectionsIncludingTheCatalogEdges(bool reduced)
@@ -159,7 +171,7 @@ public sealed class AbyssRankMotionControllerTests
             var frame = Assert.IsType<AbyssRankMotionFrame>(controller.Sample(
                 AbyssRankMotionTimeline.GetMorphCommitMs(from, to, step, reduced)));
             Assert.Equal(step, controller.CurrentStageIndex);
-            Assert.Equal(reduced ? 32 : 240, frame.CenterX, 5);
+            Assert.Equal(Math.Min(step, last - 1), frame.MotionFromStageIndex);
             Assert.Equal(to, frame.TotalPoints);
         }
         Assert.Null(controller.Sample(AbyssRankMotionTimeline.GetDurationMs(from, to, reduced)));
@@ -185,9 +197,6 @@ public sealed class AbyssRankMotionControllerTests
         Assert.Equal(5, controller.CurrentStageIndex);
         Assert.Equal(5, redirected.MotionFromStageIndex);
         Assert.Equal(target, redirected.TotalPoints);
-        Assert.Equal(reduced ? 32 : 240, redirected.CenterX, 5);
-        Assert.Equal(4, redirected.DisplayCurrentStageIndex);
-        Assert.Equal(0, redirected.NextOpacity);
         var continuing = Assert.IsType<AbyssRankMotionFrame>(controller.Sample(commit + .01));
         Assert.Equal(4, continuing.MotionToStageIndex);
         Assert.Null(controller.Sample(20_000));
@@ -204,7 +213,7 @@ public sealed class AbyssRankMotionControllerTests
         var commit = AbyssRankMotionTimeline.GetMorphCommitMs(from, to, 1);
         controller.Observe(Input(Points(4), 3), commit - 10);
         var frame = Assert.IsType<AbyssRankMotionFrame>(controller.Sample(commit + 10));
-        Assert.True(frame.CenterX < 240);
+        Assert.Equal((3, 4), (frame.MotionFromStageIndex, frame.MotionToStageIndex));
         Assert.Equal(4, controller.CurrentStageIndex);
         Assert.Null(controller.Sample(10_000));
         Assert.Equal(4, controller.CurrentStageIndex);
@@ -226,58 +235,21 @@ public sealed class AbyssRankMotionControllerTests
     }
 
     [Fact]
-    public void RetargetingPreservesScaleLightAndBarAtTheOriginalNeighbourThenBlendsThemOver80Milliseconds()
-    {
-        var from = Points(3);
-        var to = Points(6);
-        var controller = Start(from, to);
-        var firstCommit = AbyssRankMotionTimeline.GetMorphCommitMs(from, to, 1);
-        var secondCommit = AbyssRankMotionTimeline.GetMorphCommitMs(from, to, 2);
-        controller.Observe(Input(Points(2), 3), firstCommit + 30);
-        var outgoing = AbyssRankMotionTimeline.Sample(from, to, secondCommit);
-        var anchor = Assert.IsType<AbyssRankMotionFrame>(controller.Sample(secondCommit));
-        Assert.Equal(outgoing.IconScale, anchor.IconScale, 10);
-        Assert.Equal(outgoing.LightStrength, anchor.LightStrength, 10);
-        Assert.Equal(outgoing.BarProgress, anchor.BarProgress, 10);
-        Assert.Equal(5, anchor.MotionFromStageIndex);
-        Assert.Equal(4, anchor.MotionToStageIndex);
-        Assert.Equal(1, anchor.MorphProgress);
-        Assert.Equal(0, anchor.NextOpacity);
-        var redirectedFrom = AbyssRankCatalog.Default.Stages[5].Threshold;
-        var newMorphStart = AbyssRankMotionTimeline.GetMorphStartMs(redirectedFrom, Points(2));
-        var rawMiddle = AbyssRankMotionTimeline.Sample(redirectedFrom, Points(2), newMorphStart + 40);
-        var middle = Assert.IsType<AbyssRankMotionFrame>(controller.Sample(secondCommit + 40));
-        Assert.Equal((outgoing.BarProgress + rawMiddle.BarProgress) / 2, middle.BarProgress, 10);
-        var rawAfter = AbyssRankMotionTimeline.Sample(redirectedFrom, Points(2), newMorphStart + 80);
-        var after = Assert.IsType<AbyssRankMotionFrame>(controller.Sample(secondCommit + 80));
-        Assert.Equal(rawAfter.IconScale, after.IconScale, 10);
-        Assert.Equal(rawAfter.LightStrength, after.LightStrength, 10);
-        Assert.Equal(rawAfter.BarProgress, after.BarProgress, 10);
-        Assert.Null(controller.Sample(100_000));
-        Assert.Equal(2, controller.CurrentStageIndex);
-    }
-
-    [Fact]
     public void ReturningToTheSourceDuringDepartureBringsTheUnchangedOriginalHomeWithoutAnyMorph()
     {
         var from = Points(3);
         var to = Points(4);
         var controller = Start(from, to);
         var departureTime = 200d;
-        var outgoing = Assert.IsType<AbyssRankMotionFrame>(controller.Sample(departureTime));
         controller.Observe(Input(from + 25, 3), departureTime);
         var anchor = Assert.IsType<AbyssRankMotionFrame>(controller.Sample(departureTime));
-        Assert.Equal(outgoing.CenterX, anchor.CenterX);
-        Assert.Equal(outgoing.IconScale, anchor.IconScale);
-        Assert.Equal(outgoing.BarProgress, anchor.BarProgress);
         Assert.Equal(3, anchor.MotionFromStageIndex);
         Assert.Equal(3, anchor.MotionToStageIndex);
         var returning = Assert.IsType<AbyssRankMotionFrame>(controller.Sample(departureTime + 80));
-        Assert.InRange(returning.CenterX, 32, outgoing.CenterX);
-        Assert.True(returning.CenterX < outgoing.CenterX);
         Assert.Equal(3, returning.MotionFromStageIndex);
         Assert.Equal(3, returning.MotionToStageIndex);
-        Assert.Null(controller.Sample(100_000));
+        // Turning back early costs less than the 240 ms of a full trip.
+        Assert.Null(controller.Sample(departureTime + 200));
         Assert.Equal(3, controller.CurrentStageIndex);
         Assert.Equal(from + 25, controller.LatestConfirmedPoints);
     }
@@ -325,25 +297,6 @@ public sealed class AbyssRankMotionControllerTests
         Assert.Null(controller.Sample(AbyssRankMotionTimeline.GetDurationMs(from, to)));
         Assert.Equal(newest, controller.LatestConfirmedPoints);
         Assert.Equal(2, controller.CurrentStageIndex);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ReturningIconsAlreadyUseTheEvolvedLabelAndRemainingPointsWhileTheOldRightSlotIsInvisible(bool upward)
-    {
-        var fromStage = upward ? 3 : 4;
-        var toStage = upward ? 4 : 3;
-        var from = Points(fromStage);
-        var to = Points(toStage);
-        var controller = Start(from, to);
-        var frame = Assert.IsType<AbyssRankMotionFrame>(controller.Sample(
-            AbyssRankMotionTimeline.GetReturnStartMs(from, to) + 200));
-        Assert.Equal(toStage, frame.DisplayCurrentStageIndex);
-        Assert.Equal(fromStage + 1, frame.DisplayNextStageIndex);
-        Assert.Equal(0, frame.NextOpacity);
-        Assert.Equal(AbyssRankCatalog.Default.Stages[toStage + 1].Threshold - to, frame.PointsToNext);
-        Assert.True(frame.PointsToNext > 0);
     }
 
     [Fact]

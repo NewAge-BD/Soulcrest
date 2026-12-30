@@ -217,20 +217,20 @@ public sealed class NetworkBossOverlayDispatchTests
             var row = new TcpTable.Row(new IPEndPoint(IPAddress.Parse(World.LocalAddress), World.LocalPort),
                 new IPEndPoint(IPAddress.Parse(World.RemoteAddress), World.RemotePort), World.GamePid, true);
             var target = CaptureTarget.FromRows(new HashSet<int> { World.GamePid }, [row], _ => "synthetic-adapter", _ => "Synthetic relay")!;
-            typeof(NetworkLootService).GetField("_target", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Network, target);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
-            Network.IncomingOwnershipReader = () => throw new InvalidOperationException("Synthetic tests must not query OS ownership.");
-            Network.PeriodicOwnershipReader = Network.IncomingOwnershipReader;
+            Network.Capture._target = target;
+            Network.Running = true;
+            Network.Capture.IncomingOwnershipReader = () => throw new InvalidOperationException("Synthetic tests must not query OS ownership.");
+            Network.Capture.PeriodicOwnershipReader = Network.Capture.IncomingOwnershipReader;
         }
 
         public void Send(byte[] payload, byte flags = 0x10)
         {
-            Network.ProcessCapturedPacket(Capture(World, _sequence, payload, flags, UnixNow));
+            Network.Capture.ProcessCapturedPacket(Capture(World, _sequence, payload, flags, UnixNow));
             _sequence += (uint)payload.Length;
         }
 
         public void SendForeign(CaptureConnection connection, byte[] payload) =>
-            Network.ProcessCapturedPacket(Capture(connection, 1000, payload, 0x10, UnixNow));
+            Network.Capture.ProcessCapturedPacket(Capture(connection, 1000, payload, 0x10, UnixNow));
 
         public void RestartSequence() => _sequence = 10;
 

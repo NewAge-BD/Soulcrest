@@ -1,4 +1,3 @@
-using System.Reflection;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
 using Xunit;
@@ -27,8 +26,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         var factAt = walkingAt.AddMilliseconds(-500);
         evidence = factAt;
         if (newSegment) mapGeneration++;
-        typeof(UnifiedLootTrackerService).GetMethod("Gathered", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(f.Service,
-            [new NetworkGathering(factAt, 1, f.Source.OwnCharacter!, 123, [new(610620013, 2)])]);
+        f.Service.Gathered(new NetworkGathering(factAt, 1, f.Source.OwnCharacter!, 123, [new(610620013, 2)]));
         await f.Ready();
         Assert.Null(f.Service.RecordingFault);
         var stored = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);

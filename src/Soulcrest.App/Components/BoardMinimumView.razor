@@ -57,7 +57,7 @@
     private bool Visible => Section == "skill-planner" && !(Draft.UseLiveGear && Draft.LiveGear is null);
     private bool Matches => Character.IsFresh && Character.ClassId == Draft.ClassId;
     private int Level => Matches && Character.CharacterLevel is > 0 ? Character.CharacterLevel.Value : int.MaxValue;
-    private int? Budget => Matches ? DaevanionLiveInputResolver.OwnedPoints(
+    private int? Budget => Matches ? DaevanionPointPools.OwnedPoints(
         Character.PointPools.FirstOrDefault(p => p.Pool == DaevanionBudgetPool.Normal)) : null;
     private int? _points;
     private bool _pending, _failed;

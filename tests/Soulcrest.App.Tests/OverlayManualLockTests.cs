@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,7 +31,7 @@ public sealed class OverlayManualLockTests : IDisposable
         JsonFile.Save(AppPaths.SettingsFile, new AppSettings
         {
             OverlayEnabled = false, BossRushEnabled = false, BossAlertsEnabled = false,
-            LevelingOverlayEnabled = false, BossOverlayLocked = true, LevelingOverlayLocked = true,
+            LevelingOverlayEnabled = false,
             CheckUpdatesOnStart = false, LootTrackingEnabled = false,
             OverlayScale = 1, BossOverlayScale = 1, LevelingOverlayScale = 1
         });
@@ -56,9 +55,9 @@ public sealed class OverlayManualLockTests : IDisposable
     }
 
     [Theory]
-    [InlineData("_overlay")]
-    [InlineData("_bossOverlay")]
-    [InlineData("_levelingOverlay")]
+    [InlineData("loot")]
+    [InlineData("boss")]
+    [InlineData("leveling")]
     public Task ClickingTheNativeLockWithoutAltUnlocksAndAltReleasePreservesThatChoice(string field) => RunOnSta(() =>
     {
         using var host = new MainForm(); // No Show: capture and WebView startup remain inactive.
@@ -89,9 +88,9 @@ public sealed class OverlayManualLockTests : IDisposable
     });
 
     [Theory]
-    [InlineData("_overlay", "OverlayX", "OverlayY")]
-    [InlineData("_bossOverlay", "BossOverlayX", "BossOverlayY")]
-    [InlineData("_levelingOverlay", "LevelingOverlayX", "LevelingOverlayY")]
+    [InlineData("loot", "OverlayX", "OverlayY")]
+    [InlineData("boss", "BossOverlayX", "BossOverlayY")]
+    [InlineData("leveling", "LevelingOverlayX", "LevelingOverlayY")]
     public Task NativeHeaderDragWorksWithoutAltAndRelockingEndsCaptureAndSavesPosition(string field, string xProperty, string yProperty) => RunOnSta(() =>
     {
         using var host = new MainForm();
@@ -120,9 +119,9 @@ public sealed class OverlayManualLockTests : IDisposable
     });
 
     [Theory]
-    [InlineData("_overlay")]
-    [InlineData("_bossOverlay")]
-    [InlineData("_levelingOverlay")]
+    [InlineData("loot")]
+    [InlineData("boss")]
+    [InlineData("leveling")]
     public Task LockIconTracksActualAltInteractionAndExplicitLockWaitsForRelease(string field) => RunOnSta(() =>
     {
         using var host = new MainForm();
@@ -153,9 +152,9 @@ public sealed class OverlayManualLockTests : IDisposable
     });
 
     [Theory]
-    [InlineData("_overlay")]
-    [InlineData("_bossOverlay")]
-    [InlineData("_levelingOverlay")]
+    [InlineData("loot")]
+    [InlineData("boss")]
+    [InlineData("leveling")]
     public Task ExplicitLockDuringADragReleasesCaptureDespiteAnActiveAltSignal(string field) => RunOnSta(() =>
     {
         using var host = new MainForm();
@@ -180,7 +179,7 @@ public sealed class OverlayManualLockTests : IDisposable
         var targets = host.Services.GetRequiredService<MapTargetsService>();
         var exploration = host.Services.GetRequiredService<ExplorationService>();
         var settings = host.Services.GetRequiredService<SettingsService>();
-        var panel = (LevelingOverlayForm)Field(host, "_levelingOverlay")!;
+        var panel = host.Overlays.Get<LevelingOverlayForm>("leveling");
         settings.Current.LevelingOverlayEnabled = true;
         exploration.Rename("Alice");
         var alice = exploration.ActiveId;
@@ -218,9 +217,32 @@ public sealed class OverlayManualLockTests : IDisposable
     });
 
     [Theory]
-    [InlineData("_overlay")]
-    [InlineData("_bossOverlay")]
-    [InlineData("_levelingOverlay")]
+    [InlineData("lock")]
+    [InlineData("placement")]
+    [InlineData("menu")]
+    public Task APressedNextIsForgottenWhenThePanelIsLockedOrHidden(string interruption) => RunOnSta(() =>
+    {
+        using var host = new MainForm();
+        var panel = (LevelingOverlayForm)PreparePanel(host, "leveling");
+        var targets = host.Services.GetRequiredService<MapTargetsService>();
+        ClickLock(panel);
+        var button = NextButton(panel);
+        SendMouse(panel, MouseDown, button);
+        if (interruption == "lock") ClickLock(panel);
+        if (interruption == "placement") { panel.SetPlacementHidden(true); panel.SetPlacementHidden(false); }
+        if (interruption == "menu") { panel.SetSuppressed(true); panel.SetSuppressed(false); }
+        ClickLock(panel);
+        SendMouse(panel, MouseUp, button);
+        Assert.Equal(new RouteProgress(0, 4), targets.GetRouteProgress("first"));
+        SendMouse(panel, MouseDown, button);
+        SendMouse(panel, MouseUp, button);
+        Assert.Equal(new RouteProgress(1, 4), targets.GetRouteProgress("first"));
+    });
+
+    [Theory]
+    [InlineData("loot")]
+    [InlineData("boss")]
+    [InlineData("leveling")]
     public Task HidingThePanelHidesItsLockAndClearsManualInteractionAndCapture(string field) => RunOnSta(() =>
     {
         using var host = new MainForm();
@@ -242,8 +264,8 @@ public sealed class OverlayManualLockTests : IDisposable
     });
 
     [Theory]
-    [InlineData("_overlay")]
-    [InlineData("_levelingOverlay")]
+    [InlineData("loot")]
+    [InlineData("leveling")]
     public Task MapOrDungeonSuppressionHidesTheLockAndCancelsManualInteraction(string field) => RunOnSta(() =>
     {
         using var host = new MainForm();
@@ -270,9 +292,9 @@ public sealed class OverlayManualLockTests : IDisposable
     });
 
     [Theory]
-    [InlineData("_overlay", "loot.unlock")]
-    [InlineData("_bossOverlay", "boss.unlock")]
-    [InlineData("_levelingOverlay", "leveling.unlock")]
+    [InlineData("loot", "loot.unlock")]
+    [InlineData("boss", "boss.unlock")]
+    [InlineData("leveling", "leveling.unlock")]
     public Task ConfiguredGlobalHotkeyTogglesManualChoiceWhileAltIsTemporarilyUnlocking(string field, string action) => RunOnSta(() =>
     {
         using var host = new MainForm(); // Never activate the host or send input to the game.
@@ -304,16 +326,16 @@ public sealed class OverlayManualLockTests : IDisposable
 
     private static Form PreparePanel(MainForm host, string field)
     {
-        var panel = (Form)Field(host, field)!;
+        var panel = host.Overlays.Get<Form>(field);
         var settings = host.Services.GetRequiredService<SettingsService>();
         if (panel is PetOverlayForm pet)
         {
             settings.Current.OverlayEnabled = true;
             // Lock behavior needs an active soul notification; an empty/focus-only panel stays hidden.
             var progress = host.Services.GetRequiredService<ProgressService>();
-            ((List<LoggedSoul>)Field(progress, "_recent")!).Insert(0,
+            progress._recent.Insert(0,
                 new(DateTimeOffset.Now, "synthetic-manual-lock-pet", 1, "network", "synthetic notification"));
-            typeof(PetOverlayForm).GetMethod("RefreshLayout", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(pet, null);
+            pet.RefreshLayout();
         }
         if (panel is LevelingOverlayForm leveling)
         {
@@ -342,17 +364,14 @@ public sealed class OverlayManualLockTests : IDisposable
 
     private static Point NextButton(LevelingOverlayForm panel)
     {
-        var snapshot = (LevelingOverlaySnapshot)Field(panel, "_snapshot")!;
+        var snapshot = panel._snapshot!;
         var button = LevelingOverlayForm.ButtonBounds(LevelingOverlayAction.Next, snapshot.Window.Count);
         return new Point((int)button.X + 10, (int)button.Y + 10);
     }
 
-    private static void RefreshLeveling(LevelingOverlayForm panel) => typeof(LevelingOverlayForm)
-        .GetMethod("RefreshPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(panel, null);
+    private static void RefreshLeveling(LevelingOverlayForm panel) => panel.RefreshPanel();
 
-    private static OverlayLockButton LockButton(Form panel) => (OverlayLockButton)Field(panel, "_lockButton")!;
-    private static object? Field(object target, string name) => target.GetType()
-        .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(target);
+    private static OverlayLockButton LockButton(Form panel) => ((InteractiveOverlayForm)panel).LockButton;
     private static int Setting(AppSettings settings, string property) => (int)typeof(AppSettings).GetProperty(property)!.GetValue(settings)!;
 
     private static bool ManualInteraction(Form panel) => panel switch

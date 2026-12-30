@@ -1,5 +1,3 @@
-using System.Net;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -82,9 +80,9 @@ public sealed class LiveBossTimersTests
         // A sound callback from the old render merges only sound fields into the current presentation.
         var current = legacy with { AlwaysShowOverlay = true, OverlayLeadMinutes = 2 };
         Assert.True(fixture.Alerts.SetBossPresentation(key, current));
-        await fixture.Invoke("SetSound", key, new AlertSoundPicker.Selection("standard", null));
+        await fixture.View.Click(Card(key) + " [data-sound='standard']");
         Assert.Equal(current with { PlaySound = true }, fixture.Alerts.GetBossPresentation(key));
-        await fixture.Invoke("SetSound", key, new AlertSoundPicker.Selection("standard", null, false));
+        await fixture.View.Click(Card(key) + " [data-sound='off']");
         Assert.Equal(current, fixture.Alerts.GetBossPresentation(key));
         Assert.Equal(other, fixture.Alerts.GetBossPresentation(otherKey));
         Assert.Equal(reminder, fixture.Bosses.GetReminder(key));
@@ -97,10 +95,9 @@ public sealed class LiveBossTimersTests
 
         if (explicitStrip)
         {
-            await fixture.Invoke("ToggleOptions", key);
-            var expanded = await fixture.Invoke("SetEnabled", key, true);
+            var expanded = await fixture.ToggleOptions(key);
             await fixture.Export(expanded, "boss-reminder-expanded-fixed");
-            var whole = await fixture.Invoke("SetDurationMode", new ChangeEventArgs { Value = "until-spawn" });
+            var whole = await fixture.View.Change("[data-boss-duration-mode]", "until-spawn");
             await fixture.Export(whole, "boss-reminder-expanded-whole");
         }
     }
@@ -115,11 +112,11 @@ public sealed class LiveBossTimersTests
         fixture.Settings.Current.BossAlertLeadSeconds = 60;
         fixture.Capture(false, 610_000);
         await fixture.Render();
-        var enabled = await fixture.Invoke("SetReminder", "1110:111001", new BossReminderPreference { Enabled = true, LeadSeconds = 300 });
+        var enabled = await fixture.View.Click(Card("1110:111001") + " [data-warning-value='300']");
         Assert.Contains(language == "de" ? "Boss-Erinnerung gespeichert." : "Boss reminder saved.", enabled);
         Assert.Equal(300, fixture.Bosses.GetReminder("1110:111001").LeadSeconds);
         Assert.Equal(60, fixture.Bosses.GetReminder("1110:111002").LeadSeconds);
-        var disabled = await fixture.Invoke("SetReminder", "1110:111001", new BossReminderPreference { Enabled = false, LeadSeconds = 300 });
+        var disabled = await fixture.TurnReminderOff("1110:111001");
         Assert.Contains("data-boss=\"1110:111001\"", disabled);
         Assert.Contains("00:10:10", disabled);
         Assert.False(fixture.Bosses.GetReminder("1110:111001").Enabled);
@@ -174,23 +171,33 @@ public sealed class LiveBossTimersTests
     }
 
     [Fact]
-    public async Task BusyAndDeselectedCardsRejectQueuedMutationsAndPreview()
+    public async Task BusyAndDeselectedCardsCannotBeChangedOrPreviewed()
     {
         await using var fixture = new Fixture("en");
-        fixture.Settings.Current.BossAlertIds = ["1110:111001"];
+        const string key = "1110:111001";
+        fixture.Settings.Current.BossAlertIds = [key];
         fixture.Settings.Current.BossAlertsEnabled = true;
-        await fixture.Render(busy: true);
-        await fixture.Invoke("SetReminder", "1110:111001", new BossReminderPreference { Enabled = false, LeadSeconds = 300 });
-        await fixture.Invoke("SavePresentation", "1110:111001", new BossAlertPresentation { ShowOverlay = false });
-        await fixture.Invoke("Preview", "1110:111001");
-        Assert.True(fixture.Bosses.GetReminder("1110:111001").Enabled);
-        Assert.True(fixture.Alerts.GetBossPresentation("1110:111001").ShowOverlay);
-        Assert.Empty(fixture.Bosses.Alerts);
-        await fixture.View.SetBusy(false);
+        string[] controls = [" .advance-warning-picker [data-warning-value='300']", " [data-sound='off']", " .event-reminder-channels button"];
+        await fixture.Render(busy: true, includeAll: true, catalogue: true);
+        foreach (var control in controls) Assert.True(await fixture.View.IsDisabled(Card(key) + control), control);
+        await fixture.View.Set((nameof(LiveBossTimers.Busy), false));
+        foreach (var control in controls) Assert.False(await fixture.View.IsDisabled(Card(key) + control), control);
+
+        // The boss is deselected elsewhere; clicks on the still enabled old controls arrive afterwards.
+        var reminder = fixture.Bosses.GetReminder(key);
+        var presentation = fixture.Alerts.GetBossPresentation(key);
         fixture.Settings.Current.BossAlertIds = [];
-        await fixture.Invoke("SetReminder", "1110:111001", new BossReminderPreference { Enabled = false, LeadSeconds = 300 });
-        await fixture.Invoke("Preview", "1110:111001");
-        Assert.True(fixture.Bosses.GetReminder("1110:111001").Enabled);
+        foreach (var control in controls)
+        {
+            await fixture.Render(includeAll: true, catalogue: true);
+            Assert.True(await fixture.View.IsDisabled(Card(key) + control), control);
+            fixture.Settings.Current.BossAlertIds = [key];
+            await fixture.View.Set();
+            fixture.Settings.Current.BossAlertIds = [];
+            await fixture.View.Click(Card(key) + control);
+        }
+        Assert.Equal(reminder, fixture.Bosses.GetReminder(key));
+        Assert.Equal(presentation, fixture.Alerts.GetBossPresentation(key));
         Assert.Empty(fixture.Bosses.Alerts);
     }
 
@@ -205,13 +212,12 @@ public sealed class LiveBossTimersTests
         Assert.Contains("data-boss=\"1110:111001\" data-selected=\"false\"", html);
         Assert.Contains("00:10:10", html);
         Assert.Contains(language == "de" ? "Für Erinnerungen auswählen" : "Select for reminders", html);
-        await fixture.Invoke("SetReminder", "1110:111001", new BossReminderPreference { Enabled = false });
-        Assert.True(fixture.Bosses.GetReminder("1110:111001").Enabled); // An old click cannot implicitly select a boss.
-        var selected = await fixture.Invoke("SelectChoice", "1110:111001", true);
+        Assert.True(await fixture.View.IsDisabled(Card("1110:111001") + " [data-warning-value='300']")); // Reminders need an explicit selection first.
+        var selected = await fixture.View.Change(Card("1110:111001") + " .boss-timer-select input", true);
         Assert.Equal("1110:111001", Assert.Single(fixture.Settings.Current.BossAlertIds));
         Assert.Contains("data-boss=\"1110:111001\" data-selected=\"true\"", selected);
         Assert.False(fixture.Settings.Current.BossAlertsEnabled);
-        var removed = await fixture.Invoke("SelectChoice", "1110:111001", false);
+        var removed = await fixture.View.Change(Card("1110:111001") + " .boss-timer-select input", false);
         Assert.Empty(fixture.Settings.Current.BossAlertIds);
         Assert.Contains("data-boss=\"1110:111001\" data-selected=\"false\"", removed);
         Assert.Contains("00:10:10", removed);
@@ -241,16 +247,17 @@ public sealed class LiveBossTimersTests
         Assert.Contains("event-quick-reminders", html);
         Assert.Contains("boss-timer-select", html);
         Assert.Contains("data-advance-warnings", html);
-        var expanded = await fixture.Invoke("ToggleOptions", "1110:111001");
+        var expanded = await fixture.ToggleOptions("1110:111001");
         Assert.Single(Regex.Matches(expanded, "<details class=\"boss-timer-options\"[^>]* open(?:[ >])").Cast<Match>());
-        await fixture.Invoke("SetReminder", "1110:111001", new BossReminderPreference { Enabled = false, LeadSeconds = 300 });
+        await fixture.TurnReminderOff("1110:111001");
         Assert.False(fixture.Bosses.GetReminder("1110:111001").Enabled);
-        await fixture.Invoke("SavePresentation", "1110:111001", new BossAlertPresentation { ShowOverlay = false, PlaySound = false });
-        Assert.False(fixture.Alerts.GetBossPresentation("1110:111001").ShowOverlay);
+        await fixture.View.Click(Card("1110:111001") + " [data-sound='standard']");
+        Assert.True(fixture.Alerts.GetBossPresentation("1110:111001").PlaySound);
+        await fixture.View.Click(Card("1110:111001") + " [data-sound='off']");
         Assert.False(fixture.Alerts.GetBossPresentation("1110:111001").PlaySound);
-        await fixture.Invoke("Preview", "1110:111001");
+        await fixture.View.Click(Card("1110:111001") + " .event-reminder-channels button");
         Assert.Equal("1110:111001", Assert.Single(fixture.Bosses.Alerts).Key);
-        var collapsed = await fixture.Invoke("ToggleOptions", "1110:111001");
+        var collapsed = await fixture.ToggleOptions("1110:111001");
         Assert.All(Regex.Matches(collapsed, "<details class=\"boss-timer-options\"[^>]*>").Cast<Match>(), option => Assert.DoesNotContain("open", option.Value));
         Assert.False(fixture.Tracker.Running);
     }
@@ -263,7 +270,7 @@ public sealed class LiveBossTimersTests
         fixture.Settings.Current.BossAlertsEnabled = true;
         Assert.True(fixture.Bosses.SetReminder("1110:111002", new() { Enabled = false, LeadSeconds = 300 }));
         await fixture.Render();
-        await fixture.Invoke("Preview", "1110:111002");
+        await fixture.View.Click(Card("1110:111002") + " .event-reminder-channels button");
         Assert.Equal("1110:111002", Assert.Single(fixture.Bosses.Alerts).Key);
         Assert.False(fixture.Bosses.GetReminder("1110:111002").Enabled);
         Assert.Empty(fixture.Alerts.Items);
@@ -291,19 +298,19 @@ public sealed class LiveBossTimersTests
         Assert.Equal(3, stripInputs.Count);
         Assert.All(stripInputs.Cast<Match>(), input => Assert.DoesNotContain("disabled", input.Value));
         await fixture.Export(html, "boss-list");
-        var filtered = await fixture.Invoke("Search", new ChangeEventArgs { Value = language == "de" ? "prüf-boss EINS" : "BOSS ONE" });
+        var filtered = await fixture.View.Input("input[type='search']", language == "de" ? "prüf-boss EINS" : "BOSS ONE");
         Assert.Contains("data-boss=\"1110:111001\"", filtered);
         Assert.DoesNotContain("data-boss=\"1110:111002\"", filtered);
         Assert.DoesNotContain("data-boss=\"1010:101001\"", filtered);
         await fixture.Export(filtered, "boss-list-filtered");
-        var map = await fixture.Invoke("Search", new ChangeEventArgs { Value = "VERTERON" });
+        var map = await fixture.View.Input("input[type='search']", "VERTERON");
         Assert.Contains("data-boss=\"1010:101001\"", map);
         Assert.DoesNotContain("data-boss=\"1110:111001\"", map);
-        var empty = await fixture.Invoke("Search", new ChangeEventArgs { Value = "No matching fixture" });
+        var empty = await fixture.View.Input("input[type='search']", "No matching fixture");
         Assert.DoesNotContain("data-boss=\"", empty);
         Assert.Contains(language == "de" ? "Keine passenden Bosse" : "No matching bosses", empty);
         await fixture.Export(empty, "boss-list-empty");
-        var cleared = await fixture.Invoke("ClearSearch");
+        var cleared = await fixture.View.Click(".boss-timer-search button");
         Assert.Equal(3, Regex.Matches(cleared, "data-boss=\"").Count);
         Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(fixture.Settings.Current));
         Assert.Empty(fixture.Alerts.Items);
@@ -327,9 +334,9 @@ public sealed class LiveBossTimersTests
         var original = fixture.Alerts.TimerOverlayChoices.Where(choice => choice.Selected).Select(choice => choice.Key).Order(StringComparer.Ordinal).ToArray();
         Assert.Contains("event:catalog:shugo", original);
         await fixture.Render(includeAll: true, compact: true, catalogue: true, searchable: true, strip: true);
-        await fixture.Invoke("Search", new ChangeEventArgs { Value = language == "de" ? "Eins" : "one" });
-        await fixture.Invoke("ToggleOptions", "1110:111001");
-        var added = await fixture.Invoke("SelectStrip", "1110:111001", true);
+        await fixture.View.Input("input[type='search']", language == "de" ? "Eins" : "one");
+        await fixture.ToggleOptions("1110:111001");
+        var added = await fixture.View.Change(Card("1110:111001") + " [data-boss-strip]", true);
         Assert.Contains(language == "de" ? "Timer-Leiste gespeichert." : "Timer strip saved.", added);
         Assert.Equal(original.Append("boss:1110:111001").Distinct().Order(StringComparer.Ordinal), fixture.Settings.Current.TimerOverlayTimerIds);
         Assert.Equal(fixture.Settings.Current.TimerOverlayTimerIds, new SettingsService().Current.TimerOverlayTimerIds);
@@ -339,7 +346,7 @@ public sealed class LiveBossTimersTests
         Assert.Equal(presentation, fixture.Alerts.GetBossPresentation("1110:111002"));
         Assert.Equal(timeline, (fixture.Settings.Current.EventTimelineOverlayEnabled, fixture.Settings.Current.EventTimelineHours,
             fixture.Settings.Current.EventTimelineOverlayScale));
-        await fixture.Invoke("SelectStrip", "1110:111001", false);
+        await fixture.View.Change(Card("1110:111001") + " [data-boss-strip]", false);
         Assert.Equal(original, fixture.Settings.Current.TimerOverlayTimerIds);
         Assert.Empty(fixture.Alerts.Items);
         Assert.Empty(fixture.Alerts.NotificationRows);
@@ -356,10 +363,10 @@ public sealed class LiveBossTimersTests
         fixture.Settings.Current.TimerOverlayTimerIds = original;
         fixture.Alerts.SetEventPresentation("rift", new() { ShowOverlay = true, AlwaysShowOverlay = true });
         await fixture.Render(includeAll: true, compact: true, catalogue: true, searchable: true, strip: true);
-        await fixture.Invoke("Search", new ChangeEventArgs { Value = "one" });
-        await fixture.Invoke("SelectStrip", "1110:111001", true);
+        await fixture.View.Input("input[type='search']", "one");
+        await fixture.View.Change(Card("1110:111001") + " [data-boss-strip]", true);
         Assert.Equal(original.Append("boss:1110:111001").Order(StringComparer.Ordinal), fixture.Settings.Current.TimerOverlayTimerIds);
-        await fixture.Invoke("SelectStrip", "1110:111001", false);
+        await fixture.View.Change(Card("1110:111001") + " [data-boss-strip]", false);
         Assert.Equal(original.Order(StringComparer.Ordinal), fixture.Settings.Current.TimerOverlayTimerIds);
         Assert.NotNull(new SettingsService().Current.TimerOverlayTimerIds);
         Assert.Equal(original.Order(StringComparer.Ordinal), new SettingsService().Current.TimerOverlayTimerIds);
@@ -368,18 +375,14 @@ public sealed class LiveBossTimersTests
     }
 
     [Fact]
-    public async Task StripControlsRejectBusyAndUnknownCallbacksButRemainIndependentOfReminderSelection()
+    public async Task StripControlsAreDisabledWhileBusyAndIndependentOfReminderSelection()
     {
         await using var fixture = new Fixture("en");
         fixture.Settings.Current.TimerOverlayTimerIds = [];
         var html = await fixture.Render(busy: true, includeAll: true, compact: true, catalogue: true, strip: true);
         Assert.All(Regex.Matches(html, "<input[^>]+data-boss-strip=[^>]*>").Cast<Match>(), input => Assert.Contains("disabled", input.Value));
-        await fixture.Invoke("SelectStrip", "1110:111001", true);
-        Assert.Empty(fixture.Settings.Current.TimerOverlayTimerIds!);
-        await fixture.View.SetBusy(false);
-        await fixture.Invoke("SelectStrip", "missing-fixture", true);
-        Assert.Empty(fixture.Settings.Current.TimerOverlayTimerIds!);
-        await fixture.Invoke("SelectStrip", "1110:111001", true);
+        await fixture.View.Set((nameof(LiveBossTimers.Busy), false));
+        await fixture.View.Change(Card("1110:111001") + " [data-boss-strip]", true);
         Assert.Equal(new[] { "boss:1110:111001" }, fixture.Settings.Current.TimerOverlayTimerIds);
         Assert.Empty(fixture.Settings.Current.BossAlertIds);
         Assert.False(fixture.Settings.Current.BossAlertsEnabled);
@@ -417,7 +420,7 @@ public sealed class LiveBossTimersTests
 
         foreach (var query in new[] { "abyss", "aBySs" })
         {
-            var matches = await fixture.Invoke("Search", new ChangeEventArgs { Value = query });
+            var matches = await fixture.View.Input("input[type='search']", query);
             Assert.Equal(3, Regex.Matches(matches, "data-boss=\"").Count);
             Assert.Contains("data-boss=\"20:2001\"", matches);
             Assert.Contains("data-boss=\"22:2201\"", matches);
@@ -425,19 +428,19 @@ public sealed class LiveBossTimersTests
             Assert.DoesNotContain("data-boss=\"1010:101001\"", matches);
         }
 
-        var upper = await fixture.Invoke("Search", new ChangeEventArgs { Value = uiLanguage == "de" ? "abyss oberes" : "abyss upper" });
+        var upper = await fixture.View.Input("input[type='search']", uiLanguage == "de" ? "abyss oberes" : "abyss upper");
         Assert.Single(Regex.Matches(upper, "data-boss=\"").Cast<Match>());
         Assert.Contains("data-boss=\"23:2301\"", upper);
-        var middle = await fixture.Invoke("Search", new ChangeEventArgs { Value = nameLanguage == "de" ? "Prüf-Wächter Mitte" : "middle sentinel" });
+        var middle = await fixture.View.Input("input[type='search']", nameLanguage == "de" ? "Prüf-Wächter Mitte" : "middle sentinel");
         Assert.Single(Regex.Matches(middle, "data-boss=\"").Cast<Match>());
         Assert.Contains("data-boss=\"22:2201\"", middle);
-        var lower = await fixture.Invoke("Search", new ChangeEventArgs { Value = uiLanguage == "de" ? "Untere" : "Lower" });
+        var lower = await fixture.View.Input("input[type='search']", uiLanguage == "de" ? "Untere" : "Lower");
         Assert.Single(Regex.Matches(lower, "data-boss=\"").Cast<Match>());
         Assert.Contains("data-boss=\"20:2001\"", lower);
-        var verteron = await fixture.Invoke("Search", new ChangeEventArgs { Value = "VERTERON" });
+        var verteron = await fixture.View.Input("input[type='search']", "VERTERON");
         Assert.Single(Regex.Matches(verteron, "data-boss=\"").Cast<Match>());
         Assert.Contains("data-boss=\"1010:101001\"", verteron);
-        var cleared = await fixture.Invoke("ClearSearch");
+        var cleared = await fixture.View.Click(".boss-timer-search button");
         Assert.Equal(4, Regex.Matches(cleared, "data-boss=\"").Count);
 
         Assert.Equal(settingsBefore, System.Text.Json.JsonSerializer.Serialize(fixture.Settings.Current));
@@ -669,7 +672,7 @@ public sealed class LiveBossTimersTests
         Assert.Contains(language == "de" ? "Warte auf Bestätigung" : "Waiting for confirmation", cards["1010:101004"]);
         Assert.Contains(language == "de" ? "Warte auf Boss-Timer" : "Waiting for boss timers", cards["1010:101005"]);
         Assert.Contains(language == "de" ? "Fester Spielzeitplan" : "Fixed game schedule", cards["20:2002"]);
-        var filtered = await fixture.Invoke("Search", new ChangeEventArgs { Value = "VERTERON" });
+        var filtered = await fixture.View.Input("input[type='search']", "VERTERON");
         Assert.Equal(new[] { "1010:101001", "1010:101003", "1010:101002" }, TimerOrder(filtered).Take(3));
         Assert.All(TimerOrder(filtered), key => Assert.StartsWith("1010:", key));
         Assert.Equal(scheduleBefore, System.Text.Json.JsonSerializer.Serialize(fixture.Bosses.Schedule));
@@ -691,7 +694,7 @@ public sealed class LiveBossTimersTests
         Assert.Equal(new[] { "1010:101001", "1110:111001", "1110:111002" }, TimerOrder(html).Take(3));
         await fixture.RenderBossRush();
         Assert.Equal(TimerOrder(html), TimerOrder(await fixture.BossRushMarkup()));
-        Assert.Equal(TimerOrder(html), TimerOrder(await fixture.Invoke("ClearSearch")));
+        Assert.Equal(TimerOrder(html), TimerOrder(await fixture.CurrentMarkup()));
         Assert.Empty(fixture.Settings.Current.BossAlertIds);
     }
 
@@ -705,7 +708,7 @@ public sealed class LiveBossTimersTests
         await fixture.CaptureRows(1110, new(111001, false, now + 1_000), new(111002, false, now + 60_000));
         var html = await fixture.Render(includeAll: true, compact: true);
         Assert.Equal(new[] { "1110:111001", "1110:111002" }, TimerOrder(html));
-        await fixture.Invoke("ToggleOptions", "1110:111001");
+        await fixture.ToggleOptions("1110:111001");
         fixture.Clock.UtcNow += TimeSpan.FromMilliseconds(1_001);
         fixture.Settings.Update(_ => { });
         html = await fixture.CurrentMarkup();
@@ -737,7 +740,7 @@ public sealed class LiveBossTimersTests
         Assert.True(html.IndexOf("data-boss-duration-global", StringComparison.Ordinal)
             < html.IndexOf("class=\"boss-timer-search-row\"", StringComparison.Ordinal));
         Assert.All(TimerCards(html).Values, card => Assert.DoesNotContain("data-boss-duration", card));
-        var fixedHtml = await fixture.Invoke("SetDuration", new ChangeEventArgs { Value = "17" });
+        var fixedHtml = await fixture.View.Change("[data-boss-duration-seconds]", "17");
         Assert.Equal(17, fixture.Settings.Current.BossAlertDurationSeconds);
         Assert.False(fixture.Settings.Current.BossAlertUntilSpawn);
         Assert.Contains(language == "de" ? "Feste Dauer (Sekunden)" : "Fixed duration (seconds)", fixedHtml);
@@ -745,7 +748,7 @@ public sealed class LiveBossTimersTests
         Assert.Contains(language == "de" ? "Gilt für alle Boss-Erinnerungen." : "Applies to all boss reminders.", fixedHtml);
         Assert.Equal(17, new SettingsService().Current.BossAlertDurationSeconds);
         await fixture.Export(fixedHtml, "boss-duration-global-fixed");
-        var untilHtml = await fixture.Invoke("SetDurationMode", new ChangeEventArgs { Value = "until-spawn" });
+        var untilHtml = await fixture.View.Change("[data-boss-duration-mode]", "until-spawn");
         Assert.True(fixture.Settings.Current.BossAlertUntilSpawn);
         Assert.Equal(17, fixture.Settings.Current.BossAlertDurationSeconds);
         Assert.Contains(language == "de" ? "Gesamtes Vorwarnfenster" : "Full advance-warning window", untilHtml);
@@ -759,10 +762,10 @@ public sealed class LiveBossTimersTests
         Assert.Single(Regex.Matches(untilHtml, "data-boss-duration-seconds").Cast<Match>());
         Assert.True(new SettingsService().Current.BossAlertUntilSpawn);
         await fixture.Export(untilHtml, "boss-duration-global-whole");
-        await fixture.Invoke("SetDuration", new ChangeEventArgs { Value = "31" });
+        await fixture.View.Change("[data-boss-duration-seconds]", "31");
         Assert.True(fixture.Settings.Current.BossAlertUntilSpawn);
         Assert.Equal(31, fixture.Settings.Current.BossAlertDurationSeconds); // Confirmation and preview duration remains editable.
-        await fixture.Invoke("SetDurationMode", new ChangeEventArgs { Value = "fixed" });
+        await fixture.View.Change("[data-boss-duration-mode]", "fixed");
         Assert.False(fixture.Settings.Current.BossAlertUntilSpawn);
         Assert.Equal(31, fixture.Settings.Current.BossAlertDurationSeconds);
         Assert.Equal(otherSettings, SettingsWithoutBossDuration(fixture.Settings.Current));
@@ -784,17 +787,15 @@ public sealed class LiveBossTimersTests
         Assert.All(Regex.Matches(html, "<(?:input|select)[^>]*data-boss-duration-(?:mode|seconds)[^>]*>").Cast<Match>(),
             control => Assert.Contains("disabled", control.Value));
         var before = System.Text.Json.JsonSerializer.Serialize(fixture.Settings.Current);
-        await fixture.Invoke("SetDuration", new ChangeEventArgs { Value = "42" });
-        await fixture.Invoke("SetDurationMode", new ChangeEventArgs { Value = "until-spawn" });
-        await fixture.Invoke("ToggleAlerts", new ChangeEventArgs { Value = true });
-        Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(fixture.Settings.Current));
-        await fixture.View.SetBusy(false);
+        foreach (var control in new[] { "[data-boss-duration-seconds]", "[data-boss-duration-mode]", "[data-boss-alerts-master]" })
+            Assert.True(await fixture.View.IsDisabled(control), control);
+        await fixture.View.Set((nameof(LiveBossTimers.Busy), false));
         foreach (var invalid in new[] { "2", "61", "invalid" })
-            await fixture.Invoke("SetDuration", new ChangeEventArgs { Value = invalid });
-        await fixture.Invoke("SetDurationMode", new ChangeEventArgs { Value = "invalid" });
+            await fixture.View.Change("[data-boss-duration-seconds]", invalid);
+        await fixture.View.Change("[data-boss-duration-mode]", "invalid");
         Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(fixture.Settings.Current));
-        await fixture.Invoke("SetDuration", new ChangeEventArgs { Value = "42" });
-        await fixture.Invoke("SetDurationMode", new ChangeEventArgs { Value = "until-spawn" });
+        await fixture.View.Change("[data-boss-duration-seconds]", "42");
+        await fixture.View.Change("[data-boss-duration-mode]", "until-spawn");
         Assert.Equal(42, fixture.Settings.Current.BossAlertDurationSeconds);
         Assert.True(fixture.Settings.Current.BossAlertUntilSpawn);
         Assert.Empty(fixture.Settings.Current.BossAlertIds);
@@ -814,18 +815,20 @@ public sealed class LiveBossTimersTests
         fixture.Settings.Current.BossAlertDurationSeconds = 10;
         fixture.Settings.Current.BossAlertUntilSpawn = false;
         await fixture.Render(includeAll: true, compact: true);
-        await fixture.Invoke("SetDuration", new ChangeEventArgs { Value = "17" });
-        await fixture.Invoke("SetDurationMode", new ChangeEventArgs { Value = "until-spawn" });
-        await fixture.Invoke("SetEnabled", key, false);
-        await fixture.Invoke("SetWarningSelection", key, new AdvanceWarningPicker.Selection(false, [901]));
+        await fixture.View.Change("[data-boss-duration-seconds]", "17");
+        await fixture.View.Change("[data-boss-duration-mode]", "until-spawn");
+        await fixture.TurnReminderOff(key);
         Assert.False(fixture.Bosses.GetReminder(key).Enabled);
-        Assert.Equal(901, fixture.Bosses.GetReminder(key).LeadSeconds);
-        await fixture.Invoke("SetWarningSelection", key, new AdvanceWarningPicker.Selection(true, [901, 300]));
+        await fixture.View.Click(Card(key) + " [data-warning-value='300']");
+        await fixture.AddCustomWarning(key, 901);
         Assert.True(fixture.Bosses.GetReminder(key).Enabled);
-        Assert.Equal(new[] { 901, 300 }, fixture.Bosses.GetReminder(key).WarningSeconds);
+        Assert.Equal(901, fixture.Bosses.GetReminder(key).LeadSeconds);
+        Assert.Equal(new[] { 901, 300, 60 }, fixture.Bosses.GetReminder(key).WarningSeconds);
         Assert.True(fixture.Settings.Current.BossAlertUntilSpawn);
         Assert.Equal(17, fixture.Settings.Current.BossAlertDurationSeconds);
-        await fixture.Invoke("SetEnabled", key, false);
+        await fixture.TurnReminderOff(key);
+        Assert.False(fixture.Bosses.GetReminder(key).Enabled);
+        Assert.Equal(new[] { 901, 300, 60 }, fixture.Bosses.GetReminder(key).WarningSeconds); // Pausing keeps the choice.
         Assert.True(fixture.Settings.Current.BossAlertUntilSpawn);
         Assert.Equal(17, fixture.Settings.Current.BossAlertDurationSeconds);
         Assert.Empty(fixture.Bosses.Alerts);
@@ -857,11 +860,11 @@ public sealed class LiveBossTimersTests
         Assert.Contains("for=\"" + id + "\"", html);
         Assert.Contains(language == "de" ? "Alerts für ausgewählte Bosse" : "Alerts for selected bosses", html);
         Assert.Null(fixture.Tracker.Network); // No interface source or capture coordinator is present.
-        await fixture.Invoke("ToggleAlerts", new ChangeEventArgs { Value = true });
+        await fixture.View.Change("[data-boss-alerts-master]", true);
         Assert.True(fixture.Settings.Current.BossAlertsEnabled);
         Assert.True(fixture.Settings.Current.LootTrackingEnabled);
         Assert.False(fixture.Tracker.Running);
-        await fixture.Invoke("ToggleAlerts", new ChangeEventArgs { Value = false });
+        await fixture.View.Change("[data-boss-alerts-master]", false);
         Assert.False(fixture.Settings.Current.BossAlertsEnabled);
         Assert.True(fixture.Settings.Current.LootTrackingEnabled); // Pausing reminders does not stop requested loot tracking.
         Assert.Equal(globalDuration, fixture.Settings.Current.BossAlertDurationSeconds);
@@ -871,6 +874,8 @@ public sealed class LiveBossTimersTests
         Assert.Empty(fixture.Bosses.Alerts);
         Assert.False(new SettingsService().Current.BossAlertsEnabled);
     }
+
+    private static string Card(string key) => $"article[data-boss='{key}']";
 
     private static string[] TimerOrder(string html) => Regex.Matches(html, "<article\\b[^>]*\\bdata-boss=\"([^\"]+)\"")
         .Select(match => match.Groups[1].Value).ToArray();
@@ -906,14 +911,15 @@ public sealed class LiveBossTimersTests
         fixture.Settings.Current.TimerOverlayTimerIds = [];
         fixture.Capture(false, 900000);
         await fixture.Render(includeAll: true, compact: true, catalogue: true, searchable: true, strip: true);
-        await fixture.Invoke("ToggleOptions", key);
-        var selected = await fixture.Invoke("SetWarningSelection", key, new AdvanceWarningPicker.Selection(true, [900, 600, 300, 147]));
+        await fixture.ToggleOptions(key);
+        foreach (var seconds in new[] { 900, 600, 300 }) await fixture.View.Click(Card(key) + $" [data-warning-value='{seconds}']");
+        await fixture.AddCustomWarning(key, 147);
+        var selected = await fixture.View.Click(Card(key) + " .advance-warning-values button", UiText.F("{0} Min. vorher", 1) + " ×");
         Assert.Equal(new[] { 900, 600, 300, 147 }, fixture.Bosses.GetReminder(key).WarningSeconds);
         Assert.Equal(new[] { 900, 600, 300, 147 }, new SettingsService().Current.BossReminderOverrides[key].WarningSeconds);
         Assert.Empty(fixture.Settings.Current.TimerOverlayTimerIds!);
         Assert.Contains("data-warning-value=\"900\" class=\"selected\"", selected);
-        await fixture.Invoke("SelectStrip", key, true);
-        var preview = await fixture.Invoke("SetWarningSelection", key, new AdvanceWarningPicker.Selection(true, [900, 600, 300, 147]));
+        var preview = await fixture.View.Change(Card(key) + " [data-boss-strip]", true);
         await fixture.Export(preview, "multiple-warning-boss-cards");
         await fixture.RenderBossRush();
         var rush = await fixture.BossRushMarkup();
@@ -934,9 +940,9 @@ public sealed class LiveBossTimersTests
         private readonly string _language;
         private readonly byte[]? _settingsBackup = File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent _root, _bossRoot;
-        public CaptureLiveBossTimers View { get; private set; } = null!;
+        private readonly ViewRenderer _renderer;
+        private RenderedView _bossRush = null!;
+        public RenderedView View { get; private set; } = null!;
         public SettingsService Settings => _provider.GetRequiredService<SettingsService>();
         public AlertsService Alerts => _provider.GetRequiredService<AlertsService>();
         public TrackerService Tracker => _provider.GetRequiredService<TrackerService>();
@@ -1044,7 +1050,7 @@ public sealed class LiveBossTimersTests
             Settings.Current.BossAlertLeadSeconds = 60;
             Settings.Current.BossAlertSound = false;
             Settings.Current.TimerOverlayTimerIds = null;
-            _renderer = new HtmlRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
+            _renderer = new ViewRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
 
         private static Soulcrest.Core.Alerts.AlertSchedule? CalendarFor(int id) => id switch
@@ -1137,36 +1143,31 @@ public sealed class LiveBossTimersTests
 
         public async Task<string> RenderBossRush()
         {
-            _bossRoot = await _renderer.Dispatcher.InvokeAsync(async () => await _renderer.RenderComponentAsync<Soulcrest.App.Components.BossRushView>());
+            _bossRush = await _renderer.RenderAsync<Soulcrest.App.Components.BossRushView>();
             return await BossRushMarkup();
         }
 
-        public Task<string> CurrentMarkup() => Markup();
-        public async Task<string> BossRushMarkup() => WebUtility.HtmlDecode(await _renderer.Dispatcher.InvokeAsync(_bossRoot.ToHtmlString));
+        public Task<string> CurrentMarkup() => View.Html();
+        public Task<string> BossRushMarkup() => _bossRush.Html();
 
         public async Task<string> Render(bool busy = false, bool includeAll = false, bool compact = false,
             bool catalogue = false, bool searchable = false, bool strip = false)
         {
-            _root = await _renderer.Dispatcher.InvokeAsync(async () => await _renderer.RenderComponentAsync<CaptureLiveBossTimers>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(CaptureLiveBossTimers.Captured)] = (Action<CaptureLiveBossTimers>)(view => View = view),
-                [nameof(LiveBossTimers.Busy)] = busy, [nameof(LiveBossTimers.IncludeAllCaptured)] = includeAll, [nameof(LiveBossTimers.Compact)] = compact,
-                [nameof(LiveBossTimers.IncludeCatalogue)] = catalogue, [nameof(LiveBossTimers.Searchable)] = searchable,
-                [nameof(LiveBossTimers.ShowTimerStripSelection)] = strip
-            })));
-            return await Markup();
+            View = await _renderer.RenderAsync<LiveBossTimers>(
+                (nameof(LiveBossTimers.Busy), busy), (nameof(LiveBossTimers.IncludeAllCaptured), includeAll), (nameof(LiveBossTimers.Compact), compact),
+                (nameof(LiveBossTimers.IncludeCatalogue), catalogue), (nameof(LiveBossTimers.Searchable), searchable),
+                (nameof(LiveBossTimers.ShowTimerStripSelection), strip));
+            return await View.Html();
         }
-        public async Task<string> Invoke(string method, params object[] args)
+        public Task<string> ToggleOptions(string key) => View.Click(Card(key) + " .boss-timer-options summary");
+        public Task<string> TurnReminderOff(string key) => View.Click(Card(key) + " .advance-warning-picker button", UiText.T("Aus"));
+        public async Task<string> AddCustomWarning(string key, int seconds)
         {
-            await _renderer.Dispatcher.InvokeAsync(async () =>
-            {
-                var result = typeof(LiveBossTimers).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(View, args);
-                if (result is Task task) await task;
-                await View.RefreshNow();
-            });
-            return await Markup();
+            var picker = Card(key) + " .advance-warning-picker ";
+            await View.Click(picker + ".event-reminder-custom");
+            await View.Input(picker + "input[type='number']", seconds.ToString());
+            return await View.Click(picker + ".advance-warning-input button");
         }
-        private async Task<string> Markup() => WebUtility.HtmlDecode(await _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString));
         public async Task Export(string html, string state)
         {
             if (Environment.GetEnvironmentVariable("SOULCREST_ALERTS_UI_PREVIEW") is not { Length: > 0 } output) return;
@@ -1175,7 +1176,7 @@ public sealed class LiveBossTimersTests
         }
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await _provider.DisposeAsync();
             Environment.SetEnvironmentVariable("SOULCREST_MAPDATA", _previousMapData);
             if (_settingsBackup is null) File.Delete(AppPaths.SettingsFile); else File.WriteAllBytes(AppPaths.SettingsFile, _settingsBackup);
@@ -1191,12 +1192,4 @@ public sealed class LiveBossTimersTests
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
         public override long GetTimestamp() => UtcNow.UtcTicks;
     }
-}
-
-public sealed class CaptureLiveBossTimers : LiveBossTimers
-{
-    [Parameter] public Action<CaptureLiveBossTimers>? Captured { get; set; }
-    protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-    public Task RefreshNow() => InvokeAsync(StateHasChanged);
-    public Task SetBusy(bool busy) => InvokeAsync(() => { Busy = busy; StateHasChanged(); });
 }

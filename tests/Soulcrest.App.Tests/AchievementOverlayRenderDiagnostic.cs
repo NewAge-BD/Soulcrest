@@ -1,7 +1,7 @@
 using System.Drawing.Imaging;
 using System.Collections.Immutable;
 using Soulcrest.App.Overlay;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
 using Xunit;

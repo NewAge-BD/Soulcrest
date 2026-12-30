@@ -72,18 +72,18 @@ public sealed class OverlaySuppressionTests : IDisposable
         var map = host.Services.GetRequiredService<MapTrackingService>();
         var targets = host.Services.GetRequiredService<MapTargetsService>();
         var settings = host.Services.GetRequiredService<SettingsService>();
-        var pet = Panel<PetOverlayForm>(host, "_overlay");
+        var pet = Panel<PetOverlayForm>(host, "loot");
         SeedSoulNotification(host, pet);
-        var leveling = Panel<LevelingOverlayForm>(host, "_levelingOverlay");
-        var boss = Panel<BossOverlayForm>(host, "_bossOverlay");
+        var leveling = Panel<LevelingOverlayForm>(host, "leveling");
+        var boss = Panel<BossOverlayForm>(host, "boss");
         targets.StartRoute("first");
         pet.Show();
         boss.Show();
         _ = leveling.Handle;
-        Refresh(leveling, "RefreshPanel");
-        Field(map, "<Running>k__BackingField").SetValue(map, true);
-        Field(map, "<Found>k__BackingField").SetValue(map, true);
-        Field(map, "_worldMapOpen").SetValue(map, true);
+        leveling.RefreshPanel();
+        map.Running = true;
+        map.Found = true;
+        map._worldMapOpen = true;
         host.UpdateOverlayState();
         Assert.False(pet.Visible);
         Assert.False(leveling.Visible);
@@ -91,7 +91,7 @@ public sealed class OverlaySuppressionTests : IDisposable
         Assert.True(settings.Current.OverlayEnabled);
         host.ToggleOverlay();
         Assert.False(settings.Current.OverlayEnabled);
-        Field(map, "_worldMapOpen").SetValue(map, false);
+        map._worldMapOpen = false;
         host.UpdateOverlayState();
         Assert.False(pet.Visible);
         Assert.True(leveling.Visible);
@@ -116,23 +116,23 @@ public sealed class OverlaySuppressionTests : IDisposable
         var targets = host.Services.GetRequiredService<MapTargetsService>();
         var settings = host.Services.GetRequiredService<SettingsService>();
         var exploration = host.Services.GetRequiredService<ExplorationService>();
-        var pet = Panel<PetOverlayForm>(host, "_overlay");
+        var pet = Panel<PetOverlayForm>(host, "loot");
         SeedSoulNotification(host, pet);
-        var leveling = Panel<LevelingOverlayForm>(host, "_levelingOverlay");
+        var leveling = Panel<LevelingOverlayForm>(host, "leveling");
         targets.StartRoute("first");
         pet.Show();
         _ = leveling.Handle;
-        Refresh(leveling, "RefreshPanel");
+        leveling.RefreshPanel();
         Assert.True(pet.Visible);
         Assert.True(leveling.Visible);
         var petPosition = pet.Location;
         var levelingPosition = leveling.Location;
         var saved = _originalFiles.Keys.ToDictionary(path => path, path => File.Exists(path) ? File.ReadAllBytes(path) : null);
 
-        Field(leveling, "_pressed").SetValue(leveling, LevelingOverlayAction.Next);
-        Field(leveling, "_pressedRouteId").SetValue(leveling, "first");
-        Field(leveling, "_pressedCharacterId").SetValue(leveling, exploration.ActiveId);
-        Field(leveling, "_pressedProgress").SetValue(leveling, targets.GetRouteProgress("first"));
+        leveling._pressed = LevelingOverlayAction.Next;
+        leveling._pressedRouteId = "first";
+        leveling._pressedCharacterId = exploration.ActiveId;
+        leveling._pressedProgress = targets.GetRouteProgress("first");
         pet.Capture = true;
         leveling.Capture = true;
         pet.SetSuppressed(true);
@@ -141,19 +141,19 @@ public sealed class OverlaySuppressionTests : IDisposable
         Assert.False(leveling.Visible);
         Assert.False(pet.Capture);
         Assert.False(leveling.Capture);
-        Assert.Equal(LevelingOverlayAction.None, Field(leveling, "_pressed").GetValue(leveling));
-        Assert.Null(Field(leveling, "_pressedRouteId").GetValue(leveling));
+        Assert.Equal(LevelingOverlayAction.None, leveling._pressed);
+        Assert.Null(leveling._pressedRouteId);
 
         pet.Show();
         leveling.Show();
-        Refresh(pet, "RefreshLayout");
-        Refresh(leveling, "RefreshPanel");
+        pet.RefreshLayout();
+        leveling.RefreshPanel();
         pet.SetInteractionEnabled(true);
         leveling.SetInteractionEnabled(true);
         Assert.False(pet.Visible);
         Assert.False(leveling.Visible);
         Assert.True(pet.Locked);
-        Assert.True((bool)Field(leveling, "_locked").GetValue(leveling)!);
+        Assert.True(OverlayInput.ClickThrough(leveling));
         Assert.Equal(new RouteProgress(0, 2), targets.GetRouteProgress("first"));
 
         pet.SetSuppressed(false);
@@ -174,13 +174,13 @@ public sealed class OverlaySuppressionTests : IDisposable
         using var host = new MainForm();
         var targets = host.Services.GetRequiredService<MapTargetsService>();
         var settings = host.Services.GetRequiredService<SettingsService>();
-        var pet = Panel<PetOverlayForm>(host, "_overlay");
+        var pet = Panel<PetOverlayForm>(host, "loot");
         SeedSoulNotification(host, pet);
-        var leveling = Panel<LevelingOverlayForm>(host, "_levelingOverlay");
+        var leveling = Panel<LevelingOverlayForm>(host, "leveling");
         targets.StartRoute("first");
         pet.Show();
         _ = leveling.Handle;
-        Refresh(leveling, "RefreshPanel");
+        leveling.RefreshPanel();
         pet.SetSuppressed(true);
         leveling.SetSuppressed(true);
         settings.Current.OverlayEnabled = false;
@@ -198,7 +198,7 @@ public sealed class OverlaySuppressionTests : IDisposable
         leveling.SetSuppressed(false);
         Assert.True(pet.Visible);
         Assert.True(leveling.Visible);
-        Assert.Equal("second", ((LevelingOverlaySnapshot)Field(leveling, "_snapshot").GetValue(leveling)!).RouteId);
+        Assert.Equal("second", leveling._snapshot!.RouteId);
 
         leveling.SetSuppressed(true);
         settings.Current.LevelingOverlayEnabled = false;
@@ -215,51 +215,51 @@ public sealed class OverlaySuppressionTests : IDisposable
         var map = host.Services.GetRequiredService<MapTrackingService>();
         var targets = host.Services.GetRequiredService<MapTargetsService>();
         var settings = host.Services.GetRequiredService<SettingsService>();
-        var pet = Panel<PetOverlayForm>(host, "_overlay");
+        var pet = Panel<PetOverlayForm>(host, "loot");
         SeedSoulNotification(host, pet);
-        var leveling = Panel<LevelingOverlayForm>(host, "_levelingOverlay");
-        var boss = Panel<BossOverlayForm>(host, "_bossOverlay");
+        var leveling = Panel<LevelingOverlayForm>(host, "leveling");
+        var boss = Panel<BossOverlayForm>(host, "boss");
         targets.StartRoute("first");
         pet.Show(); boss.Show();
         _ = leveling.Handle;
-        Refresh(leveling, "RefreshPanel");
+        leveling.RefreshPanel();
         var saved = _originalFiles.Keys.ToDictionary(p => p, p => File.Exists(p) ? File.ReadAllBytes(p) : null);
-        Field(map, "<Running>k__BackingField").SetValue(map, true);
-        Field(map, "<Found>k__BackingField").SetValue(map, true);
+        map.Running = true;
+        map.Found = true;
         host.UpdateOverlayState();
         Assert.All(new Form[] { pet, leveling, boss }, panel => Assert.True(panel.Visible));
         boss.ToggleManualInteraction();
         // Boss defaults allow every context; this test deliberately configures a restrictive policy.
         settings.Current.OverlayVisibility["boss"] = new(false, false, false, false);
-        Field(map, "<Found>k__BackingField").SetValue(map, false); // same loss that hides map markers
+        map.Found = false; // same loss that hides map markers
         host.UpdateOverlayState();
-        foreach (var panel in new Form[] { pet, leveling, boss })
+        foreach (var panel in new InteractiveOverlayForm[] { pet, leveling, boss })
         {
             Assert.False(panel.Visible);
-            Assert.False(((Form)Field(panel, "_lockButton").GetValue(panel)!).Visible);
+            Assert.False(panel.LockButton.Visible);
             panel.Show(); // hotkeys/refresh cannot leak the HUD into a menu
-            panel.GetType().GetMethod("SetInteractionEnabled")!.Invoke(panel, [true]);
+            panel.SetInteractionEnabled(true);
             Assert.False(panel.Visible);
         }
-        Refresh(boss, "RefreshPanel");
+        boss.RefreshPanel();
         Assert.False(boss.Visible);
         Assert.False(boss.ManualInteractionEnabled);
-        Assert.True((bool)Field(boss, "_locked").GetValue(boss)!);
+        Assert.True(OverlayInput.ClickThrough(boss));
         settings.Current.BossOverlayVisible = false; // a preference changed while hidden is respected
-        Field(map, "<Found>k__BackingField").SetValue(map, true);
+        map.Found = true;
         host.UpdateOverlayState();
         Assert.True(pet.Visible); Assert.True(leveling.Visible); Assert.False(boss.Visible);
         settings.Current.BossOverlayVisible = true;
-        Refresh(boss, "RefreshPanel");
+        boss.RefreshPanel();
         Assert.True(boss.Visible);
         Assert.Equal(new RouteProgress(0, 2), targets.GetRouteProgress("first"));
         foreach (var (path, bytes) in saved)
             Assert.Equal(bytes, File.Exists(path) ? File.ReadAllBytes(path) : null);
         // Stopping tracking cannot leave menus inferred forever.
-        Field(map, "<Found>k__BackingField").SetValue(map, false);
+        map.Found = false;
         host.UpdateOverlayState();
         Assert.False(pet.Visible);
-        Field(map, "<Running>k__BackingField").SetValue(map, false);
+        map.Running = false;
         host.UpdateOverlayState();
         Assert.True(pet.Visible); Assert.True(leveling.Visible); Assert.True(boss.Visible);
     });
@@ -270,16 +270,16 @@ public sealed class OverlaySuppressionTests : IDisposable
         using var host = new MainForm();
         _ = host.Handle; // Dispatch events without showing the host or starting capture.
         var map = host.Services.GetRequiredService<MapTrackingService>();
-        var pet = Panel<PetOverlayForm>(host, "_overlay");
+        var pet = Panel<PetOverlayForm>(host, "loot");
         SeedSoulNotification(host, pet);
         pet.Show();
-        Field(map, "<Running>k__BackingField").SetValue(map, true);
-        Field(map, "<Found>k__BackingField").SetValue(map, true);
+        map.Running = true;
+        map.Found = true;
         host.UpdateOverlayState();
         Assert.True(pet.Visible);
 
         // A timer tick only handles input/foreground. A map notification applies context rules.
-        Field(map, "<Found>k__BackingField").SetValue(map, false);
+        map.Found = false;
         host.UpdateOverlayInteractionState();
         Assert.True(pet.Visible);
         map.UpdateEscMenuContext(true);
@@ -299,17 +299,17 @@ public sealed class OverlaySuppressionTests : IDisposable
         var map = host.Services.GetRequiredService<MapTrackingService>();
         var world = host.Services.GetRequiredService<WorldContextService>();
         var settings = host.Services.GetRequiredService<SettingsService>();
-        var pet = Panel<PetOverlayForm>(host, "_overlay");
-        var boss = Panel<BossOverlayForm>(host, "_bossOverlay");
-        var route = Panel<RouteOverlayForm>(host, "_routeOverlay");
+        var pet = Panel<PetOverlayForm>(host, "loot");
+        var boss = Panel<BossOverlayForm>(host, "boss");
+        var route = Panel<RouteOverlayForm>(host, "map");
         SeedSoulNotification(host, pet);
         settings.Current.LootTrackingEnabled = true; // No tracker start in this host test.
         settings.Current.OverlayVisibility["loot"] = new(false, false, true, false);
         settings.Current.OverlayVisibility["boss"] = new(false, false, false, false);
-        Field(map, "<Running>k__BackingField").SetValue(map, mapRunning);
-        Field(map, "<Found>k__BackingField").SetValue(map, false);
-        Field(map, "_worldMapOpen").SetValue(map, true);
-        Field(map, "_escMenuOpen").SetValue(map, true);
+        map.Running = mapRunning;
+        map.Found = false;
+        map._worldMapOpen = true;
+        map._escMenuOpen = true;
         pet.Show(); boss.Show();
 
         // World notification is authoritative immediately, before delayed map/UI work can finish.
@@ -317,7 +317,7 @@ public sealed class OverlaySuppressionTests : IDisposable
         Application.DoEvents();
         Assert.True(pet.Visible);
         Assert.False(boss.Visible);
-        Assert.True((bool)Field(route, "_suppressed").GetValue(route)!);
+        Assert.True(route._suppressed);
         Assert.True(map.NetworkSuspended);
         settings.Update(s => s.OverlayVisibility["loot"] = s.OverlayVisibility["loot"] with { Instances = false });
         Application.DoEvents();
@@ -331,7 +331,7 @@ public sealed class OverlaySuppressionTests : IDisposable
         Assert.Null(map.NetworkInInstance);
         Assert.True(pet.Visible);
         Assert.True(boss.Visible); // Unknown is neither an observed missing minimap nor an instance.
-        Assert.True((bool)Field(route, "_suppressed").GetValue(route)!); // Geometry stays disabled.
+        Assert.True(route._suppressed); // Geometry stays disabled.
     });
 
     [RequiresFact(TestRequirement.PrivateInstanceCatalog)]
@@ -343,9 +343,9 @@ public sealed class OverlaySuppressionTests : IDisposable
         var world = host.Services.GetRequiredService<WorldContextService>();
         var settings = host.Services.GetRequiredService<SettingsService>();
         var targets = host.Services.GetRequiredService<MapTargetsService>();
-        var pet = Panel<PetOverlayForm>(host, "_overlay");
-        var leveling = Panel<LevelingOverlayForm>(host, "_levelingOverlay");
-        var route = Panel<RouteOverlayForm>(host, "_routeOverlay");
+        var pet = Panel<PetOverlayForm>(host, "loot");
+        var leveling = Panel<LevelingOverlayForm>(host, "leveling");
+        var route = Panel<RouteOverlayForm>(host, "map");
         SeedSoulNotification(host, pet);
         targets.StartRoute("first");
         settings.Current.LootTrackingEnabled = true;
@@ -353,11 +353,11 @@ public sealed class OverlaySuppressionTests : IDisposable
         settings.Current.OverlayVisibility["leveling"] = new(false, false, true, false);
         world.ObserveOwn(1110, 1, DateTimeOffset.UtcNow);
         Application.DoEvents();
-        Field(map, "<Running>k__BackingField").SetValue(map, true);
-        Field(map, "<Found>k__BackingField").SetValue(map, true);
+        map.Running = true;
+        map.Found = true;
         pet.Show();
         _ = leveling.Handle;
-        Refresh(leveling, "RefreshPanel");
+        leveling.RefreshPanel();
         host.UpdateOverlayState();
         Assert.True(pet.Visible);
         Assert.True(leveling.Visible);
@@ -369,7 +369,7 @@ public sealed class OverlaySuppressionTests : IDisposable
             switched = true;
             world.ObserveOwn(600001, 2, DateTimeOffset.UtcNow);
         };
-        Field(map, "_worldMapOpen").SetValue(map, true);
+        map._worldMapOpen = true;
         // Hiding the first HUD publishes a new context midway through this old world-map apply.
         host.UpdateOverlayState();
         Application.DoEvents();
@@ -377,7 +377,7 @@ public sealed class OverlaySuppressionTests : IDisposable
         Assert.Equal(600001, world.Snapshot.MapDataId);
         Assert.True(pet.Visible);
         Assert.True(leveling.Visible);
-        Assert.True((bool)Field(route, "_suppressed").GetValue(route)!);
+        Assert.True(route._suppressed);
         Assert.Equal(new RouteProgress(0, 2), targets.GetRouteProgress("first"));
     });
 
@@ -401,20 +401,19 @@ public sealed class OverlaySuppressionTests : IDisposable
         using var host = new MainForm();
         var map = host.Services.GetRequiredService<MapTrackingService>();
         var targets = host.Services.GetRequiredService<MapTargetsService>();
-        var pet = Panel<PetOverlayForm>(host, "_overlay");
+        var pet = Panel<PetOverlayForm>(host, "loot");
         SeedSoulNotification(host, pet);
-        var leveling = Panel<LevelingOverlayForm>(host, "_levelingOverlay");
-        var boss = Panel<BossOverlayForm>(host, "_bossOverlay");
-        var routes = Panel<RouteOverlayForm>(host, "_routeOverlay");
+        var leveling = Panel<LevelingOverlayForm>(host, "leveling");
+        var boss = Panel<BossOverlayForm>(host, "boss");
+        var routes = Panel<RouteOverlayForm>(host, "map");
         targets.StartRoute("first"); pet.Show(); boss.Show();
-        _ = leveling.Handle; Refresh(leveling, "RefreshPanel");
-        Field(map, "<Running>k__BackingField").SetValue(map, true);
-        Field(map, "<Found>k__BackingField").SetValue(map, true);
+        _ = leveling.Handle; leveling.RefreshPanel();
+        map.Running = true;
+        map.Found = true;
         var oldGeneration = map.ContextGeneration;
         var oldPosition = new PlayerPosition("altgard", 100, 200, DateTimeOffset.UtcNow) { ContextGeneration = oldGeneration };
-        Field(map, "<Position>k__BackingField").SetValue(map, oldPosition);
-        Field(map, "<DetectedMap>k__BackingField").SetValue(map,
-            new DetectedMapContext("altgard", false, oldPosition.At) { ContextGeneration = oldGeneration });
+        map.Position = oldPosition;
+        map.DetectedMap = new DetectedMapContext("altgard", false, oldPosition.At) { ContextGeneration = oldGeneration };
         Assert.True(map.CanUsePlayerPosition);
         var saved = _originalFiles.Keys.ToDictionary(p => p, p => File.Exists(p) ? File.ReadAllBytes(p) : null);
         map.UpdateEscMenuContext(true);
@@ -432,10 +431,9 @@ public sealed class OverlaySuppressionTests : IDisposable
             Assert.False(panel.Visible);
         }
         Assert.True(boss.Visible);
-        Assert.False((bool)Field(boss, "_suppressed").GetValue(boss)!);
         foreach (var panel in new Form[] { pet, leveling })
-            Assert.False(((Form)Field(panel, "_lockButton").GetValue(panel)!).Visible);
-        Assert.Null(typeof(RouteOverlayForm).GetMethod("Compose", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(routes, null));
+            Assert.False(((InteractiveOverlayForm)panel).LockButton.Visible);
+        Assert.Null(routes.Compose());
         map.UpdateEscMenuContext(false);
         host.UpdateOverlayState();
         Assert.False(map.Found);
@@ -443,10 +441,9 @@ public sealed class OverlaySuppressionTests : IDisposable
         Assert.False(pet.Visible); Assert.False(leveling.Visible); Assert.True(boss.Visible);
         // Closing ESC alone cannot revive the old map. Simulate a new successful image match.
         var freshPosition = new PlayerPosition("altgard", 100, 200, DateTimeOffset.UtcNow) { ContextGeneration = map.ContextGeneration };
-        Field(map, "<Position>k__BackingField").SetValue(map, freshPosition);
-        Field(map, "<DetectedMap>k__BackingField").SetValue(map,
-            new DetectedMapContext("altgard", false, freshPosition.At) { ContextGeneration = map.ContextGeneration });
-        Field(map, "<Found>k__BackingField").SetValue(map, true);
+        map.Position = freshPosition;
+        map.DetectedMap = new DetectedMapContext("altgard", false, freshPosition.At) { ContextGeneration = map.ContextGeneration };
+        map.Found = true;
         Assert.True(map.CanUsePlayerPosition);
         host.UpdateOverlayState();
         Assert.True(pet.Visible); Assert.True(leveling.Visible); Assert.True(boss.Visible);
@@ -455,25 +452,24 @@ public sealed class OverlaySuppressionTests : IDisposable
             Assert.Equal(bytes, File.Exists(path) ? File.ReadAllBytes(path) : null);
     });
 
-
     [Fact]
     public Task TimerContextChoicesControlOnlyTheStripAndRespectInstanceAndEscPermissionsSeparately() => RunSta(() =>
     {
         using var host = new MainForm(); // No host show: no game capture, WebView startup or network.
         var map = host.Services.GetRequiredService<MapTrackingService>();
         var settings = host.Services.GetRequiredService<SettingsService>();
-        var strip = Panel<AlertsOverlayForm>(host, "_alertsOverlay");
-        var notifications = Panel<AlertNotificationsForm>(host, "_alertNotifications");
-        var boss = Panel<BossOverlayForm>(host, "_bossOverlay");
+        var strip = Panel<AlertsOverlayForm>(host, "alerts");
+        var notifications = Panel<AlertNotificationsForm>(host, "notifications");
+        var boss = Panel<BossOverlayForm>(host, "boss");
         settings.Current.TimerOverlayTimerIds = ["event:catalog:shugo"];
         var before = File.ReadAllBytes(AppPaths.SettingsFile);
         _ = strip.Handle;
         strip.RefreshPanel();
         notifications.Show();
         Assert.True(strip.Visible);
-        Field(map, "<Running>k__BackingField").SetValue(map, true);
-        Field(map, "<Found>k__BackingField").SetValue(map, false);
-        Field(map, "_worldMapOpen").SetValue(map, true);
+        map.Running = true;
+        map.Found = false;
+        map._worldMapOpen = true;
         host.UpdateOverlayState();
         Assert.True(strip.Visible); // Worldmap is allowed by default, even without the minimap.
         strip.ToggleManualInteraction();
@@ -482,19 +478,20 @@ public sealed class OverlaySuppressionTests : IDisposable
         host.UpdateOverlayState();
         Assert.False(strip.Visible);
         Assert.False(strip.ManualInteractionEnabled);
-        Assert.False(((Form)Field(strip, "_lockButton").GetValue(strip)!).Visible);
+        Assert.False(strip.LockButton.Visible);
         strip.Show(); strip.RefreshPanel();
         Assert.False(strip.Visible);
         settings.Current.OverlayVisibility["alerts"] = settings.Current.OverlayVisibility["alerts"] with { WorldMap = true };
         host.UpdateOverlayState();
         Assert.True(strip.Visible);
-        Field(map, "_worldMapOpen").SetValue(map, false);
+        map._worldMapOpen = false;
         host.UpdateOverlayState();
         Assert.False(strip.Visible); // Unexplained minimap loss follows the Menu permission.
         settings.Current.OverlayVisibility["alerts"] = settings.Current.OverlayVisibility["alerts"] with { Menu = true };
         host.UpdateOverlayState();
         Assert.True(strip.Visible);
-        Assert.False((bool)Field(boss, "_suppressed").GetValue(boss)!); // Boss defaults allow all four contexts independently.
+        boss.Show();
+        Assert.True(boss.Visible); // Boss defaults allow all four contexts independently.
         settings.Current.OverlayVisibility["alerts"] = settings.Current.OverlayVisibility["alerts"] with { Menu = false };
         map.UpdateInstanceContext(false, false, TimeSpan.FromSeconds(30), null);
         Assert.True(map.InInstance);
@@ -510,9 +507,8 @@ public sealed class OverlaySuppressionTests : IDisposable
         host.UpdateOverlayState();
         Assert.True(strip.Visible);
         Assert.True(notifications.Visible);
-        Assert.False((bool)Field(strip, "_suppressed").GetValue(notifications)!);
         settings.Current.OverlayVisibility["alerts"] = new(false, false, false, false);
-        Field(map, "<Running>k__BackingField").SetValue(map, false);
+        map.Running = false;
         host.UpdateOverlayState();
         Assert.True(strip.Visible); // Stale context cannot suppress with tracking stopped.
         Assert.Equal(before, File.ReadAllBytes(AppPaths.SettingsFile));
@@ -525,23 +521,23 @@ public sealed class OverlaySuppressionTests : IDisposable
         var map = host.Services.GetRequiredService<MapTrackingService>();
         var settings = host.Services.GetRequiredService<SettingsService>();
         var targets = host.Services.GetRequiredService<MapTargetsService>();
-        var pet = Panel<PetOverlayForm>(host, "_overlay");
-        var boss = Panel<BossOverlayForm>(host, "_bossOverlay");
-        var leveling = Panel<LevelingOverlayForm>(host, "_levelingOverlay");
+        var pet = Panel<PetOverlayForm>(host, "loot");
+        var boss = Panel<BossOverlayForm>(host, "boss");
+        var leveling = Panel<LevelingOverlayForm>(host, "leveling");
         SeedSoulNotification(host, pet);
         targets.StartRoute("first");
         _ = leveling.Handle;
-        Refresh(leveling, "RefreshPanel");
+        leveling.RefreshPanel();
         pet.Show(); boss.Show();
         settings.Current.OverlayVisibility["boss"] = new(false, false, false, false);
-        Field(map, "<Running>k__BackingField").SetValue(map, true);
-        Field(map, "<Found>k__BackingField").SetValue(map, false);
-        Field(map, "_worldMapOpen").SetValue(map, true);
+        map.Running = true;
+        map.Found = false;
+        map._worldMapOpen = true;
         map.UpdateInstanceContext(false, false, TimeSpan.FromSeconds(30), null);
         map.UpdateEscMenuContext(true);
         host.UpdateOverlayState();
         Assert.All(new Form[] { pet, boss, leveling }, form => Assert.False(form.Visible));
-        Field(map, "<Running>k__BackingField").SetValue(map, false);
+        map.Running = false;
         host.UpdateOverlayState();
         Assert.All(new Form[] { pet, boss, leveling }, form => Assert.True(form.Visible));
         Assert.Equal(new RouteProgress(0, 2), targets.GetRouteProgress("first"));
@@ -553,12 +549,12 @@ public sealed class OverlaySuppressionTests : IDisposable
         using var host = new MainForm();
         var settings = host.Services.GetRequiredService<SettingsService>();
         var targets = host.Services.GetRequiredService<MapTargetsService>();
-        var leveling = Panel<LevelingOverlayForm>(host, "_levelingOverlay");
-        var pet = Panel<PetOverlayForm>(host, "_overlay");
+        var leveling = Panel<LevelingOverlayForm>(host, "leveling");
+        var pet = Panel<PetOverlayForm>(host, "loot");
         SeedSoulNotification(host, pet);
         targets.StartRoute("first");
         _ = leveling.Handle;
-        Refresh(leveling, "RefreshPanel");
+        leveling.RefreshPanel();
         pet.Show();
         pet.SetPlacementHidden(true);
         leveling.SetPlacementHidden(true);
@@ -582,20 +578,17 @@ public sealed class OverlaySuppressionTests : IDisposable
     {
         // These cases exercise HUD suppression with an actual notification, not the now-hidden empty header.
         var progress = host.Services.GetRequiredService<ProgressService>();
-        ((List<LoggedSoul>)Field(progress, "_recent").GetValue(progress)!).Insert(0,
+        progress._recent.Insert(0,
             new(DateTimeOffset.Now, "synthetic-visibility-pet", 1, "network", "synthetic notification"));
-        Refresh(pet, "RefreshLayout");
+        pet.RefreshLayout();
     }
 
     private static T Panel<T>(MainForm host, string name) where T : Form =>
-        (T)typeof(MainForm).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(host)!;
-    private static FieldInfo Field(object panel, string name) => panel.GetType()
-        .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+        host.Overlays.Get<T>(name);
+    // An event keeps its subscribers to itself, and a leak has no other visible sign here.
     private static int HostSubscriberCount(object publisher, MainForm host) =>
-        ((MulticastDelegate?)Field(publisher, "Changed").GetValue(publisher))?.GetInvocationList()
+        ((MulticastDelegate?)publisher.GetType().GetField("Changed", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(publisher))?.GetInvocationList()
             .Count(callback => ReferenceEquals(callback.Target, host)) ?? 0;
-    private static void Refresh(Form panel, string name) => panel.GetType()
-        .GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(panel, null);
 
     private static async Task RunSta(Action action)
     {

@@ -471,7 +471,7 @@ Lifeskill-Sessionwriter sowie die alte Abyss-Sessionengine sind entfernt.
 und dessen Rangfortschritt. Er abonniert keine Einkommensereignisse, kennt keine
 Sessionjournale oder Routen und erwirbt keine Recorder-Lease. Der Rankadapter
 `AbyssRankOverlaySource` projiziert Punktecache, aktuelle gemeinsame Session und
-flüchtigen Killfeed; das Loot-HUD verwendet allein `UnifiedLootOverlaySource`.
+flüchtigen Killfeed; die Loot-Widgets lesen dieselbe Session über `OverlayEditorPresentation`.
 
 Neue Open-World-Sessions tragen `Kind=Mixed`, Abyss-Aufenthalte `Kind=Abyss` und
 alle neuen Sessions `UnifiedVersion=1`. Das Feld `Kind` hält den Weltkontext fest. Jeder
@@ -480,10 +480,8 @@ Sammelversuche `Lifeskill` als Herkunft. Gemeinsame Items werden über `Item:{id
 zusammengeführt, nicht über quellenspezifische Anzeige-Keys.
 
 Unveränderliche Snapshots tragen Sessiongesamtwerte, exakte Ereignisse und getrennte
-Bewegungssegmente. `LootTrackerSessionProjection` bildet Gesamt-, PvE-, Lifeskill-
-und Abyss-Ansichten aus demselben Parent: ID, Weltkontext und gemeinsame Dauer bleiben
-erhalten, nur passende Fakten und daraus berechnete Werte wechseln. Projektionen
-schreiben keine Journale. Ältere unvollständig trennbare Ansichten werden kenntlich
+Bewegungssegmente. Die getrennten Gesamt-, PvE-, Lifeskill- und Abyss-Ansichten sind
+seit 25.12.2026 entfernt; der Loot-Tab zeigt die gemeinsame Session. Ältere unvollständig trennbare Ansichten werden kenntlich
 gemacht; fehlende Belege bleiben unbekannt. Sortierung, Gruppierung, Minutenwerte
 und Scrubben verändern weder Speicherung noch Beute- oder Sessionzählung.
 
@@ -812,8 +810,9 @@ und diese exakte JS-Anpassung sind bei der Original-Kit-Provenienz separat erfas
 
 ## Funktionsübergreifende Diagnose (2026-11-09)
 
-`DiagnosticFeatureCatalog` definiert stabile Feature-IDs, Gruppen und notwendige
-Quellen. `IDiagnosticContributor` liefert je Funktion Status, Prüfzeit, festen Hinweis
+Jeder Fachbereich in `DiagnosticContributors.<Bereich>.cs` nennt in `Features` je Funktion
+Kennung, Gruppe, Name, Auswertung und notwendige Quellen in einer Zeile;
+`DiagnosticFeatureCatalog.All` ist die Summe daraus. `IDiagnosticContributor` liefert je Funktion Status, Prüfzeit, festen Hinweis
 und explizit erlaubte skalare Fakten. `DiagnosticServiceRegistry` beobachtet die
 reguläre Erzeugung der Host-Singletons; Diagnose-Lookups liefern ausschließlich bereits
 erzeugte Instanzen. Kein Diagnosezugriff darf einen Dienst konstruieren oder starten.

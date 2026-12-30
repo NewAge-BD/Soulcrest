@@ -5,7 +5,7 @@ using Soulcrest.App.Services;
 namespace Soulcrest.App.Overlay;
 
 /// <summary>Unowned no-activate input surface; only the individual beveled buttons accept mouse input.</summary>
-internal sealed class DaevanionStatRailForm : Form
+internal sealed class DaevanionStatRailForm : OverlayForm
 {
     private readonly Func<bool> _canInteract;
     private readonly ToolTip _tooltip = new() { InitialDelay = 350, ReshowDelay = 100, AutoPopDelay = 4000, ShowAlways = true };
@@ -23,8 +23,7 @@ internal sealed class DaevanionStatRailForm : Form
     internal DaevanionStatRailForm(Func<bool> canInteract)
     {
         _canInteract = canInteract;
-        FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual;
-        ShowInTaskbar = false; TopMost = true; AutoScaleMode = AutoScaleMode.None;
+        AutoScaleMode = AutoScaleMode.None;
         Cursor = Cursors.Hand; SetStyle(ControlStyles.StandardDoubleClick, false);
     }
 
@@ -32,18 +31,7 @@ internal sealed class DaevanionStatRailForm : Form
     internal event Action? ClearRequested;
     internal bool HasSpace { get; private set; } = true;
     internal DaevanionStatRailLayout RailLayout => _layout;
-    protected override bool ShowWithoutActivation => true;
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var parameters = base.CreateParams;
-            parameters.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_NOACTIVATE
-                | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_TOPMOST;
-            parameters.ExStyle &= ~NativeMethods.WS_EX_TRANSPARENT;
-            return parameters;
-        }
-    }
+    private protected override bool ClickThrough => false;
 
     internal void Present(DaevanionSnapshot snapshot, IReadOnlySet<string> selected, Rectangle toggleScreenBounds, bool visibleInRecordings)
     {
@@ -120,12 +108,6 @@ internal sealed class DaevanionStatRailForm : Form
         _saveErrorUntil = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 4;
         var text = SaveErrorText(_source?.Language ?? "en");
         SetTooltip(text); _tooltip.Show(text, this, ClientSize.Width / 2, Math.Min(ClientSize.Height, 32), 4000);
-    }
-
-    protected override void WndProc(ref Message message)
-    {
-        if (message.Msg == NativeMethods.WM_MOUSEACTIVATE) { message.Result = NativeMethods.MA_NOACTIVATE; return; }
-        base.WndProc(ref message);
     }
     protected override void OnHandleCreated(EventArgs e)
     {

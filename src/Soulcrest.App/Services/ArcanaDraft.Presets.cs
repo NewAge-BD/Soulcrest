@@ -17,7 +17,7 @@ public sealed partial class ArcanaDraft
     public const int PresetNameLimit = 40;
     private readonly Dictionary<string, List<PlannerPreset>> _presets = [];
     private readonly Dictionary<string, string> _activePresets = [];
-    private string _key = "";
+    internal string _key = "";
     /// <summary>Lets other planners keep their inputs with the same character and class.</summary>
     public string PlanKey => _key;
 
@@ -29,28 +29,9 @@ public sealed partial class ArcanaDraft
         values.GetValueOrDefault(_key) ?? values.GetValueOrDefault(ClassId);
     private Dictionary<string, string>? Sets => Own(_sets);
 
-    public const decimal MaximumCooldown = 3600;
     private readonly Dictionary<string, Dictionary<int, decimal>> _cooldowns = [];
     /// <summary>User request 2026-12-24: cooldowns in seconds the player entered. Since 2026-12-25 the cards have no field for them; saved values are only kept.</summary>
     public IReadOnlyDictionary<int, decimal> Cooldowns => Own(_cooldowns) ?? [];
-
-    /// <summary>
-    /// Saves the cooldown of a skill with the plan and at once in the selected preset, whose other values stay as they are.
-    /// Null removes it; false leaves everything unchanged.
-    /// </summary>
-    public bool SetCooldown(int skill, decimal? seconds)
-    {
-        if (!DaevanionCatalog.Default.Skills.Any(s => s.Id == skill && s.ClassId == ClassId) || seconds is < 0 or > MaximumCooldown) return false;
-        Dictionary<int, decimal> With(IReadOnlyDictionary<int, decimal>? old)
-        {
-            var next = new Dictionary<int, decimal>(old ?? new Dictionary<int, decimal>());
-            if (seconds is { } value) next[skill] = Math.Round(value, 2); else next.Remove(skill);
-            return next;
-        }
-        _cooldowns[_key] = With(Cooldowns);
-        if (PresetProfile is { } profile && ActivePreset is { } active) Replace(profile, active with { Cooldowns = With(active.Cooldowns) });
-        return Commit();
-    }
 
     public const decimal MaximumCooldownReduction = 100;
     // A null entry means the player removed the value, so an older shared class plan does not bring it back.

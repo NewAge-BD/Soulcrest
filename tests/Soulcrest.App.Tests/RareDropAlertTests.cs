@@ -168,32 +168,6 @@ public sealed class RareDropAlertTests
         Assert.Equal(1, RareDropAlertService.NormalizeVolume(5));
     }
 
-    [Theory]
-    [InlineData(LootItemRarity.Unique)]
-    [InlineData(LootItemRarity.Epic)]
-    [InlineData(LootItemRarity.Mythic)]
-    [InlineData(LootItemRarity.Special)]
-    public void ExceptionalBackgroundsAnimateOnlyForActiveEnabledSessions(LootItemRarity rarity)
-    {
-        var snapshot = new LootOverlaySnapshot("session", true, 0, 0,
-            [new("synthetic", "Example special item", 1) { Rarity = rarity }]);
-        using var first = LootOverlayRenderer.RenderBitmap(snapshot, "aion2-stylized", animationSeconds: .3);
-        using var later = LootOverlayRenderer.RenderBitmap(snapshot, "aion2-stylized", animationSeconds: 2.3);
-        Assert.NotEqual(Pixels(first), Pixels(later));
-        Assert.True(new LootOverlayAnimation().IsAnimating(snapshot, 0));
-        foreach (var idle in new[] { snapshot with { SessionActive = false }, snapshot with { AnimationsEnabled = false } })
-        {
-            using var stopped = LootOverlayRenderer.RenderBitmap(idle, "aion2-stylized", animationSeconds: .3);
-            using var stoppedLater = LootOverlayRenderer.RenderBitmap(idle, "aion2-stylized", animationSeconds: 2.3);
-            Assert.Equal(Pixels(stopped), Pixels(stoppedLater));
-            Assert.False(new LootOverlayAnimation().IsAnimating(idle, 0));
-        }
-    }
-
-    private static byte[] Pixels(System.Drawing.Bitmap bitmap)
-    {
-        using var stream = new MemoryStream(); bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png); return stream.ToArray();
-    }
     private static async Task WaitFor(Func<bool> condition)
     {
         for (var retry = 0; retry < 100 && !condition(); retry++) await Task.Delay(10);
@@ -217,59 +191,5 @@ public sealed class RareDropAlertTests
             Volume = volume; Started = true; await Task.Delay(Timeout.Infinite, cancellation);
         }
         public void Dispose() => Disposed = true;
-    }
-}
-
-[Collection("Settings file")]
-public sealed class RareDropRenderExploration
-{
-    [DiagnosticFact]
-    [Trait("Category", "Diagnostic")]
-    public void RenderProductionRareLootOverlay()
-    {
-        var output = TestPrerequisites.RequiredValue("SOULCREST_LOOT_OVERLAY_PNG_DIRECTORY");
-        Directory.CreateDirectory(output);
-        var originalLanguage = UiText.Language;
-        try
-        {
-            foreach (var language in new[] { "de", "en" })
-            {
-                UiText.Language = language;
-                const string key = "Item:210230006";
-                var name = MonsterLootItemCatalog.Default.Name(210230006, language);
-                var snapshot = OverlayPreviewRenderer.FarmLootExample(language);
-                snapshot = snapshot with
-                {
-                    Drops = snapshot.Drops.Concat(new LootOverlayDrop[]
-                    {
-                        new(key, name, 1) { Rarity = LootItemRarity.Unique, IconPath = MonsterLootIconCatalog.Default.DropAsset(key) }
-                    }).ToArray(),
-                    RareDrop = new("preview", name, 1, LootItemRarity.Unique,
-                        MonsterLootIconCatalog.Default.DropAsset(key), DateTimeOffset.UnixEpoch) { ElapsedSeconds = 1 }
-                };
-                using var image = LootOverlayRenderer.RenderPreview(snapshot, "aion2-stylized", 1.8, animationSeconds: 1.3);
-                image.Save(Path.Combine(output, "loot-rare-" + language + ".png"), ImageFormat.Png);
-
-                int[] qualityItems = [610530001, 610530005, 610530008, 610530010];
-                var quality = new LootOverlaySnapshot("quality-preview", true, 0, 0,
-                    qualityItems.Select(id => new LootOverlayDrop("Item:" + id,
-                        MonsterLootItemCatalog.Default.Name(id, language), 1)
-                        { IconPath = MonsterLootIconCatalog.Default.ItemAsset(id) }).ToArray())
-                    { KinaIconPath = MonsterLootIconCatalog.Default.ItemAsset(930100031) };
-                using var qualityImage = LootOverlayRenderer.RenderPreview(quality, "aion2-stylized", 1.8, animationSeconds: 1.3);
-                qualityImage.Save(Path.Combine(output, "loot-quality-" + language + ".png"), ImageFormat.Png);
-                var live = OverlayPreviewRenderer.FarmLootExample(language);
-                live = live with { Drops = LootOverlayDropPresentation.GroupCommonGear(live.Drops.Concat([
-                    new LootOverlayDrop("Item:110160001", MonsterLootItemCatalog.Default.Name(110160001, language), 5)
-                        { IconPath = MonsterLootIconCatalog.Default.ItemAsset(110160001) },
-                    new LootOverlayDrop("Item:110160008", MonsterLootItemCatalog.Default.Name(110160008, language), 2)
-                        { IconPath = MonsterLootIconCatalog.Default.ItemAsset(110160008) }
-                ]).ToArray()) };
-                using var liveImage = LootOverlayRenderer.RenderPreview(live, "aion2-stylized", 1.8,
-                    animationSeconds: 1.3, backgroundOpacity: .6);
-                liveImage.Save(Path.Combine(output, "loot-session-" + language + ".png"), ImageFormat.Png);
-            }
-        }
-        finally { UiText.Language = originalLanguage; }
     }
 }

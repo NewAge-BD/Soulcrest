@@ -1,8 +1,6 @@
 using System.Net;
-using System.Reflection;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -15,7 +13,6 @@ using Xunit;
 
 namespace Soulcrest.App.Tests;
 
-#pragma warning disable BL0006
 [Collection("Settings file")]
 public sealed class MonsterSearchCardTests
 {
@@ -125,13 +122,11 @@ public sealed class MonsterSearchCardTests
         var html = await fixture.Render(busy: true);
         Assert.Contains("aria-busy=\"true\"", html);
         Assert.Contains("Loading map", html);
-        var buttons = await fixture.Buttons();
-        Assert.Equal(4, buttons.Count);
-        Assert.All(buttons, button => Assert.True(button.Disabled));
+        Assert.Equal(4, Count(html, "<button"));
+        Assert.Equal(4, Regex.Count(html, "<button[^>]* disabled"));
     }
 
     private static int Count(string text, string value) => (text.Length - text.Replace(value, "", StringComparison.Ordinal).Length) / value.Length;
-    private sealed record Button(string? Label, bool Disabled, object? Callback);
 
     private sealed class Fixture : IAsyncDisposable
     {
@@ -139,9 +134,9 @@ public sealed class MonsterSearchCardTests
         private readonly string _previousLanguage = UiText.Language;
         private readonly byte[]? _settingsBackup = File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
+        private readonly ViewRenderer _renderer;
         private readonly string _language;
-        private MonsterSearchCard? _card;
+        private RenderedView? _view;
         private string ProfilePath => Path.Combine(_folder, "progress.json");
         public ProgressService Progress { get; }
         public MonsterSearchMatch Monster { get; } = new("Gatekeeper Monster", "Gatekeeper Monster", "Torwächter-Monster", "icons/monster.png", [PetId], ["altgard", "verteron"], 12);
@@ -180,57 +175,20 @@ public sealed class MonsterSearchCardTests
             services.AddSingleton(Progress);
             services.AddSingleton(settings);
             _provider = services.BuildServiceProvider();
-            _renderer = new HtmlRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
+            _renderer = new ViewRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
 
-        public Task<string> Render(MonsterSearchMatch? monster = null, bool busy = false, EventCallback<string> mapChanged = default, EventCallback clear = default) => _renderer.Dispatcher.InvokeAsync(async () =>
+        public async Task<string> Render(MonsterSearchMatch? monster = null, bool busy = false, EventCallback<string> mapChanged = default, EventCallback clear = default)
         {
             var before = File.ReadAllBytes(ProfilePath);
-            var parameters = new Dictionary<string, object?> { [nameof(MonsterSearchCard.Monster)] = monster ?? Monster,
-                [nameof(MonsterSearchCard.SpawnMaps)] = Maps, [nameof(MonsterSearchCard.MapId)] = "altgard", [nameof(MonsterSearchCard.SpawnNote)] = _language == "de" ? "12 Fundorte auf Altgard hervorgehoben" : "12 locations on Altgard highlighted",
-                [nameof(MonsterSearchCard.Busy)] = busy, [nameof(MonsterSearchCard.MapChanged)] = mapChanged, [nameof(MonsterSearchCard.Clear)] = clear };
-            var root = await _renderer.RenderComponentAsync<CaptureCard>(ParameterView.FromDictionary(new Dictionary<string, object?>
-                { [nameof(CaptureCard.Parameters)] = parameters, [nameof(CaptureCard.Capture)] = (Action<MonsterSearchCard>)(card => _card = card) }));
-            var html = WebUtility.HtmlDecode(root.ToHtmlString());
+            _view = await _renderer.RenderAsync<MonsterSearchCard>((nameof(MonsterSearchCard.Monster), monster ?? Monster),
+                (nameof(MonsterSearchCard.SpawnMaps), Maps), (nameof(MonsterSearchCard.MapId), "altgard"),
+                (nameof(MonsterSearchCard.SpawnNote), _language == "de" ? "12 Fundorte auf Altgard hervorgehoben" : "12 locations on Altgard highlighted"),
+                (nameof(MonsterSearchCard.Busy), busy), (nameof(MonsterSearchCard.MapChanged), mapChanged), (nameof(MonsterSearchCard.Clear), clear));
             Assert.Equal(before, File.ReadAllBytes(ProfilePath));
-            return html;
-        });
-        public Task<List<Button>> Buttons() => _renderer.Dispatcher.InvokeAsync(ReadButtons);
-        private List<Button> ReadButtons()
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(MonsterSearchCard).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_card, [tree]);
-            var frames = tree.GetFrames();
-            var result = new List<Button>();
-            for (var i = 0; i < frames.Count; i++)
-            {
-                if (frames.Array[i].FrameType != RenderTreeFrameType.Element || frames.Array[i].ElementName != "button") continue;
-                var end = i + frames.Array[i].ElementSubtreeLength;
-                string? label = null;
-                var disabled = false;
-                object? callback = null;
-                for (var j = i + 1; j < end && frames.Array[j].FrameType == RenderTreeFrameType.Attribute; j++)
-                {
-                    var frame = frames.Array[j];
-                    if (frame.AttributeName == "aria-label") label = frame.AttributeValue as string;
-                    if (frame.AttributeName == "disabled") disabled = frame.AttributeValue is true;
-                    if (frame.AttributeName == "onclick") callback = frame.AttributeValue;
-                }
-                result.Add(new(label, disabled, callback));
-            }
-            return result;
+            return await _view.Html();
         }
-        public Task Click(string? label) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            var callback = Assert.IsAssignableFrom<object>(Assert.Single(ReadButtons(), button => button.Label == label).Callback);
-            switch (callback)
-            {
-                case EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> typed: await typed.InvokeAsync(new()); break;
-                case EventCallback untyped: await untyped.InvokeAsync(); break;
-                case MulticastDelegate handler: if (handler.DynamicInvoke() is Task task) await task; break;
-                default: throw new InvalidOperationException("Unexpected card callback type: " + callback.GetType().Name);
-            }
-        });
+        public Task Click(string label) => _view!.Click($"button[aria-label='{label}']");
         public async Task Export(string html, string state)
         {
             var output = Environment.GetEnvironmentVariable("SOULCREST_MONSTER_PREVIEW");
@@ -240,25 +198,11 @@ public sealed class MonsterSearchCardTests
         }
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await _provider.DisposeAsync();
             UiText.Language = _previousLanguage;
             if (_settingsBackup is null) File.Delete(AppPaths.SettingsFile); else File.WriteAllBytes(AppPaths.SettingsFile, _settingsBackup);
             Directory.Delete(_folder, recursive: true);
         }
     }
-
-    private sealed class CaptureCard : ComponentBase
-    {
-        [Parameter] public Dictionary<string, object?> Parameters { get; set; } = [];
-        [Parameter] public Action<MonsterSearchCard> Capture { get; set; } = default!;
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<MonsterSearchCard>(0);
-            builder.AddMultipleAttributes(1, Parameters.Select(pair => new KeyValuePair<string, object>(pair.Key, pair.Value!)));
-            builder.AddComponentReferenceCapture(2, value => Capture((MonsterSearchCard)value));
-            builder.CloseComponent();
-        }
-    }
 }
-#pragma warning restore BL0006

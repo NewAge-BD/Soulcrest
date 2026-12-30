@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 
 namespace Soulcrest.App.Services;
 

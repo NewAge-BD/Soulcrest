@@ -9,7 +9,7 @@ public sealed class OverlayService : IOverlayService
     // All operations for one directory are serialized, including operations from
     // another service instance. A queued edit reads the latest committed file.
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> SaveGates = new(StringComparer.OrdinalIgnoreCase);
-    private readonly SemaphoreSlim _saveGate;
+    internal readonly SemaphoreSlim _saveGate;
     private readonly OverlaySettingsStore _store;
     private readonly OverlayTemplateStore _templateStore;
     private readonly OverlayCollectionSettings _missingDefaults;

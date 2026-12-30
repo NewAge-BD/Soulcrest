@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Services;
 using Xunit;
 
@@ -21,12 +21,12 @@ public sealed class CombatTitleUnlockTests
     {
         var catalog = CombatTitleUnlockCatalog.Default;
         Assert.Equal(CombatTitleDisplayCatalog.Default.MetadataBuild, catalog.MetadataBuild);
-        Assert.Equal(1591, catalog.Titles.Count);
+        Assert.Equal(1601, catalog.Titles.Count);
         Assert.Equal(CombatTitleDisplayCatalog.Default.Titles.Keys.Order(), catalog.Titles.Keys.Order());
-        Assert.Equal(1485, catalog.Titles.Values.Sum(title => title.DirectGrantItemIds.Count));
+        Assert.Equal(1495, catalog.Titles.Values.Sum(title => title.DirectGrantItemIds.Count));
         var routes = catalog.Titles.Values.SelectMany(title => title.Routes).ToArray();
-        Assert.Equal(1714, routes.Length);
-        Assert.Equal(366, routes.Count(route => route.Kind == "AchievementRewardItem"));
+        Assert.Equal(1724, routes.Length);
+        Assert.Equal(376, routes.Count(route => route.Kind == "AchievementRewardItem"));
         Assert.Equal(134, routes.Count(route => route.Kind == "QuestRewardItem"));
         Assert.Equal(584, routes.Count(route => route.Kind == "SeasonRankingRewardItem"));
         Assert.Equal(630, routes.Count(route => route.Kind == "RankingCatalogReference"));
@@ -78,50 +78,5 @@ public sealed class CombatTitleUnlockTests
             _ => throw new ArgumentOutOfRangeException(nameof(variant))
         };
         Assert.Throws<InvalidDataException>(() => CombatTitleUnlockCatalog.FromJson(json));
-    }
-
-    [Theory]
-    [InlineData("en", "Achievement reward", "Example achievement", "Complete three quests")]
-    [InlineData("de", "Erfolgsbelohnung", "Beispielerfolg", "Schließe drei Quests ab")]
-    public async Task NativeUnlockSourceIsCollapsedLocalizedAndNeverClaimsOwnership(string language, string kind, string name, string condition)
-    {
-        var previous = UiText.Language; UiText.Language = language;
-        try
-        {
-            var html = await Render(42, 26425393, CombatTitleUnlockCatalog.FromJson(Document(Entry)));
-            Assert.Contains("data-title-unlock-status=\"Referenced\"", html);
-            Assert.Contains("<details", html); Assert.DoesNotContain(" open", html);
-            Assert.Contains(kind, html); Assert.Contains(name, html); Assert.Contains(condition, html);
-            Assert.DoesNotContain("data-owned-title", html); Assert.DoesNotContain("data-achievement-current", html);
-            Assert.Contains(UiText.T("Die Belohnung liefert einen Titelgegenstand. Erst dessen Benutzung schaltet den Titel frei."), html);
-            var mismatched = await Render(42, 26429009, CombatTitleUnlockCatalog.FromJson(Document(Entry)));
-            Assert.Contains("data-title-unlock-status=\"Unknown\"", mismatched);
-            Assert.DoesNotContain(name, mismatched);
-        }
-        finally { UiText.Language = previous; }
-    }
-
-    [Theory]
-    [InlineData("ItemOnly", "{\"id\":42,\"directGrantItemIds\":[123],\"routes\":[]}")]
-    [InlineData("Unknown", "{\"id\":42,\"directGrantItemIds\":[],\"routes\":[]}")]
-    public async Task ItemUseOnlyAndUnknownAcquisitionStayDistinct(string status, string entry)
-    {
-        var html = await Render(42, 26425393, CombatTitleUnlockCatalog.FromJson(Document(entry)));
-        Assert.Contains("data-title-unlock-status=\"" + status + "\"", html);
-        Assert.DoesNotContain("data-title-unlock-source=", html);
-    }
-
-    private static async Task<string> Render(int titleId, int build, CombatTitleUnlockCatalog catalog)
-    {
-        var services = new ServiceCollection(); services.AddLogging();
-        await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-        var root = await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<CombatTitleUnlockDetails>(
-            ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(CombatTitleUnlockDetails.TitleId)] = titleId, [nameof(CombatTitleUnlockDetails.MetadataBuild)] = build,
-                [nameof(CombatTitleUnlockDetails.Catalog)] = catalog
-            })));
-        return WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(root.ToHtmlString));
     }
 }

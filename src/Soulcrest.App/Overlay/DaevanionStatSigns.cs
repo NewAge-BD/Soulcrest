@@ -91,17 +91,6 @@ internal static class DaevanionStatSigns
         Paint(graphics, path, box, ink);
     }
 
-    public static void Crown(Graphics graphics, RectangleF box, Color ink)
-    {
-        ArgumentNullException.ThrowIfNull(graphics);
-        if (box.Width <= 0 || box.Height <= 0) return;
-        using var path = new GraphicsPath();
-        // This context mark is intentionally separate, so small stat signs do not lose their shape.
-        Figure(path, [new(3, 15), new(2, 6), new(7, 10), new(10, 3), new(13, 10), new(18, 6), new(17, 15)], true);
-        Figure(path, [new(4, 18), new(16, 18)]);
-        Paint(graphics, path, box, ink);
-    }
-
     private static void Paint(Graphics graphics, GraphicsPath path, RectangleF box, Color ink)
     {
         var state = graphics.Save();

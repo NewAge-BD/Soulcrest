@@ -26,7 +26,7 @@ internal static class DaevanionNativeRuntime
                 return true;
             }
             // Development builds can use the already installed CRT. Published builds are
-            // required to include the official files and are checked by the solver smoke test.
+            // required to include the official files and are checked by the smoke test.
             return false;
         }
     }

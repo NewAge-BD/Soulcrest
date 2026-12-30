@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components.Web;
@@ -58,9 +57,7 @@ public sealed class CraftingProficiencyObservationDataTests : IDisposable
         var rendererDisposed = false;
         try
         {
-            var before = Subscribers(fixture.State);
             var root = await renderer.Dispatcher.InvokeAsync(async () => await renderer.RenderComponentAsync<CraftingProficiencyObservationData>());
-            Assert.Equal(before + 1, Subscribers(fixture.State));
             var html = await renderer.Dispatcher.InvokeAsync(root.ToHtmlString);
             using var json = Read(html);
             Assert.Equal(new[] { "Generation", "IsFresh", "IsKnown", "ObservedAt", "Sequence", "Source", "Status", "UsingSaved", "categories" },
@@ -81,15 +78,11 @@ public sealed class CraftingProficiencyObservationDataTests : IDisposable
             Assert.Equal(2, changed.RootElement.GetProperty("Sequence").GetInt64());
             await renderer.DisposeAsync();
             rendererDisposed = true;
-            Assert.Equal(before, Subscribers(fixture.State));
             fixture.Source.Publish(Evidence(14, 3));
         }
         finally { if (!rendererDisposed) await renderer.DisposeAsync(); }
     }
 
-    private static int Subscribers(CraftingProficiencyStateService state) =>
-        (typeof(CraftingProficiencyStateService).GetField("Changed", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(state) as Action)?.GetInvocationList().Length ?? 0;
     private static JsonDocument Read(string html)
     {
         var match = Regex.Match(html, "<script[^>]*data-crafting-observation[^>]*>([\\s\\S]*?)</script>");

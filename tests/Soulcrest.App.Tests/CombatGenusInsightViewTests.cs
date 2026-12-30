@@ -1,13 +1,9 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Net;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -394,9 +390,8 @@ public sealed class CombatGenusInsightViewTests
     {
         private readonly string _previousLanguage = UiText.Language;
         private readonly ServiceProvider _services;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
-        private CapturedGenus? _view;
+        private readonly ViewRenderer _renderer;
+        private RenderedView? _view;
         private ImmutableHashSet<GenusInsightFavoriteKey> _favorites = ImmutableHashSet<GenusInsightFavoriteKey>.Empty;
         public List<GenusInsightFavoriteKey> Toggled { get; } = [];
         public Fixture(string language = "en")
@@ -405,73 +400,39 @@ public sealed class CombatGenusInsightViewTests
             _services = new ServiceCollection().AddLogging().BuildServiceProvider();
             _renderer = new(_services, _services.GetRequiredService<ILoggerFactory>());
         }
-        public Task<string> Render(GenusInsightSnapshot state, ImmutableHashSet<GenusInsightFavoriteKey>? favorites = null,
-            bool canFavorite = false, string? error = null) => _renderer.Dispatcher.InvokeAsync(async () =>
+        public async Task<string> Render(GenusInsightSnapshot state, ImmutableHashSet<GenusInsightFavoriteKey>? favorites = null,
+            bool canFavorite = false, string? error = null)
         {
             _favorites = favorites ?? ImmutableHashSet<GenusInsightFavoriteKey>.Empty;
-            _root = await _renderer.RenderComponentAsync<CapturedGenus>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            _view = await _renderer.RenderAsync<CombatGenusInsightView>(new Dictionary<string, object?>
             {
-                [nameof(CapturedGenus.State)] = state, [nameof(CapturedGenus.Favorites)] = _favorites,
-                [nameof(CapturedGenus.FavoriteError)] = error,
-                [nameof(CapturedGenus.ToggleFavorite)] = canFavorite
-                    ? EventCallback.Factory.Create<GenusInsightFavoriteKey>(this, (Action<GenusInsightFavoriteKey>)Toggle)
-                    : default(EventCallback<GenusInsightFavoriteKey>),
-                [nameof(CapturedGenus.Captured)] = (Action<CapturedGenus>)(view => _view = view)
-            }));
-            return WebUtility.HtmlDecode(_root.ToHtmlString());
-        });
-        private void Toggle(GenusInsightFavoriteKey key)
+                [nameof(CombatGenusInsightView.State)] = state, [nameof(CombatGenusInsightView.Favorites)] = _favorites,
+                [nameof(CombatGenusInsightView.FavoriteError)] = error,
+                [nameof(CombatGenusInsightView.ToggleFavorite)] = canFavorite
+                    ? EventCallback.Factory.Create<GenusInsightFavoriteKey>(this, (Func<GenusInsightFavoriteKey, Task>)Toggle)
+                    : default(EventCallback<GenusInsightFavoriteKey>)
+            });
+            return await _view.Html();
+        }
+        private async Task Toggle(GenusInsightFavoriteKey key)
         {
             Toggled.Add(key); _favorites = _favorites.Contains(key) ? _favorites.Remove(key) : _favorites.Add(key);
-            _view!.SetFavorites(_favorites);
+            await _view!.Set((nameof(CombatGenusInsightView.Favorites), _favorites));
         }
         public Task<string> ChooseGenus(string genus) => Click("data-genus-category", genus);
         public Task<string> ChooseSlot(int slot) => Click("data-genus-slot", slot.ToString(CultureInfo.InvariantCulture));
-        public Task Favorite(string stat) => _renderer.Dispatcher.InvokeAsync(() => _view!.Click("data-genus-favorite", stat));
-        private Task<string> Click(string attribute, string value) => _renderer.Dispatcher.InvokeAsync(async () =>
-        { await _view!.Click(attribute, value); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        public Task Update(GenusInsightSnapshot state) => _renderer.Dispatcher.InvokeAsync(() => _view!.Update(state));
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_root.ToHtmlString()));
-        public Task<string> Markup() => _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString);
-        public Task<string> RenderCategory(GenusInsightSnapshot state) => _renderer.Dispatcher.InvokeAsync(async () =>
+        public Task Favorite(string stat) => Click("data-genus-favorite", stat);
+        private Task<string> Click(string attribute, string value) => _view!.Click($"[{attribute}='{value}']");
+        public Task Update(GenusInsightSnapshot state) => _view!.Set((nameof(CombatGenusInsightView.State), state));
+        public Task<string> Html() => _view!.Html();
+        public Task<string> Markup() => _view!.Markup();
+        public async Task<string> RenderCategory(GenusInsightSnapshot state)
         {
-            _root = await _renderer.RenderComponentAsync<CombatSourceCategoryView>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(CombatSourceCategoryView.Section)] = "genus-insight",
-                [nameof(CombatSourceCategoryView.Snapshot)] = CharacterCombatSnapshot.Empty,
-                [nameof(CombatSourceCategoryView.GenusState)] = state
-            }));
-            return WebUtility.HtmlDecode(_root.ToHtmlString());
-        });
-        public async ValueTask DisposeAsync()
-        { await _renderer.DisposeAsync(); await _services.DisposeAsync(); UiText.Language = _previousLanguage; }
-    }
-
-    public sealed class CapturedGenus : CombatGenusInsightView
-    {
-        [Parameter] public Action<CapturedGenus>? Captured { get; set; }
-        protected override void OnInitialized() => Captured?.Invoke(this);
-        internal void Update(GenusInsightSnapshot state) { State = state; StateHasChanged(); }
-        internal void SetFavorites(IReadOnlySet<GenusInsightFavoriteKey> favorites) { Favorites = favorites; StateHasChanged(); }
-#pragma warning disable BL0006 // Exercise the actual pointer and native-keyboard callbacks produced by the Razor component.
-        internal async Task Click(string attribute, string value)
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(CombatGenusInsightView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [tree]);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == attribute
-                && Convert.ToString(frames.Array[i].AttributeValue, CultureInfo.InvariantCulture) == value);
-            while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-            var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onclick").AttributeValue;
-            if (callback is EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> typed) await typed.InvokeAsync(new());
-            else if (callback is EventCallback untyped) await untyped.InvokeAsync();
-            else if (callback is Action synchronous) synchronous();
-            else if (callback is Func<Task> asynchronous) await asynchronous();
-            else throw new InvalidOperationException("Unexpected Genus Insight production callback.");
-            StateHasChanged();
+            _view = await _renderer.RenderAsync<CombatSourceCategoryView>((nameof(CombatSourceCategoryView.Section), "genus-insight"),
+                (nameof(CombatSourceCategoryView.Snapshot), CharacterCombatSnapshot.Empty), (nameof(CombatSourceCategoryView.GenusState), state));
+            return await _view.Html();
         }
-#pragma warning restore BL0006
+        public async ValueTask DisposeAsync()
+        { await _renderer.CloseAsync(); await _services.DisposeAsync(); UiText.Language = _previousLanguage; }
     }
 }

@@ -562,7 +562,7 @@ public sealed class NetworkGatheringSourceTests
             Progress = new ProgressService(Path.Combine(_directory, "progress.json"), new PetCatalog([
                 new PetDefinition { Id = PetKey, En = Pet.En, Genus = Pet.Genus, NumericId = "1004" }]));
             Network = new(Progress, worldContext: world);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             Network.GatheringCompleted += Gatherings.Add;
         }
         internal void Bind(int entity = OwnEntity, long character = 123, long milliseconds = 0, int? mapDataId = null) =>

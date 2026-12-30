@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Combat;
@@ -170,6 +171,8 @@ public sealed class ArcanaDraftLiveTests
             Assert.Null(draft.ShownBoards);
             var page = await Render(draft);
             foreach (var kind in new[] { "active", "passive" }) Assert.Contains($"data-score-summary-item=\"{kind}\" data-score-summary-value=\"\"", page);
+            // Opening the page starts another try; its answer comes later on a slow computer.
+            await Until(() => draft.LiveUnsolved);
             var minimum = await Minimum();
             Assert.Contains("data-board-minimum-failed", minimum);
             Assert.Contains("Neu berechnen", minimum);

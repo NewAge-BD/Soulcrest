@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Xunit;
 
 namespace Soulcrest.App.Tests;

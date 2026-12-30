@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Services;
 using Xunit;
 
@@ -109,10 +109,10 @@ public sealed class AchievementDefinitionCatalogTests
         var display = CombatAchievementDisplayCatalog.Default;
         Assert.Same(catalog, AchievementDefinitionCatalog.Default);
         Assert.Equal(display.MetadataBuild, catalog.MetadataBuild);
-        Assert.Equal(7910, catalog.Definitions.Count);
+        Assert.Equal(7928, catalog.Definitions.Count);
         Assert.Equal(display.Achievements.Select(a => a.Id).Order(), catalog.Definitions.Select(a => a.Id).Order());
         var allStages = catalog.Definitions.SelectMany(a => a.StageIds).ToArray();
-        Assert.Equal(19888, allStages.Length); Assert.Equal(allStages.Length, allStages.Distinct().Count());
+        Assert.Equal(19984, allStages.Length); Assert.Equal(allStages.Length, allStages.Distinct().Count());
         foreach (var definition in catalog.Definitions)
         {
             var native = Assert.IsType<CombatAchievementDisplayDefinition>(display.Find(definition.Id));
@@ -129,20 +129,20 @@ public sealed class AchievementDefinitionCatalogTests
     }
 
     [Fact]
-    public void OnlyThe716NormalDefinitionsArePlayerFacing()
+    public void OnlyThe722NormalDefinitionsArePlayerFacing()
     {
         var rows = AchievementDefinitionCatalog.Default.Definitions;
-        Assert.Equal(716, rows.Count(a => a.Role == AchievementRole.PlayerFacing));
-        Assert.Equal(716, rows.Count(a => a.Area == AchievementArea.Normal));
-        Assert.Equal(3297, rows.Count(a => a.Role == AchievementRole.Candidate));
-        Assert.Equal(3897, rows.Count(a => a.Role == AchievementRole.Reference));
+        Assert.Equal(722, rows.Count(a => a.Role == AchievementRole.PlayerFacing));
+        Assert.Equal(722, rows.Count(a => a.Area == AchievementArea.Normal));
+        Assert.Equal(3301, rows.Count(a => a.Role == AchievementRole.Candidate));
+        Assert.Equal(3905, rows.Count(a => a.Role == AchievementRole.Reference));
         Assert.All(rows.Where(a => a.Role == AchievementRole.Candidate), a => Assert.NotEqual(AchievementArea.Normal, a.Area));
-        Assert.Equal(858, rows.Count(a => a.Area == AchievementArea.Season && a.Role == AchievementRole.Candidate));
+        Assert.Equal(860, rows.Count(a => a.Area == AchievementArea.Season && a.Role == AchievementRole.Candidate));
         Assert.Equal(1016, rows.Count(a => a.Area == AchievementArea.Season && a.Role == AchievementRole.Reference));
-        Assert.Equal(2881, rows.Count(a => a.Area == AchievementArea.Reference && a.Role == AchievementRole.Reference));
+        Assert.Equal(2889, rows.Count(a => a.Area == AchievementArea.Reference && a.Role == AchievementRole.Reference));
         Assert.Equal(40, rows.Count(a => a.Area == AchievementArea.Event && a.Role == AchievementRole.Candidate));
         Assert.Equal(528, rows.Count(a => a.Area == AchievementArea.BattlePass && a.Role == AchievementRole.Candidate));
-        Assert.Equal(62, rows.Count(a => a.Area == AchievementArea.Attendance && a.Role == AchievementRole.Candidate));
+        Assert.Equal(64, rows.Count(a => a.Area == AchievementArea.Attendance && a.Role == AchievementRole.Candidate));
         Assert.Equal(1809, rows.Count(a => a.Area == AchievementArea.Onboarding && a.Role == AchievementRole.Candidate));
     }
 

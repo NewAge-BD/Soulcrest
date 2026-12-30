@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -285,20 +286,14 @@ public sealed class CharacterStatPersistenceTests
         Assert.DoesNotContain("data-wing-equipped-awaiting-current", wings);
     }
 
-    /// <summary>With every value of the Stat Overview opened.</summary>
-    public sealed class OpenedWorkspace : CombatScoreWorkspaceView
-    {
-        protected override void OnInitialized() { base.OnInitialized(); foreach (var row in CombatStatOverviewCatalog.ActiveMainGroups.Concat(CombatStatOverviewCatalog.ActiveSubGroups).SelectMany(group => group.Rows)) OpenStats.Add(row.Id); }
-    }
-    private static async Task<string> Render(Fixture f, string? section = null)
+    private static async Task<string> Render(Fixture f, string? section = null, string? open = null)
     {
         var services = new ServiceCollection();
         services.AddLogging(); services.AddSingleton(f.State); services.AddSingleton(f.Exploration);
         await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-        return await renderer.Dispatcher.InvokeAsync(async () =>
-            (await renderer.RenderComponentAsync<OpenedWorkspace>(section is null ? ParameterView.Empty
-                : ParameterView.FromDictionary(new Dictionary<string, object?> { ["Section"] = section }))).ToHtmlString());
+        await using var renderer = new ViewRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        var page = await renderer.RenderAsync<CombatScoreWorkspaceView>((nameof(CombatScoreWorkspaceView.Section), section ?? "stat-overview"));
+        return open is null ? await page.Html() : await page.Click($"[data-display-stat='{open}'] summary");
     }
 
     private static decimal? Value(CharacterCombatSnapshot state, string id) => state.DisplayStats.Rows.Single(row => row.Id == id).Value;
@@ -311,7 +306,7 @@ public sealed class CharacterStatPersistenceTests
         f.Login(102, 8, 700, 5000);
         f.Exploration.Select(first);
         Assert.False(f.State.ViewSnapshot.IsFresh);
-        var html = await Render(f);
+        var html = await Render(f, open: "HPMax");
         Assert.Contains("data-saved-stats", html);
         // The growth of the saved level 45 explains a part of the saved HP.
         Assert.Contains("data-breakdown-origin=\"Level\"", html);

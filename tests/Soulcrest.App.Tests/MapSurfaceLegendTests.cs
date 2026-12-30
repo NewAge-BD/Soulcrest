@@ -1,9 +1,4 @@
-using System.Net;
-using System.Reflection;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
-using Microsoft.AspNetCore.Components.Web;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -15,8 +10,6 @@ using Xunit;
 
 namespace Soulcrest.App.Tests;
 
-// Read the Razor-generated callbacks, rather than invoking the private mutation methods directly.
-#pragma warning disable BL0006
 [Collection("Settings file")]
 public sealed class MapSurfaceLegendTests
 {
@@ -27,14 +20,14 @@ public sealed class MapSurfaceLegendTests
         var json = File.ReadAllText(TestPrerequisites.RequiredValue("SOULCREST_MONSTER_DROP_LEGEND_JSON"));
         var language = TestPrerequisites.RequiredValue("SOULCREST_MONSTER_DROP_LEGEND_LANGUAGE");
         await using var fixture = new Fixture(language, mapJson: json);
-        var view = await fixture.Render();
-        await fixture.OpenGroup(view, "Pets");
-        await fixture.OpenGroup(view, "Locations");
-        await fixture.OpenGroup(view, "Resources");
-        await fixture.OpenGroup(view, "Monster Drops");
+        await fixture.Render();
+        await fixture.OpenGroup("Pets");
+        await fixture.OpenGroup("Locations");
+        await fixture.OpenGroup("Resources");
+        await fixture.OpenGroup("Monster Drops");
         foreach (var category in language == "de" ? new[] { "Fleisch", "Früchte", "Leder" } : new[] { "Meat", "Fruit", "Leather" })
-            await fixture.Change(view, Label(language, category, MapSurface.Interactive), true);
-        await fixture.CollapseRight(view);
+            await fixture.Change(Label(language, category, MapSurface.Interactive), true);
+        await fixture.CollapseRight();
         await fixture.Export(await fixture.Html(), "monster-drops-live");
     }
 
@@ -48,12 +41,12 @@ public sealed class MapSurfaceLegendTests
     public async Task MonsterDropItemsUseStableIdsAndIndependentPersistentSurfaceChoices(string language, MapSurface surface)
     {
         await using var fixture = new Fixture(language, includeDrops: true);
-        var view = await fixture.Render();
+        await fixture.Render();
         var initial = await fixture.Html();
         Assert.DoesNotContain("Fresh Raw Meat", initial);
         Assert.DoesNotContain("Frisches Rohfleisch", initial);
-        Assert.False(Assert.Single(await fixture.Controls(view), c => c.Label == Label(language, "Monster Drops", surface)).Checked);
-        await fixture.OpenGroup(view, "Monster Drops");
+        Assert.False(Assert.Single(await fixture.Controls(), c => c.Label == Label(language, "Monster Drops", surface)).Checked);
+        await fixture.OpenGroup("Monster Drops");
         var meat = language == "de" ? "Frisches Rohfleisch" : "Fresh Raw Meat";
         var balaur = language == "de" ? "Zartes Balaurfleisch" : "Soft Balaur Meat";
         var fruit = language == "de" ? "Frische Frucht" : "Fresh Fruit";
@@ -64,9 +57,9 @@ public sealed class MapSurfaceLegendTests
         Assert.Contains("8 Marker", html); // drop metadata never creates additional map markers
         foreach (var column in Surfaces)
             foreach (var item in new[] { meat, balaur, fruit })
-                Assert.False(Assert.Single(await fixture.Controls(view), c => c.Label == Label(language, item, column)).Checked);
+                Assert.False(Assert.Single(await fixture.Controls(), c => c.Label == Label(language, item, column)).Checked);
 
-        await fixture.Change(view, Label(language, meat, surface), true);
+        await fixture.Change(Label(language, meat, surface), true);
         var reloaded = new SettingsService().Current;
         Assert.True(MapLayerVisibility.KindVisible(reloaded, "altgard", surface, "Monster Drops", "Meat", "610531001"));
         Assert.False(MapLayerVisibility.KindVisible(reloaded, "altgard", surface, "Monster Drops", "Meat", "610512002"));
@@ -74,22 +67,22 @@ public sealed class MapSurfaceLegendTests
         foreach (var other in Surfaces.Where(s => s != surface))
             Assert.False(MapLayerVisibility.KindVisible(reloaded, "altgard", other, "Monster Drops", "Meat", "610531001"));
         Assert.False(MapLayerVisibility.KindVisible(reloaded, "another-map", surface, "Monster Drops", "Meat", "610531001"));
-        Assert.False(Assert.Single(await fixture.Controls(view), c => c.Label == Label(language, type, surface)).Checked);
+        Assert.False(Assert.Single(await fixture.Controls(), c => c.Label == Label(language, type, surface)).Checked);
 
-        await fixture.ReloadMap(view);
-        Assert.True(Assert.Single(await fixture.Controls(view), c => c.Label == Label(language, meat, surface)).Checked);
-        Assert.False(Assert.Single(await fixture.Controls(view), c => c.Label == Label(language, balaur, surface)).Checked);
-        await fixture.ChangeNameLanguage(view, language == "de" ? "en" : "de");
-        await fixture.ReloadMap(view);
+        await fixture.ReloadMap();
+        Assert.True(Assert.Single(await fixture.Controls(), c => c.Label == Label(language, meat, surface)).Checked);
+        Assert.False(Assert.Single(await fixture.Controls(), c => c.Label == Label(language, balaur, surface)).Checked);
+        await fixture.ChangeNameLanguage(language == "de" ? "en" : "de");
+        await fixture.ReloadMap();
         var translatedMeat = language == "de" ? "Fresh Raw Meat" : "Frisches Rohfleisch";
         var translatedBalaur = language == "de" ? "Soft Balaur Meat" : "Zartes Balaurfleisch";
-        Assert.True(Assert.Single(await fixture.Controls(view), c => c.Label == Label(language, translatedMeat, surface)).Checked);
-        Assert.False(Assert.Single(await fixture.Controls(view), c => c.Label == Label(language, translatedBalaur, surface)).Checked);
-        await fixture.ChangeNameLanguage(view, language);
-        await fixture.Change(view, Label(language, type, surface), true);
-        Assert.True(Assert.Single(await fixture.Controls(view), c => c.Label == Label(language, balaur, surface)).Checked);
-        await fixture.Change(view, Label(language, "Monster Drops", surface), true);
-        Assert.True(Assert.Single(await fixture.Controls(view), c => c.Label == Label(language, fruit, surface)).Checked);
+        Assert.True(Assert.Single(await fixture.Controls(), c => c.Label == Label(language, translatedMeat, surface)).Checked);
+        Assert.False(Assert.Single(await fixture.Controls(), c => c.Label == Label(language, translatedBalaur, surface)).Checked);
+        await fixture.ChangeNameLanguage(language);
+        await fixture.Change(Label(language, type, surface), true);
+        Assert.True(Assert.Single(await fixture.Controls(), c => c.Label == Label(language, balaur, surface)).Checked);
+        await fixture.Change(Label(language, "Monster Drops", surface), true);
+        Assert.True(Assert.Single(await fixture.Controls(), c => c.Label == Label(language, fruit, surface)).Checked);
         await fixture.Export(await fixture.Html(), "monster-drops");
     }
 
@@ -99,8 +92,8 @@ public sealed class MapSurfaceLegendTests
     public async Task MonsterDropEmptyAndOlderPackagesHaveDistinctLocalizedMessages(bool available)
     {
         await using var fixture = new Fixture("en", includeDrops: true, emptyDrops: true, dropsAvailable: available);
-        var view = await fixture.Render();
-        await fixture.OpenGroup(view, "Monster Drops");
+        await fixture.Render();
+        await fixture.OpenGroup("Monster Drops");
         var html = await fixture.Html();
         Assert.Contains(available ? "No monster drops are confirmed for this map." : "Update the map data to use Monster Drops.", html);
         Assert.DoesNotContain(available ? "Update the map data to use Monster Drops." : "No monster drops are confirmed for this map.", html);
@@ -112,8 +105,8 @@ public sealed class MapSurfaceLegendTests
     public async Task EveryGroupCategoryAndResourceKindHasThreeLocalizedSurfaceControls(string language)
     {
         await using var fixture = new Fixture(language);
-        var view = await fixture.Render();
-        var controls = await fixture.Controls(view);
+        await fixture.Render();
+        var controls = await fixture.Controls();
         Assert.Equal(30, controls.Count); // three groups, five categories and two kinds, on three surfaces
         var names = new[] { "Pets", "Cogni", "Fera", "Resources", language == "de" ? "Edelstein" : "Gem",
             language == "de" ? "Kraut" : "Herb", language == "de" ? "Rubin" : "Ruby",
@@ -122,7 +115,7 @@ public sealed class MapSurfaceLegendTests
         {
             var labels = Surfaces.Select(surface => Label(language, name, surface)).ToArray();
             foreach (var label in labels)
-                Assert.NotNull(Assert.Single(controls, control => control.Label == label).Callback);
+                Assert.Single(controls, control => control.Label == label);
             Assert.Equal(labels, controls.Where(control => labels.Contains(control.Label, StringComparer.Ordinal)).Select(control => control.Label));
         }
         Assert.True(Assert.Single(controls, control => control.Label == Label(language, "Fera", MapSurface.Minimap)).Checked);
@@ -132,6 +125,13 @@ public sealed class MapSurfaceLegendTests
         Assert.Contains("title=\"" + SurfaceLabel(language, MapSurface.Interactive) + "\"", html);
         Assert.Contains("title=\"" + SurfaceLabel(language, MapSurface.Worldmap) + "\"", html);
         await fixture.Export(html);
+        foreach (var label in names.SelectMany(name => Surfaces.Select(surface => Label(language, name, surface))))
+        {
+            await fixture.Change(label, true);
+            Assert.True(Assert.Single(await fixture.Controls(), control => control.Label == label).Checked);
+            await fixture.Change(label, false);
+            Assert.False(Assert.Single(await fixture.Controls(), control => control.Label == label).Checked);
+        }
     }
 
     [Theory]
@@ -141,8 +141,8 @@ public sealed class MapSurfaceLegendTests
     public async Task CubeGroupsControlsAreSeparateOrderedAndPersistForEachSurface(MapSurface surface)
     {
         await using var fixture = new Fixture("en", includeCubes: true);
-        var view = await fixture.Render();
-        var controls = await fixture.Controls(view);
+        await fixture.Render();
+        var controls = await fixture.Controls();
         Assert.Equal(39, controls.Count);
         foreach (var column in Surfaces)
         {
@@ -155,14 +155,14 @@ public sealed class MapSurfaceLegendTests
         Assert.Contains("13 Marker", html); // two groups never count as two additional map markers
         Assert.Contains("Collectibles</span><span class=\"count\">5</span>", html);
         await fixture.Export(html, "cube-groups");
-        await fixture.Change(view, Label("en", "Cube Groups", surface), true);
+        await fixture.Change(Label("en", "Cube Groups", surface), true);
         Assert.True(Category(fixture.Settings.Current, surface, "Collectibles", "Cube Groups"));
         Assert.False(Category(fixture.Settings.Current, surface, "Collectibles", "Hidden Cube"));
         foreach (var other in Surfaces.Where(other => other != surface))
             Assert.False(Category(fixture.Settings.Current, other, "Collectibles", "Cube Groups"));
-        await fixture.Change(view, Label("en", "Hidden Cube", surface), true);
+        await fixture.Change(Label("en", "Hidden Cube", surface), true);
         Assert.True(Category(fixture.Settings.Current, surface, "Collectibles", "Hidden Cube"));
-        await fixture.Change(view, Label("en", "Hidden Cube", surface), false);
+        await fixture.Change(Label("en", "Hidden Cube", surface), false);
         Assert.True(Category(fixture.Settings.Current, surface, "Collectibles", "Cube Groups"));
         var reloaded = new SettingsService().Current;
         Assert.True(Category(reloaded, surface, "Collectibles", "Cube Groups"));
@@ -172,8 +172,8 @@ public sealed class MapSurfaceLegendTests
             Assert.False(Category(reloaded, other, "Collectibles", "Cube Groups"));
             Assert.False(Category(reloaded, other, "Collectibles", "Hidden Cube"));
         }
-        await fixture.Change(view, Label("en", "Hidden Cube", surface), true);
-        await fixture.Change(view, Label("en", "Cube Groups", surface), false);
+        await fixture.Change(Label("en", "Hidden Cube", surface), true);
+        await fixture.Change(Label("en", "Cube Groups", surface), false);
         reloaded = new SettingsService().Current;
         Assert.True(Category(reloaded, surface, "Collectibles", "Hidden Cube"));
         Assert.False(Category(reloaded, surface, "Collectibles", "Cube Groups"));
@@ -186,7 +186,7 @@ public sealed class MapSurfaceLegendTests
     public async Task FirstInteractiveEditFreezesBothLegacyNativeViewsAndMinimapKindEditSurvivesReload(string firstEdit)
     {
         await using var fixture = new Fixture("en");
-        var view = await fixture.Render();
+        await fixture.Render();
         var settings = fixture.Settings;
         Assert.Empty(settings.Current.MapMinimapLayers);
         Assert.Empty(settings.Current.MapWorldmapLayers);
@@ -194,7 +194,7 @@ public sealed class MapSurfaceLegendTests
         Assert.Equal(initialNative, NativeSignature(settings.Current, MapSurface.Worldmap));
 
         var name = firstEdit switch { "group" => "Resources", "category" => "Gem", _ => "Diamond" };
-        await fixture.Change(view, Label("en", name, MapSurface.Interactive), false);
+        await fixture.Change(Label("en", name, MapSurface.Interactive), false);
 
         Assert.NotNull(MapLayerVisibility.Selection(settings.Current, "altgard", MapSurface.Minimap));
         Assert.NotNull(MapLayerVisibility.Selection(settings.Current, "altgard", MapSurface.Worldmap));
@@ -204,14 +204,14 @@ public sealed class MapSurfaceLegendTests
         var interactive = InteractiveSignature(settings.Current);
 
         // Ruby was hidden by the old shared preference. Only the minimap is changed by this callback.
-        await fixture.Change(view, Label("en", "Ruby", MapSurface.Minimap), true);
+        await fixture.Change(Label("en", "Ruby", MapSurface.Minimap), true);
         Assert.True(Kind(settings.Current, MapSurface.Minimap, "Ruby"));
         Assert.False(Kind(settings.Current, MapSurface.Worldmap, "Ruby"));
         Assert.False(Kind(settings.Current, MapSurface.Interactive, "Ruby"));
         Assert.Equal(initialNative, NativeSignature(settings.Current, MapSurface.Worldmap));
         Assert.Equal(interactive, InteractiveSignature(settings.Current));
         var minimap = NativeSignature(settings.Current, MapSurface.Minimap);
-        var controls = await fixture.Controls(view);
+        var controls = await fixture.Controls();
         Assert.True(Assert.Single(controls, control => control.Label == Label("en", "Ruby", MapSurface.Minimap)).Checked);
         Assert.False(Assert.Single(controls, control => control.Label == Label("en", "Ruby", MapSurface.Worldmap)).Checked);
         Assert.False(Assert.Single(controls, control => control.Label == Label("en", "Ruby", MapSurface.Interactive)).Checked);
@@ -230,15 +230,15 @@ public sealed class MapSurfaceLegendTests
     public async Task NativeGroupAndCategoryCallbacksAffectOnlyTheirChosenSurface(MapSurface surface)
     {
         await using var fixture = new Fixture("en");
-        var view = await fixture.Render();
+        await fixture.Render();
         var other = surface == MapSurface.Minimap ? MapSurface.Worldmap : MapSurface.Minimap;
         var initialOther = NativeSignature(fixture.Settings.Current, other);
         var initialInteractive = InteractiveSignature(fixture.Settings.Current);
 
-        await fixture.Change(view, Label("en", "Resources", surface), false);
+        await fixture.Change(Label("en", "Resources", surface), false);
         Assert.False(Category(fixture.Settings.Current, surface, "Resources", "Gem"));
         Assert.False(Category(fixture.Settings.Current, surface, "Resources", "Herb"));
-        await fixture.Change(view, Label("en", "Herb", surface), true);
+        await fixture.Change(Label("en", "Herb", surface), true);
         Assert.True(Category(fixture.Settings.Current, surface, "Resources", "Herb"));
         Assert.False(Category(fixture.Settings.Current, surface, "Resources", "Gem"));
         Assert.Equal(initialOther, NativeSignature(fixture.Settings.Current, other));
@@ -262,17 +262,17 @@ public sealed class MapSurfaceLegendTests
             settings.HideLevel3 = true;
             settings.ExclusivePetsOnly = true;
         });
-        var view = await fixture.Render();
+        await fixture.Render();
         var settings = fixture.Settings;
         var minimap = NativeSignature(settings.Current, MapSurface.Minimap);
         var worldmap = NativeSignature(settings.Current, MapSurface.Worldmap);
         var interactive = InteractiveSignature(settings.Current);
-        var controls = await fixture.Controls(view, "pet-level-option");
+        var controls = await fixture.Controls("pet-level-option");
         Assert.Equal(3, controls.Count);
         Assert.False(Assert.Single(controls, control => control.Label == PetLevelLabel(language, 1)).Checked);
         Assert.True(Assert.Single(controls, control => control.Label == PetLevelLabel(language, 2)).Checked);
         Assert.False(Assert.Single(controls, control => control.Label == PetLevelLabel(language, 3)).Checked);
-        Assert.Equal(30, (await fixture.Controls(view)).Count); // the three map-surface columns stay independent
+        Assert.Equal(30, (await fixture.Controls()).Count); // the three map-surface columns stay independent
         Assert.False(settings.Current.HidesLevel(0));
         await fixture.Export(await fixture.Html(), "levels-mixed");
 
@@ -282,11 +282,11 @@ public sealed class MapSurfaceLegendTests
                 .ToDictionary(other => other, other => settings.Current.HidesLevel(other));
             foreach (var visible in new[] { true, false })
             {
-                await fixture.Change(view, PetLevelLabel(language, level), visible, "pet-level-option");
+                await fixture.Change(PetLevelLabel(language, level), visible, "pet-level-option");
                 var reloaded = new SettingsService().Current;
                 Assert.Equal(!visible, settings.Current.HidesLevel(level));
                 Assert.Equal(!visible, reloaded.HidesLevel(level));
-                Assert.Equal(visible, Assert.Single(await fixture.Controls(view, "pet-level-option"),
+                Assert.Equal(visible, Assert.Single(await fixture.Controls("pet-level-option"),
                     control => control.Label == PetLevelLabel(language, level)).Checked);
                 foreach (var (other, hidden) in otherLevels)
                 {
@@ -305,11 +305,11 @@ public sealed class MapSurfaceLegendTests
                 Assert.Equal(interactive, InteractiveSignature(reloaded));
             }
         }
-        Assert.All(await fixture.Controls(view, "pet-level-option"), control => Assert.False(control.Checked));
+        Assert.All(await fixture.Controls("pet-level-option"), control => Assert.False(control.Checked));
         await fixture.Export(await fixture.Html(), "levels-none");
         for (var level = 1; level <= 3; level++)
-            await fixture.Change(view, PetLevelLabel(language, level), true, "pet-level-option");
-        Assert.All(await fixture.Controls(view, "pet-level-option"), control => Assert.True(control.Checked));
+            await fixture.Change(PetLevelLabel(language, level), true, "pet-level-option");
+        Assert.All(await fixture.Controls("pet-level-option"), control => Assert.True(control.Checked));
         var allShownReloaded = new SettingsService().Current;
         Assert.All(Enumerable.Range(0, 4), level => Assert.False(allShownReloaded.HidesLevel(level)));
         Assert.True(allShownReloaded.ExclusivePetsOnly);
@@ -339,7 +339,7 @@ public sealed class MapSurfaceLegendTests
     private static string InteractiveSignature(AppSettings settings) => string.Join("|", settings.MapCategories["altgard"].Order(StringComparer.Ordinal))
         + ";" + string.Join("|", settings.MapHiddenKinds["altgard"].Order(StringComparer.Ordinal));
 
-    private sealed record Checkbox(string Label, bool Checked, object Callback);
+    private sealed record Checkbox(string Label, bool Checked);
 
     private sealed class Fixture : IAsyncDisposable
     {
@@ -348,16 +348,16 @@ public sealed class MapSurfaceLegendTests
         private readonly string _previousLanguage = UiText.Language;
         private readonly Dictionary<string, byte[]?> _backups = [];
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
+        private readonly ViewRenderer _renderer;
+        private RenderedView _view = null!;
         private readonly string _language;
-        private Func<string>? _html;
         public SettingsService Settings { get; }
 
         public Fixture(string language, bool includeCubes = false, bool includeDrops = false, bool emptyDrops = false, bool dropsAvailable = true, string? mapJson = null)
         {
             _language = language;
             Directory.CreateDirectory(_folder);
-            File.WriteAllText(Path.Combine(_folder, "manifest.json"), """{"maps":[{"id":"altgard","label":"Altgard","group":"Asmodian"}]}""");
+            File.WriteAllText(Path.Combine(_folder, "manifest.json"), """{"maps":[{"id":"altgard","label":"Altgard","group":"Asmodian"},{"id":"verteron","label":"Verteron","group":"Elyos"}]}""");
             Environment.SetEnvironmentVariable("SOULCREST_MAPDATA", _folder);
             foreach (var path in new[] { AppPaths.SettingsFile, AppPaths.TargetsFile, AppPaths.RoutesFile, AppPaths.LegacyRoutesFile,
                 Path.Combine(AppPaths.DataDirectory, "routes.seeded.json"), Path.Combine(AppPaths.DataDirectory, "leveling-progress.json") })
@@ -392,106 +392,36 @@ public sealed class MapSurfaceLegendTests
                 settings.MapMinimapLayers = [];
                 settings.MapWorldmapLayers = [];
             });
-            _renderer = new HtmlRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
+            _renderer = new ViewRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>(), afterRender: true);
         }
 
-        public async Task<MapView> Render()
+        public async Task Render()
         {
-            MapView? view = null;
-            await _renderer.Dispatcher.InvokeAsync(async () =>
-            {
-                var root = await _renderer.RenderComponentAsync<CaptureMapView>(ParameterView.FromDictionary(new Dictionary<string, object?>
-                { [nameof(CaptureMapView.Capture)] = (Action<MapView>)(value => view = value) }));
-                _html = () => root.ToHtmlString();
-                await (Task)typeof(MapView).GetMethod("ShowMap", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [null])!;
-                var open = (HashSet<string>)typeof(MapView).GetField("_open", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
-                open.Add("Resources");
-                open.Add("Collectibles");
-                await view!.SetParametersAsync(ParameterView.Empty);
-            });
-            return Assert.IsType<MapView>(view);
+            _view = await _renderer.RenderAsync<MapView>();
+            foreach (var group in new[] { "Resources", "Collectibles" })
+                if ((await Html()).Contains("<span class=\"name\">" + group + "</span>", StringComparison.Ordinal)) await OpenGroup(group);
         }
 
-        public Task ChangeNameLanguage(MapView view, string language) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            Settings.Update(settings => settings.NameLanguage = language);
-            await view.SetParametersAsync(ParameterView.Empty);
-        });
+        public Task ChangeNameLanguage(string language) => _view.Run(() => Settings.Update(settings => settings.NameLanguage = language));
+        public Task CollapseRight() => _view.Click(".side-toggle.right");
+        public Task OpenGroup(string group) => _view.ToggleLegendGroup(group);
 
-        public Task CollapseRight(MapView view) => _renderer.Dispatcher.InvokeAsync(async () =>
+        /// <summary>Leaves the map and returns, which loads its legend and the saved choices again.</summary>
+        public async Task ReloadMap()
         {
-            typeof(MapView).GetField("_rightCollapsed", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(view, true);
-            await view.SetParametersAsync(ParameterView.Empty);
-        });
-
-        public Task OpenGroup(MapView view, string group) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            typeof(MapView).GetMethod("ToggleGroupOpen", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [group]);
-            await view.SetParametersAsync(ParameterView.Empty);
-        });
-
-        public Task ReloadMap(MapView view) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            await (Task)typeof(MapView).GetMethod("ShowMap", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [null])!;
-            await view.SetParametersAsync(ParameterView.Empty);
-        });
-
-        public Task<List<Checkbox>> Controls(MapView view, string labelClass = "legend-choice") =>
-            _renderer.Dispatcher.InvokeAsync(() => ReadControls(view, labelClass));
-
-        private static List<Checkbox> ReadControls(MapView view, string labelClass = "legend-choice")
-        {
-            using var builder = new RenderTreeBuilder();
-            typeof(MapView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [builder]);
-            var frames = builder.GetFrames();
-            var result = new List<Checkbox>();
-            for (var i = 0; i < frames.Count; i++)
-            {
-                if (frames.Array[i].FrameType != RenderTreeFrameType.Element || frames.Array[i].ElementName != "label") continue;
-                var isMatchingClass = false;
-                for (var j = i + 1; j < frames.Count && frames.Array[j].FrameType == RenderTreeFrameType.Attribute; j++)
-                    if (frames.Array[j].AttributeName == "class" && frames.Array[j].AttributeValue is string classes)
-                        isMatchingClass = classes.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(labelClass, StringComparer.Ordinal);
-                if (!isMatchingClass) continue;
-                var end = i + frames.Array[i].ElementSubtreeLength;
-                var input = Enumerable.Range(i + 1, end - i - 1).Single(index =>
-                    frames.Array[index].FrameType == RenderTreeFrameType.Element && frames.Array[index].ElementName == "input");
-                string? label = null;
-                string? type = null;
-                object? callback = null;
-                var isChecked = false;
-                for (var j = input + 1; j < end && frames.Array[j].FrameType == RenderTreeFrameType.Attribute; j++)
-                {
-                    var attribute = frames.Array[j];
-                    if (attribute.AttributeName == "type") type = attribute.AttributeValue as string;
-                    if (attribute.AttributeName == "aria-label") label = attribute.AttributeValue as string;
-                    if (attribute.AttributeName == "checked") isChecked = attribute.AttributeValue is true;
-                    if (attribute.AttributeName == "onchange") callback = attribute.AttributeValue;
-                }
-                Assert.Equal("checkbox", type);
-                Assert.NotNull(label);
-                result.Add(new(label, isChecked, Assert.IsAssignableFrom<object>(callback)));
-            }
-            return result;
+            await _view.ChooseMap("verteron");
+            await _view.ChooseMap("altgard");
         }
 
-        public Task Change(MapView view, string label, bool value, string labelClass = "legend-choice") => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            var callback = Assert.Single(ReadControls(view, labelClass), control => control.Label == label).Callback;
-            var args = new ChangeEventArgs { Value = value };
-            switch (callback)
-            {
-                case EventCallback<ChangeEventArgs> typed: await typed.InvokeAsync(args); break;
-                case EventCallback untyped: await untyped.InvokeAsync(args); break;
-                case MulticastDelegate handler:
-                    if (handler.DynamicInvoke(args) is Task task) await task;
-                    break;
-                default: throw new InvalidOperationException("Unexpected Razor onchange callback type: " + callback.GetType().Name);
-            }
-            await view.SetParametersAsync(ParameterView.Empty);
-        });
+        public async Task<List<Checkbox>> Controls(string labelClass = "legend-choice") => Regex.Matches(await Html(),
+                "<label class=\"(?<class>[^\"]*)\"[^>]*><input type=\"checkbox\" aria-label=\"(?<label>[^\"]*)\"(?<rest>[^>]*)>")
+            .Where(match => match.Groups["class"].Value.Split(' ').Contains(labelClass))
+            .Select(match => new Checkbox(match.Groups["label"].Value, match.Groups["rest"].Value.Contains("checked", StringComparison.Ordinal))).ToList();
 
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_html!()));
+        public Task Change(string label, bool value, string labelClass = "legend-choice") =>
+            _view.Change("." + labelClass + " input[aria-label='" + label + "']", value);
+
+        public Task<string> Html() => _view.Html();
 
         public async Task Export(string html, string? suffix = null)
         {
@@ -507,7 +437,7 @@ public sealed class MapSurfaceLegendTests
 
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await _provider.DisposeAsync();
             foreach (var (path, bytes) in _backups)
             {
@@ -516,17 +446,6 @@ public sealed class MapSurfaceLegendTests
             Environment.SetEnvironmentVariable("SOULCREST_MAPDATA", _previousMapData);
             UiText.Language = _previousLanguage;
             Directory.Delete(_folder, recursive: true);
-        }
-    }
-
-    private sealed class CaptureMapView : ComponentBase
-    {
-        [Parameter] public Action<MapView> Capture { get; set; } = default!;
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<MapView>(0);
-            builder.AddComponentReferenceCapture(1, value => Capture((MapView)value));
-            builder.CloseComponent();
         }
     }
 
@@ -572,4 +491,3 @@ public sealed class MapSurfaceLegendTests
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => InvokeAsync<TValue>(identifier, args);
     }
 }
-#pragma warning restore BL0006

@@ -90,26 +90,6 @@ public sealed class SkillPlannerDraftTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task BoardComparisonRequiresOptInAndRespectsLocks()
-    {
-        var draft = new ArcanaDraft();
-        draft.Select("Cleric", null);
-        await draft.Edit(Aura, new(20, 9, 4));
-        var last = draft.Solution;
-        draft.CompareBoard("Cleric", []);
-        Assert.Contains(Aura, draft.BoardDifferences);
-        Assert.Same(last, draft.Solution);
-        await draft.UseBoard();
-        Assert.NotNull(draft.Problem);
-        Assert.Same(last, draft.Solution);
-        await draft.Edit(Aura, new(20, 9));
-        await draft.UseBoard();
-        Assert.Empty(draft.BoardDifferences);
-        Assert.Equal(20, draft.Solution!.Levels[Aura].Total);
-        Assert.Equal(0, draft.Solution.Levels[Aura].Board);
-    }
-
-    [Fact]
     public async Task NewestEditWinsAndMaximaRespectOtherPins()
     {
         var draft = new ArcanaDraft();

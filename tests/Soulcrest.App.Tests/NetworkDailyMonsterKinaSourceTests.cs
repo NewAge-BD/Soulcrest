@@ -366,7 +366,7 @@ public sealed class NetworkDailyMonsterKinaSourceTests
             var progress = new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([
                 new PetDefinition { Id = PetIdTable.Find(1004)!.CatalogId ?? PetCatalog.Slug(PetIdTable.Find(1004)!.En), En = PetIdTable.Find(1004)!.En, Genus = PetIdTable.Find(1004)!.Genus, NumericId = "1004" }]));
             Network = new(progress);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, running);
+            Network.Running = running;
             Network.MonsterKinaGained += Gains.Add;
         }
         internal void Begin() => Send(Entry(Identity));

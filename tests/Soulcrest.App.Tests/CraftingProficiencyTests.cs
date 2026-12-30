@@ -169,7 +169,7 @@ public sealed class CraftingProficiencyTests
         var root = System.IO.Path.GetDirectoryName(f.Path)!;
         var exploration = new ExplorationService(System.IO.Path.Combine(root, "exploration.json"), []);
         using var network = new NetworkLootService(new ProgressService(System.IO.Path.Combine(root, "progress.json"), new PetCatalog([])), exploration);
-        typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(network, true);
+        network.Running = true;
         using var state = new CraftingProficiencyStateService(network, exploration, new CraftingProficiencyStore(f.Path));
         network.ProcessProgressMessage("synthetic-own", Own(), At);
         Assert.True(state.Snapshot.IsFresh); Assert.Equal(12, state.Snapshot.Level(1));

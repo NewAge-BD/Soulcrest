@@ -15,48 +15,36 @@ public sealed class MainForm : Form
     private readonly DiagnosticOverlayRuntime _diagnosticOverlayRuntime = new();
 
     private readonly ServiceProvider _services;
-    private readonly PetOverlayForm _overlay;
+    private readonly OverlayWindows _overlays;
     private readonly OverlayLegacyAudioCoordinator _overlayAudio;
     private readonly AbyssRankSoundPlayer _abyssRankSounds;
     private readonly RareDropAlertService _dropAlerts;
-    private readonly BossOverlayForm _bossOverlay;
-    private readonly AlertsOverlayForm _alertsOverlay;
-    private readonly EventTimelineOverlayForm _eventTimelineOverlay;
-    private readonly AlertNotificationsForm _alertNotifications;
     private readonly AlertSoundPlayer _alertSounds;
     private readonly AlertSoundDelivery _alertSoundDelivery;
     private readonly AlertsService _alerts;
-    private readonly LevelingOverlayForm _levelingOverlay;
-    private readonly RouteOverlayForm _routeOverlay;
-    private readonly MerchantOverlayForm _merchantOverlay;
-    private readonly ArcanaOverlayForm _arcanaOverlay;
     private StigmaLevelRecorder? _stigmaLevels;
-    private readonly SoulBindingOverlayForm _soulBindingOverlay;
-    private readonly DaevanionOverlayForm _daevanionOverlay;
-    private readonly SettingsService _settings;
+    internal readonly SettingsService _settings;
     private readonly AppThemeRuntime _appThemes;
     private Microsoft.Web.WebView2.WinForms.WebView2? _themeBrowser;
     private bool _themePageReady, _themeApplying;
     private nint _appThemeHandle;
     private readonly OverlayPlacementService _placement;
-    private OverlayPlacementForm? _placementWindow;
+    internal OverlayPlacementForm? _placementWindow;
     private bool _placementPresented, _placementTransition, _waitingPlacementShutdown;
     private readonly TrackerService _tracker;
     private readonly Network.NetworkLootService _achievementSource;
     private readonly AchievementStateService _achievementState;
-    private readonly AchievementOverlayForm _achievementOverlay;
     private readonly UnifiedLootTrackerService _lootSessions;
-    private readonly GenusInsightOverlayForm _genusInsightOverlay;
     private readonly MapTrackingService _map;
     private readonly WorldContextService _worldContext;
     private readonly Capture.GameCaptureService _gameCapture;
-    private IDisposable? _watchdog;
+    internal IDisposable? _watchdog;
     private readonly System.Windows.Forms.Timer _overlayInteractionTimer = new() { Interval = 25 };
-    private bool _closing;
+    internal bool _closing;
     private bool _cleanupStarted;
     private bool _trackingStopped;
     private bool _overlayKeyboardStarted;
-    private bool _overlaysStarted;
+    internal bool _overlaysStarted;
     private bool? _lastAlt, _lastShift;
     private bool _lootContextSuppressed;
     private int _contextUpdatePending;
@@ -67,6 +55,7 @@ public sealed class MainForm : Form
     private Soulcrest.App.OverlayEditorKit.OverlayEditorLiveContext _editorContext = new(false, false, false, null, new());
 
     public IServiceProvider Services => _services;
+    internal OverlayWindows Overlays => _overlays;
 
     // Assigned before the base constructor can report a size.
     private readonly MainWindowVisibility _mainWindow = new();
@@ -120,7 +109,6 @@ public sealed class MainForm : Form
         services.AddSingleton<CraftingScenarioStore>();
         services.AddSingleton<PantheonStateService>();
         services.AddSingleton(new PantheonPlanService(Path.Combine(AppPaths.DataDirectory, "pantheon-planner.json"), background: true));
-        services.AddSingleton<DaevanionBoardEditService>();
         services.AddSingleton(new DaevanionBoardPlanner(Path.Combine(AppPaths.DataDirectory, "daevanion-board-planner.json")));
         services.AddSingleton(sp => new DaevanionBoardMemory(sp.GetRequiredService<CharacterCombatStateService>(),
             sp.GetRequiredService<Network.INetworkCharacterCombatSource>(), Path.Combine(AppPaths.DataDirectory, "daevanion-boards.json")));
@@ -135,8 +123,6 @@ public sealed class MainForm : Form
         services.AddSingleton(sp => new AchievementFavoriteService(Path.Combine(AppPaths.DataDirectory, "achievements", "favorites"),
             sp.GetRequiredService<ExplorationService>()));
         services.AddSingleton<AchievementTrackerService>();
-        services.AddSingleton<IDaevanionOptimizer, DaevanionOptimizer>();
-        services.AddSingleton<DaevanionPlanService>();
         services.AddSingleton<TrackerService>();
         services.AddSingleton<ExplorationService>();
         services.AddSingleton<MapTrackingService>();
@@ -225,11 +211,11 @@ public sealed class MainForm : Form
         _map = _services.GetRequiredService<MapTrackingService>();
         _gameCapture = _services.GetRequiredService<Capture.GameCaptureService>();
         var progress = _services.GetRequiredService<ProgressService>();
-        _merchantOverlay = new MerchantOverlayForm(_services.GetRequiredService<MerchantService>(), _settings, _gameCapture);
-        _arcanaOverlay = new ArcanaOverlayForm(_gameCapture, _services.GetRequiredService<Network.NetworkLootService>(),
+        var merchantOverlay = new MerchantOverlayForm(_services.GetRequiredService<MerchantService>(), _settings, _gameCapture);
+        var arcanaOverlay = new ArcanaOverlayForm(_gameCapture, _services.GetRequiredService<Network.NetworkLootService>(),
             _services.GetRequiredService<ArcanaDraft>(), _settings,
             own => _services.GetRequiredService<ExplorationService>().TryGetBoundCharacter(own)?.ProfileId);
-        _soulBindingOverlay = new SoulBindingOverlayForm(_gameCapture, _services.GetRequiredService<Network.NetworkLootService>(),
+        var soulBindingOverlay = new SoulBindingOverlayForm(_gameCapture, _services.GetRequiredService<Network.NetworkLootService>(),
             _services.GetRequiredService<ArcanaDraft>(), _settings,
             own => _services.GetRequiredService<ExplorationService>().TryGetBoundCharacter(own)?.ProfileId,
             (profile, job) => _services.GetRequiredService<ExplorationService>().SavedGear(profile) is { Items: { } items } gear
@@ -237,8 +223,7 @@ public sealed class MainForm : Form
         _services.GetRequiredService<DaevanionBoardMemory>();
         _services.GetRequiredService<DaevanionNodeScoreService>(); // Records measured nodes; no view shows them.
         _services.GetRequiredService<DaevanionDistributionService>().FollowLive(_services.GetRequiredService<DaevanionBoardPlanner>());
-        _daevanionOverlay = new DaevanionOverlayForm(_services.GetRequiredService<DaevanionService>(), _settings,
-            _services.GetRequiredService<DaevanionPlanService>(), _services.GetRequiredService<DaevanionBoardEditService>(),
+        var daevanionOverlay = new DaevanionOverlayForm(_services.GetRequiredService<DaevanionService>(), _settings,
             _services.GetRequiredService<DaevanionDistributionService>());
         RestoreWindowBounds();
 
@@ -293,7 +278,7 @@ public sealed class MainForm : Form
         };
         Controls.Add(webView);
 
-        _overlay = new PetOverlayForm(
+        var petOverlay = new PetOverlayForm(
             _services.GetRequiredService<ProgressService>(),
             _services.GetRequiredService<TrackerService>(),
             _settings,
@@ -309,29 +294,43 @@ public sealed class MainForm : Form
         _settings.Changed += _overlayAudio.ApplySettings;
         _ = _services.GetRequiredService<NavigationArrivalService>();
         _ = _services.GetRequiredService<FarmedTargetCleaner>(); // removes marks of pets farmed out of view
-        _alertsOverlay = new AlertsOverlayForm(_alerts, _settings, progress.MapDataDirectory);
-        _eventTimelineOverlay = new EventTimelineOverlayForm(_alerts, _services.GetRequiredService<BossRushService>(), _settings, _services.GetRequiredService<ProgressService>());
-        _alertNotifications = new AlertNotificationsForm(_alerts, _settings);
-        _bossOverlay = new BossOverlayForm(_services.GetRequiredService<BossRushService>(), _settings, progress, externalAlerts: true);
-        _levelingOverlay = new LevelingOverlayForm(_services.GetRequiredService<MapTargetsService>(),
+        var alertsOverlay = new AlertsOverlayForm(_alerts, _settings, progress.MapDataDirectory);
+        var eventTimelineOverlay = new EventTimelineOverlayForm(_alerts, _services.GetRequiredService<BossRushService>(), _settings, _services.GetRequiredService<ProgressService>());
+        var alertNotifications = new AlertNotificationsForm(_alerts, _settings);
+        var bossOverlay = new BossOverlayForm(_services.GetRequiredService<BossRushService>(), _settings, progress, externalAlerts: true);
+        var levelingOverlay = new LevelingOverlayForm(_services.GetRequiredService<MapTargetsService>(),
             _services.GetRequiredService<ExplorationService>(), _settings);
         _ = _services.GetRequiredService<CharacterDetectionService>(); // profile follows the character after loading screens
         _ = _services.GetRequiredService<CharacterCombatStateService>(); // persists own-bound title observations even when the calculator is closed
         _ = _services.GetRequiredService<CraftingProficiencyStateService>(); // passive own-entry proficiency history, independent of the selected tab
         _achievementState = _services.GetRequiredService<AchievementStateService>(); // ordered milestones before the shared receiver starts
         _achievementSource = _services.GetRequiredService<Network.NetworkLootService>();
-        _achievementOverlay = new AchievementOverlayForm(_services.GetRequiredService<AchievementTrackerService>(), _settings);
-        _genusInsightOverlay = new GenusInsightOverlayForm(_services.GetRequiredService<GenusInsightStateService>(), _settings);
+        var achievementOverlay = new AchievementOverlayForm(_services.GetRequiredService<AchievementTrackerService>(), _settings);
+        var genusInsightOverlay = new GenusInsightOverlayForm(_services.GetRequiredService<GenusInsightStateService>(), _settings);
         _lootSessions = _services.GetRequiredService<UnifiedLootTrackerService>(); // subscribes before the shared network source starts
         _ = _services.GetRequiredService<ExchangeLootValuationService>(); // new committed facts only; construction performs no HTTP
         _ = _services.GetRequiredService<ExchangeMarketAutoSelectionService>(); // user request 2026-11-10: follow the existing own-character binding
         _ = _services.GetRequiredService<DiagnosticsService>(); // runs along, writes logs\diagnose.txt
-        _routeOverlay = new RouteOverlayForm(
+        var routeOverlay = new RouteOverlayForm(
             _services.GetRequiredService<MapTrackingService>(),
             _services.GetRequiredService<MapTargetsService>(),
             _settings,
             _services.GetRequiredService<ProgressService>(),
             _services.GetRequiredService<BossRushService>());
+        _overlays = new OverlayWindows(
+            OverlayWindow.Of("loot", petOverlay, () => { if (_settings.Current.OverlayEnabled) petOverlay.Show(); }),
+            OverlayWindow.Of("achievements", achievementOverlay),
+            OverlayWindow.Of("genus-insight", genusInsightOverlay, genusInsightOverlay.Start),
+            OverlayWindow.Of("boss", bossOverlay),
+            OverlayWindow.Of("leveling", levelingOverlay),
+            OverlayWindow.Of("alerts", alertsOverlay),
+            OverlayWindow.Of("notifications", alertNotifications),
+            OverlayWindow.Of("event-timeline", eventTimelineOverlay),
+            OverlayWindow.Of("map", routeOverlay), // shown by itself while the map is tracked and targets are marked
+            OverlayWindow.Of("merchant", merchantOverlay, merchantOverlay.Start),
+            OverlayWindow.Of("arcana", arcanaOverlay, arcanaOverlay.Start),
+            OverlayWindow.Of("soul-binding", soulBindingOverlay, soulBindingOverlay.Start),
+            OverlayWindow.Of("daevanion", daevanionOverlay, daevanionOverlay.Start));
         _overlayInteractionTimer.Tick += (_, _) => UpdateOverlayInteractionState();
         OverlayInteraction.Changed += ScheduleOverlayInteraction;
         _placement = _services.GetRequiredService<OverlayPlacementService>();
@@ -446,22 +445,9 @@ public sealed class MainForm : Form
         _overlaysStarted = true;
         StartOverlayKeyboard();
         UpdateOverlayState();
-        if (_settings.Current.OverlayEnabled)
-            _overlay.Show();
-        _ = _bossOverlay.Handle;
-        _ = _alertsOverlay.Handle;
-        _ = _eventTimelineOverlay.Handle;
-        _ = _alertNotifications.Handle;
-        _ = _levelingOverlay.Handle;
-        _ = _achievementOverlay.Handle;
-        _genusInsightOverlay.Start();
-        _ = _routeOverlay.Handle; // shown by itself while the map is tracked and targets are marked
-        _merchantOverlay.Start();
-        _arcanaOverlay.Start();
-        _soulBindingOverlay.Start();
+        _overlays.Start();
         // Saves own Stigma levels with every tab open.
         _stigmaLevels = new(_services.GetRequiredService<OwnSkillStateService>(), _services.GetRequiredService<ArcanaDraft>(), PostStigmaLevels);
-        _daevanionOverlay.Start();
         SetOverlayInteractionEnabled(OverlayInteraction.IsAltHeld);
         _overlayInteractionTimer.Start();
         // Like Grindcrest before tracking: ask Windows for capture without the yellow border (a prompt
@@ -507,14 +493,7 @@ public sealed class MainForm : Form
     internal void SetOverlayInteractionEnabled(bool enabled)
     {
         if (_cleanupStarted) return;
-        _overlay.SetInteractionEnabled(enabled);
-        _achievementOverlay.SetInteractionEnabled(enabled);
-        _genusInsightOverlay.SetInteractionEnabled(enabled);
-        _bossOverlay.SetInteractionEnabled(enabled);
-        _alertsOverlay.SetInteractionEnabled(enabled);
-        _eventTimelineOverlay.SetInteractionEnabled(enabled);
-        _alertNotifications.SetInteractionEnabled(enabled);
-        _levelingOverlay.SetInteractionEnabled(enabled);
+        _overlays.SetInteractionEnabled(enabled);
     }
 
     internal void UpdateOverlayState()
@@ -533,17 +512,8 @@ public sealed class MainForm : Form
         var context = new OverlayContext(_map.Running, _map.Found, _map.WorldMapOpen, _map.EscMenuOpen,
             networkInInstance ?? (!networkEnabled && _map.InInstance), networkInInstance)
             { VisualObservationSuspended = mode == MapTrackingMode.NetworkSuspended };
-        bool Suppressed(string id) => OverlayVisibilityPolicy.IsSuppressed(_settings.Current, id, context);
-        _lootContextSuppressed = Suppressed("loot");
-        _overlay.SetSuppressed(_lootContextSuppressed);
-        _achievementOverlay.SetSuppressed(Suppressed("achievements"));
-        _genusInsightOverlay.SetSuppressed(Suppressed("genus-insight"));
-        _levelingOverlay.SetSuppressed(Suppressed("leveling"));
-        _bossOverlay.SetSuppressed(Suppressed("boss"));
-        _alertsOverlay.SetSuppressed(Suppressed("alerts"));
-        _alertNotifications.SetSuppressed(Suppressed("notifications"));
-        _eventTimelineOverlay.SetSuppressed(Suppressed("event-timeline"));
-        _routeOverlay.SetSuppressed(context.VisualObservationSuspended || _map.Running && _map.EscMenuOpen);
+        _lootContextSuppressed = OverlayVisibilityPolicy.IsSuppressed(_settings.Current, "loot", context);
+        _overlays.ApplyContext(_settings.Current, context);
         UpdateEditorLiveContext();
     }
 
@@ -586,19 +556,7 @@ public sealed class MainForm : Form
     {
         if (!Soulcrest.App.OverlayEditorKit.OverlayEditorLiveDiagnostics.Enabled) return;
         // Run only on the existing host UI loop. Never access native window state from a contributor.
-        void Observe(string id, Form form) => _diagnosticOverlayRuntime.Observe(id,
-            !form.IsDisposed && form.Visible, form.IsHandleCreated, form.IsDisposed);
-        Observe("loot", _overlay);
-        Observe("achievements", _achievementOverlay);
-        Observe("genus-insight", _genusInsightOverlay);
-        Observe("boss", _bossOverlay);
-        Observe("leveling", _levelingOverlay);
-        Observe("alerts", _alertsOverlay);
-        Observe("notifications", _alertNotifications);
-        Observe("event-timeline", _eventTimelineOverlay);
-        Observe("map", _routeOverlay);
-        Observe("merchant", _merchantOverlay);
-        Observe("daevanion", _daevanionOverlay);
+        _overlays.Observe(_diagnosticOverlayRuntime);
     }
 
     private void UpdateEditorLiveContext()
@@ -614,20 +572,7 @@ public sealed class MainForm : Form
 
     internal void UpdateForegroundVisibility(bool gameInForeground)
     {
-        var suppressed = OverlayVisibilityPolicy.IsForegroundSuppressed(_settings.Current, gameInForeground);
-        _overlay.SetForegroundSuppressed(suppressed);
-        _achievementOverlay.SetForegroundSuppressed(suppressed);
-        _genusInsightOverlay.SetForegroundSuppressed(suppressed);
-        _bossOverlay.SetForegroundSuppressed(suppressed);
-        _levelingOverlay.SetForegroundSuppressed(suppressed);
-        _alertsOverlay.SetForegroundSuppressed(suppressed);
-        _alertNotifications.SetForegroundSuppressed(suppressed);
-        _eventTimelineOverlay.SetForegroundSuppressed(suppressed);
-        _routeOverlay.SetForegroundSuppressed(suppressed);
-        _merchantOverlay.SetForegroundSuppressed(suppressed);
-        _arcanaOverlay.SetForegroundSuppressed(suppressed);
-        _soulBindingOverlay.SetForegroundSuppressed(suppressed);
-        _daevanionOverlay.SetForegroundSuppressed(suppressed);
+        _overlays.SetForegroundSuppressed(OverlayVisibilityPolicy.IsForegroundSuppressed(_settings.Current, gameInForeground));
         UpdateOverlayAudioContext();
     }
 
@@ -738,19 +683,7 @@ public sealed class MainForm : Form
     {
         _editorLive?.SetPlacementActive(hidden);
         UpdateOverlayAudioContext(hidden);
-        _overlay.SetPlacementHidden(hidden);
-        _achievementOverlay.SetPlacementHidden(hidden);
-        _genusInsightOverlay.SetPlacementHidden(hidden);
-        _bossOverlay.SetPlacementHidden(hidden);
-        _levelingOverlay.SetPlacementHidden(hidden);
-        _alertsOverlay.SetPlacementHidden(hidden);
-        _alertNotifications.SetPlacementHidden(hidden);
-        _eventTimelineOverlay.SetPlacementHidden(hidden);
-        _routeOverlay.SetPlacementHidden(hidden);
-        _merchantOverlay.SetPlacementHidden(hidden);
-        _arcanaOverlay.SetPlacementHidden(hidden);
-        _soulBindingOverlay.SetPlacementHidden(hidden);
-        _daevanionOverlay.SetPlacementHidden(hidden);
+        _overlays.SetPlacementHidden(hidden);
     }
 
     private void StartOverlayKeyboard() => _overlayKeyboardStarted = OverlayInteraction.StartKeyboard(Handle);
@@ -758,18 +691,9 @@ public sealed class MainForm : Form
     private void ExecuteOverlayHotkey(string action)
     {
         if (_closing || _cleanupStarted || _placement.Active) return;
-        switch (action)
-        {
-            case "loot.toggle": ToggleOverlay(); return;
-            case "loot.unlock": if (_overlay.Visible) _overlay.ToggleManualInteractionFromHotkey(); return;
-            case "achievements.unlock": if (_achievementOverlay.Visible) _achievementOverlay.ToggleManualInteractionFromHotkey(); return;
-            case "genus-insight.unlock": if (_genusInsightOverlay.Visible) _genusInsightOverlay.ToggleManualInteractionFromHotkey(); return;
-            case "alerts.unlock": if (_alertsOverlay.Visible) _alertsOverlay.ToggleManualInteractionFromHotkey(); return;
-            case "notifications.unlock": if (_alertNotifications.Visible) _alertNotifications.ToggleManualInteractionFromHotkey(); return;
-            case "event-timeline.unlock": if (_eventTimelineOverlay.Visible) _eventTimelineOverlay.ToggleManualInteractionFromHotkey(); return;
-            case "boss.unlock": if (_bossOverlay.Visible) _bossOverlay.ToggleManualInteractionFromHotkey(); return;
-            case "leveling.unlock": if (_levelingOverlay.Visible) _levelingOverlay.ToggleManualInteractionFromHotkey(); return;
-        }
+        const string unlock = ".unlock";
+        if (action == "loot.toggle") { ToggleOverlay(); return; }
+        if (action.EndsWith(unlock, StringComparison.Ordinal)) { _overlays.ToggleManualInteraction(action[..^unlock.Length]); return; }
         _settings.Update(s => OverlayHotkeys.ToggleVisibility(s, action));
         UpdateOverlayState();
     }
@@ -778,8 +702,9 @@ public sealed class MainForm : Form
     {
         var enabled = !_settings.Current.OverlayEnabled;
         _settings.Update(s => s.OverlayEnabled = enabled);
-        if (enabled) _overlay.Show();
-        else _overlay.Hide();
+        var pets = _overlays.Get<PetOverlayForm>("loot");
+        if (enabled) pets.Show();
+        else pets.Hide();
         UpdateOverlayState();
     }
 
@@ -864,19 +789,7 @@ public sealed class MainForm : Form
         SaveWindowBounds();
         _hotkeys.Detach();
         StopTracking();
-        _overlay.Close();
-        _achievementOverlay.Close();
-        _genusInsightOverlay.Close();
-        _bossOverlay.Close();
-        _alertsOverlay.Close();
-        _eventTimelineOverlay.Close();
-        _alertNotifications.Close();
-        _levelingOverlay.Close();
-        _routeOverlay.Close();
-        _merchantOverlay.Close();
-        _arcanaOverlay.Close();
-        _soulBindingOverlay.Close();
-        _daevanionOverlay.Close();
+        _overlays.Close();
     }
 
     private async Task FinishPlacementShutdownAsync(Task pendingSave)
@@ -945,19 +858,7 @@ public sealed class MainForm : Form
         try
         {
             StopTracking();
-            _overlay?.Dispose();
-            _achievementOverlay?.Dispose();
-            _genusInsightOverlay?.Dispose();
-            _bossOverlay?.Dispose();
-            _alertsOverlay?.Dispose();
-            _eventTimelineOverlay?.Dispose();
-            _alertNotifications?.Dispose();
-            _levelingOverlay?.Dispose();
-            _routeOverlay?.Dispose();
-            _merchantOverlay?.Dispose();
-            _arcanaOverlay?.Dispose();
-            _soulBindingOverlay?.Dispose();
-            _daevanionOverlay?.Dispose();
+            _overlays?.Dispose();
         }
         finally
         {

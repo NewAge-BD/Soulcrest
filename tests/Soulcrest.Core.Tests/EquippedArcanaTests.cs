@@ -101,7 +101,7 @@ public sealed class EquippedArcanaTests(ITestOutputHelper output)
         var build = Targets;
         var plain = SkillPlanner.Solve("Cleric", build)!;
         var near = SkillPlanner.Solve("Cleric", build, worn: Worn)!;
-        Assert.Equal(plain.Bindings, near.Bindings);
+        Assert.Equal(plain.Bindings(), near.Bindings());
         Assert.InRange(near.Points, 0, SkillPlanner.Budget);
         foreach (var (id, pin) in build.Skills) Assert.Equal(pin.Target, near.Levels[id].Total);
         int gain = EquippedArcana.Compare(near.Cards, Worn).Kept - EquippedArcana.Compare(plain.Cards, Worn).Kept;
@@ -135,7 +135,7 @@ public sealed class EquippedArcanaTests(ITestOutputHelper output)
                 var worn = plain.Cards.ToDictionary(c => c.Key, c => c.Value.ToArray());
                 worn[card][0] = new(id, worn[card][0].Level);
                 var near = SkillPlanner.Solve("Cleric", Targets, worn: worn)!;
-                Assert.Equal(plain.Bindings, near.Bindings);
+                Assert.Equal(plain.Bindings(), near.Bindings());
                 output.WriteLine($"{card} {id}: {EquippedArcana.Compare(near.Cards, worn)}");
                 foreach (int skill in Targets.Skills.Keys) Assert.Equal(plain.Levels[skill], near.Levels[skill]);
                 foreach (var (piece, lines) in plain.Gear) Assert.Equal(lines, near.Gear[piece]);

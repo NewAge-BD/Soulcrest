@@ -1,13 +1,11 @@
 using System.Globalization;
 using System.Net;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -72,13 +70,19 @@ public sealed class PetCategoryNavigationTests
     public async Task AnAlreadyOpenPetViewConsumesANewRequestAndClearsConflictingFiltersAndOldSelection()
     {
         await using var f = new Fixture(); await f.Render();
-        await f.SetFilters(new() { ["_query"] = "no matching pet", ["_map"] = "old-map", ["_source"] = "dungeon",
-            ["_status"] = "done", ["_level"] = "max", ["_genus"] = "varian", ["_selectedId"] = f.Pet("varian").Id });
+        await f.View.Click($"[data-pet-id='{f.Pet("varian").Id}']");
+        await f.View.Click(".pets-rail-item.pets-g-varian");
+        await f.View.Click(".pets-levels button", "MAX");
+        await f.View.Change("select[title='Status']", "done");
+        await f.View.Change("select[title='Map']", "altgard");
+        await f.View.Change("select[title='Soul source']", "dungeon");
+        await f.View.Input(".pets-search", "no matching pet");
         Assert.Empty(CardIds(await f.Html()));
         await f.Navigate("cogni");
         AssertCategory(await f.Html(), f, "cogni");
-        foreach (var field in new[] { "_query", "_map", "_source", "_status", "_level" }) Assert.Equal("", f.State(field));
-        Assert.Null(f.State("_selectedId")); Assert.Null(f.Ui.TakePendingPetCategory());
+        Assert.DoesNotContain("no matching pet", await f.Html());
+        Assert.Matches("data-pet-id=\"" + f.Pet("cogni").Id + "\"[^>]*is-selected", await f.Html());
+        Assert.Null(f.Ui.TakePendingPetCategory());
         f.AssertUnchanged();
     }
 
@@ -86,10 +90,11 @@ public sealed class PetCategoryNavigationTests
     public async Task OrdinaryNavigationAndInvalidRequestsDoNotReplayTheConsumedCategoryOrClearUserFilters()
     {
         await using var f = new Fixture(); await f.Render(); await f.Navigate("fera");
-        await f.SetFilters(new() { ["_query"] = "keep this search", ["_genus"] = "varian" });
+        await f.View.Click(".pets-rail-item.pets-g-varian");
+        await f.View.Input(".pets-search", "keep this search");
         await f.OnRenderer(() => f.Ui.Navigate("pets"));
         await f.OnRenderer(() => f.Ui.ShowPetCategory("special"));
-        Assert.Equal("keep this search", f.State("_query")); Assert.Equal("varian", f.State("_genus"));
+        Assert.Contains("value=\"keep this search\"", await f.Html());
         Assert.Contains("data-pet-genus=\"varian\"", await f.Html());
         Assert.Null(f.Ui.TakePendingPetCategory()); f.AssertUnchanged();
     }
@@ -98,7 +103,7 @@ public sealed class PetCategoryNavigationTests
     public async Task DisposedViewsCannotConsumeARequestIntendedForTheirReplacement()
     {
         await using var f = new Fixture(); await f.Render();
-        await f.OnRenderer(() => f.View!.Dispose());
+        await f.View.Remove();
         f.Ui.ShowPetCategory("natura");
         Assert.Equal("natura", f.Ui.TakePendingPetCategory());
         f.AssertUnchanged();
@@ -122,17 +127,16 @@ public sealed class PetCategoryNavigationTests
         private readonly Dictionary<string, byte[]?> _backups;
         private readonly Dictionary<string, byte[]?> _before;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
+        private readonly ViewRenderer _renderer;
         private readonly IReadOnlyList<PetDefinition> _pets;
         public UiState Ui { get; } = new();
-        public PetsView? View { get; private set; }
+        public RenderedView View { get; private set; } = null!;
         public PetDefinition Pet(string genus) => _pets.Single(pet => pet.Genus == genus);
         public Fixture()
         {
             Assert.StartsWith(Path.GetTempPath(), AppPaths.DataDirectory, StringComparison.OrdinalIgnoreCase);
             Directory.CreateDirectory(_folder);
-        File.WriteAllText(Path.Combine(_folder, "manifest.json"), """{"maps":[]}""");
+        File.WriteAllText(Path.Combine(_folder, "manifest.json"), """{"maps":[{"id":"altgard","label":"Altgard","group":"Asmodier"}]}""");
             _pets = new[] { "cogni", "fera", "natura", "varian" }.Select(genus =>
             {
                 var source = PetIdTable.All.Values.First(pet => pet.Genus.Equals(genus, StringComparison.OrdinalIgnoreCase));
@@ -162,38 +166,20 @@ public sealed class PetCategoryNavigationTests
         }
         public async Task<string> Render()
         {
-            _root = await _renderer.Dispatcher.InvokeAsync(async () => await _renderer.RenderComponentAsync<CaptureView>(
-                ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(CaptureView.Capture)] = (Action<PetsView>)(view => View = view) })));
+            View = await _renderer.RenderAsync<PetsView>();
             return await Html();
         }
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_root.ToHtmlString()));
-        public object? State(string field) => typeof(PetsView).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(View);
-        public Task SetFilters(Dictionary<string, string> values) => _renderer.Dispatcher.InvokeAsync(() =>
-        {
-            foreach (var (field, value) in values)
-                typeof(PetsView).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(View, value);
-            typeof(ComponentBase).GetMethod("StateHasChanged", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(View, null);
-        });
+        public Task<string> Html() => View.Html();
         public Task Navigate(string genus) => OnRenderer(() => Ui.ShowPetCategory(genus));
-        public Task OnRenderer(Action action) => _renderer.Dispatcher.InvokeAsync(action);
+        public Task OnRenderer(Action action) => View.Run(action);
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync(); await _provider.DisposeAsync();
+            await _renderer.CloseAsync(); await _provider.DisposeAsync();
             foreach (var (path, bytes) in _backups)
                 if (bytes is null) File.Delete(path); else File.WriteAllBytes(path, bytes);
             Environment.SetEnvironmentVariable("SOULCREST_MAPDATA", _previousMapData); UiText.Language = _previousLanguage;
             Assert.StartsWith(Path.GetTempPath(), Path.GetFullPath(_folder), StringComparison.OrdinalIgnoreCase);
             Directory.Delete(_folder, recursive: true);
-        }
-    }
-    private sealed class CaptureView : ComponentBase
-    {
-        [Parameter] public Action<PetsView> Capture { get; set; } = default!;
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<PetsView>(0);
-            builder.AddComponentReferenceCapture(1, value => Capture((PetsView)value));
-            builder.CloseComponent();
         }
     }
 }

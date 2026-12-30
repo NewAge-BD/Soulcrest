@@ -1,6 +1,6 @@
 @implements IDisposable
 @using Soulcrest.App.Services
-@using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
+@using static Soulcrest.App.Combat.CombatScoreCalculatorPresentation
 @inject CharacterCombatStateService Character
 @inject IServiceProvider Provider
 
@@ -237,7 +237,7 @@
     /// <summary>A plan for another class has nothing to do with the values of this character.</summary>
     private readonly SoulbindForecasts _forecasts = new();
     /// <summary>Opened values of the Stat Overview, kept while another tab is shown.</summary>
-    protected HashSet<string> OpenStats { get; } = new(StringComparer.Ordinal);
+    private HashSet<string> OpenStats { get; } = new(StringComparer.Ordinal);
     private CharacterStatScores? PlanScores => SelectedSection is "gear" or "arcana" or "daevanion" && (SavedStats ?? State).ClassId == Arcana.ClassId ? Scores : null;
     protected override void OnInitialized()
     {

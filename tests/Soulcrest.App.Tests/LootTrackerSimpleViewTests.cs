@@ -108,12 +108,6 @@ public sealed class LootTrackerSimpleViewTests
         Assert.Empty(LootTrackerPresentation.OrderedItems(default(System.Collections.Immutable.ImmutableArray<LootTrackerLoot>)));
     }
 
-    public sealed class OpenedView : LootTrackerSimpleView
-    {
-        [Parameter] public string? OpenSession { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); if (OpenSession is not null) Toggle(OpenSession); }
-    }
-
     /// <summary>The number the user typed is the policy the automatic cleanup reads.</summary>
     [Fact]
     public async Task TheItemThresholdKeepsItsLastValidValue()
@@ -150,9 +144,8 @@ public sealed class LootTrackerSimpleViewTests
         private readonly string _language = UiText.Language;
         private readonly byte[]? _saved = File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent _root;
-        private CapturedPanel? _panel;
+        private readonly ViewRenderer _renderer;
+        private RenderedView _view = null!;
         private Panel()
         {
             _provider = new ServiceCollection().AddLogging().AddSingleton(new SettingsService()).BuildServiceProvider();
@@ -162,29 +155,20 @@ public sealed class LootTrackerSimpleViewTests
         internal static async Task<Panel> Open()
         {
             var panel = new Panel();
-            panel._root = await panel._renderer.Dispatcher.InvokeAsync(() => panel._renderer.RenderComponentAsync<CapturedPanel>(
-                ParameterView.FromDictionary(new Dictionary<string, object?> { ["Captured"] = (Action<CapturedPanel>)(value => panel._panel = value) })));
+            panel._view = await panel._renderer.RenderAsync<LootTrackerSettingsPanel>();
             return panel;
         }
-        internal Task<string> Threshold(string value) => _renderer.Dispatcher.InvokeAsync(async () =>
+        internal Task<string> Threshold(string value)
         {
             UiText.Language = "de"; // a test that reloads the settings also reloads their language
-            await _panel!.Enter(value);
-            return WebUtility.HtmlDecode(_root.ToHtmlString());
-        });
+            return _view.Change("#loot-small-threshold", value);
+        }
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync(); await _provider.DisposeAsync();
+            await _renderer.CloseAsync(); await _provider.DisposeAsync();
             if (_saved is null) File.Delete(AppPaths.SettingsFile); else await File.WriteAllBytesAsync(AppPaths.SettingsFile, _saved);
             UiText.Language = _language;
         }
-    }
-
-    public sealed class CapturedPanel : LootTrackerSettingsPanel
-    {
-        [Parameter] public Action<CapturedPanel>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-        internal async Task Enter(string value) { await ChangeThreshold(new() { Value = value }); StateHasChanged(); }
     }
 
     internal static LootTrackerSnapshot ExampleSnapshot()
@@ -224,13 +208,11 @@ public sealed class LootTrackerSimpleViewTests
             var settings = new SettingsService(); // loading the settings also applies their saved language
             UiText.Language = language;
             await using var provider = new ServiceCollection().AddLogging().AddSingleton(settings).BuildServiceProvider();
-            await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-            return WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<OpenedView>(
-                ParameterView.FromDictionary(new Dictionary<string, object?>
-                {
-                    ["Snapshot"] = snapshot, ["SourceStatus"] = status, ["OpenSession"] = open is { } hours ? "session-" + hours : null,
-                    ["SettingsContent"] = (RenderFragment)(builder => { builder.OpenComponent<LootTrackerSettingsPanel>(0); builder.CloseComponent(); })
-                }))).ToHtmlString()));
+            await using var renderer = new ViewRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+            var view = await renderer.RenderAsync<LootTrackerSimpleView>((nameof(LootTrackerSimpleView.Snapshot), snapshot),
+                (nameof(LootTrackerSimpleView.SourceStatus), status), (nameof(LootTrackerSimpleView.SettingsContent),
+                    (RenderFragment)(builder => { builder.OpenComponent<LootTrackerSettingsPanel>(0); builder.CloseComponent(); })));
+            return open is { } hours ? await view.Click($"[data-session='session-{hours}'] .loot-simple-row") : await view.Html();
         }
         finally { UiText.Language = before; }
     }

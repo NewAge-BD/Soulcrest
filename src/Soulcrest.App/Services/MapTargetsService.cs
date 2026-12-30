@@ -121,7 +121,7 @@ public sealed class MapTargetsService : IDisposable
     public static readonly string[] Colors = ["#facc15", "#38bdf8", "#f472b6", "#4ade80", "#fb923c", "#a78bfa", "#f87171", "#2dd4bf"];
 
     private readonly object _gate = new();
-    private readonly List<MapTarget> _targets = JsonFile.Load<List<MapTarget>>(AppPaths.TargetsFile);
+    internal readonly List<MapTarget> _targets = JsonFile.Load<List<MapTarget>>(AppPaths.TargetsFile);
     private readonly List<SavedRoute> _routes = RouteFile.LoadLibrary(AppPaths.RoutesFile, AppPaths.LegacyRoutesFile);
     private readonly ExplorationService? _exploration;
     private readonly LevelingProgressProfiles _levelingProfiles;
@@ -419,38 +419,6 @@ public sealed class MapTargetsService : IDisposable
         }
         Changed?.Invoke();
         return route;
-    }
-
-    /// <summary>
-    /// Adds recorded routes to the library without marking targets or starting navigation. Persist
-    /// the validated candidate library before changing memory, so a failed write adds no partial batch.
-    /// </summary>
-    public IReadOnlyList<SavedRoute> AddSavedRoutes(IReadOnlyList<SavedRoute> routes)
-    {
-        ArgumentNullException.ThrowIfNull(routes);
-        if (routes.Count == 0) return [];
-        SavedRoute[] added;
-        lock (_gate)
-        {
-            if (_disposed) throw new ObjectDisposedException(nameof(MapTargetsService));
-            var usedColors = _routes.Select(route => route.Color).ToHashSet();
-            var candidate = _routes.ToList();
-            added = routes.Select(route =>
-            {
-                if (route is null || route.Stops is null || route.IsLeveling)
-                    throw new InvalidDataException("Eine aufgezeichnete Route oder ihre Stationen sind ungültig.");
-                var color = route.Color is { } supplied && Colors.Contains(supplied) ? supplied
-                    : Colors.FirstOrDefault(value => !usedColors.Contains(value)) ?? ColorOf(candidate.Count);
-                usedColors.Add(color);
-                var copy = route with { Stops = Array.AsReadOnly(route.Stops.ToArray()), Color = color };
-                candidate.Add(copy);
-                return copy;
-            }).ToArray();
-            RouteFile.Save(AppPaths.RoutesFile, candidate);
-            _routes.AddRange(added);
-        }
-        Changed?.Invoke();
-        return Array.AsReadOnly(added);
     }
 
     /// <summary>Starts a route, resuming the selected character's saved leveling position.</summary>

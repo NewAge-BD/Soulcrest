@@ -1640,6 +1640,78 @@
       ]
     },
     {
+      "id": 144,
+      "itemId": 514310126,
+      "nameDe": "Gemälde: Scharfrichter Dhramos",
+      "nameEn": "Artwork: Executioner Dramos",
+      "category": "Artwork",
+      "grade": 4,
+      "iconPath": "pantheon/p-f8949fdbb2646483e824.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Destiny",
+          "amount": 4
+        },
+        {
+          "statId": "Illusion",
+          "amount": 4
+        },
+        {
+          "statId": "Life",
+          "amount": 4
+        }
+      ]
+    },
+    {
+      "id": 145,
+      "itemId": 514310127,
+      "nameDe": "Gemälde: Verräter Ducal",
+      "nameEn": "Artwork: Turncoat Ducal",
+      "category": "Artwork",
+      "grade": 4,
+      "iconPath": "pantheon/p-6754d894e6bf2c65f782.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Illusion",
+          "amount": 4
+        },
+        {
+          "statId": "Life",
+          "amount": 4
+        },
+        {
+          "statId": "Wisdom",
+          "amount": 4
+        }
+      ]
+    },
+    {
+      "id": 146,
+      "itemId": 514310128,
+      "nameDe": "Gemälde: Verwüster Maraka",
+      "nameEn": "Artwork: Ravager Marakha",
+      "category": "Artwork",
+      "grade": 4,
+      "iconPath": "pantheon/p-5f21378c40d86dce6514.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Destiny",
+          "amount": 4
+        },
+        {
+          "statId": "Illusion",
+          "amount": 4
+        },
+        {
+          "statId": "Wisdom",
+          "amount": 4
+        }
+      ]
+    },
+    {
       "id": 177,
       "itemId": 534310048,
       "nameDe": "Gemälde: Cantastal",
@@ -2198,7 +2270,7 @@
     {
       "id": 205,
       "itemId": 503700138,
-      "nameDe": "Gemälde: Nest des Toten Dramatha (Zorn)",
+      "nameDe": "Gemälde: Nest des Toten Dramata (Zorn)",
       "nameEn": "Artwork: Wrathful Dying Dramata's Nest",
       "category": "Artwork",
       "grade": 5,
@@ -2326,8 +2398,8 @@
     {
       "id": 1006,
       "itemId": 534320007,
-      "nameDe": "Steinstatue: Rissiges Bannbücherregal",
-      "nameEn": "Statue: Torn Forbidden Bookcase",
+      "nameDe": "Steinstatue: Herausgerissene Bannbuchseite",
+      "nameEn": "Statue: Torn Forbidden Pages",
       "category": "Statue",
       "grade": 1,
       "iconPath": "pantheon/p-6ea10bab4daa50f7c97a.png",

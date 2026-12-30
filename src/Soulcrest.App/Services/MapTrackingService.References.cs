@@ -11,7 +11,7 @@ public sealed partial class MapTrackingService
 {
     /// <summary>Long enough for looking back and forth between maps; reloading from the cache is short.</summary>
     internal TimeSpan UnusedMapLimit { get; set; } = TimeSpan.FromMinutes(3);
-    private readonly Dictionary<string, long> _mapUsedAt = []; // Stopwatch timestamps; under _gate
+    internal readonly Dictionary<string, long> _mapUsedAt = []; // Stopwatch timestamps; under _gate
 
     /// <summary>Maps whose references are in memory (diagnosis).</summary>
     public int LoadedMapCount

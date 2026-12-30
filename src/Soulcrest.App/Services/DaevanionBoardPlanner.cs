@@ -382,7 +382,7 @@ public sealed class DaevanionBoardPlanner : IDisposable
                     work.State = new() { Group = new(id, open, all.Except(open).ToArray()) };
                 }
                 int? Owned(DaevanionBudgetPool pool) =>
-                    DaevanionLiveInputResolver.OwnedPoints(character.PointPools.FirstOrDefault(p => p.Pool == pool));
+                    DaevanionPointPools.OwnedPoints(character.PointPools.FirstOrDefault(p => p.Pool == pool));
                 int? owned = id switch
                 {
                     "normal" => Owned(DaevanionBudgetPool.Normal), "ariel" => Owned(DaevanionBudgetPool.Ariel),

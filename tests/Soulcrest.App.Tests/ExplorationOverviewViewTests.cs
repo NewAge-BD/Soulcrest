@@ -1,9 +1,6 @@
 using System.Net;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -15,7 +12,6 @@ using Xunit;
 
 namespace Soulcrest.App.Tests;
 
-#pragma warning disable BL0006 // Inspect the actual Razor checkbox callback without starting the app.
 [Collection("Settings file")]
 public sealed class ExplorationOverviewViewTests
 {
@@ -131,67 +127,26 @@ public sealed class ExplorationOverviewViewTests
         await using var fixture = new Fixture("en");
         fixture.Settings.Current.ExplorationPinnedMap = "altgard";
         var original = fixture.Exploration.ActiveId;
-        await fixture.WithView(async view =>
-        {
-            var rift = CheckboxCallback(view, "Rift Fissure Entrance completed");
-            await Change(rift, true);
-            Assert.Contains("rift", fixture.Exploration.Completed);
-            Assert.True(fixture.Exploration.Snapshot().Progress["rift"].ManualOverride);
-            await Change(rift, false);
-            Assert.DoesNotContain("rift", fixture.Exploration.Completed);
-            Assert.Equal(ExplorationProgressState.DiscoveredIncomplete, fixture.Exploration.Snapshot().Progress["rift"].State);
-            Assert.True(fixture.Exploration.Snapshot().Progress["rift"].ManualOverride);
+        await using var renderer = fixture.Renderer();
+        var view = await renderer.RenderAsync<ExplorationView>();
+        const string rift = "[aria-label='Rift Fissure Entrance completed']", stronghold = "[aria-label='Synthetic stronghold completed']";
+        await view.Change(rift, true);
+        Assert.Contains("rift", fixture.Exploration.Completed);
+        Assert.True(fixture.Exploration.Snapshot().Progress["rift"].ManualOverride);
+        await view.Change(rift, false);
+        Assert.DoesNotContain("rift", fixture.Exploration.Completed);
+        Assert.Equal(ExplorationProgressState.DiscoveredIncomplete, fixture.Exploration.Snapshot().Progress["rift"].State);
+        Assert.True(fixture.Exploration.Snapshot().Progress["rift"].ManualOverride);
 
-            var stronghold = CheckboxCallback(view, "Synthetic stronghold completed");
-            fixture.Exploration.Add("Synthetic alternate profile");
-            await Change(stronghold, true);
-            Assert.DoesNotContain("stronghold", fixture.Exploration.Completed);
-            Assert.Null(fixture.Exploration.Snapshot().Progress["stronghold"].State);
-            fixture.Exploration.Select(original);
-            Assert.DoesNotContain("stronghold", fixture.Exploration.Completed);
+        await view.ChangeDuring(() => fixture.Exploration.Add("Synthetic alternate profile"), stronghold, true);
+        Assert.DoesNotContain("stronghold", fixture.Exploration.Completed);
+        Assert.Null(fixture.Exploration.Snapshot().Progress["stronghold"].State);
+        await view.Run(() => fixture.Exploration.Select(original));
+        Assert.DoesNotContain("stronghold", fixture.Exploration.Completed);
 
-            fixture.Settings.Current.ExplorationPinnedMap = "verteron";
-            await view.SetParametersAsync(ParameterView.Empty);
-            await Change(rift, true);
-            Assert.DoesNotContain("rift", fixture.Exploration.Completed);
-            Assert.Equal(new[] { "lost" }, fixture.Exploration.Completed);
-        });
-    }
-
-    private static object CheckboxCallback(ExplorationView view, string label)
-    {
-        using var builder = new RenderTreeBuilder();
-        typeof(ExplorationView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [builder]);
-        var frames = builder.GetFrames();
-        for (var i = 0; i < frames.Count; i++)
-        {
-            if (frames.Array[i].FrameType != RenderTreeFrameType.Element || frames.Array[i].ElementName != "input") continue;
-            string? type = null, name = null;
-            object? callback = null;
-            for (var j = i + 1; j < frames.Count && frames.Array[j].FrameType == RenderTreeFrameType.Attribute; j++)
-            {
-                var attribute = frames.Array[j];
-                if (attribute.AttributeName == "type") type = attribute.AttributeValue as string;
-                if (attribute.AttributeName == "aria-label") name = attribute.AttributeValue as string;
-                if (attribute.AttributeName == "onchange") callback = attribute.AttributeValue;
-            }
-            if (type == "checkbox" && name == label) return Assert.IsAssignableFrom<object>(callback);
-        }
-        throw new InvalidOperationException("Completion checkbox not rendered: " + label);
-    }
-
-    private static async Task Change(object callback, bool value)
-    {
-        var args = new ChangeEventArgs { Value = value };
-        switch (callback)
-        {
-            case EventCallback<ChangeEventArgs> typed: await typed.InvokeAsync(args); break;
-            case EventCallback untyped: await untyped.InvokeAsync(args); break;
-            case MulticastDelegate handler:
-                if (handler.DynamicInvoke(args) is Task task) await task;
-                break;
-            default: throw new InvalidOperationException("Unexpected checkbox callback: " + callback.GetType().Name);
-        }
+        var other = await view.Run(() => fixture.Settings.Update(settings => settings.ExplorationPinnedMap = "verteron"));
+        Assert.Contains("data-place=\"verteron-open\"", other); Assert.DoesNotContain("data-place=\"rift\"", other);
+        Assert.Equal(new[] { "lost" }, fixture.Exploration.Completed);
     }
 
     private static void AssertNetworkAboveOverview(string html)
@@ -250,29 +205,12 @@ public sealed class ExplorationOverviewViewTests
             Settings.Current.UiLanguage = Settings.Current.NameLanguage = UiText.Language = language;
             Settings.Current.LastMap = "altgard";
         }
-        public void Detect(string map)
-        {
-            typeof(MapTrackingService).GetProperty(nameof(MapTrackingService.Running))!.SetValue(Tracking, true);
-            typeof(MapTrackingService).GetProperty(nameof(MapTrackingService.Found))!.SetValue(Tracking, true);
-            var at = DateTimeOffset.UtcNow;
-            typeof(MapTrackingService).GetProperty(nameof(MapTrackingService.Position))!.SetValue(Tracking, new PlayerPosition(map, 100, 100, at));
-            typeof(MapTrackingService).GetProperty(nameof(MapTrackingService.DetectedMap))!.SetValue(Tracking, new DetectedMapContext(map, false, at));
-        }
+        public void Detect(string map) => Tracking.Observe(map);
+        public ViewRenderer Renderer() => new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         public async Task<string> Render()
         {
-            await using var renderer = new HtmlRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
-            return WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<ExplorationView>()).ToHtmlString()));
-        }
-        public async Task WithView(Func<ExplorationView, Task> inspect)
-        {
-            await using var renderer = new HtmlRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
-            await renderer.Dispatcher.InvokeAsync(async () =>
-            {
-                ExplorationView? view = null;
-                _ = await renderer.RenderComponentAsync<CaptureExplorationView>(ParameterView.FromDictionary(new Dictionary<string, object?>
-                { [nameof(CaptureExplorationView.Capture)] = (Action<ExplorationView>)(value => view = value) }));
-                await inspect(Assert.IsType<ExplorationView>(view));
-            });
+            await using var renderer = Renderer();
+            return await (await renderer.RenderAsync<ExplorationView>()).Html();
         }
         public async Task Export(string html, string state)
         {
@@ -296,7 +234,7 @@ public sealed class ExplorationOverviewViewTests
         }
         public async ValueTask DisposeAsync()
         {
-            typeof(MapTrackingService).GetProperty(nameof(MapTrackingService.Running))!.SetValue(Tracking, false);
+            Tracking.Running = false;
             Settings.Current.UiLanguage = _previous.Ui;
             Settings.Current.NameLanguage = _previous.Names;
             Settings.Current.LastMap = _previous.Map;
@@ -309,16 +247,4 @@ public sealed class ExplorationOverviewViewTests
             Directory.Delete(_mapData);
         }
     }
-
-    private sealed class CaptureExplorationView : ComponentBase
-    {
-        [Parameter] public Action<ExplorationView> Capture { get; set; } = default!;
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<ExplorationView>(0);
-            builder.AddComponentReferenceCapture(1, value => Capture((ExplorationView)value));
-            builder.CloseComponent();
-        }
-    }
 }
-#pragma warning restore BL0006

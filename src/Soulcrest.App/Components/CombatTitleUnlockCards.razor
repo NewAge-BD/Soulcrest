@@ -1,5 +1,5 @@
 @using Soulcrest.App.Services
-@using static Soulcrest.App.Components.CombatAchievementsPresentation
+@using static Soulcrest.App.Combat.CombatAchievementsPresentation
 
 <section class="ct-unlock-cards" data-title-unlock-cards="@TitleId" data-title-unlock-card-status="@(Definition is null ? "Unknown" : Definition.Routes.Count > 0 ? "Referenced" : Definition.DirectGrantItemIds.Count > 0 ? "ItemOnly" : "Unknown")">
     <h4>@UiText.T("Freischaltbedingungen")</h4>

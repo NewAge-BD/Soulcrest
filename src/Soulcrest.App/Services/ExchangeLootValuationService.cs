@@ -76,7 +76,6 @@ public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
         finally { lock (_requestGate) _requests.Remove(linked); }
     }
 
-    public Task RefreshPendingAsync() => FlushAsync();
     public async Task FlushAsync()
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);

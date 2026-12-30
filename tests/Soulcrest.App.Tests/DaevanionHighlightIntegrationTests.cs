@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Drawing;
-using System.Reflection;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Network;
 using Soulcrest.App.Overlay;
@@ -215,12 +214,12 @@ public sealed class DaevanionHighlightIntegrationTests
         var rail = f.Form.StatRailWindow;
         var target = rail.RailLayout.Items.First(item => item.Kind == DaevanionStatRailItemKind.Stat && !item.Selected);
         var bounds = rail.Bounds;
-        Mouse(rail, "OnMouseDown", Center(target.Bounds));
+        rail.PressMouse(Center(target.Bounds));
         f.Network.ObserveIdentity("own", Fixture.Identity with { CharacterId = 102 }, DateTimeOffset.UnixEpoch);
         f.Publish(); f.Form.Present();
         Assert.Equal(bounds, rail.Bounds);
         Assert.NotSame(initial.Context, f.Service.Snapshot!.Context);
-        Mouse(rail, "OnMouseUp", Center(target.Bounds));
+        rail.ReleaseMouse(Center(target.Bounds));
         Assert.Equal([f.InitialStat], f.Settings.Current.DaevanionHighlightedStatIds);
         Assert.True(rail.Visible);
         Assert.True(f.Form.HighlightWindow.Visible);
@@ -290,21 +289,16 @@ public sealed class DaevanionHighlightIntegrationTests
         Assert.Equal(0, f.Capture.Diagnostics.Grabs);
     });
 
-    private static DaevanionSnapshot? ShownHighlights(DaevanionHighlightForm form) =>
-        (DaevanionSnapshot?)typeof(DaevanionHighlightForm).GetField("_shown", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(form);
-    private static void Animate(DaevanionHighlightForm form) => typeof(DaevanionHighlightForm)
-        .GetMethod("Animate", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(form, null);
+    private static DaevanionSnapshot? ShownHighlights(DaevanionHighlightForm form) => form._shown;
+    private static void Animate(DaevanionHighlightForm form) => form.Animate();
     private static void ClickRail(DaevanionStatRailForm rail, string statId)
     {
         var point = Center(rail.RailLayout.Items.Single(item => item.Id == statId).Bounds);
-        Mouse(rail, "OnMouseDown", point); Mouse(rail, "OnMouseUp", point);
+        rail.ClickAt(point);
     }
     private static void ClickToggle(DaevanionToggleForm toggle)
-    { Mouse(toggle, "OnMouseDown", Center(toggle.ClientRectangle)); Mouse(toggle, "OnMouseUp", Center(toggle.ClientRectangle)); }
+    => toggle.ClickAt(Center(toggle.ClientRectangle));
     private static Point Center(Rectangle rectangle) => new(rectangle.X + rectangle.Width / 2, rectangle.Y + rectangle.Height / 2);
-    private static void Mouse(Form form, string method, Point point) => form.GetType()
-        .GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!
-        .Invoke(form, [new MouseEventArgs(MouseButtons.Left, 1, point.X, point.Y, 0)]);
 
     private static Task OnSta(Action action)
     {
@@ -341,7 +335,7 @@ public sealed class DaevanionHighlightIntegrationTests
                 settings.OverlayLanguage = "en"; settings.DaevanionHighlightedStatIds = [InitialStat];
             });
             Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             Service = new(Network, Settings, Capture, () => GameBounds);
             Network.ObserveIdentity("own", Identity, DateTimeOffset.UnixEpoch);
             Form = new(Service, Settings);
@@ -361,9 +355,7 @@ public sealed class DaevanionHighlightIntegrationTests
             Assert.True(Service.TryPublishObservation(snapshot, Service.ObservationRevision));
             return snapshot;
         }
-        internal void CloseBoard() => Assert.True((bool)typeof(DaevanionService)
-            .GetMethod("Publish", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .Invoke(Service, [null, "Daevanion-Board nicht erkannt.", Service.ObservationRevision])!);
+        internal void CloseBoard() => Assert.True(Service.Publish(null, "Daevanion-Board nicht erkannt.", Service.ObservationRevision));
         public void Dispose()
         {
             Form.Dispose(); Service.Dispose(); Network.Dispose(); Capture.Dispose();

@@ -1,3 +1,4 @@
+using Soulcrest.App.OverlayEditorKit;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
 using Xunit;
@@ -61,10 +62,11 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.All(current.TimelineEvents.Where(fact => fact.Kind != LootTrackerTimelineEventKind.Availability),
             fact => Assert.Equal(LootTrackerTimelineEventKind.AbyssPoints, fact.Kind));
         Assert.DoesNotContain(current.TimelineEvents, fact => fact.Metric == LootTrackerTimelineMetric.RankPoints);
-        var native = UnifiedLootOverlaySource.Project(f.Service.OverlayState, AbyssProgressSnapshot.Empty, new AppSettings());
-        Assert.True(native.SessionActive); Assert.True(native.HasAbyssPointActivity);
-        Assert.Equal(17, native.SessionAbyssPoints); Assert.Equal(6_120d, native.SessionAbyssPointsRate);
-        Assert.Null(native.HarvestCount); Assert.False(native.SessionKinaKnown);
+        var overlay = OverlayEditorPresentation.Project(f.Service.OverlayState, null, null, f.Clock.GetUtcNow(), TimeZoneInfo.Utc, "en");
+        Assert.True(overlay.SessionActive);
+        Assert.Equal("17", overlay.Metrics["abyss-points"].Value);
+        Assert.Equal("6,120", overlay.Metrics["abyss-points-hour"].Value);
+        Assert.Equal("—", overlay.Metrics["bound-kina"].Value);
         Assert.Empty(f.Accepted); Assert.Single(f.Starts);
 
         f.Clock.Advance(TimeSpan.FromSeconds(21)); await f.Ready();

@@ -1,6 +1,6 @@
 @using Soulcrest.Core.Combat
 @using Soulcrest.App.Services
-@using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
+@using static Soulcrest.App.Combat.CombatScoreCalculatorPresentation
 
 <section class="cw-stat-overview" data-stat-overview data-display-version="@Snapshot.DisplayStats.Version" data-display-generation="@Snapshot.Generation" data-display-status="@Snapshot.DisplayStats.Status" data-display-stats-count="@AllRows.Count">
     <div class="cw-overview-heading">
@@ -48,8 +48,6 @@
     [Parameter] public EventCallback<CharacterStatSource> OpenSource { get; set; }
     /// <summary>The opened values; the page keeps them while another tab is shown. Only their breakdown is calculated.</summary>
     [Parameter] public HashSet<string> OpenRows { get; set; } = new(StringComparer.Ordinal);
-    /// <summary>For the test that rules out needless work.</summary>
-    internal int Breakdowns { get; private set; }
     private void ToggleRow(string id)
     {
         if (!OpenRows.Remove(id)) OpenRows.Add(id);
@@ -72,8 +70,9 @@
     protected override void OnParametersSet()
     {
         if (_shown is var (snapshot, saved, sources, language) && ReferenceEquals(snapshot, Snapshot) && saved == Saved && ReferenceEquals(sources, Sources) && language == UiText.Language) return;
+        // The first render does not ask ShouldRender; marking it would only draw everything a second time.
+        _changed = _shown is not null;
         _shown = (Snapshot, Saved, Sources, UiText.Language);
-        _changed = true;
         var definitions = CombatStatOverviewCatalog.ActiveMainGroups.Concat(CombatStatOverviewCatalog.ActiveSubGroups).SelectMany(group => group.Rows).ToArray();
         RowsById = definitions.ToDictionary(row => row.Id, Resolve, StringComparer.Ordinal);
         AllRows = definitions.Select(row => RowsById[row.Id]).ToArray();
@@ -258,7 +257,6 @@
     };
     private RenderFragment Proof(CombatStatOverviewRowDefinition definition, CharacterDisplayStatRow row) => builder =>
     {
-        Breakdowns++;
         RenderFragment content = @<div class="cw-stat-proof">
                 @if (CharacterStatBreakdown.Create(row, RowsById, CombatEffectCatalog.Default, Sources.For) is { } parts) { @Breakdown(parts, row, definition) }
                 else if (row.Value is { } own && own != 0 && CharacterStatScores.CurveOf(row.Id) is null) { <p data-breakdown-unknown>@UiText.T("Für diesen Wert ist noch keine Quelle bekannt.")</p> }

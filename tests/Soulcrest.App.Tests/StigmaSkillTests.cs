@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -178,22 +179,14 @@ public sealed class StigmaSkillTests
         try
         {
             await using var services = new ServiceCollection().AddLogging().AddSingleton<IJSRuntime, NoJs>().BuildServiceProvider();
-            await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+            await using var renderer = new ViewRenderer(services, services.GetRequiredService<ILoggerFactory>());
             var draft = Draft();
             draft.ObserveStigma(Profile, Job, Skills((Earth, 15, 15), (Mark, 10, 10)));
             Assert.True(draft.SetStigma(Root, 12));
-            var (page, html) = await renderer.Dispatcher.InvokeAsync(async () =>
-            {
-                Page? page = null;
-                var root = await renderer.RenderComponentAsync<Page>(ParameterView.FromDictionary(new Dictionary<string, object?>
-                {
-                    [nameof(StigmaSkillsView.Draft)] = draft, [nameof(StigmaSkillsView.CooldownPercent)] = -12.5m, [nameof(StigmaSkillsView.Live)] = true,
-                    [nameof(Page.Captured)] = (Action<Page>)(p => page = p)
-                }));
-                var closed = WebUtility.HtmlDecode(root.ToHtmlString());
-                await page!.Open(Earth);
-                return (closed, WebUtility.HtmlDecode(root.ToHtmlString()));
-            });
+            var view = await renderer.RenderAsync<StigmaSkillsView>((nameof(StigmaSkillsView.Draft), draft),
+                (nameof(StigmaSkillsView.CooldownPercent), -12.5m), (nameof(StigmaSkillsView.Live), true));
+            var page = await view.Html();
+            var html = await view.Click($"[data-stigma-info-open='{Earth}']");
             Assert.Equal(13, Regex.Matches(page, "data-stigma-skill=").Count);
             Assert.Contains(name, page); Assert.Contains(shards, page); Assert.Contains(live, page); Assert.Contains("data-stigma-shards=\"73\"", page);
             Assert.Contains($"data-stigma-own=\"15\"", page); Assert.Contains("data-stigma-score=\"6500\"", page); Assert.Contains(language == "de" ? "+6.500" : "+6,500", page); Assert.DoesNotContain("<dialog", page);
@@ -248,26 +241,25 @@ public sealed class StigmaSkillTests
     public async Task EnteringALevelReplacesOnlyTheFieldOfThatSkill()
     {
         await using var services = new ServiceCollection().AddLogging().AddSingleton<IJSRuntime, NoJs>().BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await using var renderer = new ViewRenderer(services, services.GetRequiredService<ILoggerFactory>());
         var draft = Draft();
-        await renderer.Dispatcher.InvokeAsync(async () =>
+        var view = await renderer.RenderAsync<StigmaSkillsView>((nameof(StigmaSkillsView.Draft), draft));
+        var ids = Regex.Matches(await view.Html(), "data-stigma-skill=\"(\\d+)\"").Select(match => int.Parse(match.Groups[1].Value)).ToArray();
+        Assert.Equal(13, ids.Length);
+        async Task<Dictionary<int, object?>> Fields()
         {
-            Page? page = null;
-            await renderer.RenderComponentAsync<Page>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(Page.Draft)] = draft, [nameof(Page.Captured)] = (Action<Page>)(value => page = value)
-            }));
-            // Also a refused text and the same level again need a new field; the others keep focus and typed text.
-            foreach (var (text, level) in new[] { ("10", 10), ("10", 10), ("x", 10), ("", 0) })
-            {
-                var before = page!.FieldKeys();
-                await page.Type(Earth, text);
-                var after = page.FieldKeys();
-                Assert.Equal(level, draft.StigmaLevel(Earth));
-                Assert.Equal(13, after.Count);
-                Assert.Equal(["stigma-" + Earth], after.Where(field => !Equals(field.Value, before[field.Key])).Select(field => field.Key));
-            }
-        });
+            var fields = new Dictionary<int, object?>();
+            foreach (var id in ids) fields[id] = await view.Identity("#stigma-" + id);
+            return fields;
+        }
+        // Also a refused text and the same level again need a new field; the others keep focus and typed text.
+        foreach (var (text, level) in new[] { ("10", 10), ("10", 10), ("x", 10), ("", 0) })
+        {
+            var before = await Fields();
+            await view.Change("#stigma-" + Earth, text);
+            Assert.Equal(level, draft.StigmaLevel(Earth));
+            Assert.Equal([Earth], (await Fields()).Where(field => !Equals(field.Value, before[field.Key])).Select(field => field.Key));
+        }
     }
 
     /// <summary>The production markup for looking at it in a browser.</summary>
@@ -280,45 +272,6 @@ public sealed class StigmaSkillTests
         File.WriteAllText(Path.Combine(folder, name + ".html"), "<!doctype html><html><head><meta charset=\"utf-8\"><base href=\"" + new Uri(wwwroot + Path.DirectorySeparatorChar).AbsoluteUri
             + "\"><style>" + css + "\nhtml,body{height:auto;overflow:visible}body{padding:20px}</style></head><body><section class=\"arc sp\">" + html
             + "</section><script>document.querySelector('dialog')?.showModal()</script></body></html>");
-    }
-
-    public sealed class Page : StigmaSkillsView
-    {
-        [Parameter] public Action<Page>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-#pragma warning disable BL0006 // Exercise the production button callback.
-        public async Task Open(int skill)
-        {
-            using var tree = new Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder();
-            BuildRenderTree(tree);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == "data-stigma-info-open" && frames.Array[i].AttributeValue.ToString() == skill.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            while (frames.Array[index].FrameType != Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrameType.Element) index--;
-            var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .Single(frame => frame.FrameType == Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrameType.Attribute && frame.AttributeName == "onclick").AttributeValue;
-            await Assert.IsType<EventCallback>(callback).InvokeAsync();
-        }
-
-        private List<(string Id, object Key, object Change)> Fields()
-        {
-            using var tree = new Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder();
-            BuildRenderTree(tree);
-            var frames = tree.GetFrames();
-            var fields = new List<(string, object, object)>();
-            for (var i = 0; i < frames.Count; i++)
-            {
-                var element = frames.Array[i];
-                if (element.FrameType != Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrameType.Element || element.ElementName != "input") continue;
-                var attributes = frames.Array.Skip(i + 1).Take(element.ElementSubtreeLength - 1).ToDictionary(frame => frame.AttributeName, frame => frame.AttributeValue);
-                fields.Add(((string)attributes["id"], element.ElementKey, attributes["onchange"]));
-            }
-            return fields;
-        }
-        public Dictionary<string, object> FieldKeys() => Fields().ToDictionary(field => field.Id, field => field.Key);
-        public Task Type(int skill, string text) =>
-            Assert.IsType<EventCallback>(Fields().Single(field => field.Id == "stigma-" + skill).Change).InvokeAsync(new ChangeEventArgs { Value = text });
-#pragma warning restore BL0006
     }
 
     private sealed class NoJs : IJSRuntime

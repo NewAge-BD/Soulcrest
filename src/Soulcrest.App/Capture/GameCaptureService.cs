@@ -16,7 +16,7 @@ namespace Soulcrest.App.Capture;
 public sealed class GameCaptureService : IDisposable
 {
     private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(10);
-    private readonly object _gate = new();
+    internal readonly object _gate = new();
     private MonitorCapture? _capture;
     private DateTime _nextTry = DateTime.MinValue;
     private DateTime _nextWindowOnlyTry = DateTime.MinValue;
@@ -265,13 +265,6 @@ public sealed class GameCaptureService : IDisposable
                 GrabbedTiming = timing.WithOuterTiming(gateWait, Stopwatch.GetTimestamp() - grabStartedAt);
             }
         }
-    }
-
-    /// <summary>Like <see cref="Grab"/>, as 32-bit bitmap (OCR, previews).</summary>
-    public Bitmap GrabBitmap(Rectangle area)
-    {
-        using var picture = Grab(area);
-        return BitmapMat.ToBitmapFast(picture);
     }
 
     private void Ensure(Rectangle area)

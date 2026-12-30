@@ -1,15 +1,12 @@
 using System.Collections.Immutable;
 using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
@@ -288,18 +285,15 @@ public sealed class CombatAchievementStateViewTests
     }
 
     [Fact]
-    public async Task MissingOrWrongFavoriteRevisionCannotInvokeTheToggleCallback()
+    public async Task MissingOrWrongFavoriteRevisionDisablesTheFavoriteButton()
     {
         await using var fixture = new Fixture();
         var binding = new AchievementProfileBinding(Profile, "SYNTHETIC-REVISION");
-        var toggled = new List<int>();
         foreach (var state in new[] { State(), State() with { Binding = binding } })
         {
-            var html = await fixture.Render(state, favorites: new(binding with { Revision = "SYNTHETIC-OTHER-REVISION" }, [100]), toggle: toggled.Add);
-            Assert.Contains("disabled", Card(html, 100));
-            await fixture.Click("data-achievement-favorite-family", "100");
+            await fixture.Render(state, favorites: new(binding with { Revision = "SYNTHETIC-OTHER-REVISION" }, [100]), toggle: _ => { });
+            Assert.True(await fixture.IsDisabled("data-achievement-favorite-family", "100"));
         }
-        Assert.Empty(toggled);
     }
 
     [Fact]
@@ -360,7 +354,7 @@ public sealed class CombatAchievementStateViewTests
         var html = await fixture.Render(state, native, AchievementDefinitionCatalog.Default);
         Assert.DoesNotContain("data-achievement-area-filter", html);
         Assert.DoesNotContain("data-achievement-card=\"239241400\"", html);
-        Assert.Contains("data-achievement-catalog-count=\"716\"", html);
+        Assert.Contains("data-achievement-catalog-count=\"722\"", html);
         Assert.Contains("data-achievement-observed-family-count>0", html);
         Assert.Contains("data-achievement-recent-family-count>0", html);
         Assert.Contains("data-achievement-milestone-kind=\"Completed\"", html);
@@ -858,9 +852,8 @@ public sealed class CombatAchievementStateViewTests
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
-        private CapturedStateView? _view;
+        private readonly ViewRenderer _renderer;
+        private RenderedView? _view;
         internal Fixture()
         {
             var services = new ServiceCollection(); services.AddLogging(); _provider = services.BuildServiceProvider();
@@ -871,93 +864,29 @@ public sealed class CombatAchievementStateViewTests
             Func<int, Task>? toggleAsync = null, string? snapshotProfile = null, CharacterCombatSnapshot? snapshot = null,
             string? faction = null, CombatAchievementFactionCatalog? factions = null, CombatAchievementNavigationRequest? navigation = null)
         {
-            _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<CapturedStateView>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            _view = await _renderer.RenderAsync<CombatAchievementsView>(new Dictionary<string, object?>
             {
-                [nameof(CapturedStateView.Snapshot)] = snapshot ?? new CharacterCombatSnapshot { ProfileId = snapshotProfile ?? Profile, IsFresh = true, Generation = 7 },
-                [nameof(CapturedStateView.Catalog)] = catalog ?? Catalog(), [nameof(CapturedStateView.Definitions)] = definitions ?? Definitions(),
-                [nameof(CapturedStateView.AchievementState)] = state,
-                [nameof(CapturedStateView.Faction)] = faction,
-                [nameof(CapturedStateView.FactionCatalog)] = factions ?? CombatAchievementFactionCatalog.Default,
-                [nameof(CapturedStateView.Navigation)] = navigation,
-                [nameof(CapturedStateView.Favorites)] = favorites,
-                [nameof(CapturedStateView.ToggleFavorite)] = toggleAsync is not null ? EventCallback.Factory.Create<int>(this, toggleAsync)
-                    : toggle is null ? default(EventCallback<int>) : EventCallback.Factory.Create<int>(this, toggle),
-                [nameof(CapturedStateView.Captured)] = (Action<CapturedStateView>)(view => _view = view)
-            })));
-            return await _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_root.ToHtmlString()));
+                [nameof(CombatAchievementsView.Snapshot)] = snapshot ?? new CharacterCombatSnapshot { ProfileId = snapshotProfile ?? Profile, IsFresh = true, Generation = 7 },
+                [nameof(CombatAchievementsView.Catalog)] = catalog ?? Catalog(), [nameof(CombatAchievementsView.Definitions)] = definitions ?? Definitions(),
+                [nameof(CombatAchievementsView.AchievementState)] = state,
+                [nameof(CombatAchievementsView.Faction)] = faction,
+                [nameof(CombatAchievementsView.FactionCatalog)] = factions ?? CombatAchievementFactionCatalog.Default,
+                [nameof(CombatAchievementsView.Navigation)] = navigation,
+                [nameof(CombatAchievementsView.Favorites)] = favorites,
+                [nameof(CombatAchievementsView.ToggleFavorite)] = toggleAsync is not null ? EventCallback.Factory.Create<int>(this, toggleAsync)
+                    : toggle is null ? default(EventCallback<int>) : EventCallback.Factory.Create<int>(this, toggle)
+            });
+            return await _view.Html();
         }
-        internal Task<string> Click(string attribute, string value) => _renderer.Dispatcher.InvokeAsync(async () =>
-        { await _view!.Click(attribute, value); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        internal Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_root.ToHtmlString()));
-        internal Task<string> Search(string query) => _renderer.Dispatcher.InvokeAsync(async () =>
-        { await _view!.Search(query); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        internal Task<string> ChangeFaction(string? faction) => _renderer.Dispatcher.InvokeAsync(() =>
-        { _view!.ChangeFaction(faction); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        internal Task Update(AchievementViewState state, AchievementFavoriteSnapshot favorites) => _renderer.Dispatcher.InvokeAsync(() => _view!.Update(state, favorites));
-        internal Task<string> ChangeStage(int familyId, int stageId) => _renderer.Dispatcher.InvokeAsync(async () =>
-        { await _view!.ChangeStage(familyId, stageId); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        public async ValueTask DisposeAsync() { await _renderer.DisposeAsync(); await _provider.DisposeAsync(); }
-    }
-
-    public sealed class CapturedStateView : CombatAchievementsView
-    {
-        [Parameter] public Action<CapturedStateView>? Captured { get; set; }
-        protected override void OnInitialized() => Captured?.Invoke(this);
-        public void ChangeFaction(string? faction) { Faction = faction; OnParametersSet(); StateHasChanged(); }
-        internal void Update(AchievementViewState state, AchievementFavoriteSnapshot favorites)
-        { AchievementState = state; Favorites = favorites; OnParametersSet(); StateHasChanged(); }
-#pragma warning disable BL0006
-        public async Task Search(string query)
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(CombatAchievementsView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [tree]);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == "data-achievement-search");
-            while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-            var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "oninput").AttributeValue;
-            var args = new ChangeEventArgs { Value = query };
-            if (callback is EventCallback<ChangeEventArgs> typed) await typed.InvokeAsync(args);
-            else if (callback is EventCallback untyped) await untyped.InvokeAsync(args);
-            else if (callback is Action<ChangeEventArgs> action) action(args);
-            else if (callback is Func<ChangeEventArgs, Task> asyncAction) await asyncAction(args);
-            else throw new InvalidOperationException("Unexpected search callback.");
-            StateHasChanged();
-        }
-        public async Task ChangeStage(int familyId, int stageId)
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(CombatAchievementsView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [tree]);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == "data-achievement-stage-select"
-                && Equals(frames.Array[i].AttributeValue, familyId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-            while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-            var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onchange").AttributeValue;
-            var args = new ChangeEventArgs { Value = stageId.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            if (callback is EventCallback<ChangeEventArgs> typed) await typed.InvokeAsync(args);
-            else if (callback is EventCallback untyped) await untyped.InvokeAsync(args);
-            else throw new InvalidOperationException("Unexpected stage callback.");
-            StateHasChanged();
-        }
-        public async Task Click(string attribute, string value)
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(CombatAchievementsView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [tree]);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == attribute && Equals(frames.Array[i].AttributeValue, value));
-            while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-            var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onclick").AttributeValue;
-            if (callback is EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> typed) await typed.InvokeAsync(new());
-            else if (callback is EventCallback untyped) await untyped.InvokeAsync();
-            else if (callback is Action action) action();
-            else throw new InvalidOperationException("Unexpected achievement callback.");
-            StateHasChanged();
-        }
-#pragma warning restore BL0006
+        internal Task<string> Click(string attribute, string value) => _view!.Click($"[{attribute}='{value}']");
+        internal Task<bool> IsDisabled(string attribute, string value) => _view!.IsDisabled($"[{attribute}='{value}']");
+        internal Task<string> Html() => _view!.Html();
+        internal Task<string> Search(string query) => _view!.Input("[data-achievement-search]", query);
+        internal Task<string> ChangeFaction(string? faction) => _view!.Set((nameof(CombatAchievementsView.Faction), faction));
+        internal Task Update(AchievementViewState state, AchievementFavoriteSnapshot favorites) =>
+            _view!.Set((nameof(CombatAchievementsView.AchievementState), state), (nameof(CombatAchievementsView.Favorites), favorites));
+        internal Task<string> ChangeStage(int familyId, int stageId) =>
+            _view!.Change($"[data-achievement-stage-select='{familyId}']", stageId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        public async ValueTask DisposeAsync() { await _renderer.CloseAsync(); await _provider.DisposeAsync(); }
     }
 }

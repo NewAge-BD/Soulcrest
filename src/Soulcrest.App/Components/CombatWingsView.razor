@@ -3,9 +3,9 @@
 @using Soulcrest.App.Services
 @using Soulcrest.Core.Combat
 @using Soulcrest.Core.Network
-@using static Soulcrest.App.Components.CombatSourceCategoryPresentation
-@using static Soulcrest.App.Components.CombatTitlesPresentation
-@using Wp = Soulcrest.App.Components.CombatWingsPresentation
+@using static Soulcrest.App.Combat.CombatSourceCategoryPresentation
+@using static Soulcrest.App.Combat.CombatTitlesPresentation
+@using Wp = Soulcrest.App.Combat.CombatWingsPresentation
 
 <section class="ct-view cw-wings" data-combat-wings data-source-observation="wings" data-wing-ownership-source="@OwnershipSource" data-wing-ownership-complete="@DisplayOwnershipComplete.ToString().ToLowerInvariant()" data-saved-wing-observed-at="@(UsingSavedOwnership ? SavedOwnership!.ObservedAt.ToString("O") : null)">
     <header class="ct-collection-heading">
@@ -127,6 +127,8 @@
     private CombatScoreShare? WornChange(CombatWingDisplayEntry wing) =>
         wing.EquippedEffects is { } effects && (WornId == 0 ? [] : Worn?.EquippedEffects) is { } worn && EffectsInValues is { } included ? Scores?.Replacing(effects, worn, included) : null;
     private Dictionary<int, (CombatScoreShare? Equipped, CombatScoreShare? Owned)> _cardScores = [];
+    /// <summary>Replaced as soon as a source changes; tests use it to rule out needless work.</summary>
+    internal object KnownCardScores => _cardScores;
     private (CharacterStatScores?, CombatWingDisplayCatalog, int?, object?) _cardScoresFor;
     /// <summary>Both scores of a card, calculated once until the values, the worn wings or the ownership change.</summary>
     private (CombatScoreShare? Equipped, CombatScoreShare? Owned) CardScores(int id)

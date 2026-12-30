@@ -41,7 +41,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
     public async Task ANewReceiptAtTheTwoMinuteBoundaryStartsANewSessionOnlyWhenTheDeadlineHasElapsed(int idle, bool completed)
     {
         await using var f = new Fixture(); await f.Ready();
-        f.Settings.Current.LootTrackerIdleTimeoutMinutes = 60; // Legacy configuration cannot change the new fixed policy.
         f.Source.Drop(7, 1, 1); await f.Ready(); var id = Assert.Single(f.Service.Snapshot.Sessions).Id;
         f.Clock.Advance(TimeSpan.FromSeconds(idle), fireTimers: false);
         f.Source.Drop(7, 1, 2); await f.Ready();

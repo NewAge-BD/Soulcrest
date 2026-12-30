@@ -4,7 +4,7 @@ using System.Diagnostics;
 namespace Soulcrest.App.Overlay;
 
 /// <summary>An independent mouse surface: hiding the node overlay must never hide its content toggle.</summary>
-internal sealed class DaevanionToggleForm : Form
+internal sealed class DaevanionToggleForm : OverlayForm
 {
     private readonly Func<bool> _canInteract;
     private readonly DaevanionToggleKind _kind;
@@ -19,26 +19,14 @@ internal sealed class DaevanionToggleForm : Form
     {
         _kind = kind;
         _canInteract = canInteract;
-        FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual;
-        ShowInTaskbar = false; TopMost = true; AutoScaleMode = AutoScaleMode.None;
+        AutoScaleMode = AutoScaleMode.None;
         Cursor = Cursors.Hand;
         SetStyle(ControlStyles.StandardDoubleClick, false);
     }
 
     internal event Action? Toggled;
     internal bool ContentVisible => _contentVisible;
-    protected override bool ShowWithoutActivation => true;
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var parameters = base.CreateParams;
-            parameters.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_NOACTIVATE
-                | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_TOPMOST;
-            parameters.ExStyle &= ~NativeMethods.WS_EX_TRANSPARENT;
-            return parameters;
-        }
-    }
+    private protected override bool ClickThrough => false;
 
     internal void Present(Rectangle screenBounds, bool contentVisible, string language, bool visibleInRecordings)
     {
@@ -104,12 +92,6 @@ internal sealed class DaevanionToggleForm : Form
 
     internal static string SaveErrorText(string language) => language.StartsWith("de", StringComparison.OrdinalIgnoreCase)
         ? "Anzeige konnte nicht gespeichert werden." : "Display preference could not be saved.";
-
-    protected override void WndProc(ref Message message)
-    {
-        if (message.Msg == NativeMethods.WM_MOUSEACTIVATE) { message.Result = NativeMethods.MA_NOACTIVATE; return; }
-        base.WndProc(ref message);
-    }
 
     protected override void OnHandleCreated(EventArgs e)
     {

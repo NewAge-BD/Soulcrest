@@ -71,9 +71,6 @@ public sealed class PetCatalog
         return new PetCatalog(pets);
     }
 
-    public static PetCatalog FromNames(IEnumerable<string> names) =>
-        new(names.Select(n => new PetDefinition { Id = Slug(n), En = n, Genus = "unknown" }));
-
     public static string Slug(string text)
     {
         var chars = text.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-').ToArray();

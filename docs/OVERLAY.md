@@ -101,12 +101,9 @@ muss im **randlosen Fenstermodus** laufen; über exklusivem Vollbild kann nicht 
   erscheint das vorherige Fokus-Pet wieder in der Beuteliste, solange sein Drop noch aktuell ist.
   Die Aufteilung verändert nur die Anzeige, nicht Loot-Ereignisse oder gespeicherten Fortschritt.
 
-Technik aus Grindcrest übernehmen (siehe `GRINDCREST_REUSE.md`): `NativeOverlayForm`,
-`NativeOverlayHost`, `NativeOverlayRenderer` (GDI+ in ein Layered Window per
-`UpdateLayeredWindow`, ohne WebView; `SetWindowDisplayAffinity(0x11)`, `RegisterHotKey`),
-`OverlaySettingsStore`, Positionierung relativ zum Spielfenster (`NativeOverlayGameWindow`),
-Klickdurchlässigkeit, Vorschau am Desktop, Layout in Blazor bearbeitbar. Rotations-, Buff- und
-Session-Module werden nicht übernommen.
+Technik: GDI+ in ein Layered Window ohne WebView (`LayeredOverlayPresenter`,
+`LayeredOverlaySurface`), Ausschluss aus Aufnahmen über `OverlayCaptureVisibility`,
+Fenster und Lebensdauer in `OverlayWindows`, Klickdurchlässigkeit und Vorschau am Desktop.
 
 ## 2. Karten-Overlay (Ingame-Karte)
 
@@ -156,7 +153,7 @@ zusätzlich Graustufen + CLAHE, damit HDR/SDR dieselben Features liefern.
   OCR nicht stören. Das wird durch die Fensteraufnahme plus Display-Affinity sichergestellt und
   muss getestet werden.
 - Overlays folgen dem Spielfenster (Bewegen, Monitorwechsel, DPI) und verstecken sich, wenn das
-  Spiel minimiert oder nicht im Vordergrund ist (`NativeGameForegroundMonitor`).
+  Spiel minimiert oder nicht im Vordergrund ist (`GameProcess.IsForeground`).
 - Overlays lesen und schreiben **keinen** Spielspeicher, senden keine Eingaben an das Spiel.
 
 ## Schloss und hängende Alt-Zustände (2026-10-11)
@@ -757,6 +754,8 @@ Lautstärke, Stummschaltung und eigene MP3-Auswahl bleiben einstellbar.
 
 ## Abyss Rank Tracker (2026-10-26)
 
+> Historisch: Das eigene Fenster ist seit 30.12.2026 entfernt. Rangfortschritt und Killfeed sind Widgets im Overlay-Editor.
+
 Das frühere Punkte-Stufen-Overlay heißt in Auswahl und HUD „Abyss Rank Tracker“.
 Die Fläche ohne Killfeed beträgt 480×178; gespeicherter Registrykey
 abyss-rank und Layout-/Aktivierungseinstellungen bleiben unverändert.
@@ -801,7 +800,7 @@ Aufstiegsklang, Lautstärke und Klangvorschau. Ein Klang pro Aufstiegsfolge, ruh
 Sustain für große Sprünge; Abstieg bleibt stumm. Neue Zielstufen beenden den bisherigen
 Klang, dessen Landungszeit sonst veraltet wäre. Charakter-/Trackingwechsel stoppen
 auch einen noch ausklingenden Akkord. Keine Abhängigkeit von Drop-/Boss-Soundoptionen.
-Technische Übergabe und reproduzierbare synthetische Vorschauen: ABYSS_RANK_MOTION.md.
+Aufstiegsklang: ABYSS_RANK_MOTION.md.
 Nach Nutzerfeedback dauert ein Aufstieg 2,64 s, ein Abstieg 2,78 s; der Morph
 in der Mitte erhält 1,4 beziehungsweise 1,5 s. Reduzierte Bewegung dauert 720 ms.
 Der Produktionsklang ist unabhängig von gespeicherter Nutzerlautstärke um insgesamt 11 dB
@@ -913,6 +912,9 @@ Bei höchster Punkte-Stufe bleibt der Nenner unbekannt (`Gesamtstand/—`);
 fehlende Rangpunkte behalten den bisherigen Unbekannt-Hinweis.
 
 ## Gemeinsames Loot-Overlay mit Lifeskill (27.10.2026)
+
+> Historisch: Das eigene Fenster und `UnifiedLootOverlaySource` sind seit 30.12.2026 entfernt. Loot steht als Widget im
+> Overlay-Editor; die Ausrüstungsgruppen bildet `OverlayEquipmentDropGroups`.
 
 Das Live-HUD verwendet ausschließlich die gemischte aktuelle gemeinsame Session.
 Die historische Auswahl Gemischt/PvE/Lifeskill/Abyss beeinflusst es nicht. Der

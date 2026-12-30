@@ -1,14 +1,14 @@
-using Soulcrest.App.Overlay;
-
 namespace Soulcrest.App.Services;
 
 /// <summary>Only confirmed current-farm-day PvE Bound receipts can explain a part of the daily bar.</summary>
 internal static class LootTrackerDailyKinaPresentation
 {
+    internal const long DailyLimit = 1_000_000;
+
     internal static long? SessionContribution(LootTrackerSession? session, long? daily, bool confirmed,
         bool trackingAvailable, DateTimeOffset now)
     {
-        if (!confirmed || !trackingAvailable || now == default || daily is not (> 0 and < LootOverlaySnapshot.DailyLimit)
+        if (!confirmed || !trackingAvailable || now == default || daily is not (> 0 and < DailyLimit)
             || session is not { Status: LootTrackerSessionStatus.Live, EndedAt: null }
             || session.Kind is LootTrackerSessionKind.Abyss or LootTrackerSessionKind.Lifeskill) return null;
         var total = 0L;

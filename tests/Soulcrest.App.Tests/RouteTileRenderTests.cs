@@ -1,8 +1,4 @@
-using System.Reflection;
 using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -270,7 +266,7 @@ public sealed class RouteTileRenderTests
     [InlineData("de", true)]
     [InlineData("en", false)]
     [InlineData("en", true)]
-    public async Task RunningFarmRepeatIsAboveTargetsAndAnOlderClickStillTogglesTheCurrentPreference(string language, bool repeat)
+    public async Task RunningFarmRepeatIsAboveTargetsAndEveryClickTogglesTheCurrentPreference(string language, bool repeat)
     {
         await using var fixture = new RouteScenario(language, longFarm: true);
         const string id = "synthetic-farm";
@@ -287,10 +283,9 @@ public sealed class RouteTileRenderTests
         Assert.Equal(2, Regex.Matches(html, "data-route-repeat=\"synthetic-farm\"").Count);
         await fixture.Export("my-routes-active-farm-repeat-" + (repeat ? "on" : "off"));
         if (repeat) await fixture.Export("my-routes-active-farm-long");
-        var callback = await fixture.RepeatCallback(id);
-        await fixture.Click(callback);
+        await fixture.ClickRepeat(id);
         Assert.Equal(!repeat, fixture.Targets.Routes.Single(route => route.Id == id).Repeat);
-        await fixture.Click(callback); // The old render must not keep writing its captured Repeat value.
+        await fixture.ClickRepeat(id);
         Assert.Equal(repeat, fixture.Targets.Routes.Single(route => route.Id == id).Repeat);
         Assert.Equal(marks, System.Text.Json.JsonSerializer.Serialize(fixture.Targets.Targets));
         Assert.Equal(settings, System.Text.Json.JsonSerializer.Serialize(fixture.Settings.Current));
@@ -362,9 +357,8 @@ public sealed class RouteTileRenderTests
         private readonly string? _previousMapData = Environment.GetEnvironmentVariable("SOULCREST_MAPDATA");
         private readonly string _previousLanguage = UiText.Language;
         private readonly Dictionary<string, byte[]?> _backups = [];
-        private readonly HtmlRenderer _renderer;
-        private Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent _root;
-        private MapView? _view;
+        private readonly ViewRenderer _renderer;
+        private RenderedView _view = null!;
         private readonly string _language;
         public ServiceProvider Provider { get; }
         public SettingsService Settings => Provider.GetRequiredService<SettingsService>();
@@ -409,7 +403,7 @@ public sealed class RouteTileRenderTests
             Settings.Update(settings => { settings.UiLanguage = settings.NameLanguage = language; settings.LastMap = "altgard"; settings.FollowPlayer = false; settings.ProgressionEnabled = false; });
             Provider.GetRequiredService<ExplorationService>().Rename("Synthetic route profile");
             _ = Targets;
-            _renderer = new HtmlRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>());
+            _renderer = new ViewRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>());
         }
 
         private static RouteStop[] Stops(string name, string kind, int count = 6) => Enumerable.Range(1, count)
@@ -428,49 +422,22 @@ public sealed class RouteTileRenderTests
             path => File.Exists(path) ? Convert.ToBase64String(File.ReadAllBytes(path)) : null));
         public async Task<string> Render()
         {
-            _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<RouteQueryHost>(ParameterView.FromDictionary(
-                new Dictionary<string, object?> { [nameof(RouteQueryHost.Capture)] = (Action<MapView>)(view => _view = view) })));
-            return await Html();
+            _view = await _renderer.RenderAsync<MapView>();
+            return await _view.Html();
         }
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => System.Net.WebUtility.HtmlDecode(_root.ToHtmlString()));
-        // Extract only real rendered callbacks; no UI logic is reproduced in the fixture.
-#pragma warning disable BL0006
-        public Task<object?> RepeatCallback(string id) => _renderer.Dispatcher.InvokeAsync<object?>(() =>
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(MapView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_view, [tree]);
-            var frames = tree.GetFrames();
-            var attribute = Enumerable.Range(0, frames.Count).First(index => frames.Array[index].FrameType == Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrameType.Attribute
-                && frames.Array[index].AttributeName == "data-route-repeat" && Equals(frames.Array[index].AttributeValue, id));
-            var parent = attribute;
-            while (frames.Array[parent].FrameType != Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrameType.Element) parent--;
-            var end = parent + frames.Array[parent].ElementSubtreeLength;
-            return Enumerable.Range(parent + 1, end - parent - 1).Select(index => frames.Array[index])
-                .First(frame => frame.FrameType == Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrameType.Attribute && frame.AttributeName == "onclick").AttributeValue;
-        });
-#pragma warning restore BL0006
-        public Task Click(object? callback) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            switch (callback)
-            {
-                case EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> typed: await typed.InvokeAsync(new()); break;
-                case EventCallback untyped: await untyped.InvokeAsync(); break;
-                case MulticastDelegate handler: if (handler.DynamicInvoke() is Task task) await task; break;
-                default: throw new InvalidOperationException("Unexpected route click callback.");
-            }
-            await _view!.SetParametersAsync(ParameterView.Empty);
-        });
+        // A running route shows the control twice, above the targets and in the library.
+        public Task ClickRepeat(string id) => _view.ClickFirst("[data-route-repeat='" + id + "']");
         public async Task Export(string state)
         {
             if (Environment.GetEnvironmentVariable("SOULCREST_ROUTE_UI_PREVIEW") is not { Length: > 0 } output) return;
             Directory.CreateDirectory(output);
-            var raw = await _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString);
+            var raw = await _view.Html();
             await File.WriteAllTextAsync(Path.Combine(output, state + "-" + _language + ".html"),
                 "<!doctype html><html lang=\"" + _language + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><link rel=\"stylesheet\" href=\"/css/app.css\"><link rel=\"stylesheet\" href=\"/css/map-legend.css\"><link rel=\"stylesheet\" href=\"/css/monster-search.css\"><style>html,body{height:100%;margin:0}.mapview{height:100vh}#map{background:linear-gradient(135deg,#1b302c,#253c32)}</style></head><body>" + raw + "</body></html>");
         }
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await Provider.DisposeAsync();
             foreach (var (path, bytes) in _backups)
             {
@@ -500,30 +467,9 @@ public sealed class RouteTileRenderTests
 
     private static async Task<string> Render(ServiceProvider provider, string? query = null)
     {
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            if (query is null) return (await renderer.RenderComponentAsync<MapView>()).ToHtmlString();
-            MapView? view = null;
-            var root = await renderer.RenderComponentAsync<RouteQueryHost>(ParameterView.FromDictionary(
-                new Dictionary<string, object?> { [nameof(RouteQueryHost.Capture)] = (Action<MapView>)(value => view = value) }));
-            Assert.NotNull(view);
-            typeof(MapView).GetField("_routeQuery", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(view, query);
-            await view!.SetParametersAsync(ParameterView.Empty);
-            return root.ToHtmlString();
-        });
-        return System.Net.WebUtility.HtmlDecode(html);
-    }
-
-    private sealed class RouteQueryHost : ComponentBase
-    {
-        [Parameter] public Action<MapView> Capture { get; set; } = default!;
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<MapView>(0);
-            builder.AddComponentReferenceCapture(1, value => Capture((MapView)value));
-            builder.CloseComponent();
-        }
+        await using var renderer = new ViewRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        var view = await renderer.RenderAsync<MapView>();
+        return query is null ? await view.Html() : await view.Input(".route-search", query);
     }
 
     private sealed class NoJs : IJSRuntime

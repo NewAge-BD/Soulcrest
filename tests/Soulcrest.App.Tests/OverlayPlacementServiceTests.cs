@@ -37,10 +37,7 @@ public sealed class OverlayPlacementServiceTests : IDisposable
         var settings = Fresh();
         settings.Update(current =>
         {
-            current.LootOverlayEnabled = true;
-            current.AbyssRankOverlayEnabled = true;
-            current.LootOverlayX = 812;
-            current.AbyssRankOverlayY = 427;
+            current.BossOverlayX = 812;
         });
         var before = File.ReadAllBytes(AppPaths.SettingsFile);
         using var placement = new OverlayPlacementService(settings, () => [Left], () => null);
@@ -65,10 +62,6 @@ public sealed class OverlayPlacementServiceTests : IDisposable
         Assert.DoesNotContain(placement.PlaceableOverlays, overlay => overlay.Id is "farm-loot" or "abyss-rank");
         placement.Stop();
         Assert.Equal(before, File.ReadAllBytes(AppPaths.SettingsFile));
-        Assert.True(settings.Current.LootOverlayEnabled);
-        Assert.True(settings.Current.AbyssRankOverlayEnabled);
-        Assert.Equal(812, settings.Current.LootOverlayX);
-        Assert.Equal(427, settings.Current.AbyssRankOverlayY);
     }
 
     [Fact]

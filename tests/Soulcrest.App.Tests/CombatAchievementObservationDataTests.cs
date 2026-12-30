@@ -3,11 +3,10 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -190,9 +189,8 @@ public sealed class CombatAchievementObservationDataTests
     private sealed class RendererFixture : IAsyncDisposable
     {
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
-        private Host? _host;
+        private readonly ViewRenderer _renderer;
+        private RenderedView? _view;
         public RendererFixture()
         {
             var services = new ServiceCollection(); services.AddLogging(); _provider = services.BuildServiceProvider();
@@ -200,27 +198,15 @@ public sealed class CombatAchievementObservationDataTests
         }
         public async Task<string> Render(CharacterCombatSnapshot snapshot, bool enabled)
         {
-            _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<Host>(ParameterView.FromDictionary(
-                new Dictionary<string, object?> { [nameof(Host.Snapshot)] = snapshot, [nameof(Host.Enabled)] = enabled,
-                    [nameof(Host.Capture)] = (Action<Host>)(host => _host = host) })));
-            return await _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString);
+            _view = await _renderer.RenderAsync<CombatAchievementObservationData>((nameof(CombatAchievementObservationData.Snapshot), snapshot),
+                (nameof(CombatAchievementObservationData.Enabled), enabled));
+            return await _view.Markup();
         }
-        public Task<string> Update(CharacterCombatSnapshot snapshot, bool enabled = true) => _renderer.Dispatcher.InvokeAsync(() =>
-        { _host!.Update(snapshot, enabled); return _root.ToHtmlString(); });
-        public async ValueTask DisposeAsync() { await _renderer.DisposeAsync(); await _provider.DisposeAsync(); }
-    }
-
-    private sealed class Host : ComponentBase
-    {
-        [Parameter] public CharacterCombatSnapshot Snapshot { get; set; } = CharacterCombatSnapshot.Empty;
-        [Parameter] public bool Enabled { get; set; }
-        [Parameter] public Action<Host>? Capture { get; set; }
-        protected override void OnInitialized() => Capture?.Invoke(this);
-        internal void Update(CharacterCombatSnapshot snapshot, bool enabled) { Snapshot = snapshot; Enabled = enabled; StateHasChanged(); }
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        public async Task<string> Update(CharacterCombatSnapshot snapshot, bool enabled = true)
         {
-            builder.OpenComponent<CombatAchievementObservationData>(0); builder.AddAttribute(1, nameof(CombatAchievementObservationData.Snapshot), Snapshot);
-            builder.AddAttribute(2, nameof(CombatAchievementObservationData.Enabled), Enabled); builder.CloseComponent();
+            await _view!.Set((nameof(CombatAchievementObservationData.Snapshot), snapshot), (nameof(CombatAchievementObservationData.Enabled), enabled));
+            return await _view.Markup();
         }
+        public async ValueTask DisposeAsync() { await _renderer.CloseAsync(); await _provider.DisposeAsync(); }
     }
 }

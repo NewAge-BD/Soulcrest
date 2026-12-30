@@ -26,7 +26,7 @@ public sealed partial class ProgressService
     private PetProgressContext? _petContext;
     private long _networkSequence = -1;
     private long _invalidatedGeneration = -1;
-    private readonly List<LoggedSoul> _recent = [];
+    internal readonly List<LoggedSoul> _recent = [];
 
     public ProgressService() : this(AppPaths.ProgressFile) { }
 

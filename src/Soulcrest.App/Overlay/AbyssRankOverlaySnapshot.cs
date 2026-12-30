@@ -47,14 +47,3 @@ public interface IAbyssRankOverlaySource
     AbyssRankOverlaySnapshot Snapshot { get; }
     event Action? Changed;
 }
-
-public sealed record AbyssRankOverlayOptions(bool Enabled = false, int X = 48, int Y = 220, double Scale = 1,
-    string Theme = "aion2-stylized", bool VisibleInRecordings = false)
-{
-    public bool ReducedMotion { get; init; }
-    public string Language { get; init; } = "en";
-    public bool KillFeedEnabled { get; init; } = true;
-    public bool ShowKills { get; init; } = true;
-    public bool ShowDeaths { get; init; }
-    public bool ShowAssists { get; init; } = true;
-}

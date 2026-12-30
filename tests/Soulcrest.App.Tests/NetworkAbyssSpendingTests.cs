@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -293,21 +292,13 @@ public sealed class NetworkAbyssSpendingTests
 
     [Theory]
     [InlineData("no-modification")]
-    [InlineData("login-list-only")]
     [InlineData("character")]
     [InlineData("server")]
     [InlineData("gap")]
     public void FirstRewardAfterANewOwnIsOnlyABaselineUntilTheNextOwnModification(string boundary)
     {
         using var f = new Fixture();
-        if (boundary == "login-list-only")
-        {
-            f.Send(Packet(0x3620, w => { w.U16(0); w.V(Identity.EntityKey); w.Z(4); w.I64(Identity.CharacterId); }), -3);
-            f.Send(Packet(0x5611, w => { w.U16(528); w.V(1); w.Item(new Change(100)); w.Z(6); }), -2);
-            f.Send(Packet(0x3621, w => w.Z(46)), -1); f.Own(0);
-            Assert.Equal(100, f.Network.AbyssSnapshot.AbyssPointBalance);
-        }
-        else if (boundary == "no-modification") f.Own(0);
+        if (boundary == "no-modification") f.Own(0);
         else
         {
             f.QualifiedBaseline(100);
@@ -435,12 +426,12 @@ public sealed class NetworkAbyssSpendingTests
         internal NetworkLootService Network { get; }
         internal List<NetworkAbyssPointGain> Gains { get; } = [];
         private Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)> Streams =>
-            (Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)>)Field("_streams").GetValue(Network)!;
+            Network.Capture._streams;
         internal Fixture(bool seedTransport = true)
         {
             Directory.CreateDirectory(_root); Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
-            Field("_generation").SetValue(Network, 7L);
+            Network.Running = true;
+            Network.Capture._generation = 7L;
             if (seedTransport) ReplaceTransport();
             Network.AbyssPointsGained += Gains.Add;
         }
@@ -451,8 +442,7 @@ public sealed class NetworkAbyssSpendingTests
         internal void QualifiedBaseline(long amount) { Baseline(amount); Send(Changes(new Change(amount)), 2); }
         internal void RemoveTransport() => Streams.Remove(Connection);
         internal void ReplaceTransport() => Streams[Connection] = (new TcpReassembler(), new GameMessageStream(requireVerifiedSync: true));
-        internal void AdvanceCaptureGeneration() => Field("_generation").SetValue(Network, (long)Field("_generation").GetValue(Network)! + 1);
-        private static FieldInfo Field(string name) => typeof(NetworkLootService).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+        internal void AdvanceCaptureGeneration() => Network.Capture._generation = Network.Capture._generation + 1;
         public void Dispose() { Network.Dispose(); Directory.Delete(_root, recursive: true); }
     }
 

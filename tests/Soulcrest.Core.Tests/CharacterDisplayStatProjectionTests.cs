@@ -50,7 +50,7 @@ public sealed class CharacterDisplayStatProjectionTests
         Assert.Equal(CharacterDisplayStatQualification.TableInferred, intelligence.Qualification);
         values.Remove(1);
         Assert.Null(Row(CharacterDisplayStatProjection.Project(input), "Might").Value);
-        Assert.Null(CombatEffectCatalog.Default.NormalizeNative(1, 83));
+        Assert.Null(CombatEffectCatalog.Default.GetNativeNormalized(1, 83));
     }
 
     [Theory]
@@ -69,7 +69,7 @@ public sealed class CharacterDisplayStatProjectionTests
         Assert.Contains("historical-estat-numeric-enum-crosscheck-2026-11-09", row.Evidence);
         Assert.Contains("current-god-semantic-localization-crosscheck-2026-11-09", row.Evidence);
         Assert.Contains("reference-contract-build-scope-only", row.Evidence);
-        Assert.Null(CombatEffectCatalog.Default.NormalizeNative(nativeId, raw));
+        Assert.Null(CombatEffectCatalog.Default.GetNativeNormalized(nativeId, raw));
     }
 
     [Fact]
@@ -366,7 +366,7 @@ public sealed class CharacterDisplayStatProjectionTests
         Assert.All(result.Rows, row => Assert.Null(row.Value));
         Assert.DoesNotContain(CharacterDisplayStatProjection.Rules.SelectMany(rule => rule.FlatInputs), term => term.NativeId is 564 or 559);
         Assert.Empty(CombatEffectCatalog.Default.NativeForwardRules);
-        Assert.Null(CombatEffectCatalog.Default.NormalizeNative(193, 19059));
+        Assert.Null(CombatEffectCatalog.Default.GetNativeNormalized(193, 19059));
     }
 
     [Fact]
@@ -421,7 +421,7 @@ public sealed class CharacterDisplayStatProjectionTests
             NativeStats = staleInput.NativeStats! with { IsFresh = false }
         }), id);
         Assert.Null(stale.Value); Assert.Equal(CombatKnowledgeStatus.Stale, stale.Status);
-        Assert.Null(CombatEffectCatalog.Default.NormalizeNative(nativeId, titleRaw));
+        Assert.Null(CombatEffectCatalog.Default.GetNativeNormalized(nativeId, titleRaw));
     }
 
     [Theory]

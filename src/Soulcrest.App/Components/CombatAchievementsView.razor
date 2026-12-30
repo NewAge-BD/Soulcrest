@@ -1,7 +1,7 @@
 @using Soulcrest.App.Services
 @using Soulcrest.Core.Combat
-@using static Soulcrest.App.Components.CombatAchievementsPresentation
-@using static Soulcrest.App.Components.CombatSourceCategoryPresentation
+@using static Soulcrest.App.Combat.CombatAchievementsPresentation
+@using static Soulcrest.App.Combat.CombatSourceCategoryPresentation
 
 @{ var state = BoundAchievementState; var progress = AchievementState is null ? ProjectProgress() : state.Source == AchievementViewSource.Unknown ? AchievementViewState.Empty.Progress : state.Progress;
     var scopeIds = CollectionScopeIds; var observedIds = AchievementState is null ? null : state.Source == AchievementViewSource.Unknown ? EmptyObservedIds : state.ObservedFamilyIds;

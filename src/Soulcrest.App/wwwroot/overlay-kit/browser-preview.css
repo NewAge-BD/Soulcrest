@@ -15,5 +15,4 @@
 .overlay-editor .browser-overlay-dialog .oe-stage,.overlay-editor.browser-overlay-dialog .oe-stage{ box-shadow: none; outline: none; }
 .overlay-editor .browser-overlay-dialog .oe-widget,.overlay-editor.browser-overlay-dialog .oe-widget{ border: 0; outline: 0; cursor: default; box-shadow: none; }
 .overlay-editor .browser-overlay-dialog .oe-widget-content,.overlay-editor.browser-overlay-dialog .oe-widget-content{ pointer-events: auto; }
-.overlay-editor .browser-overlay-footer{ padding: 14px 24px; color: #a8b7c3; font-size: 12px; line-height: 1.6; }
 .overlay-editor .browser-overlay-empty{ position: absolute; inset: 40% 24px auto; text-align: center; padding: 20px; color: #fff; background: #12191fd9; }

@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,7 +30,7 @@ public sealed class OverlayInteractionPanelTests : IDisposable
         JsonFile.Save(AppPaths.SettingsFile, new AppSettings
         {
             OverlayEnabled = false, BossRushEnabled = false, BossAlertsEnabled = false,
-            LevelingOverlayEnabled = false, BossOverlayLocked = false, LevelingOverlayLocked = false,
+            LevelingOverlayEnabled = false,
             CheckUpdatesOnStart = false, LootTrackingEnabled = false
         });
     }
@@ -47,14 +46,14 @@ public sealed class OverlayInteractionPanelTests : IDisposable
     }
 
     [Theory]
-    [InlineData("_overlay")]
-    [InlineData("_bossOverlay")]
-    [InlineData("_levelingOverlay")]
-    [InlineData("_alertsOverlay")]
+    [InlineData("loot")]
+    [InlineData("boss")]
+    [InlineData("leveling")]
+    [InlineData("alerts")]
     public Task AltInteractionChangesNativeHitTestingWithoutShowingPanelsOrSavingSettings(string field) => RunOnSta(() =>
     {
         using var main = new MainForm(); // No Show: capture and WebView startup remain inactive.
-        var panel = (Form)GetField(main, field)!;
+        var panel = main.Overlays.Get<Form>(field);
         var settings = main.Services.GetRequiredService<SettingsService>();
         var before = File.ReadAllBytes(AppPaths.SettingsFile);
         var changes = 0;
@@ -71,57 +70,8 @@ public sealed class OverlayInteractionPanelTests : IDisposable
 
         Assert.False(panel.Visible);
         Assert.False(main.Visible);
-        Assert.False(settings.Current.BossOverlayLocked);
-        Assert.False(settings.Current.LevelingOverlayLocked);
         Assert.Equal(0, changes);
         Assert.Equal(before, File.ReadAllBytes(AppPaths.SettingsFile));
-    });
-
-    [Theory]
-    [InlineData("_overlay", "_dragStart")]
-    [InlineData("_bossOverlay", "_drag")]
-    [InlineData("_levelingOverlay", "_drag")]
-    [InlineData("_alertsOverlay", "_drag")]
-    public Task ReleasingAltEndsCapturedGesturesAndSavesOnlyTheFinishedDrag(string field, string dragField) => RunOnSta(() =>
-    {
-        using var main = new MainForm();
-        var panel = (Form)GetField(main, field)!;
-        var settings = main.Services.GetRequiredService<SettingsService>();
-        var changes = 0;
-        settings.Changed += () => changes++;
-        _ = panel.Handle;
-        SetInteraction(panel, true);
-        panel.Location = new Point(321, 234);
-        SetField(panel, dragField, new Point(10, 10));
-        if (panel is PetOverlayForm)
-        {
-            var resizing = panel.GetType().GetField("_resizing", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            resizing.SetValue(panel, Enum.ToObject(resizing.FieldType, 3));
-        }
-        if (panel is LevelingOverlayForm)
-        {
-            SetField(panel, "_pressed", LevelingOverlayAction.Next);
-            SetField(panel, "_pressedRouteId", "old-route");
-            SetField(panel, "_pressedCharacterId", "old-character");
-            SetField(panel, "_pressedProgress", new RouteProgress(4, 10));
-        }
-        panel.Capture = true;
-
-        SetInteraction(panel, false);
-        Assert.Null(GetField(panel, dragField));
-        Assert.False(panel.Capture);
-        AssertNativeStyle(panel, clickThrough: true);
-        if (panel is PetOverlayForm) Assert.Equal(0, Convert.ToInt32(GetField(panel, "_resizing")));
-        if (panel is LevelingOverlayForm)
-        {
-            Assert.Equal(LevelingOverlayAction.None, GetField(panel, "_pressed"));
-            Assert.Null(GetField(panel, "_pressedRouteId"));
-            Assert.Null(GetField(panel, "_pressedCharacterId"));
-            Assert.Null(GetField(panel, "_pressedProgress"));
-        }
-        Assert.Equal(1, changes);
-        SetInteraction(panel, false);
-        Assert.Equal(1, changes);
     });
 
     private static void AssertNativeStyle(Form panel, bool clickThrough)
@@ -132,22 +82,22 @@ public sealed class OverlayInteractionPanelTests : IDisposable
     }
 
     [Theory]
-    [InlineData("_overlay")]
-    [InlineData("_bossOverlay")]
-    [InlineData("_levelingOverlay")]
-    [InlineData("_alertsOverlay")]
+    [InlineData("loot")]
+    [InlineData("boss")]
+    [InlineData("leveling")]
+    [InlineData("alerts")]
     public Task AltInteractionSurvivesWinFormsStyleRefreshAndHandleRecreation(string field) => RunOnSta(() =>
     {
         using var main = new MainForm();
-        var panel = (Form)GetField(main, field)!;
+        var panel = main.Overlays.Get<Form>(field);
         _ = panel.Handle;
         SetInteraction(panel, true);
-        typeof(Control).GetMethod("UpdateStyles", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(panel, null);
+        panel.UpdateStyles();
         AssertNativeStyle(panel, clickThrough: false);
-        typeof(Control).GetMethod("RecreateHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(panel, null);
+        panel.RecreateHandle();
         AssertNativeStyle(panel, clickThrough: false);
         SetInteraction(panel, false);
-        typeof(Control).GetMethod("UpdateStyles", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(panel, null);
+        panel.UpdateStyles();
         AssertNativeStyle(panel, clickThrough: true);
     });
 
@@ -164,14 +114,14 @@ public sealed class OverlayInteractionPanelTests : IDisposable
     }
 
     [RequiresTheory(TestRequirement.InteractiveDesktop)]
-    [InlineData("_overlay")]
-    [InlineData("_bossOverlay")]
-    [InlineData("_levelingOverlay")]
-    [InlineData("_alertsOverlay")]
+    [InlineData("loot")]
+    [InlineData("boss")]
+    [InlineData("leveling")]
+    [InlineData("alerts")]
     public Task WindowsRoutesPointerToThePanelOnlyWhileInteractionIsEnabled(string field) => RunOnSta(() =>
     {
         using var main = new MainForm();
-        var panel = (Form)GetField(main, field)!;
+        var panel = main.Overlays.Get<Form>(field);
         var area = (Screen.AllScreens.FirstOrDefault(screen => !screen.Primary) ?? Screen.PrimaryScreen!).WorkingArea;
         using var behind = new PassiveTestBackground
         {
@@ -187,14 +137,14 @@ public sealed class OverlayInteractionPanelTests : IDisposable
             settings.Current.OverlayX = behind.Left;
             settings.Current.OverlayY = behind.Top;
             var progress = main.Services.GetRequiredService<ProgressService>();
-            ((List<LoggedSoul>)GetField(progress, "_recent")!).Insert(0,
+            progress._recent.Insert(0,
                 new(DateTimeOffset.Now, "synthetic-pointer-pet", 1, "network", "synthetic notification"));
-            typeof(PetOverlayForm).GetMethod("RefreshLayout", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(pet, null);
+            pet.RefreshLayout();
         }
         if (panel is AlertsOverlayForm strip)
         {
             // Choose a known icon explicitly and probe its filled brow above the transparent mouth.
-            ((SettingsService)GetField(main, "_settings")!).Current.TimerOverlayTimerIds = ["event:catalog:shugo"];
+            main._settings.Current.TimerOverlayTimerIds = ["event:catalog:shugo"];
             // A per-pixel strip has no hit surface until its real selected timers are presented.
             _ = strip.Handle;
             strip.RefreshPanel();
@@ -206,16 +156,16 @@ public sealed class OverlayInteractionPanelTests : IDisposable
         // A background-free strip receives unlocked input only on its visible icon/text pixels.
         var localPoint = panel is AlertsOverlayForm ? new Point(22, 15) : new Point(70, 30);
         var point = panel.PointToScreen(localPoint);
-        Assert.Equal(behind.Handle, WindowFromPoint(point));
+        Assert.Equal(behind.Handle, WindowHit.At(point));
         SetInteraction(panel, true);
-        var hit = WindowFromPoint(point);
+        var hit = WindowHit.At(point);
         Assert.True(panel.Handle == hit, $"{field}: expected {panel.Handle}, actual {hit}, behind {behind.Handle}; bounds {panel.Bounds}, client {panel.ClientSize}, dpi {panel.DeviceDpi}, point {point}, origin {panel.PointToScreen(Point.Empty)}, style {NativeMethods.GetWindowLongPtr(panel.Handle, NativeMethods.GWL_EXSTYLE)}");
         Assert.Equal((nint)NativeMethods.MA_NOACTIVATE,
             SendMessage(panel.Handle, NativeMethods.WM_MOUSEACTIVATE, behind.Handle, 0));
-        typeof(Control).GetMethod("UpdateStyles", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(panel, null);
-        Assert.Equal(panel.Handle, WindowFromPoint(point));
+        panel.UpdateStyles();
+        Assert.Equal(panel.Handle, WindowHit.At(point));
         SetInteraction(panel, false);
-        Assert.Equal(behind.Handle, WindowFromPoint(point));
+        Assert.Equal(behind.Handle, WindowHit.At(point));
     });
 
     [Theory]
@@ -242,10 +192,10 @@ public sealed class OverlayInteractionPanelTests : IDisposable
     public Task RawInputRegistrationFollowsTheRecreatedHostWindow() => RunOnSta(() =>
     {
         using var main = new MainForm();
-        SetField(main, "_overlaysStarted", true);
+        main._overlaysStarted = true;
         var original = main.Handle;
         Assert.Equal(original, RegisteredKeyboardTarget());
-        typeof(Control).GetMethod("RecreateHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(main, null);
+        main.RecreateHandle();
         Assert.NotEqual(original, main.Handle);
         Assert.Equal(main.Handle, RegisteredKeyboardTarget());
     });
@@ -273,9 +223,6 @@ public sealed class OverlayInteractionPanelTests : IDisposable
     [DllImport("user32.dll")]
     private static extern uint GetRegisteredRawInputDevices(nint devices, ref uint count, uint size);
 
-    [DllImport("user32.dll")]
-    private static extern nint WindowFromPoint(Point point);
-
     [Theory]
     [InlineData("aion2")]
     [InlineData("soulcrest-legacy")]
@@ -289,8 +236,7 @@ public sealed class OverlayInteractionPanelTests : IDisposable
                     new RouteStop("altgard", 200, 300, "Second", "NPCs", null)],
                 Category: LevelingRouteStyle.Category)
         });
-        var keyboard = (OverlayKeyboardInput)typeof(OverlayInteraction)
-            .GetField("Keyboard", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        var keyboard = OverlayInteraction.Keyboard;
         try
         {
             using var main = new MainForm();
@@ -298,12 +244,12 @@ public sealed class OverlayInteractionPanelTests : IDisposable
             var settings = main.Services.GetRequiredService<SettingsService>();
             settings.Current.LevelingOverlayEnabled = true;
             targets.StartRoute("input-test");
-            var panel = (LevelingOverlayForm)GetField(main, "_levelingOverlay")!;
+            var panel = main.Overlays.Get<LevelingOverlayForm>("leveling");
             _ = panel.Handle;
-            typeof(LevelingOverlayForm).GetMethod("RefreshPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(panel, null);
+            panel.RefreshPanel();
             keyboard.ProcessKeyboard(1, OverlayKeyboardInput.AltKey, 0x38, 0);
             main.SetOverlayInteractionEnabled(OverlayInteraction.IsAltHeld);
-            var snapshot = (LevelingOverlaySnapshot)GetField(panel, "_snapshot")!;
+            var snapshot = panel._snapshot!;
             var button = LevelingOverlayForm.ButtonBounds(LevelingOverlayAction.Next, snapshot.Window.Count, OverlayThemeDefinition.Resolve(theme));
             var click = new Point((int)button.X + 10, (int)button.Y + 10);
             SendMessage(panel.Handle, 0x0201, 1, MousePoint(click));
@@ -330,12 +276,6 @@ public sealed class OverlayInteractionPanelTests : IDisposable
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern nint SendMessage(nint hwnd, int message, nint wParam, nint lParam);
-
-    private static object? GetField(object value, string name) => value.GetType()
-        .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(value);
-
-    private static void SetField(object value, string name, object fieldValue) => value.GetType()
-        .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(value, fieldValue);
 
     /// <summary>Own hit-test surface that never activates or takes keyboard focus.</summary>
     private sealed class PassiveTestBackground : Form

@@ -26,14 +26,19 @@ public sealed class ItemNamePresentationTests
         Assert.Equal(css, $"#{style.Color.Value.R:X2}{style.Color.Value.G:X2}{style.Color.Value.B:X2}");
         Assert.Equal(style, ItemNamePresentation.ForGrade(grade.ToString()));
         Assert.Equal(style, ItemNamePresentation.ForGrade("EItemGrade::" + grade));
-        Assert.Equal(style.Color, LootRarityVisuals.NameColor(grade));
-        Assert.Equal(css, LootRarityVisuals.NameCssColor(grade));
+    }
+
+    [Fact]
+    public void EveryPantheonDecorationHasTheColourOfItsGrade()
+    {
+        foreach (var item in Soulcrest.Core.Pantheon.PantheonCatalog.Default.Items)
+            Assert.Equal(ItemNamePresentation.ForGrade((LootItemRarity)item.Grade), ItemNamePresentation.ForItem(item.ItemId!.Value));
     }
 
     [Fact]
     public void ExactItemLookupAndReadOnlyMapUseTheSameStylesWithoutChangingLighting()
     {
-        Assert.Equal(10521, ItemNamePresentation.ItemCount);
+        Assert.Equal(10571, ItemNamePresentation.ItemCount);
         Assert.Equal(7, ItemNamePresentation.GradeCount);
         Assert.Equal(ItemNamePresentation.ForGrade("Unique"), ItemNamePresentation.ForItem(110120003));
         Assert.Equal("#FFD02B", ItemNamePresentation.CssColorsByItemId[110120003]);
@@ -57,7 +62,7 @@ public sealed class ItemNamePresentationTests
         Assert.Null(ItemNamePresentation.ForItem(0).Color);
         Assert.Null(ItemNamePresentation.ForItem(-1).Color);
         Assert.Equal(ItemNameStyle.Neutral, ItemNamePresentation.ForGrade((LootItemRarity)999));
-        Assert.Null(LootRarityVisuals.NameColor(LootItemRarity.Unknown));
+        Assert.Null(ItemNamePresentation.ForGrade(LootItemRarity.Unknown).Color);
     }
 
     [Theory]

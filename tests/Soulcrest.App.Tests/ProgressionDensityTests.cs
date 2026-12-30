@@ -1,9 +1,5 @@
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -32,13 +28,16 @@ public sealed class ProgressionDensityTests
         await fixture.ChangeDensity(enabled);
         foreach (var goal in new[] { "5", "30", "105", "closest" })
         {
-            await fixture.Invoke("SetProgressionGoal", new ChangeEventArgs { Value = goal });
+            await fixture.View.Change(".tile-field select", goal);
             Assert.Equal(enabled, fixture.Settings.Current.ProgressionPetsHighestDensity);
-            Assert.Equal(enabled, fixture.Js.Calls.Last(c => c.Name == "soulcrestMap.setProgression").Arguments[7]);
+            var sent = fixture.Js.Calls.Last(c => c.Name == "soulcrestMap.setProgression").Arguments;
+            Assert.Equal(enabled, sent[7]);
+            Assert.Equal(goal == "closest", sent[4]);
+            if (goal != "closest") Assert.Equal(int.Parse(goal), sent[1]);
         }
-        await fixture.Invoke("SetProgressionKind", "pets", false);
+        await fixture.View.Change(".progression-kinds input", false, "Pets");
         Assert.DoesNotContain("id=\"progression-highest-density\"", await fixture.Html());
-        await fixture.Invoke("SetProgressionKind", "pets", true);
+        await fixture.View.Change(".progression-kinds input", true, "Pets");
         Assert.Contains("id=\"progression-highest-density\"", await fixture.Html());
         Assert.Equal(enabled, new SettingsService().Current.ProgressionPetsHighestDensity);
     }
@@ -74,10 +73,9 @@ public sealed class ProgressionDensityTests
         var counts = JsonSerializer.Deserialize<Dictionary<string, int>>((string)initial.Arguments[8]!)!;
         Assert.Equal(55, counts["a"]); // one symbol, 55 monsters, 999 unrelated-map monsters
         Assert.Equal(0, counts["unknown"]);
-        await fixture.Invoke("SwitchMap", "verteron", null);
+        await fixture.View.ChooseMap("verteron");
         var destination = fixture.Js.Calls.Last(c => c.Name == "soulcrestMap.setProgression");
         Assert.Equal(3, JsonSerializer.Deserialize<Dictionary<string, int>>((string)destination.Arguments[8]!)!["a"]);
-        fixture.MarkReady();
         fixture.Progress.SetSouls("a", 105);
         await fixture.Html(); // drain the component dispatcher after the progress event
         var progressed = fixture.Js.Calls.Last(c => c.Name == "soulcrestMap.setProgression");
@@ -115,9 +113,8 @@ public sealed class ProgressionDensityTests
         private readonly string? _previousMapData = Environment.GetEnvironmentVariable("SOULCREST_MAPDATA");
         private readonly string _previousLanguage = UiText.Language;
         private readonly Dictionary<string, byte[]?> _backups = [];
-        private readonly HtmlRenderer _renderer;
-        private Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent _root;
-        private MapView? _view;
+        private readonly ViewRenderer _renderer;
+        public RenderedView View { get; private set; } = null!;
         public ServiceProvider Provider { get; }
         public SettingsService Settings => Provider.GetRequiredService<SettingsService>();
         public MapTargetsService Targets => Provider.GetRequiredService<MapTargetsService>();
@@ -158,65 +155,27 @@ public sealed class ProgressionDensityTests
             Provider = services.BuildServiceProvider();
             Settings.Update(s => { s.LootTrackingEnabled = false; s.UiLanguage = s.NameLanguage = language; s.LastMap = "altgard"; s.FollowPlayer = false;
                 s.ProgressionEnabled = true; s.ProgressionKinds = ["pets"]; s.ShowRoutesInGame = true; });
-            _renderer = new HtmlRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>());
+            _renderer = new ViewRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>(), afterRender: true);
         }
 
-        public async Task Render() => _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<CaptureMapView>(ParameterView.FromDictionary(
-            new Dictionary<string, object?> { [nameof(CaptureMapView.Capture)] = (Action<MapView>)(view => _view = view) })));
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => System.Net.WebUtility.HtmlDecode(_root.ToHtmlString()));
-        public Task Invoke(string name, params object?[] arguments) => _renderer.Dispatcher.InvokeAsync(async () =>
+        public async Task Render() => View = await _renderer.RenderAsync<MapView>();
+        public Task<string> Html() => View.Html();
+        public Task ChangeDensity(bool enabled) => View.Change("#progression-highest-density", enabled);
+        public async Task Callback(string map, string pet, double x, double y, string name)
         {
-            await (Task)typeof(MapView).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_view, arguments)!;
-            await _view!.SetParametersAsync(ParameterView.Empty);
-        });
-        public void MarkReady() => typeof(MapView).GetField("_ready", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(_view, true);
-        public Task Callback(string map, string pet, double x, double y, string name) => _renderer.Dispatcher.InvokeAsync(() => _view!.OnProgressionTarget(map, pet, x, y, name));
-
-        // Invoke the checkbox's actual rendered event, including its captured component instance.
-#pragma warning disable BL0006
-        public Task ChangeDensity(bool enabled) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(MapView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_view, [tree]);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).First(i => frames.Array[i].FrameType == Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == "id" && Equals(frames.Array[i].AttributeValue, "progression-highest-density"));
-            var element = index;
-            while (frames.Array[element].FrameType != Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrameType.Element) element--;
-            var callback = Enumerable.Range(element + 1, frames.Array[element].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .First(frame => frame.FrameType == Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrameType.Attribute && frame.AttributeName == "onchange").AttributeValue;
-            var change = new ChangeEventArgs { Value = enabled };
-            switch (callback)
-            {
-                case EventCallback<ChangeEventArgs> typed: await typed.InvokeAsync(change); break;
-                case EventCallback untyped: await untyped.InvokeAsync(change); break;
-                case MulticastDelegate handler: if (handler.DynamicInvoke(change) is Task task) await task; break;
-                default: throw new InvalidOperationException("Unexpected density checkbox callback.");
-            }
-            await _view!.SetParametersAsync(ParameterView.Empty);
-        });
-#pragma warning restore BL0006
+            var shown = await View.Component<MapView>();
+            await View.Run(() => shown.OnProgressionTarget(map, pet, x, y, name));
+        }
 
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await Provider.DisposeAsync();
             foreach (var (path, bytes) in _backups)
                 if (bytes is null) { if (File.Exists(path)) File.Delete(path); } else { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllBytes(path, bytes); }
             Environment.SetEnvironmentVariable("SOULCREST_MAPDATA", _previousMapData);
             UiText.Language = _previousLanguage;
             Directory.Delete(_folder, true);
-        }
-    }
-
-    private sealed class CaptureMapView : ComponentBase
-    {
-        [Parameter] public Action<MapView> Capture { get; set; } = default!;
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<MapView>(0);
-            builder.AddComponentReferenceCapture(1, value => Capture((MapView)value));
-            builder.CloseComponent();
         }
     }
 

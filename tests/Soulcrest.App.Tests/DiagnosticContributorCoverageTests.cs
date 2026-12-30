@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Soulcrest.App.Capture;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Network;
 using Soulcrest.App.OverlayEditorKit;
 using Soulcrest.App.Services;
@@ -201,8 +201,8 @@ public sealed class DiagnosticContributorCoverageTests
         using var capture = new GameCaptureService();
         using var network = new NetworkLootService(progress);
         using var map = new MapTrackingService(settings, progress, capture);
-        typeof(MapTrackingService).GetProperty(nameof(MapTrackingService.Status))!.SetValue(map, privateText);
-        typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Status))!.SetValue(network, privateText);
+        map.Status = privateText;
+        network.Status = privateText;
         var before = File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null;
         var contributors = DiagnosticContributors.Create(new ExistingOnlyProvider(settings, progress, capture, network, map));
         var results = DiagnosticFeatureCatalog.All.Select(feature => contributors.Single(contributor =>
@@ -246,12 +246,12 @@ public sealed class DiagnosticContributorCoverageTests
         var settings = new SettingsService();
         settings.Current.LootTrackingEnabled = enabled;
         using var network = new NetworkLootService(new ProgressService());
-        typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(network, running);
-        typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.StatusIsError))!.SetValue(network, error);
-        typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Packets))!.SetValue(network, packets);
-        typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Messages))!.SetValue(network, messages);
+        network.Running = running;
+        network.StatusIsError = error;
+        network.Packets = packets;
+        network.Messages = messages;
         const string privateStatus = "Synthetic private identity C:/private/example 192.0.2.8";
-        typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Status))!.SetValue(network, privateStatus);
+        network.Status = privateStatus;
         var contributor = DiagnosticContributors.Create(new ExistingOnlyProvider(settings, network))
             .Single(item => item.FeatureIds.Contains("network"));
 

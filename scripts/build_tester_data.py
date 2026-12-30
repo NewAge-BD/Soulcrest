@@ -23,6 +23,10 @@ try:
     from hidden_cube_groups import apply_hidden_cube_groups  # private: own Hidden Cube spawn pools
 except ModuleNotFoundError:
     apply_hidden_cube_groups = None  # public checkout: the map package is built without Cube Groups
+try:
+    from client_map_updates import apply_boss_loot, apply_map_updates, soul_sources  # private: corrections from the current map layout
+except ModuleNotFoundError:
+    apply_boss_loot = apply_map_updates = soul_sources = None  # public checkout: the cached maps are used as published
 
 ROOT = Path(__file__).resolve().parents[1]
 GAMINGTOOLS = ROOT / 'imports/gamingtools'
@@ -42,7 +46,10 @@ def load_json(path):
 
 def data(kind, entity_id=None, locale='en'):
     name = kind + ('/' + str(entity_id) if entity_id else '') + '.d.json'
-    return decode(load_json(GAMINGTOOLS / 'cdn/data' / locale / name))
+    payload = decode(load_json(GAMINGTOOLS / 'cdn/data' / locale / name))
+    if apply_map_updates is not None and kind == 'interactive-map' and entity_id:
+        return apply_map_updates(entity_id, payload, locale)
+    return payload
 
 
 def slug(name):
@@ -226,6 +233,8 @@ def build_soul_sources(pet_summaries):
                 result[nid] = {**origins[0], 'npcId': nid, 'derivedFrom': [o['npcId'] for o in origins],
                                'sourceRefs': ['https://aion2.gaming.tools/npcs/'+nid] +
                                              [ref for o in origins for ref in o['sourceRefs']]}
+    if soul_sources is not None:
+        result.update(soul_sources())
     return result, conflicts
 
 
@@ -272,6 +281,8 @@ def boss_loot(npc_id, icons):
         pool[item['id']] = {'id': item['id'], 'en': item['name'], 'de': german.get(item['id']),
                             'icon': icons.get(item.get('iconPath')), 'rarity': item.get('rarity'),
                             'ownPool': own_pool}
+    if apply_boss_loot is not None:
+        apply_boss_loot(npc_id, pool)
     return list(pool.values())
 
 
@@ -414,7 +425,9 @@ def build_map(mid, definition, icons, pets, numeric_to_catalog, sources, monster
         append(label['type'], label['x'], label['y'], label.get('name'), de_points.get(label['id'], {}).get('name'))
     for group in en['groups']:
         entity = group.get('entity', {})
-        row = sources.get(entity.get('id')) if entity.get('mainCategoryId') == 'npcs' else None
+        # Outer Reshanta groups name the placed NPC separately; same-name NPCs can drop different Souls.
+        npc_id = str(group.get('npcId') or entity.get('id'))
+        row = (sources.get(npc_id) or sources.get(entity.get('id'))) if entity.get('mainCategoryId') == 'npcs' else None
         pet = numeric_to_catalog.get(str(row['petId'])) if row else None
         type_id = choose_type(group['types'])
         positions = group['positions']
@@ -424,7 +437,7 @@ def build_map(mid, definition, icons, pets, numeric_to_catalog, sources, monster
         for i in range(0, len(positions), 2):
             append(type_id, positions[i], positions[i+1], entity.get('name'),
                    de_entities.get(entity.get('id'), {}).get('name'), kind_icon, pet=pet,
-                   extra={'npcId': entity.get('id'), 'derivedFrom': row.get('derivedFrom')} if row else None,
+                   extra={'npcId': npc_id, 'derivedFrom': row.get('derivedFrom')} if row else None,
                    npc_id=monster_npc_id(group))
     name_kibelisks_by_village(payload)
     payload['bosses'] = build_bosses(en['points'], de_points, map_details,

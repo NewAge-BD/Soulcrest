@@ -21,7 +21,7 @@ public sealed class NetworkCharacterCombatSourceTests
             Directory.CreateDirectory(_root);
             Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])),
                 new ExplorationService(Path.Combine(_root, "exploration.json"), []));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
         }
         internal void Send(byte[] message, int second, string stream = "synthetic-own") =>
             Network.ProcessProgressMessage(stream, message, At.AddSeconds(second));
@@ -705,8 +705,7 @@ public sealed class NetworkCharacterCombatSourceTests
             case "own-gap": f.Network.ProcessProgressGap("synthetic-own", capturedAtUtc: At.AddSeconds(4)); break;
             case "global-gap": f.Network.ProcessProgressGap("*", capturedAtUtc: At.AddSeconds(4)); break;
             case "capture-generation":
-                typeof(NetworkLootService).GetField("_generation", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-                    .SetValue(f.Network, 1L);
+                f.Network.Capture._generation = 1L;
                 f.Send(Own(), 4); break;
             case "older-own": f.Send(Own(), 1); break;
             default: f.Network.ResetProgressContext(boundary, At.AddSeconds(4)); break;

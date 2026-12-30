@@ -1,7 +1,4 @@
-using System.Net;
-using System.Reflection;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -25,63 +22,56 @@ public sealed class AdvanceWarningPickerTests
             var services = new ServiceCollection();
             services.AddLogging();
             await using var provider = services.BuildServiceProvider();
-            await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-            CaptureAdvanceWarningPicker? picker = null;
+            await using var renderer = new ViewRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
             var selection = new AdvanceWarningPicker.Selection(true, [900, 300]);
             var changes = 0;
-            var root = await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<CaptureAdvanceWarningPicker>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            var view = await renderer.RenderAsync<AdvanceWarningPicker>((nameof(AdvanceWarningPicker.Values), selection.Values),
+                (nameof(AdvanceWarningPicker.Seconds), true),
+                (nameof(AdvanceWarningPicker.Changed), EventCallback.Factory.Create<AdvanceWarningPicker.Selection>(this, value => { selection = value; changes++; })));
+            async Task Click(string selector, string? text = null)
             {
-                [nameof(CaptureAdvanceWarningPicker.Captured)] = (Action<CaptureAdvanceWarningPicker>)(value => picker = value),
-                [nameof(AdvanceWarningPicker.Values)] = selection.Values,
-                [nameof(AdvanceWarningPicker.Seconds)] = true,
-                [nameof(AdvanceWarningPicker.Changed)] = EventCallback.Factory.Create<AdvanceWarningPicker.Selection>(this, value => { selection = value; changes++; })
-            })));
-            async Task Invoke(string method, params object[] args) => await renderer.Dispatcher.InvokeAsync(async () =>
+                await view.Click(selector, text);
+                await view.Set((nameof(AdvanceWarningPicker.Values), selection.Values), (nameof(AdvanceWarningPicker.Enabled), selection.Enabled));
+            }
+            async Task<string> Add(string value)
             {
-                var result = typeof(AdvanceWarningPicker).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(picker, args);
-                if (result is Task task) await task;
-                await picker!.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?>
-                { [nameof(AdvanceWarningPicker.Values)] = selection.Values, [nameof(AdvanceWarningPicker.Enabled)] = selection.Enabled }));
-            });
-            await Invoke("Toggle", 600);
+                await view.Input("input[type='number']", value);
+                await Click(".advance-warning-input button");
+                return await view.Html();
+            }
+            string Chip(int seconds) => UiText.F("{0} Sek. vorher", seconds) + " ×";
+
+            await Click("[data-warning-value='600']");
             Assert.Equal(new[] { 900, 600, 300 }, selection.Values);
-            await Invoke("Toggle", 300);
+            await Click("[data-warning-value='300']");
             Assert.Equal(new[] { 900, 600 }, selection.Values);
-            await Invoke("Pause");
+            await Click("button", UiText.T("Aus"));
             Assert.False(selection.Enabled);
             Assert.Equal(new[] { 900, 600 }, selection.Values);
-            await Invoke("Toggle", 600);
+            await Click("[data-warning-value='600']"); // The first click only resumes the kept selection.
             Assert.True(selection.Enabled);
             Assert.Equal(new[] { 900, 600 }, selection.Values);
-            typeof(AdvanceWarningPicker).GetField("_value", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(picker, "147");
-            await Invoke("Add");
+
+            await Click(".event-reminder-custom");
+            await Add("147");
             Assert.Equal(new[] { 900, 600, 147 }, selection.Values);
-            typeof(AdvanceWarningPicker).GetField("_value", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(picker, "91");
-            await Invoke("Add");
+            await Add("91");
             Assert.Equal(new[] { 900, 600, 147, 91 }, selection.Values);
-            typeof(AdvanceWarningPicker).GetField("_value", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(picker, "147");
-            await Invoke("Add");
+            await Add("147");
             Assert.Equal(4, selection.Values.Length);
-            typeof(AdvanceWarningPicker).GetField("_value", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(picker, "3601");
             var before = changes;
-            await Invoke("Add");
+            foreach (var invalid in new[] { "3601", "0", "abc" }) Assert.Contains("role=\"alert\"", await Add(invalid));
             Assert.Equal(before, changes);
-            await Invoke("Remove", 147);
+            await Click(".advance-warning-values button", Chip(147));
             Assert.Equal(new[] { 900, 600, 91 }, selection.Values);
-            await Invoke("Remove", 91);
+            await Click(".advance-warning-values button", Chip(91));
             Assert.Equal(new[] { 900, 600 }, selection.Values);
-            await renderer.Dispatcher.InvokeAsync(() => picker!.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(AdvanceWarningPicker.Disabled)] = true })));
-            before = changes;
-            await Invoke("Toggle", 120);
-            Assert.Equal(before, changes);
-            Assert.Contains("data-advance-warnings", WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(root.ToHtmlString)));
+
+            Assert.False(await view.IsDisabled("[data-warning-value='120']"));
+            await view.Set((nameof(AdvanceWarningPicker.Disabled), true));
+            Assert.True(await view.IsDisabled("[data-warning-value='120']"));
+            Assert.True(await view.IsDisabled(".advance-warning-input button"));
         }
         finally { UiText.Language = oldLanguage; }
     }
-}
-
-public sealed class CaptureAdvanceWarningPicker : AdvanceWarningPicker
-{
-    [Parameter] public Action<CaptureAdvanceWarningPicker>? Captured { get; set; }
-    protected override void OnInitialized() => Captured?.Invoke(this);
 }

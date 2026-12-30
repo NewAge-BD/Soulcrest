@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Reflection;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.OverlayEditorKit;
 using OverlayLayout = Soulcrest.App.Services.OverlayLayout;
@@ -148,10 +147,10 @@ public sealed class OverlayEditorPlacementTests
         using var raster = new Raster();
         using var form = new OverlayPlacementForm(fixture.Settings, service, native, presentation, raster);
         _ = form.Handle;
-        Method("RefreshState").Invoke(form, null);
+        form.RefreshState();
         Assert.Equal(1, presentation.Reads);
         Assert.Equal(2, raster.Reads);
-        var previews = (List<OverlayPlacementPreview>)Field("_previews").GetValue(form)!;
+        var previews = form._previews;
         Assert.Equal(OverlayRegistry.All.Count(item => item.CanPlace) + 2, previews.Count);
         Assert.All(previews.Where(item => item.Editor is not null), item => Assert.Equal(360, item.Image.Width));
         Assert.Equal(1.5, previews.Single(item => item.Id == OverlayPlacementService.EditorKey("default")).Layout.Scale);
@@ -169,9 +168,9 @@ public sealed class OverlayEditorPlacementTests
         using var raster = new Raster();
         using var form = new OverlayPlacementForm(fixture.Settings, service, native, new Examples(), raster);
         _ = form.Handle;
-        Method("RefreshState").Invoke(form, null);
-        Assert.IsType<CancellationTokenSource>(Field("_renderCancellation").GetValue(form));
-        var previews = (List<OverlayPlacementPreview>)Field("_previews").GetValue(form)!;
+        form.RefreshState();
+        Assert.IsType<CancellationTokenSource>(form._renderCancellation);
+        var previews = form._previews;
         Assert.NotEmpty(previews);
         if (closeFirst)
         {
@@ -182,7 +181,7 @@ public sealed class OverlayEditorPlacementTests
         else form.Dispose();
         form.Dispose();
         Assert.True(form.IsDisposed);
-        Assert.Null(Field("_renderCancellation").GetValue(form));
+        Assert.Null(form._renderCancellation);
         Assert.Empty(previews);
     });
 
@@ -197,16 +196,16 @@ public sealed class OverlayEditorPlacementTests
         using var form = new OverlayPlacementForm(fixture.Settings, service, native);
         var window = service.Items.Single(item => item.IsEditor).Editor!;
         var key = OverlayPlacementService.EditorKey(window.Id);
-        ((List<OverlayPlacementPreview>)Field("_previews").GetValue(form)!).Add(new(key, window.Name, new Bitmap(360, 260), new(-1500, 100, 1.2), window));
-        Field("_gestureId").SetValue(form, key);
-        Field("_gestureChanged").SetValue(form, true);
-        Field("_gestureLayout").SetValue(form, new OverlayLayout(-1600, 80, 1));
-        Field("_gestureEditorSettings").SetValue(form, window.Settings);
-        Field("_gestureMonitor").SetValue(form, Left);
+        form._previews.Add(new(key, window.Name, new Bitmap(360, 260), new(-1500, 100, 1.2), window));
+        form._gestureId = key;
+        form._gestureChanged = true;
+        form._gestureLayout = new OverlayLayout(-1600, 80, 1);
+        form._gestureEditorSettings = window.Settings;
+        form._gestureMonitor = Left;
         fixture.Editor.SavePlacementAsync(window.Id, "left", .8, .7, 1.7).GetAwaiter().GetResult();
         var before = File.ReadAllBytes(fixture.Path);
-        Method("FinishGesture").Invoke(form, null);
-        Assert.Null(Field("_gestureId").GetValue(form));
+        form.FinishGesture();
+        Assert.Null(form._gestureId);
         Assert.Equal(before, File.ReadAllBytes(fixture.Path));
         Assert.Equal(1.7, fixture.Editor.Settings.Scale);
         Assert.False(form.IsHandleCreated);
@@ -223,15 +222,13 @@ public sealed class OverlayEditorPlacementTests
         using var form = new OverlayPlacementForm(fixture.Settings, service, native) { ClientSize = new(1280, 720) };
         using var image = new Bitmap(1280, 720);
         using var graphics = Graphics.FromImage(image);
-        Method("DrawControls").Invoke(form, [graphics]);
-        var buttons = (List<(Rectangle Bounds, Action Invoke)>)Field("_buttons").GetValue(form)!;
+        form.DrawControls(graphics);
+        var buttons = form._buttons;
         Assert.InRange(buttons.Count, 6, 17);
         Assert.All(buttons, button => Assert.InRange(button.Bounds.Bottom, 0, 667));
         Assert.True(service.Items.Count(item => item.CanPlace) > OverlayPlacementForm.ListPageSize(720));
     });
 
-    private static FieldInfo Field(string name) => typeof(OverlayPlacementForm).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!;
-    private static MethodInfo Method(string name) => typeof(OverlayPlacementForm).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Instance)!;
     private static Task RunSta(Action action)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

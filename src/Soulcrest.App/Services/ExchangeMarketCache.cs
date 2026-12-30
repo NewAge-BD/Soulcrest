@@ -307,12 +307,6 @@ public sealed partial class ExchangeMarketCache
         Save();
     }
 
-    public void RemoveQuotes(int serverId, IEnumerable<int> itemIds)
-    {
-        lock (_gate) { foreach (var id in itemIds.Take(MaximumQuotes)) _quotes.Remove((serverId, id)); }
-        Save();
-    }
-
     public static bool IsUsable(ExchangeMarketQuote? quote, DateTimeOffset now) => quote is not null &&
         quote.ServerId > 0 && quote.ItemId > 0 && quote.UnitPrice > 0 && quote.Listings > 0 &&
         quote.CapturedAt > DateTimeOffset.UnixEpoch && quote.FetchedAt > DateTimeOffset.UnixEpoch &&

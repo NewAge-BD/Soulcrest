@@ -1,4 +1,4 @@
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Services;
 using Xunit;
 
@@ -19,11 +19,11 @@ public sealed class CombatAchievementFactionCatalogTests
         Assert.Equal(26425393, catalog.MetadataBuild);
         Assert.Equal(definitions.MetadataBuild, catalog.MetadataBuild);
         Assert.Equal(display.MetadataBuild, catalog.MetadataBuild);
-        Assert.Equal(7910, catalog.Definitions.Count);
-        Assert.Equal(19888, catalog.Definitions.Sum(row => row.StageIds.Count));
+        Assert.Equal(7928, catalog.Definitions.Count);
+        Assert.Equal(19984, catalog.Definitions.Sum(row => row.StageIds.Count));
         Assert.Equal(794, catalog.Definitions.Count(row => row.Faction == CombatAchievementFaction.All));
-        Assert.Equal(3625, catalog.Definitions.Count(row => row.Faction == CombatAchievementFaction.Elyos));
-        Assert.Equal(3491, catalog.Definitions.Count(row => row.Faction == CombatAchievementFaction.Asmodian));
+        Assert.Equal(3634, catalog.Definitions.Count(row => row.Faction == CombatAchievementFaction.Elyos));
+        Assert.Equal(3500, catalog.Definitions.Count(row => row.Faction == CombatAchievementFaction.Asmodian));
         Assert.DoesNotContain(catalog.Definitions, row => row.Faction == CombatAchievementFaction.Unknown);
         Assert.Equal(definitions.Definitions.Select(row => row.Id).Order(), catalog.Definitions.Select(row => row.Id).Order());
         Assert.All(catalog.Definitions, row =>
@@ -56,8 +56,8 @@ public sealed class CombatAchievementFactionCatalogTests
             Assert.True(catalog.IncludesFamily(row.Id, Factions.Asmodian));
             Assert.All(row.StageIds, id =>
             {
-                Assert.True(catalog.IncludesStage(id, Factions.Elyos));
-                Assert.True(catalog.IncludesStage(id, Factions.Asmodian));
+                Assert.True(catalog.FindStage(id) != CombatAchievementFaction.Asmodian);
+                Assert.True(catalog.FindStage(id) != CombatAchievementFaction.Elyos);
             });
         }
     }
@@ -72,7 +72,6 @@ public sealed class CombatAchievementFactionCatalogTests
         var catalog = CombatAchievementFactionCatalog.Default;
         Assert.True(catalog.IncludesFamily(301100100, selectedFaction));
         Assert.True(catalog.IncludesFamily(401100100, selectedFaction));
-        Assert.All(catalog.Definitions.SelectMany(row => row.StageIds), id => Assert.True(catalog.IncludesStage(id, selectedFaction)));
     }
 
     [Theory]
@@ -89,13 +88,12 @@ public sealed class CombatAchievementFactionCatalogTests
         Assert.Equal(CombatAchievementFaction.Asmodian, catalog.FindStage(400000001));
         Assert.Equal(CombatAchievementFaction.Elyos, catalog.FindStage(300000002));
         Assert.True(catalog.IncludesFamily(43, selectedFaction));
-        Assert.True(catalog.IncludesStage(431, selectedFaction));
+        Assert.Equal(CombatAchievementFaction.Unknown, catalog.FindStage(431));
         foreach (var id in new[] { 0, -1, 300000003, 400000003, int.MaxValue })
         {
             Assert.Equal(CombatAchievementFaction.Unknown, catalog.FindFamily(id));
             Assert.Equal(CombatAchievementFaction.Unknown, catalog.FindStage(id));
             Assert.True(catalog.IncludesFamily(id, selectedFaction));
-            Assert.True(catalog.IncludesStage(id, selectedFaction));
         }
     }
 

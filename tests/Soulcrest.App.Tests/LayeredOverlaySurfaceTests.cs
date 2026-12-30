@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Drawing.Imaging;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using Soulcrest.App.Overlay;
 using Xunit;
@@ -80,7 +79,7 @@ public sealed class LayeredOverlaySurfaceTests
     }
 
     private static nint Address(LayeredOverlaySurface surface) =>
-        (nint)typeof(LayeredOverlaySurface).GetField("_bits", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(surface)!;
+        (nint)surface._bits;
 
     private static int[] NativePixels(LayeredOverlaySurface surface)
     {

@@ -20,7 +20,7 @@ public sealed class PantheonNetworkSourceTests
             Directory.CreateDirectory(_root);
             Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])),
                 new ExplorationService(Path.Combine(_root, "exploration.json"), []));
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
         }
         internal void Send(byte[] message, int second, string stream = "synthetic-own") =>
             Network.ProcessProgressMessage(stream, message, At.AddSeconds(second));
@@ -235,7 +235,7 @@ public sealed class PantheonNetworkSourceTests
     public void StoppedSourceCannotAcceptAnotherList()
     {
         using var f = new Fixture(); f.Login(); var current = f.Network.PantheonSnapshot;
-        typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(f.Network, false);
+        f.Network.Running = false;
         f.Send(List((404, 2)), 4);
         Assert.Same(current, f.Network.PantheonSnapshot);
     }

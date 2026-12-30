@@ -26,7 +26,7 @@ public sealed class ReviewRegressionTests
         Assert.StartsWith(Path.GetTempPath(), AppPaths.DataDirectory, StringComparison.OrdinalIgnoreCase);
         var folder = Path.Combine(Path.GetTempPath(), "soulcrest-review-network-pet-" + Guid.NewGuid().ToString("N"));
         var path = Path.Combine(folder, "progress.json");
-        var savedFiles = new[] { AppPaths.LearnedPetsFile, AppPaths.LearnedNamesFile, AppPaths.EventsFile }
+        var savedFiles = new[] { AppPaths.LearnedPetsFile, AppPaths.LearnedNamesFile }
             .ToDictionary(file => file, file => File.Exists(file) ? File.ReadAllBytes(file) : null);
         Directory.CreateDirectory(folder);
         try
@@ -64,8 +64,8 @@ public sealed class ReviewRegressionTests
     public void ReconnectWithNewLocalPortRequiresNewCaptureTarget()
     {
         var original = new CaptureTarget("device", "filter", new HashSet<int> { 80, 81 }, new HashSet<int> { 123 }, "old");
-        Assert.False(NetworkLootService.SameConnection(original, original with { GamePorts = new HashSet<int> { 124 } }));
-        Assert.False(NetworkLootService.SameConnection(original, original with { ServerPorts = new HashSet<int> { 82 } }));
-        Assert.True(NetworkLootService.SameConnection(original, original with { ServerPorts = new HashSet<int> { 81, 80 }, Description = "new" }));
+        Assert.False(GameTrafficCapture.SameConnection(original, original with { GamePorts = new HashSet<int> { 124 } }));
+        Assert.False(GameTrafficCapture.SameConnection(original, original with { ServerPorts = new HashSet<int> { 82 } }));
+        Assert.True(GameTrafficCapture.SameConnection(original, original with { ServerPorts = new HashSet<int> { 81, 80 }, Description = "new" }));
     }
 }

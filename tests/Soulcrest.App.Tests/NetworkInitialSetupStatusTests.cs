@@ -288,7 +288,7 @@ public sealed class NetworkInitialSetupStatusTests
             _provider = services.BuildServiceProvider();
             _provider.GetRequiredService<SettingsService>().Current.UiLanguage = UiText.Language = language;
         }
-        internal void Running() => typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+        internal void Running() => Network.Running = true;
         internal void Receive(byte[] message, DateTimeOffset? at = null) => Network.ProcessProgressMessage("own", message, at ?? At);
         internal async Task<string> Render<T>() where T : IComponent
         {

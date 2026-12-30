@@ -1,9 +1,3 @@
-using System.Net;
-using System.Reflection;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Capture;
@@ -31,7 +25,7 @@ public sealed class DiagnosticsPanelTests
         foreach (var feature in DiagnosticFeatureCatalog.All)
             Assert.Contains("data-diagnostic-feature=\"" + feature.Id + "\"><input type=\"checkbox\" checked", html);
         Assert.DoesNotContain("data-diagnostic-result=", html);
-        Assert.Equal(DiagnosticFeatureCatalog.All.Count, fixture.Selection.Count);
+        Assert.Contains(UiText.F("{0} ausgewählt", DiagnosticFeatureCatalog.All.Count), html);
         Assert.Equal(0, fixture.Capture.Diagnostics.Grabs);
         fixture.ExportPreview("selection", language, html);
     }
@@ -41,20 +35,20 @@ public sealed class DiagnosticsPanelTests
     {
         await using var fixture = new Fixture("de");
         await fixture.Render();
-        await fixture.Invoke("SelectNone");
-        var empty = await fixture.Html();
+        await fixture.View.Click(".diagnostics-selection-tools button", UiText.T("Auswahl leeren"));
+        var empty = await fixture.View.Html();
         Assert.Contains("Wähle mindestens eine Funktion aus.", empty);
         Assert.Contains("disabled>Auswahl prüfen</button>", empty);
-        Assert.Empty(fixture.Selection);
+        Assert.Contains("0 ausgewählt", empty);
 
         var feature = DiagnosticFeatureCatalog.All.First(item => item.Id == "loot-killfeed");
-        await fixture.Invoke("SearchChanged", new ChangeEventArgs { Value = "Killfeed" });
-        await fixture.Invoke("SelectGroup", feature.Group, true);
-        Assert.Equal(DiagnosticFeatureCatalog.All.Count(item => item.Group == feature.Group), fixture.Selection.Count);
-        Assert.Contains("data-diagnostic-feature=\"loot-killfeed\"", await fixture.Html());
-        Assert.DoesNotContain("data-diagnostic-feature=\"loot-pve\"", await fixture.Html());
-        await fixture.Invoke("SearchChanged", new ChangeEventArgs { Value = "" });
-        Assert.Contains("data-diagnostic-feature=\"loot-pve\"><input type=\"checkbox\" checked", await fixture.Html());
+        await fixture.View.Input("input[type='search']", "Killfeed");
+        await fixture.View.Change($"[data-diagnostic-group='{feature.Group}'] .diagnostics-group-choice input", true);
+        Assert.Contains($"{DiagnosticFeatureCatalog.All.Count(item => item.Group == feature.Group)} ausgewählt", await fixture.View.Html());
+        Assert.Contains("data-diagnostic-feature=\"loot-killfeed\"", await fixture.View.Html());
+        Assert.DoesNotContain("data-diagnostic-feature=\"loot-pve\"", await fixture.View.Html());
+        await fixture.View.Input("input[type='search']", "");
+        Assert.Contains("data-diagnostic-feature=\"loot-pve\"><input type=\"checkbox\" checked", await fixture.View.Html());
     }
 
     [Fact]
@@ -62,14 +56,14 @@ public sealed class DiagnosticsPanelTests
     {
         await using var fixture = new Fixture("de");
         await fixture.Render();
-        await fixture.Invoke("SelectNone");
-        await fixture.Invoke("SelectFeature", "loot-killfeed", true);
-        var selected = await fixture.Html();
+        await fixture.View.Click(".diagnostics-selection-tools button", UiText.T("Auswahl leeren"));
+        await fixture.Choose("loot-killfeed", true);
+        var selected = await fixture.View.Html();
         Assert.Contains("Zusätzlich benötigte Quellen:", selected);
         Assert.Contains("Abyss, AP und Rangpunkte", selected);
-        await fixture.Invoke("CheckNow");
+        await fixture.View.Click(".diagnostics-actions button", UiText.T("Auswahl prüfen"));
 
-        var checkedHtml = await fixture.Html();
+        var checkedHtml = await fixture.View.Html();
         Assert.Contains("data-diagnostic-result=\"loot-killfeed\"", checkedHtml);
         Assert.Contains("data-diagnostic-result=\"loot-abyss\"", checkedHtml);
         Assert.Contains("Benötigte gemeinsame Quelle", checkedHtml);
@@ -77,9 +71,9 @@ public sealed class DiagnosticsPanelTests
         Assert.Equal(0, fixture.Capture.Diagnostics.Grabs);
         fixture.ExportPreview("results", "de", checkedHtml);
 
-        await fixture.Invoke("SelectFeature", "loot-killfeed", false);
-        await fixture.Invoke("SelectFeature", "combat-pantheon", true);
-        var changed = await fixture.Html();
+        await fixture.Choose("loot-killfeed", false);
+        await fixture.Choose("combat-pantheon", true);
+        var changed = await fixture.View.Html();
         Assert.DoesNotContain("data-diagnostic-result=", changed);
         Assert.Contains("Auswahl geändert.", changed);
     }
@@ -91,10 +85,10 @@ public sealed class DiagnosticsPanelTests
     {
         await using var fixture = new Fixture(language);
         await fixture.Render();
-        await fixture.Invoke("SelectNone");
-        await fixture.Invoke("SelectFeature", "overlay-merchant", true);
-        await fixture.Invoke("CheckNow");
-        var html = await fixture.Html();
+        await fixture.View.Click(".diagnostics-selection-tools button", UiText.T("Auswahl leeren"));
+        await fixture.Choose("overlay-merchant", true);
+        await fixture.View.Click(".diagnostics-actions button", UiText.T("Auswahl prüfen"));
+        var html = await fixture.View.Html();
         Assert.Contains("data-diagnostic-result=\"overlay-merchant\"", html);
         Assert.Contains("diagnostics-result-waiting", html);
         Assert.Contains("data-diagnostic-result=\"merchant\"", html);
@@ -113,13 +107,10 @@ public sealed class DiagnosticsPanelTests
         private readonly string _previousLanguage = UiText.Language;
         private readonly byte[]? _reportBefore;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
-        private DiagnosticsPanel _panel = default!;
+        private readonly ViewRenderer _renderer;
+        public RenderedView View { get; private set; } = null!;
         public GameCaptureService Capture { get; }
         private DiagnosticsService Diagnostics { get; }
-        public IReadOnlySet<string> Selection => (HashSet<string>)typeof(DiagnosticsPanel)
-            .GetField("_selected", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_panel)!;
 
         public Fixture(string language)
         {
@@ -145,23 +136,11 @@ public sealed class DiagnosticsPanelTests
             var settings = _provider.GetRequiredService<SettingsService>();
             settings.Current.UiLanguage = settings.Current.NameLanguage = UiText.Language = language;
             _reportBefore = File.Exists(Diagnostics.ReportPath) ? File.ReadAllBytes(Diagnostics.ReportPath) : null;
-            _renderer = new HtmlRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
+            _renderer = new ViewRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
 
-        public async Task<string> Render()
-        {
-            _root = await _renderer.Dispatcher.InvokeAsync(async () => await _renderer.RenderComponentAsync<CapturePanel>(
-                ParameterView.FromDictionary(new Dictionary<string, object?>
-                    { [nameof(CapturePanel.Capture)] = (Action<DiagnosticsPanel>)(panel => _panel = panel) })));
-            return await Html();
-        }
-        public async Task<string> Html() => WebUtility.HtmlDecode(await _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString));
-        public async Task Invoke(string method, params object?[] args) => await _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            var result = typeof(DiagnosticsPanel).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_panel, args);
-            if (result is Task task) await task;
-            typeof(ComponentBase).GetMethod("StateHasChanged", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_panel, null);
-        });
+        public async Task<string> Render() => await (View = await _renderer.RenderAsync<DiagnosticsPanel>()).Html();
+        public Task<string> Choose(string feature, bool selected) => View.Change($"[data-diagnostic-feature='{feature}'] input", selected);
         public void ExportPreview(string state, string language, string html)
         {
             var directory = Environment.GetEnvironmentVariable("SOULCREST_DIAGNOSTICS_UI_PREVIEW");
@@ -172,7 +151,7 @@ public sealed class DiagnosticsPanelTests
         }
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await _provider.DisposeAsync();
             if (_reportBefore is not null) File.WriteAllBytes(Diagnostics.ReportPath, _reportBefore);
             else if (File.Exists(Diagnostics.ReportPath)) File.Delete(Diagnostics.ReportPath);
@@ -209,17 +188,6 @@ public sealed class DiagnosticsPanelTests
             featureId == "loot-killfeed" ? "Die Funktion wartet auf passende Daten."
                 : featureId == "loot-abyss" ? "Unvollständige oder veraltete Daten; Details prüfen." : "In Ordnung",
             new Dictionary<string, object?> { ["sourceAvailable"] = featureId != "loot-killfeed", ["observedAtUtc"] = null });
-        }
-    }
-
-    private sealed class CapturePanel : ComponentBase
-    {
-        [Parameter] public Action<DiagnosticsPanel> Capture { get; set; } = default!;
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<DiagnosticsPanel>(0);
-            builder.AddComponentReferenceCapture(1, component => Capture((DiagnosticsPanel)component));
-            builder.CloseComponent();
         }
     }
 }

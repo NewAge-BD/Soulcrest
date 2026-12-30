@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Collections;
-using System.Reflection;
 using PacketDotNet;
 using SharpPcap;
 using Soulcrest.App.Network;
@@ -19,9 +18,6 @@ public sealed class NetworkBossConnectionTests
     private const byte Fin = 0x01, Rst = 0x04;
     private static readonly HashSet<int> ServerPorts = [ServerPort, OtherServerPort];
     private static readonly HashSet<int> GamePorts = [GamePort];
-    private static readonly MethodInfo FeedMethod = typeof(NetworkLootService)
-        .GetMethod("Feed", BindingFlags.Static | BindingFlags.NonPublic)!;
-    private sealed record Received(string Stream, byte[] Data, bool Gap);
 
     private sealed class Fixture
     {
@@ -37,7 +33,7 @@ public sealed class NetworkBossConnectionTests
             Assert.False(Bosses.Snapshot!.Cached);
         }
 
-        internal void Apply(IEnumerable<Received> batch)
+        internal void Apply(IEnumerable<ReceivedMessage> batch)
         {
             foreach (var received in batch)
             {
@@ -160,16 +156,8 @@ public sealed class NetworkBossConnectionTests
         Assert.False(f.Bosses.Snapshot.Cached);
     }
 
-    private static List<Received> Feed(Dictionary<(string, int, int), (TcpReassembler Tcp, GameMessageStream Messages)> streams, RawCapture raw)
-    {
-        var batch = Assert.IsAssignableFrom<IEnumerable>(FeedMethod.Invoke(null, [streams, raw, ServerPorts, GamePorts]));
-        return batch.Cast<object>().Select(item =>
-        {
-            var type = item.GetType();
-            return new Received((string)type.GetProperty("Stream")!.GetValue(item)!,
-                (byte[])type.GetProperty("Data")!.GetValue(item)!, (bool)type.GetProperty("Gap")!.GetValue(item)!);
-        }).ToList();
-    }
+    private static List<ReceivedMessage> Feed(Dictionary<(string, int, int), (TcpReassembler Tcp, GameMessageStream Messages)> streams, RawCapture raw) =>
+        GameStreamFeed.Read(streams, raw, ServerPorts, GamePorts);
 
     private static byte[] Clock() => [0, 0x36, .. BitConverter.GetBytes(Now)];
     private static byte[] BossList(bool spawned) =>

@@ -250,7 +250,7 @@ public sealed class DaevanionService : IDisposable
         Interlocked.Exchange(ref _status, status);
     }
 
-    private bool Publish(DaevanionSnapshot? snapshot, string status, long revision)
+    internal bool Publish(DaevanionSnapshot? snapshot, string status, long revision)
     {
         bool changed;
         lock (_publicationGate)

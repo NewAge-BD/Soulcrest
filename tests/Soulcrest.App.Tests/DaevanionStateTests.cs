@@ -208,7 +208,7 @@ public sealed class DaevanionStateTests
             Settings = new SettingsService(); Settings.Current.DaevanionOverlayEnabled = true; Settings.Current.OverlayLanguage = "en";
             var progress = new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([]));
             Network = new(progress);
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(Network, true);
+            Network.Running = true;
             Service = new(Network, Settings, Capture, () => Bounds);
             Network.ObserveIdentity("own", Own, DateTimeOffset.UnixEpoch);
         }
@@ -276,8 +276,7 @@ public sealed class DaevanionStateTests
         using var f = new Fixture();
         var frame = f.Frame();
         Assert.True(f.Service.TryPublishObservation(frame, f.Service.ObservationRevision));
-        var transportGate = typeof(NetworkLootService).GetField("_gate",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(f.Network)!;
+        var transportGate = f.Network._gate;
         using var release = new ManualResetEventSlim();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var holding = Task.Factory.StartNew(() =>
@@ -359,8 +358,7 @@ public sealed class DaevanionStateTests
         Assert.True(f.Service.TryPublishObservation(current, revision));
         Assert.False(f.Service.CanPresent(rendered));
         Assert.True(f.Service.CanPresent(current));
-        Assert.Same(current, DaevanionOverlayForm.EquivalentCurrent(rendered, current));
-        Assert.Equal(current.FrameAt, DaevanionOverlayForm.EquivalentCurrent(rendered, current)!.FrameAt);
+        Assert.True(DaevanionOverlayForm.HasSameContent(rendered, current));
         Assert.Equal(DaevanionOverlayForm.SurfaceBounds(rendered), DaevanionOverlayForm.SurfaceBounds(current));
     }
 
@@ -374,7 +372,6 @@ public sealed class DaevanionStateTests
         var occluded = original with { Detection = original.Detection with { Nodes = all.Skip(10).ToArray() } };
         Assert.True(DaevanionOverlayForm.HasSameBoard(original, occluded));
         Assert.False(DaevanionOverlayForm.HasSameContent(original, occluded));
-        Assert.Null(DaevanionOverlayForm.EquivalentCurrent(original, occluded));
         Assert.Equal(DaevanionOverlayForm.SurfaceBounds(original), DaevanionOverlayForm.SurfaceBounds(occluded));
         Assert.False(DaevanionOverlayForm.HasSameBoard(original, occluded with { Language = "de" }));
         Assert.False(DaevanionOverlayForm.HasSameBoard(original, occluded with { Context = original.Context with { Generation = 999 } }));

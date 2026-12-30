@@ -1,12 +1,8 @@
 using System.Net;
-using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -198,9 +194,8 @@ public sealed class SkillInfoDialogTests
     {
         private readonly string _language = UiText.Language;
         private readonly ServiceProvider _services;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
-        private Planner? _planner;
+        private readonly ViewRenderer _renderer;
+        private RenderedView? _view;
         public ArcanaDraft Draft { get; } = new();
         public SkillInfoCatalog Texts { get; init; } = Sample;
         public decimal? CooldownPercent { get; init; }
@@ -213,21 +208,14 @@ public sealed class SkillInfoDialogTests
             Draft.Select("Cleric", null);
         }
 
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(async () =>
+        public async Task<string> Html()
         {
-            _root = await _renderer.RenderComponentAsync<Planner>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(SkillPlannerView.Draft)] = Draft, [nameof(SkillPlannerView.Texts)] = Texts, [nameof(SkillPlannerView.CooldownPercent)] = CooldownPercent,
-                [nameof(Planner.Captured)] = (Action<Planner>)(planner => _planner = planner)
-            }));
-            return WebUtility.HtmlDecode(_root.ToHtmlString());
-        });
+            _view = await _renderer.RenderAsync<SkillPlannerView>((nameof(SkillPlannerView.Draft), Draft), (nameof(SkillPlannerView.Texts), Texts),
+                (nameof(SkillPlannerView.CooldownPercent), CooldownPercent));
+            return await _view.Html();
+        }
 
-        public Task<string> Open(int skill) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            await _planner!.Open(skill);
-            return WebUtility.HtmlDecode(_root.ToHtmlString());
-        });
+        public Task<string> Open(int skill) => _view!.Click($"[data-skill-info-open='{skill}']");
 
         /// <summary>The planner with its open dialog for looking at it in a browser.</summary>
         public void WritePreview(string html, string language)
@@ -243,29 +231,9 @@ public sealed class SkillInfoDialogTests
 
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync(); await _services.DisposeAsync();
+            await _renderer.CloseAsync(); await _services.DisposeAsync();
             UiText.Language = _language;
         }
-    }
-
-    public sealed class Planner : SkillPlannerView
-    {
-        [Parameter] public Action<Planner>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-#pragma warning disable BL0006 // Exercise the production button callback.
-        public async Task Open(int skill)
-        {
-            using var tree = new RenderTreeBuilder();
-            BuildRenderTree(tree);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == "data-skill-info-open" && frames.Array[i].AttributeValue.ToString() == skill.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-            var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onclick").AttributeValue;
-            await Assert.IsType<EventCallback>(callback).InvokeAsync();
-        }
-#pragma warning restore BL0006
     }
 
     private sealed class NoJs : IJSRuntime

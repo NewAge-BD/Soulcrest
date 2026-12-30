@@ -11,7 +11,7 @@ public sealed record CombatCalculation(decimal? Total, decimal KnownSubtotal, Co
 /// The own versioned weighted model backend, not the official combat-power formula. Research 2026-11-09: the score is
 /// linear in the raw components; every flat component and its percentage modifier carry separate measured weights
 /// (<see cref="CombatScoreWeights"/>). Without a measured weight a nonzero term stays unknown.
-/// Counterfactuals re-evaluate the entire source graph, including skills, passive curves and stat multipliers.
+/// A changed source re-evaluates the entire source graph, including skills, passive curves and stat multipliers.
 /// </summary>
 public static class CombatScoreModel
 {
@@ -105,26 +105,6 @@ public static class CombatScoreModel
             Skills = derivation.Skills, Passives = derivation.Passives, NativeComparisons = derivation.NativeComparisons, SkillComparisons = derivation.SkillComparisons,
             MissingRequirements = Array.AsReadOnly(derivation.MissingRequirements.Concat(scored.Missing).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray())
         };
-    }
-
-    public static CombatCounterfactual Counterfactual(CombatSourceGraph graph, IEnumerable<string> removeSourceIds,
-        IEnumerable<CombatSource> addSources, CombatEffectCatalog? catalog = null)
-    {
-        var before = Evaluate(graph, catalog);
-        var replacement = ReplaceSources(graph, removeSourceIds, addSources);
-        var after = Evaluate(replacement, catalog);
-        var firstScore = Score(graph, catalog); var secondScore = Score(replacement, catalog);
-        return new(before, after,
-            firstScore.IsComplete && secondScore.IsComplete
-                ? RoundScore(secondScore.Unrounded - firstScore.Unrounded) : null,
-            RoundScore(secondScore.Unrounded - firstScore.Unrounded));
-    }
-
-    public static CombatSourceGraph ReplaceSources(CombatSourceGraph graph, IEnumerable<string> removeSourceIds,
-        IEnumerable<CombatSource> addSources)
-    {
-        var removed = removeSourceIds.ToHashSet(StringComparer.Ordinal);
-        return Freeze(graph with { Sources = graph.Sources.Where(source => !removed.Contains(source.Id)).Concat(addSources).ToArray() });
     }
 
     public static CombatSourceGraph Freeze(CombatSourceGraph graph)

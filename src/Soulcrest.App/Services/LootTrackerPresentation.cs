@@ -157,9 +157,6 @@ public static class LootTrackerPresentation
 {
     public const int IdlePauseSeconds = 20;
     public const int IdleCloseSeconds = 120;
-    public const int DefaultIdleTimeoutMinutes = 2;
-    public const int MinIdleTimeoutMinutes = 1;
-    public const int MaxIdleTimeoutMinutes = 60;
 
     // The existing item-grade order applies to both detail rows and the overlay's grouped rows.
     internal static IOrderedEnumerable<T> OrderDrops<T>(IEnumerable<T> rows, Func<T, LootItemRarity> rarity,
@@ -168,9 +165,6 @@ public static class LootTrackerPresentation
         .ThenByDescending(quantity)
         .ThenBy(name, StringComparer.Ordinal)
         .ThenBy(id, StringComparer.Ordinal);
-
-    public static int NormalizeIdleTimeoutMinutes(int value) =>
-        Math.Clamp(value, MinIdleTimeoutMinutes, MaxIdleTimeoutMinutes);
 
     /// <summary>
     /// Copies a local profile and separately observed own scores into immutable session metadata.

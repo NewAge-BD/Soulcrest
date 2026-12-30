@@ -911,7 +911,7 @@ public sealed class AlertsServiceTests : IDisposable
         var row = Assert.Single(service.OverlayRows);
         Assert.Equal(UiText.T("Portal schließt in"), row.CountdownLabel);
         Assert.Equal(_time.GetUtcNow().AddMinutes(5), row.At);
-        service.SetEventReminderEnabled("rift", false);
+        service.Save(service.GetEventReminder("rift") with { Enabled = false });
         Assert.Single(service.OverlayRows);
         Assert.True(service.SetEventPresentation("rift", new() { ShowOverlay = false }));
         Assert.Empty(service.OverlayRows);
@@ -999,7 +999,7 @@ public sealed class AlertsServiceTests : IDisposable
         var timer = service.EventTimers.Single(item => item.Definition.Id == "rift");
         timer.Definition.Schedule.Times[0] = new(1, 0);
         Assert.Equal(new TimeOnly(2, 0), service.EventTimers.Single(item => item.Definition.Id == "rift").Definition.Schedule.Times[0]);
-        Assert.True(service.SetEventReminderEnabled("rift", true));
+        Assert.True(service.Save(service.GetEventReminder("rift") with { Enabled = true }));
         var reminder = service.GetEventReminder("rift");
         reminder.Schedule.Times[0] = new(1, 0);
         Assert.Equal(new TimeOnly(2, 0), service.GetEventReminder("rift").Schedule.Times[0]);
@@ -1116,7 +1116,7 @@ public sealed class AlertsServiceTests : IDisposable
     {
         using var service = Create();
         Assert.True(service.SetEventPresentation("shugo", new() { ShowOverlay = true, AlwaysShowOverlay = true }));
-        Assert.True(service.SetEventReminderEnabled("shugo", true));
+        Assert.True(service.Save(service.GetEventReminder("shugo") with { Enabled = true }));
         service.Preview("catalog:shugo");
         Assert.Single(service.NotificationRows);
         Assert.Single(service.CountdownRows);

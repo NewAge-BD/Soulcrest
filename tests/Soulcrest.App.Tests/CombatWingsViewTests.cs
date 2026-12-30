@@ -1,15 +1,12 @@
 using System.Collections.Immutable;
 using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -264,12 +261,11 @@ public sealed class CombatWingsViewTests
         var scores = CharacterStatScores.Create(snapshot, CharacterStatSources.Create(snapshot, [], null, null, GenusInsightSnapshot.Empty))!;
         await using var fixture = new Fixture();
         await fixture.Render(snapshot, catalog: CombatWingDisplayCatalog.Default, faction: Factions.Asmodian, scores: scores);
-        var before = fixture.CardScores;
-        Assert.NotNull(before);
+        var before = await fixture.CardScores();
         await fixture.Sort("Owned"); await fixture.Click("data-wing-ownership-filter", "Missing"); await fixture.Update(snapshot with { });
-        Assert.Same(before, fixture.CardScores);
+        Assert.Same(before, await fixture.CardScores());
         await fixture.Update(snapshot with { EquippedWing = new(new(0, null, null), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture") });
-        Assert.NotSame(before, fixture.CardScores);
+        Assert.NotSame(before, await fixture.CardScores());
     }
 
     [Fact]
@@ -361,71 +357,32 @@ public sealed class CombatWingsViewTests
     {
         private readonly string _previousLanguage = UiText.Language;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
-        private CapturedWings? _view;
+        private readonly ViewRenderer _renderer;
+        private RenderedView? _view;
         public Fixture(string language = "en", CombatWingPriceService? prices = null, SettingsService? settings = null)
         {
             UiText.Language = language;
             var services = new ServiceCollection(); services.AddLogging(); if (prices is not null) services.AddSingleton(prices); if (settings is not null) services.AddSingleton(settings); _provider = services.BuildServiceProvider();
             _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
-        public Task<string> Render(CharacterCombatSnapshot snapshot, ProfileWingSnapshot? saved = null, CombatWingDisplayCatalog? catalog = null, string? faction = Factions.Elyos, CharacterStatScores? scores = null) => _renderer.Dispatcher.InvokeAsync(async () =>
+        public async Task<string> Render(CharacterCombatSnapshot snapshot, ProfileWingSnapshot? saved = null, CombatWingDisplayCatalog? catalog = null, string? faction = Factions.Elyos, CharacterStatScores? scores = null)
         {
-            _root = await _renderer.RenderComponentAsync<CapturedWings>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            _view = await _renderer.RenderAsync<CombatWingsView>(new Dictionary<string, object?>
             {
-                [nameof(CapturedWings.Snapshot)] = snapshot, [nameof(CapturedWings.SavedWings)] = saved,
-                [nameof(CapturedWings.Catalog)] = catalog ?? Catalog(), [nameof(CapturedWings.Faction)] = faction, [nameof(CapturedWings.Scores)] = scores,
-                [nameof(CapturedWings.Captured)] = (Action<CapturedWings>)(view => _view = view)
-            }));
-            return WebUtility.HtmlDecode(_root.ToHtmlString());
-        });
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_root.ToHtmlString()));
-        public Task<string> Markup() => _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString);
-        public Task<string> Click(string attribute, string value) => _renderer.Dispatcher.InvokeAsync(async () =>
-        { await _view!.Click(attribute, value); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        public object? CardScores => typeof(CombatWingsView).GetField("_cardScores", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_view);
-        public Task<string> Sort(string sort) => _renderer.Dispatcher.InvokeAsync(() =>
-        { _view!.Sort(sort); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        public Task<string> HideShop(bool hide) => _renderer.Dispatcher.InvokeAsync(() =>
-        { _view!.HideShop(hide); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        public Task Update(CharacterCombatSnapshot snapshot, ProfileWingSnapshot? saved = null) => _renderer.Dispatcher.InvokeAsync(() => _view!.Update(snapshot, saved));
-        public async ValueTask DisposeAsync() { await _renderer.DisposeAsync(); await _provider.DisposeAsync(); UiText.Language = _previousLanguage; }
-    }
-
-    public sealed class CapturedWings : CombatWingsView
-    {
-        [Parameter] public Action<CapturedWings>? Captured { get; set; }
-        protected override void OnInitialized() => Captured?.Invoke(this);
-        internal void Sort(string sort)
-        {
-            typeof(CombatWingsView).GetMethod("SetSort", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [sort]);
-            StateHasChanged();
+                [nameof(CombatWingsView.Snapshot)] = snapshot, [nameof(CombatWingsView.SavedWings)] = saved,
+                [nameof(CombatWingsView.Catalog)] = catalog ?? Catalog(), [nameof(CombatWingsView.Faction)] = faction, [nameof(CombatWingsView.Scores)] = scores
+            });
+            return await _view.Html();
         }
-        internal void HideShop(bool hide)
-        {
-            typeof(CombatWingsView).GetMethod("SetHideShopWings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [hide]);
-            StateHasChanged();
-        }
-        internal void Update(CharacterCombatSnapshot snapshot, ProfileWingSnapshot? saved) { Snapshot = snapshot; SavedWings = saved; OnParametersSet(); StateHasChanged(); }
-#pragma warning disable BL0006 // Exercise the production callback used by pointer and keyboard activation.
-        public async Task Click(string attribute, string value)
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(CombatWingsView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [tree]);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == attribute && Equals(frames.Array[i].AttributeValue, value));
-            while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-            var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onclick").AttributeValue;
-            if (callback is EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> typed) await typed.InvokeAsync(new());
-            else if (callback is EventCallback untyped) await untyped.InvokeAsync();
-            else if (callback is Action synchronous) synchronous();
-            else if (callback is Func<Task> asynchronous) await asynchronous();
-            else throw new InvalidOperationException("Unexpected Wing callback.");
-            StateHasChanged();
-        }
-#pragma warning restore BL0006
+        public Task<string> Html() => _view!.Html();
+        public Task<string> Markup() => _view!.Markup();
+        public Task<string> Click(string attribute, string value) => _view!.Click($"[{attribute}='{value}']");
+        public Task<string> Sort(string sort) => _view!.Change("[data-wing-sort]", sort);
+        public Task<string> HideShop(bool hide) => _view!.Change("[data-wing-hide-shop]", hide);
+        public Task Update(CharacterCombatSnapshot snapshot, ProfileWingSnapshot? saved = null) =>
+            _view!.Set((nameof(CombatWingsView.Snapshot), snapshot), (nameof(CombatWingsView.SavedWings), saved));
+        /// <summary>How many wings the view has worked out a score for and still knows.</summary>
+        public async Task<object> CardScores() => (await _view!.Component<CombatWingsView>()).KnownCardScores;
+        public async ValueTask DisposeAsync() { await _renderer.CloseAsync(); await _provider.DisposeAsync(); UiText.Language = _previousLanguage; }
     }
 }

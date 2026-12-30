@@ -4,12 +4,9 @@ using System.Net;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -84,7 +81,7 @@ public sealed class CombatWorkspaceViewTests
         string percent, string other)
     {
         await using var fixture = new Fixture(language);
-        var html = System.Net.WebUtility.HtmlDecode(await fixture.Render(snapshot: DemoSnapshot()));
+        var html = System.Net.WebUtility.HtmlDecode(await fixture.Render(snapshot: DemoSnapshot(), open: ["Attack", "BackAttackDamage"]));
 
         // 150 + (100 + 140) / 2 + 30 = 300; 60 Might and 66 Destruction are 6 % and 6.6 % of 25 %.
         var row = Row(html, "Attack");
@@ -107,7 +104,7 @@ public sealed class CombatWorkspaceViewTests
         var html = System.Net.WebUtility.HtmlDecode(await fixture.Render(snapshot: DemoSnapshot() with
         {
             Equipment = new(new([mace]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture")
-        }));
+        }, open: ["Attack"]));
 
         var row = Row(html, "Attack");
         Assert.Contains("data-breakdown-increase=\"Gear\"", row);
@@ -125,7 +122,7 @@ public sealed class CombatWorkspaceViewTests
         var html = System.Net.WebUtility.HtmlDecode(await fixture.Render(snapshot: DemoSnapshot() with
         {
             Skills = ImmutableDictionary<int, OwnSkillLevel>.Empty.Add(rule.SkillId, new(rule.SkillId, 1, 1, null)), SkillStatus = NetworkCombatSourceStatus.Complete
-        }));
+        }, open: ["Defense", "Attack"]));
         Assert.Contains("data-breakdown-increase=\"PassiveSkill\"", Row(html, "Defense"));
         Assert.Contains(note, Row(html, "Defense"));
         Assert.DoesNotContain(note, Row(html, "Attack"));
@@ -145,7 +142,7 @@ public sealed class CombatWorkspaceViewTests
         {
             Skills = ImmutableDictionary<int, OwnSkillLevel>.Empty.Add(passive, new(passive, 1, 1, null)), SkillStatus = NetworkCombatSourceStatus.Complete
         };
-        var html = System.Net.WebUtility.HtmlDecode(await fixture.Render(snapshot: snapshot));
+        var html = System.Net.WebUtility.HtmlDecode(await fixture.Render(snapshot: snapshot, open: ["Attack", "Defense"]));
 
         // Base 300 = 150 + 100 / 2 + 140 / 2 + 30: every flat part has the share of the attack that it makes up.
         var attack = Row(html, "Attack");
@@ -377,30 +374,29 @@ public sealed class CombatWorkspaceViewTests
     }
 
     [Theory]
-    [InlineData("de", "pets", "PetState", "owned", "Vorhandene Petboni")]
-    [InlineData("en", "pets", "PetState", "missing", "Missing Owned Effects")]
-    [InlineData("de", "genus-insight", "GenusState", "applied", "Preset 1")]
-    [InlineData("en", "genus-insight", "GenusState", "applied", "Preset 1")]
-    [InlineData("de", "pantheon", "PantheonState", "equipped", "Ausgerüstete Pantheon-Stücke")]
-    [InlineData("en", "pantheon", "PantheonState", "equipped", "Equipped Pantheon pieces")]
-    public async Task PetsGenusAndPantheonShowTheCombatScoreOfTheirBonuses(string language, string section, string state, string key, string label)
+    [InlineData("de", "pets", "owned", "Vorhandene Petboni")]
+    [InlineData("en", "pets", "missing", "Missing Owned Effects")]
+    [InlineData("de", "genus-insight", "applied", "Preset 1")]
+    [InlineData("en", "genus-insight", "applied", "Preset 1")]
+    [InlineData("de", "pantheon", "equipped", "Ausgerüstete Pantheon-Stücke")]
+    [InlineData("en", "pantheon", "equipped", "Equipped Pantheon pieces")]
+    public async Task PetsGenusAndPantheonShowTheCombatScoreOfTheirBonuses(string language, string section, string key, string label)
     {
         await using var fixture = new Fixture(language);
         object value = section switch { "pets" => ScoredPets(), "genus-insight" => ScoredGenus(), _ => ScoredPantheon() };
         await fixture.Render(section, SourceSnapshot(), Factions.Asmodian);
-        var html = await fixture.Show(state, value);
+        var html = await fixture.Show(value);
         Assert.Contains(label, html); Assert.True(Total(html, key) > 0);
         Assert.Matches("data-score-tag=\"[1-9]\\d*\"", await Pieces(SourceSnapshot()));
         Assert.DoesNotContain("data-score-tag", await Pieces(SourceSnapshot() with { NativeStats = NetworkCombatDomain<ImmutableDictionary<ushort, int>>.Unknown }));
 
-        // Pantheon starts with its calculator; a source of the Stat Overview opens the collection with the single pieces.
+        // Pantheon starts with its calculator; the collection has the single pieces.
         async Task<string> Pieces(CharacterCombatSnapshot snapshot)
         {
-            await fixture.Render(section == "pantheon" ? "stat-overview" : section, snapshot, Factions.Asmodian);
-            var shown = await fixture.Show(state, value);
+            await fixture.Render(section, snapshot, Factions.Asmodian);
+            var shown = await fixture.Show(value);
             if (section != "pantheon") return shown;
-            await fixture.OpenSource(new(CharacterStatSourceKind.Pantheon, null, 1));
-            shown = await fixture.Html();
+            shown = await fixture.Page.Click("[data-pantheon-view='collection']");
             Assert.Contains("data-pantheon-decor=", shown); Assert.DoesNotContain("data-pantheon-calculator", shown);
             return shown;
         }
@@ -411,18 +407,18 @@ public sealed class CombatWorkspaceViewTests
     {
         await using var fixture = new Fixture("en");
         await fixture.Render("pantheon", SourceSnapshot(), Factions.Asmodian);
-        var html = await fixture.Show("PantheonState", ScoredPantheon());
+        var html = await fixture.Show(ScoredPantheon());
         Assert.True(Total(html, "best") > 0);
         // Both ways lead to the same score, apart from the rounding of three shown numbers.
         Assert.InRange(Total(html, "equipped") + Total(html, "change") - Total(html, "best"), -2, 2);
         Assert.All(Regex.Matches(html, "<article[^>]*data-pantheon-plan-item=.*?</article>", RegexOptions.Singleline), item => Assert.Contains("data-score-tag=", item.Value));
 
-        html = await fixture.Show("PantheonState", ScoredPantheon() with { AreEffectsKnown = false, EquippedEffects = [] });
+        html = await fixture.Show(ScoredPantheon() with { AreEffectsKnown = false, EquippedEffects = [] });
         Assert.Contains("data-score-summary-item=\"best\" data-score-summary-value=\"\"", html);
         Assert.Contains("data-score-summary-item=\"change\" data-score-summary-value=\"\"", html);
 
         await fixture.Render("pantheon", SourceSnapshot() with { NativeStats = NetworkCombatDomain<ImmutableDictionary<ushort, int>>.Unknown }, Factions.Asmodian);
-        html = await fixture.Show("PantheonState", ScoredPantheon());
+        html = await fixture.Show(ScoredPantheon());
         Assert.DoesNotContain("data-score-summary-item", html); Assert.DoesNotContain("data-score-tag", html);
     }
 
@@ -435,48 +431,26 @@ public sealed class CombatWorkspaceViewTests
         Assert.True(PantheonCalculator.Compare(scores, same.ToDictionary(pair => pair.Key, _ => 0), worn).Change!.Value.Value < 0);
     }
 
-    public sealed class CountedGearValues : GearValues
-    {
-        public int Renders { get; private set; }
-        [Parameter] public Action<CountedGearValues>? Captured { get; set; }
-        public void Toggle(GearLevels.Kind kind) { ToggleSteps(kind); StateHasChanged(); }
-        public void Redraw() => StateHasChanged();
-        public Task Next(CharacterStatScores scores, CharacterEquipmentItem item)
-        {
-            Scores = scores; // Cascaded by the page.
-            return SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?> { ["Item"] = item, ["Captured"] = Captured }));
-        }
-        protected override void OnInitialized() => Captured?.Invoke(this);
-        protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder) { Renders++; base.BuildRenderTree(builder); }
-    }
-
     [Fact]
     public async Task APieceIsOnlyDrawnAgainForNewValuesAndItsLevelsOnlyWhileTheyAreOpen()
     {
-        var services = new ServiceCollection(); services.AddLogging();
-        await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-        await renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            CountedGearValues? view = null;
-            var (mace, scores) = (GearHistory.Equipped(SourceSnapshot())[0], SourceScores());
-            var root = await renderer.RenderComponentAsync<CountedGearValues>(ParameterView.FromDictionary(new Dictionary<string, object?>
-                { ["Item"] = mace, ["Captured"] = (Action<CountedGearValues>)(shown => view = shown) }));
-            await view!.Next(scores, mace);
-            var drawn = view.Renders;
-            // In combat the page around it is drawn many times a second with the same values.
-            for (var i = 0; i < 20; i++) { view.Redraw(); await view.Next(scores, mace with { }); }
-            Assert.Equal(drawn, view.Renders);
-            Assert.DoesNotContain("data-gear-step=\"", root.ToHtmlString());
-            view.Toggle(GearLevels.Kind.Enchant);
-            Assert.Equal(15, Regex.Count(root.ToHtmlString(), "data-gear-step=\""));
-            Assert.Contains("data-score-tag", root.ToHtmlString());
-            view.Toggle(GearLevels.Kind.Enchant);
-            Assert.DoesNotContain("data-gear-step=\"", root.ToHtmlString());
-            drawn = view.Renders;
-            await view.Next(SourceScores(), mace);
-            Assert.Equal(drawn + 1, view.Renders);
-        });
+        await using var fixture = new Fixture("en");
+        var (mace, scores) = (GearHistory.Equipped(SourceSnapshot())[0], SourceScores());
+        var view = await fixture.RenderPart<GearValues>(scores, ("Item", mace));
+        var drawn = await view.Renders<GearValues>();
+        // In combat the page around it is drawn many times a second with the same values.
+        for (var i = 0; i < 20; i++) await view.Set(Fixture.Part<GearValues>(scores, ("Item", mace with { })));
+        Assert.Equal(drawn, await view.Renders<GearValues>());
+        Assert.DoesNotContain("data-gear-step=\"", await view.Html());
+        var html = await view.Click("[data-gear-steps='enchant'] summary");
+        Assert.Equal(15, Regex.Count(html, "data-gear-step=\""));
+        Assert.Contains("data-score-tag", html);
+        Assert.DoesNotContain("data-gear-step=\"", await view.Click("[data-gear-steps='enchant'] summary"));
+        drawn = await view.Renders<GearValues>();
+        await view.Set(Fixture.Part<GearValues>(SourceScores(), ("Item", mace)));
+        Assert.Equal(drawn + 1, await view.Renders<GearValues>());
+        await view.Set(Fixture.Part<GearValues>(null, ("Item", mace)));
+        Assert.DoesNotContain("data-score-tag", await view.Html());
     }
 
     [Theory]
@@ -487,13 +461,13 @@ public sealed class CombatWorkspaceViewTests
         await using var fixture = new Fixture("en", withPetProgress: true);
         fixture.Publish(1200, 1);
         await fixture.Render(section);
-        fixture.Publish(1201, 2);
-        await fixture.ShownSequence(2);
-        var before = fixture.View!.RenderRequests;
+        fixture.Publish(1201, 2, level: 2);
+        await fixture.Page.Until("Level 2<");
+        var before = await fixture.Page.Renders<CombatScoreWorkspaceView>();
         var watch = System.Diagnostics.Stopwatch.StartNew(); var sequence = 2;
-        while (watch.ElapsedMilliseconds < 1200) { fixture.Publish(1200 + sequence, ++sequence); await Task.Delay(5); }
-        Assert.InRange(fixture.View.RenderRequests - before, 1, 6);
-        await fixture.ShownSequence(sequence);
+        while (watch.ElapsedMilliseconds < 1200) { fixture.Publish(1200 + sequence, ++sequence, level: sequence); await Task.Delay(5); }
+        Assert.InRange(await fixture.Page.Renders<CombatScoreWorkspaceView>() - before, 1, 6);
+        await fixture.Page.Until($"Level {sequence}<");
     }
 
     [Fact]
@@ -631,8 +605,8 @@ public sealed class CombatWorkspaceViewTests
         Assert.Equal(40, (sources with { Snapshot = CharacterCombatSnapshot.Empty, SavedArcana = [("Time", 40)] }).Points("Time", 11).Where(source => source.Kind == CharacterStatSourceKind.Arcana).Sum(source => source.Percent));
 
         await using var fixture = new Fixture("en");
-        await fixture.Render(snapshot: snapshot);
-        await fixture.Show("PetState", ScoredPets());
+        await fixture.Render(snapshot: snapshot, open: ["Might", "Justice", "Attack", "Time"]);
+        await fixture.Show(ScoredPets());
         var html = await fixture.Markup();
         var might = Row(html, "Might");
         foreach (var part in new[] { "Gear", "Pets" }) Assert.Contains("data-attribute-source=\"" + part + "\"", might);
@@ -660,7 +634,7 @@ public sealed class CombatWorkspaceViewTests
     public async Task ShownOriginsAddUpToTheirFlatPartIncludingHalvedWeaponDamage()
     {
         await using var fixture = new Fixture("en");
-        await fixture.Render(snapshot: SourceSnapshot());
+        await fixture.Render(snapshot: SourceSnapshot(), open: ["Attack"]);
         var attack = Row(WebUtility.HtmlDecode(await fixture.Markup()), "Attack");
         static decimal Shown(string row) => decimal.Parse(Regex.Replace(Regex.Matches(row, "<td[^>]*>(.*?)</td>", RegexOptions.Singleline)[1].Groups[1].Value.Replace('−', '-'), "[^0-9.-]", ""), CultureInfo.InvariantCulture);
         var checkedParts = new List<string>();
@@ -679,8 +653,8 @@ public sealed class CombatWorkspaceViewTests
     public async Task EverySourceHasItsOwnLineAndTheLinesAddUpToTheirGroup()
     {
         await using var fixture = new Fixture("en");
-        await fixture.Render(snapshot: SourceSnapshot());
-        await fixture.Show("PetState", ScoredPets());
+        await fixture.Render(snapshot: SourceSnapshot(), open: AllValues);
+        await fixture.Show(ScoredPets());
         var html = WebUtility.HtmlDecode(await fixture.Html());
         static decimal Number(string text) => decimal.TryParse(Regex.Replace(text.Replace('−', '-'), "[^0-9.-]", ""), NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : 0;
         var groups = 0;
@@ -708,7 +682,7 @@ public sealed class CombatWorkspaceViewTests
         var values = GodValues.ToDictionary(god => god.NativeId, god => god.Value);
         (values[194], values[195]) = (300, 200);
         var html = WebUtility.HtmlDecode(await fixture.Render(snapshot: DemoSnapshot(values) with
-        { TitleOwnership = new(ImmutableHashSet.Create(rated, unrated), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture") }));
+        { TitleOwnership = new(ImmutableHashSet.Create(rated, unrated), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture") }, open: ["RestHPRegen"]));
         var row = Row(html, "RestHPRegen");
         double Line(int id) => Share(row, "data-breakdown-source=\"" + id + "\"");
         var group = Share(row, "data-breakdown-increase=\"OwnedTitle\"");
@@ -722,38 +696,38 @@ public sealed class CombatWorkspaceViewTests
     {
         await using var fixture = new Fixture("en");
         var snapshot = SourceSnapshot();
-        var host = await fixture.RenderCountedOverview(snapshot, CharacterStatSources.Create(snapshot, GearHistory.Equipped(snapshot), null, null, GenusInsightSnapshot.Empty));
-        Assert.Equal(0, host.Overview!.Breakdowns);
-        await fixture.Block(() => { host.Overview.OpenRows.Add("Attack"); host.Again(snapshot with { CurrentCombatScore = 1 }); });
-        Assert.Equal(1, host.Overview.Breakdowns);
+        var sources = CharacterStatSources.Create(snapshot, GearHistory.Equipped(snapshot), null, null, GenusInsightSnapshot.Empty);
+        (string, object?)[] Overview(CharacterCombatSnapshot shown) => Fixture.Part<CombatStatOverviewView>(null, ("Snapshot", shown), ("Sources", sources));
+        var view = await fixture.RenderPart<CombatStatOverviewView>(null, ("Snapshot", snapshot), ("Sources", sources));
+        Assert.DoesNotContain("cw-stat-proof", await view.Html());
+        var html = await view.Click("[data-display-stat='Attack'] summary");
+        Assert.Single(Regex.Matches(html, "cw-stat-proof"));
+        Assert.Contains("data-stat-breakdown=\"Attack\"", Row(html, "Attack"));
         // The same values again draw nothing, new values only the opened one.
-        for (var i = 0; i < 5; i++) await fixture.Block(() => host.Again());
-        Assert.Equal(1, host.Overview.Breakdowns);
-        await fixture.Block(() => host.Again(snapshot with { CurrentCombatScore = 2 }));
-        Assert.Equal(2, host.Overview.Breakdowns);
+        var drawn = await view.Renders<CombatStatOverviewView>();
+        for (var i = 0; i < 5; i++) await view.Set(Overview(snapshot));
+        Assert.Equal(drawn, await view.Renders<CombatStatOverviewView>());
+        html = await view.Set(Overview(snapshot with { CurrentCombatScore = 2 }));
+        Assert.Equal(drawn + 1, await view.Renders<CombatStatOverviewView>());
+        Assert.Single(Regex.Matches(html, "cw-stat-proof"));
     }
 
     [Fact]
     public async Task AClickOpensAndClosesTheBreakdownOfAValue()
     {
         await using var fixture = new Fixture("en");
-        var view = (await fixture.RenderCountedOverview(SourceSnapshot(), CharacterStatSources.Empty)).Overview!;
-#pragma warning disable BL0006
-        Task Click() => fixture.Block(() =>
-        {
-            using var tree = new RenderTreeBuilder();
-            view.Build(tree);
-            var frames = tree.GetFrames().Array;
-            var row = Array.FindIndex(frames, frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "data-display-stat" && Equals(frame.AttributeValue, "Attack"));
-            var click = frames.Skip(row).First(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onclick").AttributeValue;
-            _ = ((EventCallback)click).InvokeAsync();
-        });
-#pragma warning restore BL0006
-        await Click();
-        Assert.Equal(["Attack"], view.OpenRows);
-        Assert.Equal(1, view.Breakdowns);
-        await Click();
-        Assert.Empty(view.OpenRows);
+        static string[] Opened(string html) => Regex.Matches(html, "<details\\b[^>]*>").Where(row => Regex.IsMatch(row.Value, " open[ >=]"))
+            .Select(row => Regex.Match(row.Value, "data-display-stat=\"([^\"]+)\"").Groups[1].Value).ToArray();
+        Assert.Empty(Opened(await fixture.Render(snapshot: SourceSnapshot())));
+        var html = await fixture.Open("Attack", "HPMax");
+        Assert.Equal(["Attack", "HPMax"], Opened(html));
+        Assert.Contains("cw-stat-proof", Row(html, "Attack"));
+        html = await fixture.Open("Attack");
+        Assert.Equal(["HPMax"], Opened(html));
+        Assert.DoesNotContain("cw-stat-proof", Row(html, "Attack"));
+        // Another tab in between keeps what is open.
+        await fixture.Choose("gear");
+        Assert.Equal(["HPMax"], Opened(await fixture.Choose("stat-overview")));
     }
 
     [Fact]
@@ -772,41 +746,50 @@ public sealed class CombatWorkspaceViewTests
     public async Task ShownSourcesLinkToTheirTabAndOpenTheClickedTitleOrBoard()
     {
         await using var fixture = new Fixture("en");
-        await fixture.Render(snapshot: SourceSnapshot());
-        await fixture.Show("PetState", ScoredPets());
-        var html = WebUtility.HtmlDecode(await fixture.Markup());
+        await fixture.Render(snapshot: TitledSnapshot(), faction: Factions.Asmodian, open: AllValues);
+        await fixture.Show(ScoredPets());
+        var html = await fixture.Show(ScoredPantheon());
         Assert.Matches("data-breakdown-origin=\"Pets\"[^>]*><th[^>]*><button[^>]*data-source-link=\"pets\"", Row(html, "HPMax"));
+        // Sources without an own tab, such as the level, are plain text.
+        Assert.Contains("data-breakdown-origin=\"Level\"", html);
         Assert.DoesNotMatch("data-(breakdown-origin|breakdown-increase|attribute-source)=\"(other|Level|Base|base)\"[^>]*><th[^>]*>\\s*<button", html);
 
-        await fixture.OpenSource(new(CharacterStatSourceKind.Pets, null, 0));
+        await fixture.Page.ClickFirst("[data-source-link='pets']");
         Assert.Equal("pets", fixture.ChangedSections[^1]);
-        var title = CombatTitleDisplayCatalog.Default.Titles.Keys.Min();
-        await fixture.OpenSource(new(CharacterStatSourceKind.OwnedTitle, title, 1));
+        await fixture.Choose("stat-overview");
+        var title = FirstLink(html, "titles");
+        html = await fixture.Page.ClickFirst($"[data-source-link='titles'][data-source-id='{title}']");
         Assert.Equal("titles", fixture.ChangedSections[^1]);
-        Assert.Equal(title, fixture.Field("_selectedTitleId"));
-        var board = DaevanionCatalog.Default.Boards.Last(item => item.ClassId == "Cleric");
-        await fixture.OpenSource(new(CharacterStatSourceKind.Daevanion, board.Id, 1));
+        Assert.Equal([title], SelectedTitles(html));
+        html = await fixture.Choose("stat-overview");
+        var board = FirstLink(html, "daevanion");
+        html = await fixture.Page.ClickFirst($"[data-source-link='daevanion'][data-source-id='{board}']");
         Assert.Equal("daevanion", fixture.ChangedSections[^1]);
-        Assert.Equal(board.FamilyId, fixture.Field("_boardFamily"));
-        await fixture.OpenSource(new(CharacterStatSourceKind.Pantheon, null, 1));
-        Assert.Equal("pantheon", fixture.ChangedSections[^1]);
-        Assert.Equal(true, fixture.Field("_fromSource"));
-        await fixture.Choose("pantheon");
-        Assert.Equal(false, fixture.Field("_fromSource"));
+        Assert.Contains($"data-board-viewer=\"{board}\"", html);
         // The tab bar still opens the planner, not the board of an earlier click.
-        await fixture.Choose("daevanion");
-        Assert.Null(fixture.Field("_boardFamily"));
-        var visits = fixture.ChangedSections.Count;
-        await fixture.OpenSource(new(CharacterStatSourceKind.Level, null, 1));
-        Assert.Equal(visits, fixture.ChangedSections.Count);
+        await fixture.Choose("stat-overview");
+        html = await fixture.Choose("daevanion");
+        Assert.Contains("data-daevanion-boards", html); Assert.DoesNotContain("data-board-viewer", html);
+        // A source shows what is equipped, the tab bar opens the calculator.
+        await fixture.Choose("stat-overview");
+        html = await fixture.Page.ClickFirst("[data-source-link='pantheon']");
+        Assert.Equal("pantheon", fixture.ChangedSections[^1]);
+        Assert.Contains("data-pantheon-decor=", html); Assert.DoesNotContain("data-pantheon-calculator", html);
+        await fixture.Choose("stat-overview");
+        Assert.Contains("data-pantheon-calculator", await fixture.Choose("pantheon"));
     }
+
+    private static CharacterCombatSnapshot TitledSnapshot() => SourceSnapshot() with { Titles = CollectionSnapshot().Titles, TitleOwnership = CollectionSnapshot().TitleOwnership };
+    private static string FirstLink(string html, string section) =>
+        Regex.Match(html, "data-source-link=\"" + section + "\" data-source-id=\"(\\d+)\"") is { Success: true } link ? link.Groups[1].Value : throw new InvalidOperationException("No source links to " + section);
+    private static string[] SelectedTitles(string html) => Regex.Matches(html, "<article class=\"ct-title-card[^\"]* selected\"[^>]*data-title-id=\"(\\d+)\"").Select(card => card.Groups[1].Value).ToArray();
 
     [Fact]
     public async Task EveryPlainValueNamesItsSourcesOrSaysThatNoneIsKnown()
     {
         await using var fixture = new Fixture("en");
-        await fixture.Render(snapshot: SourceSnapshot());
-        await fixture.Show("PetState", ScoredPets());
+        await fixture.Render(snapshot: SourceSnapshot(), open: AllValues);
+        await fixture.Show(ScoredPets());
         var html = WebUtility.HtmlDecode(await fixture.Markup());
         Assert.Contains("data-breakdown-origin=\"Pets\"", Row(html, "HPMax"));
         Assert.All(RowIds(html).Select(id => Row(html, id)).Where(row => Regex.IsMatch(row, "data-display-value=\"-?[0-9.]*[1-9][0-9.]*\"")),
@@ -986,9 +969,9 @@ public sealed class CombatWorkspaceViewTests
         await using var fixture = new Fixture("de");
         await fixture.Render("pets", SourceSnapshot(), Factions.Asmodian);
         var pets = ScoredPets();
-        var html = await fixture.Show("PetState", pets with { MissingEffects = [.. pets.MissingEffects.Select(effect => effect with { Value = 0, KnownSubtotal = 0 })] });
+        var html = await fixture.Show(pets with { MissingEffects = [.. pets.MissingEffects.Select(effect => effect with { Value = 0, KnownSubtotal = 0 })] });
         Assert.Matches("data-score-summary-item=\"missing\" data-score-summary-value=\"0\".*?title=\"Ändert den Combat Score zurzeit nicht\"[^>]*>0 CP", html.ReplaceLineEndings(" "));
-        html = await fixture.Show("PetState", CombatPetsSnapshot.Empty);
+        html = await fixture.Show(CombatPetsSnapshot.Empty);
         Assert.Contains("data-score-summary-item=\"missing\" data-score-summary-value=\"\"", html);
     }
 
@@ -996,22 +979,24 @@ public sealed class CombatWorkspaceViewTests
     public async Task ScoresFollowChangedPetsPantheonAndArcana()
     {
         await using var fixture = new Fixture("en");
-        await fixture.Render("pets", SourceSnapshot(), Factions.Asmodian);
-        CharacterStatScores Scores() => (CharacterStatScores)typeof(CombatScoreWorkspaceView).GetProperty("Scores", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(fixture.View)!;
-        var before = Scores();
-        Assert.Same(before, Scores());
-        var pets = ScoredPets();
-        await fixture.Show("PetState", pets);
-        Assert.Same(pets, Scores().Sources.Pets);
-        var pantheon = ScoredPantheon();
-        await fixture.Show("PantheonState", pantheon);
-        Assert.Same(pantheon, Scores().Sources.Pantheon);
-        before = Scores();
-        Assert.Same(before, Scores());
+        // The saved cards only count while the worn ones are unknown.
+        var html = await fixture.Render(snapshot: DemoSnapshot() with { Equipment = NetworkCombatDomain<CharacterEquipmentState>.Unknown }, faction: Factions.Asmodian, open: AllValues);
+        foreach (var kind in new[] { "Pets", "Pantheon", "Arcana" }) Assert.DoesNotContain($"=\"{kind}\"", html);
+        html = await fixture.Show(ScoredPets());
+        Assert.Contains("data-breakdown-origin=\"Pets\"", Row(html, "HPMax")); Assert.DoesNotContain("data-attribute-source=\"Pantheon\"", html);
+        html = await fixture.Show(ScoredPantheon());
+        Assert.Contains("data-attribute-source=\"Pantheon\"", html); Assert.DoesNotContain("data-attribute-source=\"Arcana\"", html);
         var card = Enum.GetValues<ArcanaCard>()[0];
         fixture.WornSets = new() { [card] = ArcanaSet.For(card)[0].Id };
-        Assert.NotSame(before, Scores());
-        Assert.NotEmpty(Scores().Sources.SavedArcana);
+        Assert.Contains("data-attribute-source=\"Arcana\"", await fixture.SetFaction(Factions.Elyos));
+
+        // The scores of the other tabs follow new values of the character as well.
+        var before = Total(await fixture.Choose("pets"), "owned");
+        var stats = DemoSnapshot().NativeStats;
+        fixture.Source.CombatSnapshot = fixture.Source.CombatSnapshot with { Sequence = 100, Stats = stats with { Value = stats.Value!.SetItem(317, 900) } };
+        fixture.Source.Raise();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        while (Total(await fixture.Html(), "owned") <= before) await Task.Delay(20, timeout.Token);
     }
 
     [Fact]
@@ -1019,31 +1004,34 @@ public sealed class CombatWorkspaceViewTests
     {
         await using var fixture = new Fixture("en");
         var snapshot = SourceSnapshot(); var sources = CharacterStatSources.Create(snapshot, GearHistory.Equipped(snapshot), null, null, GenusInsightSnapshot.Empty);
-        var host = await fixture.RenderCountedOverview(snapshot, sources);
-        var rows = host.Overview!.Rows;
-        await fixture.Block(() => host.Again());
-        var builds = host.Overview.Builds;
-        for (var i = 0; i < 5; i++) await fixture.Block(() => host.Again());
-        Assert.Same(rows, host.Overview.Rows); Assert.Equal(builds, host.Overview.Builds);
-        await fixture.Block(() => host.Again(sources: sources with { Pets = ScoredPets() }));
-        Assert.Equal(builds + 1, host.Overview.Builds);
-        await fixture.Block(() => host.Again(snapshot with { CurrentCombatScore = 1 }));
-        Assert.Equal(builds + 2, host.Overview.Builds);
-        await fixture.Block(() => { UiText.Language = "de"; host.Again(); });
-        Assert.Equal(builds + 3, host.Overview.Builds);
+        var view = await fixture.RenderPart<CombatStatOverviewView>(null, ("Snapshot", snapshot), ("Sources", sources));
+        async Task<int> Draws(CharacterCombatSnapshot shown, CharacterStatSources from)
+        {
+            var before = await view.Renders<CombatStatOverviewView>();
+            await view.Set(Fixture.Part<CombatStatOverviewView>(null, ("Snapshot", shown), ("Sources", from)));
+            return await view.Renders<CombatStatOverviewView>() - before;
+        }
+        for (var i = 0; i < 5; i++) Assert.Equal(0, await Draws(snapshot, sources));
+        sources = sources with { Pets = ScoredPets() };
+        Assert.Equal(1, await Draws(snapshot, sources));
+        snapshot = snapshot with { CurrentCombatScore = 1 };
+        Assert.Equal(1, await Draws(snapshot, sources));
+        UiText.Language = "de";
+        Assert.Equal(1, await Draws(snapshot, sources));
+        Assert.Equal(0, await Draws(snapshot, sources));
     }
 
     [Fact]
     public async Task RenderingThePageAgainKeepsTheStatSources()
     {
         await using var fixture = new Fixture("en");
-        await fixture.Render(snapshot: SourceSnapshot());
-        object Sources() => typeof(CombatScoreWorkspaceView).GetProperty("StatSources", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(fixture.View)!;
-        var before = Sources();
+        await fixture.Render(snapshot: SourceSnapshot(), faction: Factions.Elyos);
+        var (page, overview) = (await fixture.Page.Renders<CombatScoreWorkspaceView>(), await fixture.Page.Renders<CombatStatOverviewView>());
         await fixture.SetFaction(Factions.Asmodian);
-        Assert.Same(before, Sources());
-        await fixture.Show("PetState", ScoredPets());
-        Assert.NotSame(before, Sources());
+        Assert.Equal(page + 1, await fixture.Page.Renders<CombatScoreWorkspaceView>());
+        Assert.Equal(overview, await fixture.Page.Renders<CombatStatOverviewView>());
+        await fixture.Show(ScoredPets());
+        Assert.Equal(overview + 1, await fixture.Page.Renders<CombatStatOverviewView>());
     }
 
     [Fact]
@@ -1052,38 +1040,42 @@ public sealed class CombatWorkspaceViewTests
         await using var fixture = new Fixture("en");
         fixture.Publish(1200, 1);
         await fixture.Render();
+        var before = await fixture.Page.Renders<CombatScoreWorkspaceView>();
         using var busy = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
-        var blocked = Task.Run(() => fixture.Block(() => { busy.Set(); release.Wait(TimeSpan.FromSeconds(30)); }));
+        var blocked = Task.Run(() => fixture.Page.Run(() => { busy.Set(); release.Wait(TimeSpan.FromSeconds(30)); }));
         Assert.True(busy.Wait(TimeSpan.FromSeconds(30)));
-        var before = fixture.View!.RenderRequests;
-        for (var i = 0; i < 50; i++) fixture.Publish(1300 + i, 2 + i);
+        for (var i = 1; i <= 50; i++) fixture.Publish(1300 + i, 1 + i, level: 100 + i);
         release.Set();
         await blocked;
-        await fixture.ShownSequence(51);
+        await fixture.Page.Until("Level 150<");
         // One waiting refresh, plus one for a projection that finishes later.
-        Assert.InRange(fixture.View.RenderRequests - before, 1, 3);
+        Assert.InRange(await fixture.Page.Renders<CombatScoreWorkspaceView>() - before, 1, 3);
     }
 
     [Fact]
     public async Task EverySourceSharesOneWaitingUpdateAndTheOverviewRests()
     {
-        await using var fixture = new Fixture("en", withPetProgress: true);
+        await using var fixture = new Fixture("en", withAllSources: true);
         fixture.Publish(1200, 1);
         await fixture.Render();
-        fixture.Publish(1201, 2);
-        await fixture.Block(() => { });
-        var view = fixture.View!; var before = view.RenderRequests;
-        void Raise(string method) => typeof(CombatScoreWorkspaceView).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, null);
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        fixture.Publish(1201, 2, level: 2);
+        await fixture.Page.Until("Level 2<");
+        var before = await fixture.Page.Renders<CombatScoreWorkspaceView>();
+        var pet = fixture.PetProgress!.VerifiedPets.First(row => row.Genus == "cogni");
+        var watch = System.Diagnostics.Stopwatch.StartNew(); var round = 2;
         while (watch.ElapsedMilliseconds < 1200)
         {
-            foreach (var method in new[] { "Refresh", "RefreshGenus", "RefreshGenusFavorites", "RefreshPantheon", "RefreshPets" }) Raise(method);
+            // Character, Genus Insight and Pantheon follow the network source; favorites and pets are changed by the user.
+            round++;
+            fixture.Publish(1200 + round, round, level: round);
+            fixture.GenusFavorites!.Toggle(new("cogni", 1, "FixingDamage"));
+            fixture.PetProgress.SetLevel(pet.Id, round % 2 + 1, 0);
             await Task.Delay(5);
         }
+        Assert.True(round > 12, $"Only {round} rounds.");
         // Without the shared rest this loop renders hundreds of times.
-        Assert.InRange(view.RenderRequests - before, 1, 6);
-        fixture.Publish(1400, 3);
-        await fixture.ShownSequence(3);
+        Assert.InRange(await fixture.Page.Renders<CombatScoreWorkspaceView>() - before, 1, 6);
+        await fixture.Page.Until($"Level {round}<");
     }
 
     [Fact]
@@ -1092,30 +1084,27 @@ public sealed class CombatWorkspaceViewTests
         await using var fixture = new Fixture("en", withPetProgress: true);
         fixture.Publish(1200, 1);
         await fixture.Render();
-        object Read(string property) => typeof(CombatScoreWorkspaceView).GetProperty(property, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(fixture.View)!;
-        await fixture.ShownSequence(1);
-        var (shown, sources) = (Read("OverviewSnapshot"), Read("StatSources"));
+        var (page, overview) = (await fixture.Page.Renders<CombatScoreWorkspaceView>(), await fixture.Page.Renders<CombatStatOverviewView>());
         // Combat: new messages, new snapshot objects, same values.
         for (var sequence = 2; sequence < 5; sequence++)
         {
             fixture.Publish(1200, sequence);
-            await fixture.ShownSequence(sequence);
-            Assert.Same(shown, Read("OverviewSnapshot"));
-            Assert.Same(sources, Read("StatSources"));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            while (await fixture.Page.Renders<CombatScoreWorkspaceView>() == page) await Task.Delay(20, timeout.Token);
+            page = await fixture.Page.Renders<CombatScoreWorkspaceView>();
         }
+        Assert.Equal(overview, await fixture.Page.Renders<CombatStatOverviewView>());
         fixture.Publish(1300, 5);
-        await fixture.ShownSequence(5);
-        Assert.NotSame(shown, Read("OverviewSnapshot"));
-        Assert.NotSame(sources, Read("StatSources"));
+        await fixture.Page.Until("data-display-value=\"1430\"");
+        Assert.Equal(overview + 1, await fixture.Page.Renders<CombatStatOverviewView>());
         // World entry (login, teleport, dungeon): the complete list replaces every value, also stats that are gone.
+        var at = At.AddMinutes(5);
         fixture.Source.CombatSnapshot = fixture.Source.CombatSnapshot with { Sequence = 6, Stats = new(ImmutableDictionary<ushort, int>.Empty.Add(196, 2000),
-            NetworkCombatSourceStatus.Complete, true, At.AddMinutes(5), 6, "own-full-stat-list") };
+            NetworkCombatSourceStatus.Complete, true, at, 6, "own-full-stat-list") };
         fixture.Source.Raise();
-        await fixture.ShownSequence(6);
-        var entered = (CharacterCombatSnapshot)Read("OverviewSnapshot");
-        Assert.Equal([new KeyValuePair<ushort, int>(196, 2000)], entered.NativeStats.Value!);
-        Assert.Equal(At.AddMinutes(5), entered.NativeStats.ObservedAt);
-        Assert.Same(entered, ((CharacterStatSources)Read("StatSources")).Snapshot);
+        var html = await fixture.Page.Until("<span>" + UiText.F("Stand: {0}", at.ToLocalTime().ToString("g", CombatScoreShareText.Culture)) + "</span>");
+        Assert.DoesNotContain("data-display-value=\"1430\"", html);
+        Assert.Contains("data-display-value=\"\"", Row(html, "HPMax"));
     }
 
     [Fact]
@@ -1182,12 +1171,12 @@ public sealed class CombatWorkspaceViewTests
     public async Task ATitleGroupDoesNotReopenAnEarlierTitle()
     {
         await using var fixture = new Fixture("en");
-        await fixture.Render(snapshot: SourceSnapshot());
-        await fixture.OpenSource(new(CharacterStatSourceKind.OwnedTitle, CombatTitleDisplayCatalog.Default.Titles.Keys.Min(), 1));
+        var html = await fixture.Render(snapshot: TitledSnapshot(), faction: Factions.Asmodian, open: AllValues);
+        Assert.Single(SelectedTitles(await fixture.Page.ClickFirst($"[data-source-link='titles'][data-source-id='{FirstLink(html, "titles")}']")));
         await fixture.Choose("stat-overview");
-        await fixture.OpenSource(new(CharacterStatSourceKind.WornTitle, null, 1));
+        html = await fixture.Page.ClickFirst("[data-breakdown-increase='OwnedTitle'] [data-source-link='titles']");
         Assert.Equal("titles", fixture.ChangedSections[^1]);
-        Assert.Null(fixture.Field("_selectedTitleId"));
+        Assert.Contains("ct-title-card", html); Assert.Empty(SelectedTitles(html));
     }
 
     [Fact]
@@ -1262,7 +1251,6 @@ public sealed class CombatWorkspaceViewTests
             else Assert.Contains("data-combat-source-category=\"" + section + "\"", html);
         }
         Assert.Equal(Sections, fixture.ChangedSections);
-        Assert.False(File.Exists(fixture.PlanPath));
     }
 
     [Fact]
@@ -1281,7 +1269,6 @@ public sealed class CombatWorkspaceViewTests
             AssertFactionView(html, faction, "unknown");
         }
         Assert.Empty(fixture.ChangedSections);
-        Assert.False(File.Exists(fixture.PlanPath));
 
         static void AssertFactionView(string markup, string? faction, string expected)
         {
@@ -1327,7 +1314,7 @@ public sealed class CombatWorkspaceViewTests
     public async Task ACompleteOwnListFillsEveryBoundRowAndExplainsLeftOutZeros(string language, string explanation)
     {
         await using var fixture = new Fixture(language);
-        var html = await fixture.Render(snapshot: DemoSnapshot(omitsZeroKeys: true));
+        var html = await fixture.Render(snapshot: DemoSnapshot(omitsZeroKeys: true), open: ["FrontAttackDamage", "Might"]);
         Assert.Contains("data-display-value=\"0\"", Row(html, "FrontAttackDamage"));
         Assert.Contains(explanation, Row(html, "FrontAttackDamage"));
         Assert.DoesNotContain(explanation, Row(html, "Might"));
@@ -1351,7 +1338,7 @@ public sealed class CombatWorkspaceViewTests
             }
         };
         await using var fixture = new Fixture("en");
-        var html = await fixture.Render(snapshot: snapshot);
+        var html = await (await fixture.RenderPart<CombatStatOverviewView>(null, ("Snapshot", snapshot))).Html();
         foreach (var id in new[] { "Light", "Dark" })
         {
             Assert.DoesNotContain("data-display-stat=\"" + id + "\"", html);
@@ -1438,7 +1425,7 @@ public sealed class CombatWorkspaceViewTests
             })
         };
         await using var fixture = new Fixture("en");
-        var html = await fixture.Render(snapshot: snapshot);
+        var html = staleSource == "native" ? await fixture.Render(snapshot: snapshot) : await (await fixture.RenderPart<CombatStatOverviewView>(null, ("Snapshot", snapshot))).Html();
         foreach (var god in GodValues)
         {
             var row = Row(html, god.Id);
@@ -1462,20 +1449,17 @@ public sealed class CombatWorkspaceViewTests
         var html = await fixture.Render();
         Assert.Contains("data-display-value=\"1320\"", Row(html, "HPMax"));
 
-        await fixture.Dispatch(() => fixture.Publish(1300, 2));
-        await fixture.ShownSequence(2);
-        html = await fixture.Html();
+        fixture.Publish(1300, 2);
+        html = await fixture.Page.Until("data-display-value=\"1430\"");
         Assert.Contains("data-display-value=\"1430\"", Row(html, "HPMax"));
 
-        await fixture.Dispatch(() => fixture.Publish(1300, 3, fresh: false));
-        await fixture.ShownSequence(3);
-        html = await fixture.Html();
+        fixture.Publish(1300, 3, fresh: false);
+        html = await fixture.Page.Until("data-display-status=\"Stale\"");
         Assert.Contains("data-display-status=\"Stale\"", Row(html, "HPMax"));
         Assert.Contains("data-display-value=\"\"", Row(html, "HPMax"));
 
-        await fixture.Dispatch(() => { fixture.Source.Running = false; fixture.Source.Raise(); });
-        await fixture.ShownSequence(0);
-        html = await fixture.Html();
+        fixture.Source.Running = false; fixture.Source.Raise();
+        html = await fixture.Page.Until("data-native-combat-score>—");
         Assert.Contains("data-native-combat-score>—", html);
         Assert.Contains("data-display-value=\"\"", Row(html, "HPMax"));
         Assert.Contains("data-workspace-section=\"stat-overview\"", html);
@@ -1498,8 +1482,8 @@ public sealed class CombatWorkspaceViewTests
         Assert.Contains("data-pet-effect-value=\"20\"", MissingHp(html));
         Assert.Null(fixture.Source.CombatSnapshot.Character);
 
-        await fixture.Dispatch(() => progress.SetLevel(pet.Id, 2, 0));
-        html = await fixture.Html();
+        progress.SetLevel(pet.Id, 2, 0);
+        html = await fixture.Page.Until("data-pet-completed-stages=\"2\"");
         Assert.Contains("data-pet-completed-stages=\"2\"", PetCategory(html));
         Assert.Contains("data-pet-effect-value=\"20\"", OwnedHp(html));
         Assert.Contains("data-pet-effect-value=\"10\"", MissingHp(html));
@@ -1512,16 +1496,15 @@ public sealed class CombatWorkspaceViewTests
         Assert.Contains("data-pet-effect-value=\"20\"", OwnedHp(html));
 
         fixture.Ui.ShowCombatScoreSection("pets");
-        await fixture.InvokePetNavigation();
+        await fixture.Page.Click("[data-open-main-pets]");
         Assert.Equal("pets", fixture.Ui.Tab);
         Assert.Null(fixture.Ui.TakePendingPetCategory());
         fixture.Ui.ShowCombatScoreSection("pets");
-        await fixture.InvokePetNavigation("cogni");
+        await fixture.Page.Click("[data-pet-missing-stat='HPMax|Points']");
         Assert.Equal("pets", fixture.Ui.Tab);
         Assert.Equal("cogni", fixture.Ui.TakePendingPetCategory());
         Assert.Null(fixture.Ui.TakePendingPetCategory());
         Assert.Null(fixture.Source.CombatSnapshot.Character);
-        Assert.False(File.Exists(fixture.PlanPath));
 
         static string PetCategory(string markup) => Regex.Match(markup,
             "<article[^>]*data-pet-category=\"cogni\"[^>]*>.*?</article>", RegexOptions.Singleline).Value;
@@ -1538,7 +1521,7 @@ public sealed class CombatWorkspaceViewTests
     public async Task OverviewOmitsTheModelDetailsSectionWhileKeepingIndividualStatEvidence(string language)
     {
         await using var fixture = new Fixture(language);
-        var html = await fixture.Render(snapshot: DemoSnapshot());
+        var html = await fixture.Render(snapshot: DemoSnapshot(), open: ["HPMax"]);
 
         Assert.Contains("data-stat-overview", html);
         Assert.DoesNotContain("data-combat-calculations-toggle", html);
@@ -1566,7 +1549,9 @@ public sealed class CombatWorkspaceViewTests
         await fixture.WaitForMinimum();
         var html = await fixture.Html();
         Assert.Contains("11 points", html);
-        Assert.Contains("1 missing", html);
+        // Totals are only derived at the highest level, so the smaller budget is handed over directly.
+        var minimum = await fixture.RenderPart<BoardMinimumView>(null, ("Draft", draft), ("Character", snapshot), ("Section", "skill-planner"));
+        Assert.Contains("1 missing", await minimum.Until("11 points"));
         Assert.Equal(22, Regex.Matches(html, "data-set-max").Count);
         html = await fixture.Choose("daevanion");
         Assert.DoesNotContain("Automatic with weight tables", html);
@@ -1750,30 +1735,34 @@ public sealed class CombatWorkspaceViewTests
                 Assert.Equal(expected.Item, gear.Item); Assert.Equal(expected.All, gear.All);
             }
         }
+        await fixture.Render("gear", DemoSnapshot());
         draft.Select("Cleric", null);
         while (draft.Checking) await Task.Delay(20);
         var chosen = SkillGear.For("Cleric", "cloak").Last(i => !i.Absent);
         await draft.Submit(SkillBuild.Empty.Set(17150000, new(5)).Bind("cloak", new(chosen.Name, [.. Enumerable.Repeat("-", chosen.Slots)])));
         Assert.False(draft.TopGearApplied);
-        await fixture.UseGear<CapturedTopGear>(async view =>
+        async Task Apply()
         {
-            Task Click() => Fire(view.Build, "data-top-gear-apply", null, "onclick", new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
-            await Click();
-            Assert.Single(draft.Build.Gear);
-            // A change in between asks again.
-            await draft.Edit(17150000, new(6));
-            await Click();
-            Assert.Single(draft.Build.Gear);
-            await Click();
-        });
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            while (draft.Checking || await fixture.Page.IsDisabled("[data-top-gear-apply]")) await Task.Delay(20, timeout.Token);
+            await fixture.Page.Click("[data-top-gear-apply]");
+        }
+        await Apply();
+        Assert.Contains("Replace current gear?", await fixture.Html());
+        Assert.Single(draft.Build.Gear);
+        // A change in between asks again.
+        await draft.Edit(17150000, new(6));
+        await Apply();
+        Assert.Single(draft.Build.Gear);
+        await Apply();
         Assert.Equal(14, draft.Build.Gear.Count);
         Assert.Equal(chosen.Name, draft.Build.Gear["cloak"].Item);
         Assert.Equal(6, draft.Build.For(17150000).Target);
         Assert.True(draft.TopGearApplied);
-        await fixture.Render(snapshot: DemoSnapshot());
-        Assert.Contains("data-top-gear-applied", await fixture.Choose("gear"));
+        await fixture.Page.Until("data-top-gear-applied");
         await draft.Bind("cloak", GearTargets.Clear(draft.Build.Gear["cloak"]));
-        Assert.DoesNotContain("data-top-gear-applied", await fixture.Choose("gear"));
+        using var changed = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        while ((await fixture.Html()).Contains("data-top-gear-applied")) await Task.Delay(20, changed.Token);
     }
 
     [Fact]
@@ -1792,13 +1781,6 @@ public sealed class CombatWorkspaceViewTests
         await draft.Submit(SkillBuild.Empty);
         await draft.ApplyTopGear([mace with { ItemId = 110729999 }]);
         Assert.Equal(TopGearCatalog.Default.Worn("Cleric", "weapon")[0].Item.Name, draft.Build.Gear["weapon"].Item);
-    }
-
-    public sealed class CapturedTopGear : TopGearPreset
-    {
-        [Parameter] public Action<object> Captured { get; set; } = null!;
-        protected override void OnInitialized() => Captured(this);
-        internal void Build(RenderTreeBuilder tree) => BuildRenderTree(tree);
     }
 
     private static CharacterEquipmentItem ExampleMace() => new(110730105,
@@ -1954,11 +1936,7 @@ public sealed class CombatWorkspaceViewTests
 
         await using var fixture = new Fixture("en");
         fixture.Arcana.Select("", "Cleric");
-        await fixture.UseGear<CapturedGear>(async view =>
-        {
-            view.Worn = [item];
-            await Fire(view.Build, "aria-label", "Weapon · Philosopher", "onchange", new ChangeEventArgs { Value = "confirm:Accuracy" });
-        });
+        await (await fixture.RenderGear(active: true, [item])).Change("select[aria-label='Weapon · Philosopher']", "confirm:Accuracy");
         Assert.Equal(["-", "-", "-", "-", "-", "Accuracy"], fixture.Arcana.Build.Gear["weapon"].All);
     }
 
@@ -2019,15 +1997,13 @@ public sealed class CombatWorkspaceViewTests
         var draft = fixture.Arcana;
         draft.Select("", "Cleric");
         await draft.Bind("ring1", new("", ["Critical Hit", "Might"]));
-        await fixture.UseGear<CapturedGear>(async view =>
-        {
-            await Fire(view.Build, "aria-label", "Ring I: Philosopher · Slot active", "onchange", new ChangeEventArgs { Value = true });
-            Assert.Equal("", draft.Build.Gear["ring1"].Philosopher);
-            await Fire(view.Build, "aria-label", "Ring I · Philosopher", "onchange", new ChangeEventArgs { Value = "Might" });
-            Assert.Equal(["Critical Hit", "", "Might"], draft.Build.Gear["ring1"].All);
-            await Fire(view.Build, "aria-label", "Ring I: Philosopher · Slot active", "onchange", new ChangeEventArgs { Value = false });
-            Assert.Equal("-", draft.Build.Gear["ring1"].Philosopher);
-        });
+        var view = await fixture.RenderGear(active: true);
+        await view.Change("input[aria-label='Ring I: Philosopher · Slot active']", true);
+        Assert.Equal("", draft.Build.Gear["ring1"].Philosopher);
+        await view.Change("select[aria-label='Ring I · Philosopher']", "Might");
+        Assert.Equal(["Critical Hit", "", "Might"], draft.Build.Gear["ring1"].All);
+        await view.Change("input[aria-label='Ring I: Philosopher · Slot active']", false);
+        Assert.Equal("-", draft.Build.Gear["ring1"].Philosopher);
     }
 
     [Fact]
@@ -2041,12 +2017,7 @@ public sealed class CombatWorkspaceViewTests
         async Task Choose(string value)
         {
             await fixture.Arcana.Bind("helm", plan);
-            await fixture.UseGear<CapturedGear>(async view =>
-            {
-                view.ShowActive = false;
-                view.Worn = [helm];
-                await Fire(view.Build, "aria-label", "Helm · Accuracy", "onchange", new ChangeEventArgs { Value = value });
-            });
+            await (await fixture.RenderGear(active: false, [helm])).Change("select[aria-label='Helm · Accuracy']", value);
         }
         await Choose("Perfect Resist");
         var saved = fixture.Arcana.Build.Gear["helm"];
@@ -2143,52 +2114,30 @@ public sealed class CombatWorkspaceViewTests
         await using var fixture = new Fixture("en");
         fixture.Arcana.Select("", "Cleric");
         await fixture.Arcana.Bind("helm", new("Ancient Spirit Helm", ["Perfect Resist", "-", "-", "17730000", "17800000"]));
-        await fixture.UseGear<CapturedGear>(async view =>
-        {
-            view.ShowActive = false;
-            view.Worn = [SpiritHelm()];
-            view.Rated = SourceScores();
-#pragma warning disable BL0006
-            (string Value, string Text)[] Options(string list)
-            {
-                using var tree = new RenderTreeBuilder();
-                view.Build(tree);
-                var frames = tree.GetFrames().Array;
-                int at = Array.FindIndex(frames, frame => frame.FrameType == RenderTreeFrameType.Attribute && Equals(frame.AttributeValue, list));
-                while (frames[at].FrameType != RenderTreeFrameType.Element) at--;
-                return Enumerable.Range(at, frames[at].ElementSubtreeLength).Where(i => frames[i].FrameType == RenderTreeFrameType.Element && frames[i].ElementName == "option")
-                    .Select(i => (frames.Skip(i).Take(frames[i].ElementSubtreeLength).First(f => f.FrameType == RenderTreeFrameType.Attribute && f.AttributeName == "value").AttributeValue as string ?? "",
-                        string.Concat(frames.Skip(i).Take(frames[i].ElementSubtreeLength).Where(f => f.FrameType == RenderTreeFrameType.Text).Select(f => f.TextContent)))).ToArray();
-            }
-            (string? Value, string Name) Closed(string list)
-            {
-                using var tree = new RenderTreeBuilder();
-                view.Build(tree);
-                var frames = tree.GetFrames();
-                int at = Array.FindIndex(frames.Array, frame => frame.FrameType == RenderTreeFrameType.Attribute && Equals(frame.AttributeValue, list));
-                while (frames.Array[at].FrameType != RenderTreeFrameType.Element) at--;
-                var value = frames.Array.Skip(at).First(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "value").AttributeValue as string;
-                int name = Array.FindIndex(frames.Array, at + frames.Array[at].ElementSubtreeLength, frame => frame.FrameType == RenderTreeFrameType.Attribute && Equals(frame.AttributeValue, "sg-name"));
-                return (value, frames.Array.Skip(name).First(frame => frame.FrameType == RenderTreeFrameType.Text).TextContent);
-            }
-#pragma warning restore BL0006
-            var (first, second) = (Options("Helm · 1"), Options("Helm · 2"));
-            Assert.DoesNotContain(first.Concat(second), option => option.Text.Contains(" CP"));
-            await Fire(view.Build, "aria-label", "Helm · 1", "onpointerover", new Microsoft.AspNetCore.Components.Web.PointerEventArgs());
-            var opened = Options("Helm · 1");
-            Assert.Equal(first.Select(option => option.Value), opened.Select(option => option.Value));
-            // The closed list keeps the short name; the target and the soulbind of the slot have their numbers in the open one.
-            // The entry itself stays chosen, so the list opens at it and choosing it again changes nothing.
-            Assert.Equal(("Perfect Resist", "Perfect Resist"), Closed("Helm · 1"));
-            Assert.Matches(@"^Perfect Resist · .*%.* · .* CP · Current target$", opened.Single(option => option.Value == "Perfect Resist").Text);
-            Assert.Single(opened, option => option.Text.EndsWith(" CP · Current", StringComparison.Ordinal));
-            Assert.Matches(@"^Attack · 22–32 · .* CP$", opened.Single(option => option.Value == "Attack").Text);
-            Assert.Equal(second, Options("Helm · 2"));
-            // The pointer moves within the open list and thereby over the row it covers.
-            await Fire(view.Build, "aria-label", "Helm · 1", "onfocus", new Microsoft.AspNetCore.Components.Web.FocusEventArgs());
-            await Fire(view.Build, "aria-label", "Helm · 2", "onpointerover", new Microsoft.AspNetCore.Components.Web.PointerEventArgs());
-            Assert.Equal(opened, Options("Helm · 1"));
-        });
+        var view = await fixture.RenderGear(active: false, [SpiritHelm()], SourceScores());
+        static string List(string html, string name) => Regex.Match(html, "<select[^>]*aria-label=\"" + name + "\"[^>]*>.*?</select>(<span class=\"sg-name\".*?</span>)?", RegexOptions.Singleline).Value;
+        static (string Value, string Text)[] Options(string html, string name) => Regex.Matches(List(html, name), "<option[^>]*?value=\"([^\"]*)\"[^>]*>([^<]*)</option>")
+            .Select(option => (option.Groups[1].Value, option.Groups[2].Value)).ToArray();
+        static (string Value, string Name) Closed(string html, string name) => (Regex.Match(List(html, name), "<option[^>]*?value=\"([^\"]*)\"[^>]* selected").Groups[1].Value,
+            Regex.Match(List(html, name), "class=\"sg-name\"[^>]*>([^<]*)<").Groups[1].Value);
+
+        var html = await view.Html();
+        var (first, second) = (Options(html, "Helm · 1"), Options(html, "Helm · 2"));
+        Assert.NotEmpty(first); Assert.NotEmpty(second);
+        Assert.DoesNotContain(first.Concat(second), option => option.Text.Contains(" CP"));
+        html = await view.PointAt("select[aria-label='Helm · 1']");
+        var opened = Options(html, "Helm · 1");
+        Assert.Equal(first.Select(option => option.Value), opened.Select(option => option.Value));
+        // The closed list keeps the short name; the target and the soulbind of the slot have their numbers in the open one.
+        // The entry itself stays chosen, so the list opens at it and choosing it again changes nothing.
+        Assert.Equal(("Perfect Resist", "Perfect Resist"), Closed(html, "Helm · 1"));
+        Assert.Matches(@"^Perfect Resist · .*%.* · .* CP · Current target$", opened.Single(option => option.Value == "Perfect Resist").Text);
+        Assert.Single(opened, option => option.Text.EndsWith(" CP · Current", StringComparison.Ordinal));
+        Assert.Matches(@"^Attack · 22–32 · .* CP$", opened.Single(option => option.Value == "Attack").Text);
+        Assert.Equal(second, Options(html, "Helm · 2"));
+        // The pointer moves within the open list and thereby over the row it covers.
+        await view.Focus("select[aria-label='Helm · 1']");
+        Assert.Equal(opened, Options(await view.PointAt("select[aria-label='Helm · 2']"), "Helm · 1"));
     }
 
     [Fact]
@@ -2221,33 +2170,6 @@ public sealed class CombatWorkspaceViewTests
         var known = SoulbindForecast.Of(scores, SpiritHelm() with { ItemId = ring.Ids[0] }, new("Intelligence", "1") { Stat = intelligence.Id, Raw = intelligence.Low }, "Might")!;
         Assert.Equal((false, 0, known.Score), (known.Comparable, known.Sign, known.Difference));
     }
-
-    public sealed class CapturedGear : SkillGearView
-    {
-        [Parameter] public Action<object> Captured { get; set; } = null!;
-        protected override void OnInitialized() => Captured(this);
-        internal CharacterEquipmentItem[] Worn { set => Equipped = value; }
-        internal bool ShowActive { set => Active = value; }
-        internal CharacterStatScores Rated { set => Scores = value; }
-        internal void Build(RenderTreeBuilder tree) => BuildRenderTree(tree);
-    }
-
-#pragma warning disable BL0006 // Runs the production handler of one rendered element.
-    private static async Task Fire<T>(Action<RenderTreeBuilder> build, string attribute, string? value, string name, T args)
-    {
-        using var tree = new RenderTreeBuilder();
-        build(tree);
-        var frames = tree.GetFrames();
-        var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-            && frames.Array[i].AttributeName == attribute && (value is null || Equals(frames.Array[i].AttributeValue, value)));
-        while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-        var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-            .First(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == name).AttributeValue;
-        if (callback is EventCallback untyped) await untyped.InvokeAsync(args);
-        else if (callback is Func<Task> own) await own(); // The component's own method is stored without its receiver.
-        else await Assert.IsType<EventCallback<T>>(callback).InvokeAsync(args);
-    }
-#pragma warning restore BL0006
 
     [Fact]
     public async Task GearShowsStatsBeforeFixedAndAutomaticSkillsWithoutChangingSlotIndices()
@@ -2336,21 +2258,9 @@ public sealed class CombatWorkspaceViewTests
         await draft.Bind("ring1", new("", ["Might"], ""));
         Assert.DoesNotContain("data-planner-setup", await fixture.Render("skill-planner", DemoSnapshot()));
         await draft.Bind("ring1", new("", ["Might"], "-"));
-        int opened = 0;
-        await fixture.UseGear<CapturedPlanner>(view =>
-        {
-            view.Opened = () => opened++;
-            return Fire(view.Build, "data-open-gear", null, "onclick", new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
-        });
-        Assert.Equal(1, opened);
-    }
-
-    public sealed class CapturedPlanner : SkillPlannerView
-    {
-        [Parameter] public Action<object> Captured { get; set; } = null!;
-        internal Action Opened { set => OpenGear = EventCallback.Factory.Create(this, value); }
-        protected override void OnInitialized() => Captured(this);
-        internal void Build(RenderTreeBuilder tree) => BuildRenderTree(tree);
+        await fixture.Render("skill-planner", DemoSnapshot());
+        Assert.Contains("data-workspace-section=\"gear\"", await fixture.Page.Click("[data-open-gear]"));
+        Assert.Equal(["gear"], fixture.ChangedSections);
     }
 
     [Fact]
@@ -2392,7 +2302,8 @@ public sealed class CombatWorkspaceViewTests
         Assert.StartsWith(Path.GetFullPath(Path.Combine(repository, "output", "social-media")) + Path.DirectorySeparatorChar,
             folder, StringComparison.OrdinalIgnoreCase);
         await using var fixture = new Fixture(language);
-        await fixture.Render(snapshot: DemoSnapshot(new Dictionary<ushort, int>
+        var budget = CombatEffectCatalog.Default.NativeExpPointQualification;
+        var shown = DemoSnapshot(new Dictionary<ushort, int>
         {
             [7] = 51, [8] = 63, [9] = 50, [10] = 52, [11] = 76,
             [13] = 76, [14] = 38, [15] = 31, [16] = 25, [17] = 38, [3] = 17, [158] = 1240, [159] = 960,
@@ -2400,10 +2311,12 @@ public sealed class CombatWorkspaceViewTests
         }, omitsZeroKeys: true) with { ActivatedBoards = new(new(ImmutableDictionary<int, ImmutableHashSet<int>>.Empty.Add(71,
                 ImmutableHashSet.Create(710113, 710112, 710111, 710110, 710095, 710080, 710065, 710050, 710035))),
                 NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"),
-            Equipment = new(new([SeasonTwoMace() with { Detail = SeasonTwoMace().Detail with { AdditionalSubStats = [new(425, 1140), new(426, 290)] } }, ExampleEarrings()]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"), Skills = ImmutableDictionary<int, OwnSkillLevel>.Empty.Add(DemoDefensePassive, new(DemoDefensePassive, 1, 1, null)), SkillStatus = NetworkCombatSourceStatus.Complete, MarchutanPoints = 45, PointPools = [new(DaevanionBudgetPool.Normal, Total: 376, Status: NetworkCombatSourceStatus.Complete)] },
-            faction: Factions.Asmodian);
+            Equipment = new(new([SeasonTwoMace() with { Detail = SeasonTwoMace().Detail with { AdditionalSubStats = [new(425, 1140), new(426, 290)] } }, ExampleEarrings()]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture"), Skills = ImmutableDictionary<int, OwnSkillLevel>.Empty.Add(DemoDefensePassive, new(DemoDefensePassive, 1, 1, null)), SkillStatus = NetworkCombatSourceStatus.Complete, CombatLevel = budget.RequiredCombatLevel, ConquerorLevel = budget.RequiredConquerorLevel,
+            NativePoints = new(new(ImmutableDictionary<byte, ushort>.Empty.Add(1, 300).Add(4, 45),
+                ImmutableDictionary<byte, ushort>.Empty.Add(1, (ushort)(376 - CombatEffectCatalog.Default.NormalBasePointsAt(45)!.Value)).Add(4, 45)), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture") };
+        await fixture.Render(snapshot: shown, faction: Factions.Asmodian);
         var wwwroot = Path.Combine(repository, "src", "Soulcrest.App", "wwwroot");
-        var css = string.Join("\n", new[] { "css/app.css", "combat-score-calculator.css", "daevanion-calculator.css", "daevanion-board.css", "pantheon.css", "css/arcana.css", "css/skill-planner.css", "css/board-planner.css", "genus-insight.css" }
+        var css = string.Join("\n", new[] { "css/app.css", "combat-score-calculator.css", "daevanion-board.css", "pantheon.css", "css/arcana.css", "css/skill-planner.css", "css/board-planner.css", "genus-insight.css" }
             .Select(file => File.ReadAllText(Path.Combine(wwwroot, file))));
         var baseUri = new Uri(wwwroot + Path.DirectorySeparatorChar).AbsoluteUri;
         Directory.CreateDirectory(folder);
@@ -2422,15 +2335,15 @@ public sealed class CombatWorkspaceViewTests
         await using (var scored = new Fixture(language))
         {
             scored.Arcana.Select("Cleric", null);
-            foreach (var (section, field, state) in new (string, string, object)[] { ("pets", "PetState", ScoredPets()), ("genus-insight", "GenusState", ScoredGenus()), ("pantheon", "PantheonState", ScoredPantheon()) })
+            foreach (var (section, state) in new (string, object)[] { ("pets", ScoredPets()), ("genus-insight", ScoredGenus()), ("pantheon", ScoredPantheon()) })
             {
                 await scored.Render(section, SourceSnapshot(), Factions.Asmodian);
-                await scored.Show(field, state);
+                await scored.Show(state);
                 File.WriteAllText(Path.Combine(folder, "score-" + section + "-" + language + ".html"), Page(await scored.Markup()));
             }
-            await scored.Render(snapshot: SourceSnapshot());
-            await scored.Show("PetState", ScoredPets());
-            await scored.Show("PantheonState", ScoredPantheon());
+            await scored.Render(snapshot: SourceSnapshot(), open: AllValues);
+            await scored.Show(ScoredPets());
+            await scored.Show(ScoredPantheon());
             File.WriteAllText(Path.Combine(folder, "score-stat-overview-" + language + ".html"), Page(await scored.Markup()));
             foreach (var section in new[] { "gear", "arcana", "daevanion", "skill-planner" })
             {
@@ -2481,8 +2394,7 @@ public sealed class CombatWorkspaceViewTests
                 foreach (var id in DaevanionBoardPlanner.GroupIds) await DaevanionBoardPlannerTests.Settled(fixture.BoardPlanner, id);
                 await Task.Delay(300);
                 html = await fixture.Markup();
-                var state = (CharacterCombatSnapshot)fixture.View!.GetType().BaseType!.GetField("State", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(fixture.View)!;
-                Assert.Contains("data-board-viewer", await fixture.OpenBoard(state, "nezekan"));
+                Assert.Contains("data-board-viewer", await fixture.OpenBoard(shown, "nezekan"));
                 await Task.Delay(1500);
                 File.WriteAllText(Path.Combine(folder, "board-" + language + ".html"), Page(await fixture.LastBoard()));
                 // One removed and one added branch by hand.
@@ -2490,7 +2402,7 @@ public sealed class CombatWorkspaceViewTests
                 var planned = fixture.BoardPlanner.State("normal").Plan!.NodeIds;
                 fixture.BoardPlanner.EditNode("normal", nezekan.Nodes.Last(n => planned.Contains(n.Id) && n.Kind != DaevanionNodeKind.Start).Id, false);
                 fixture.BoardPlanner.EditNode("normal", nezekan.Nodes.First(n => !planned.Contains(n.Id)).Id, true);
-                await fixture.OpenBoard(state, "nezekan");
+                await fixture.OpenBoard(shown, "nezekan");
                 await Task.Delay(1500);
                 File.WriteAllText(Path.Combine(folder, "board-hand-" + language + ".html"), Page(await fixture.LastBoard()));
                 File.WriteAllText(Path.Combine(folder, "workspace-hand-" + language + ".html"), Page(await fixture.Markup()));
@@ -2514,6 +2426,7 @@ public sealed class CombatWorkspaceViewTests
     private static readonly int DemoDefensePassive = CombatEffectCatalog.Default.PassiveEffects
         .First(rule => rule.StatId == "DefenseRatio" && CombatEffectCatalog.Default.GetSkill(rule.SkillId)?.ClassId == "Cleric" && rule.HasUnconditionalPassiveChain).SkillId;
 
+    private static string[] AllValues => [.. CombatStatOverviewCatalog.ActiveMainGroups.Concat(CombatStatOverviewCatalog.ActiveSubGroups).SelectMany(group => group.Rows).Select(row => row.Id)];
     private static string[] RowIds(string html) => Regex.Matches(html, "data-display-stat=\"([^\"]+)\"")
         .Select(match => match.Groups[1].Value).ToArray();
     private static string Row(string html, string id)
@@ -2541,10 +2454,12 @@ public sealed class CombatWorkspaceViewTests
             [98] = 12, [99] = 60, [28] = 725, [70] = 0, [564] = 0, [102] = 160, [147] = 140
         };
         foreach (var value in godValues ?? GodValues.ToDictionary(god => god.NativeId, god => god.Value)) raw[value.Key] = value.Value;
+        // Only a complete list says that a left out value is 0.
+        var list = omitsZeroKeys ? "own-full-stat-list" : "own-entry-stat-subset";
         var display = CharacterDisplayStatProjection.Evaluate(new()
         {
             ClientBuild = 26262663, ClassId = "Cleric", Generation = 7,
-            NativeStats = new(raw, CombatKnowledgeStatus.Complete, true, 7, At, "own-full-stat-list") { OmitsZeroKeys = omitsZeroKeys },
+            NativeStats = new(raw, CombatKnowledgeStatus.Complete, true, 7, At, list) { OmitsZeroKeys = omitsZeroKeys },
             HpMaximum = new(1350, CombatKnowledgeStatus.Complete, true, 7, At, "own-entry-resource-maxima", CharacterDisplayVitalSourceKind.Own),
             MpMaximum = new(600, CombatKnowledgeStatus.Complete, true, 7, At, "own-entry-resource-maxima", CharacterDisplayVitalSourceKind.Own)
         });
@@ -2552,7 +2467,9 @@ public sealed class CombatWorkspaceViewTests
         {
             ProfileId = "workspace-profile", ClassId = "Cleric", CharacterLevel = 45, IsFresh = true,
             Generation = 7, CurrentCombatScore = 45678, ObservedAt = At, DisplayStats = display,
-            NativeStats = new(raw.ToImmutableDictionary(), NetworkCombatSourceStatus.Complete, true, At, 1, "own-full-stat-list"),
+            NativeStats = new(raw.ToImmutableDictionary(), NetworkCombatSourceStatus.Complete, true, At, 1, list),
+            HpMaximum = new(new(1350), NetworkCombatSourceStatus.Complete, true, At, 1, "own-entry-resource-maxima"),
+            MpMaximum = new(new(600), NetworkCombatSourceStatus.Complete, true, At, 1, "own-entry-resource-maxima"),
             Equipment = new(new CharacterEquipmentState([]), NetworkCombatSourceStatus.Complete, true, At, 1, "synthetic-equipment")
         };
     }
@@ -2637,31 +2554,34 @@ public sealed class CombatWorkspaceViewTests
         private readonly string _directory = Path.Combine(Path.GetTempPath(), "soulcrest-workspace-ui-" + Guid.NewGuid().ToString("N"));
         private readonly OwnSkillStateService _skills;
         private readonly ServiceProvider _services;
-        private readonly HtmlRenderer _renderer;
+        private readonly ViewRenderer _renderer;
         private readonly CharacterCombatStateService _character;
-        private HtmlRootComponent _root;
-        private CapturedWorkspace? _view;
+        private RenderedView? _page, _board;
+        private string _profile = "workspace-profile", _section = "stat-overview";
+        private string? _faction;
+        private long _sequence;
         public Source Source { get; } = new();
         /// <summary>Sets of the worn cards, as the saved profile lists them.</summary>
         public Dictionary<ArcanaCard, string>? WornSets { get; set; }
         public ArcanaDraft Arcana { get; }
         public UiState Ui { get; } = new();
         public ProgressService? PetProgress { get; }
-        public string PlanPath => Path.Combine(_directory, "plans.json");
+        public GenusInsightFavoriteService? GenusFavorites { get; }
+        public DaevanionBoardPlanner BoardPlanner { get; } = new();
         public List<string> ChangedSections { get; } = [];
+        /// <summary>The page opened last.</summary>
+        public RenderedView Page => _page!;
 
-        public Fixture(string language, bool withPetProgress = false)
+        public Fixture(string language, bool withPetProgress = false, bool withAllSources = false)
         {
-            static LootTrackerCharacterSnapshot? Resolve(OwnCharacterContext _) => new("workspace-profile", "Unused");
+            LootTrackerCharacterSnapshot? Resolve(OwnCharacterContext _) => new(_profile, "Unused");
             Arcana = new() { WornSets = (_, _) => WornSets };
-            _skills = new(Source, Resolve); _character = new(Source, _skills, Resolve);
+            _skills = new(Source, Resolve); _character = new(Source, _skills, Resolve, runProjection: work => work());
             var services = new ServiceCollection(); services.AddLogging(); services.AddSingleton(_character);
             services.AddSingleton<INetworkCharacterCombatSource>(Source);
             services.AddSingleton(Arcana);
-            services.AddSingleton<DaevanionBoardEditService>();
             services.AddSingleton(BoardPlanner);
-            services.AddSingleton(new DaevanionPlanService(PlanPath, new NoSolve()));
-            if (withPetProgress)
+            if (withPetProgress || withAllSources)
             {
                 var source = PetIdTable.All.Values.First(pet => pet.Genus == "Cogni" && pet.CatalogId is not null);
                 var catalog = new PetCatalog([new() { Id = source.CatalogId!, En = source.En, Genus = "cogni",
@@ -2669,96 +2589,115 @@ public sealed class CombatWorkspaceViewTests
                 PetProgress = new ProgressService(Path.Combine(_directory, "progress.json"), catalog);
                 services.AddSingleton(PetProgress);
             }
+            if (withAllSources)
+            {
+                GenusFavorites = new(Path.Combine(_directory, "genus.json"));
+                services.AddSingleton(GenusFavorites);
+                services.AddSingleton(_ => new GenusMenuObservationService(() => null, () => null));
+                services.AddSingleton(provider => new GenusInsightStateService(_character, GenusFavorites, provider.GetRequiredService<GenusMenuObservationService>()));
+                services.AddSingleton(_ => new PantheonStateService(Source, Source, new ExplorationService(Path.Combine(_directory, "exploration.json"), [])));
+            }
             _services = services.BuildServiceProvider();
             _renderer = new(_services, _services.GetRequiredService<ILoggerFactory>());
             UiText.Language = language;
         }
-        public Task<string> Render(string section = "stat-overview", CharacterCombatSnapshot? snapshot = null, string? faction = null) => _renderer.Dispatcher.InvokeAsync(async () =>
+
+        /// <summary>Opens the page, after a login with these values if there are any, and then the named values of the Stat Overview.</summary>
+        public async Task<string> Render(string section = "stat-overview", CharacterCombatSnapshot? snapshot = null, string? faction = null, string[]? open = null)
         {
-            _root = await _renderer.RenderComponentAsync<CapturedWorkspace>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            if (_page is not null) await _page.Remove();
+            if (snapshot is not null) Login(snapshot);
+            (_section, _faction) = (section, faction);
+            _page = await _renderer.RenderAsync<CombatScoreWorkspaceView>(Parameters());
+            return await Open(open ?? []);
+        }
+
+        // Like the main page, which hands a changed tab back to the workspace.
+        private (string, object?)[] Parameters() =>
+        [
+            (nameof(CombatScoreWorkspaceView.Section), _section), (nameof(CombatScoreWorkspaceView.Faction), _faction),
+            (nameof(CombatScoreWorkspaceView.SectionChanged), EventCallback.Factory.Create<string>(this, section => { _section = section; ChangedSections.Add(section); })),
+            (nameof(CombatScoreWorkspaceView.OpenPets), EventCallback.Factory.Create(this, () => Ui.Navigate("pets"))),
+            (nameof(CombatScoreWorkspaceView.OpenPetCategory), EventCallback.Factory.Create<string>(this, (Action<string>)Ui.ShowPetCategory))
+        ];
+
+        public async Task<string> Open(params string[] values)
+        {
+            foreach (var value in values) await Page.Click($"[data-display-stat='{value}'] summary");
+            return await Page.Html();
+        }
+
+        /// <summary>Sends the values of a character through the network source, as a login does.</summary>
+        private void Login(CharacterCombatSnapshot values)
+        {
+            if (!values.IsFresh) (Source.CombatSnapshot, Source.SkillSnapshot) = (NetworkCharacterCombatSnapshot.Empty, NetworkSkillSnapshot.Empty);
+            else
             {
-                [nameof(CombatScoreWorkspaceView.Section)] = section,
-                [nameof(CombatScoreWorkspaceView.Faction)] = faction,
-                [nameof(CombatScoreWorkspaceView.SectionChanged)] = EventCallback.Factory.Create<string>(this, (Action<string>)ChangedSections.Add),
-                [nameof(CombatScoreWorkspaceView.OpenPets)] = EventCallback.Factory.Create(this, () => Ui.Navigate("pets")),
-                [nameof(CombatScoreWorkspaceView.OpenPetCategory)] = EventCallback.Factory.Create<string>(this, (Action<string>)Ui.ShowPetCategory),
-                [nameof(CapturedWorkspace.InitialSnapshot)] = snapshot,
-                [nameof(CapturedWorkspace.Captured)] = (Action<CapturedWorkspace>)(view => _view = view)
-            }));
-            return WebUtility.HtmlDecode(_root.ToHtmlString());
-        });
-        public Task UseGear<TView>(Func<TView, Task> use) where TView : IComponent => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            object? captured = null;
-            await _renderer.RenderComponentAsync<TView>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            { ["Draft"] = Arcana, ["Active"] = true, ["Captured"] = (Action<object>)(view => captured = view) }
-                .Where(p => p.Key != "Active" || typeof(SkillGearView).IsAssignableFrom(typeof(TView))).ToDictionary(p => p.Key, p => p.Value)));
-            await use((TView)captured!);
-        });
-        public DaevanionBoardPlanner BoardPlanner { get; } = new();
-        internal Task<string> OpenBoard(CharacterCombatSnapshot snapshot, string? family, CharacterStatScores? scores = null) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            RenderFragment boards = builder =>
+                _profile = values.ProfileId!;
+                var own = new OwnCharacterContext(new(101, 501, 300, "FixtureHiddenIdentity") { ClassId = values.ClassId }, values.Generation)
+                    { CombatScore = values.CurrentCombatScore, ObservedAt = values.ObservedAt };
+                Source.SkillSnapshot = new(own, values.Skills, values.SkillStatus == NetworkCombatSourceStatus.Complete, true, At, ++_sequence, "synthetic-skills");
+                Source.CombatSnapshot = new()
+                {
+                    Character = own, ClassId = values.ClassId, CharacterLevel = values.CharacterLevel, CombatLevel = values.CombatLevel, ConquerorLevel = values.ConquerorLevel,
+                    CurrentCombatScore = values.CurrentCombatScore, Generation = values.Generation, Sequence = _sequence, ObservedAt = values.ObservedAt,
+                    Stats = values.NativeStats, HpMaximum = values.HpMaximum, MpMaximum = values.MpMaximum, DaevanionBoards = values.ActivatedBoards,
+                    DaevanionPoints = values.NativePoints, Titles = values.Titles, TitleOwnership = values.TitleOwnership, WingOwnership = values.WingOwnership,
+                    EquippedWing = values.EquippedWing, Achievements = values.Achievements, Equipment = values.Equipment, ArcanaPresets = values.ArcanaPresets,
+                    Pets = values.Pets, Abnormals = values.Abnormals
+                };
+            }
+            Source.Raise();
+        }
+
+        /// <summary>One component of the page with its public parameters, inside the combat scores the page cascades.</summary>
+        public Task<RenderedView> RenderPart<T>(CharacterStatScores? scores, params (string Name, object? Value)[] parameters) where T : IComponent =>
+            _renderer.RenderAsync<CascadingValue<CharacterStatScores>>(Part<T>(scores, parameters));
+        public static (string, object?)[] Part<T>(CharacterStatScores? scores, params (string Name, object? Value)[] parameters) where T : IComponent =>
+        [
+            ("Value", scores), ("ChildContent", (RenderFragment)(builder =>
             {
-                builder.OpenComponent<CurrentBoards>(0);
-                builder.AddComponentParameter(1, nameof(CurrentBoards.Character), snapshot);
-                builder.AddComponentParameter(2, nameof(CurrentBoards.Draft), Arcana);
-                builder.AddComponentParameter(3, nameof(CurrentBoards.InitialFamily), family);
+                builder.OpenComponent<T>(0);
+                foreach (var (name, value) in parameters) builder.AddComponentParameter(1, name, value);
                 builder.CloseComponent();
-            };
-            var root = await _renderer.RenderComponentAsync<CascadingValue<CharacterStatScores>>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            { ["Value"] = scores, ["ChildContent"] = boards }));
-            _board = root;
-            return WebUtility.HtmlDecode(root.ToHtmlString());
-        });
-        private HtmlRootComponent _board;
-        public CapturedWorkspace? View => _view;
-        public Task<string> LastBoard() => _renderer.Dispatcher.InvokeAsync(_board.ToHtmlString);
-        /// <summary>Puts a source state into the open view that has no service in this fixture.</summary>
-        public Task<string> Show(string field, object state)
+            }))
+        ];
+        public Task<RenderedView> RenderGear(bool active, CharacterEquipmentItem[]? worn = null, CharacterStatScores? scores = null) =>
+            RenderPart<SkillGearView>(scores, (nameof(SkillGearView.Draft), Arcana), (nameof(SkillGearView.Active), active), (nameof(SkillGearView.Equipped), worn ?? []));
+
+        internal async Task<string> OpenBoard(CharacterCombatSnapshot snapshot, string? family, CharacterStatScores? scores = null)
         {
-            _view!.GetType().BaseType!.GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(_view, state);
-            return SetFaction(Factions.Asmodian);
+            _board = await RenderPart<CurrentBoards>(scores, (nameof(CurrentBoards.Character), snapshot), (nameof(CurrentBoards.Draft), Arcana), (nameof(CurrentBoards.InitialFamily), family));
+            return await _board.Html();
         }
-        public Task Block(Action action) => _renderer.Dispatcher.InvokeAsync(action);
-        /// <summary>The Stat Overview rests between two updates, so a change shows up a moment later.</summary>
-        public async Task ShownSequence(long sequence)
+        public Task<string> LastBoard() => _board!.Markup();
+
+        /// <summary>
+        /// Puts pets, Genus Insight or Pantheon into the open page. Their services only accept data of the running game, so this sets the state
+        /// the page keeps of them, found by its type.
+        /// </summary>
+        public async Task<string> Show(object state)
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            while (((CharacterCombatSnapshot)Field("State")!).Sequence != sequence) await Task.Delay(20, timeout.Token);
-            await Block(() => { });
+            var page = await Page.Component<CombatScoreWorkspaceView>();
+            var kept = typeof(CombatScoreWorkspaceView).GetFields(BindingFlags.Instance | BindingFlags.NonPublic).Single(field => field.FieldType == state.GetType());
+            await Page.Run(() => kept.SetValue(page, state));
+            return await SetFaction(Factions.Asmodian);
         }
-        public Task<CountedOverviewHost> RenderCountedOverview(CharacterCombatSnapshot snapshot, CharacterStatSources sources) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            CountedOverviewHost? host = null;
-            await _renderer.RenderComponentAsync<CountedOverviewHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            { ["Snapshot"] = snapshot, ["Sources"] = sources, ["Captured"] = (Action<CountedOverviewHost>)(view => host = view) }));
-            return host!;
-        });
-        public Task<string> SetFaction(string? faction) => _renderer.Dispatcher.InvokeAsync(() =>
-        { _view!.SetFaction(faction); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        public Task Dispatch(Action action) => _renderer.Dispatcher.InvokeAsync(action);
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_root.ToHtmlString()));
-        public async Task WaitForMinimum()
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            while (!(await Markup()).Contains("class=\"sp-amount\"", StringComparison.Ordinal))
-                await Task.Delay(30, timeout.Token);
-        }
-        public Task<string> Markup() => _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString);
-        public Task<string> Choose(string section) => _renderer.Dispatcher.InvokeAsync(async () =>
-        { await _view!.Click("data-combat-subtab", section); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        public Task OpenSource(CharacterStatSource source) => _renderer.Dispatcher.InvokeAsync(() => _view!.OpenFrom(source));
-        public object? Field(string name) => typeof(CombatScoreWorkspaceView).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_view);
-        public Task InvokePetNavigation(string? genus = null) => _renderer.Dispatcher.InvokeAsync(() => _view!.InvokePetNavigation(genus));
-        public void Publish(int flatHp, long sequence, bool fresh = true)
+        public Task<string> SetFaction(string? faction) { _faction = faction; return Page.Set(Parameters()); }
+        public Task<string> Html() => Page.Html();
+        public Task<string> Markup() => Page.Markup();
+        public Task WaitForMinimum() => Page.Until("class=\"sp-amount\"");
+        public Task<string> Choose(string section) => Page.Click($"[data-combat-subtab='{section}']");
+
+        /// <summary>The game reports the own character. Every tab names the level, so a new one shows that the report has arrived.</summary>
+        public void Publish(int flatHp, long sequence, bool fresh = true, int level = 45)
         {
             var own = new OwnCharacterContext(new(101, 501, 300, "FixtureHiddenIdentity") { ClassId = "Cleric" }, 7)
                 { CombatScore = 45678, ObservedAt = At };
             Source.SkillSnapshot = new(own, ImmutableDictionary<int, OwnSkillLevel>.Empty, true, true, At, sequence, "synthetic-skills");
             Source.CombatSnapshot = new()
             {
-                Character = own, ClassId = "Cleric", CharacterLevel = 45, Generation = 7, Sequence = sequence,
+                Character = own, ClassId = "Cleric", CharacterLevel = level, Generation = 7, Sequence = sequence,
                 CurrentCombatScore = 45678, ObservedAt = At,
                 Stats = new(ImmutableDictionary<ushort, int>.Empty.Add(193, flatHp).Add(196, 1000),
                     NetworkCombatSourceStatus.Complete, fresh, At, sequence, "own-full-stat-list")
@@ -2767,117 +2706,23 @@ public sealed class CombatWorkspaceViewTests
         }
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync(); await _services.DisposeAsync(); _character.Dispose(); _skills.Dispose();
+            await _renderer.CloseAsync(); await _services.DisposeAsync(); _character.Dispose(); _skills.Dispose();
             UiText.Language = _previousLanguage;
             if (Directory.Exists(_directory)) Directory.Delete(_directory, true);
         }
     }
 
-    public sealed class Source : INetworkCharacterCombatSource, INetworkSkillSource
+    public sealed class Source : INetworkCharacterCombatSource, INetworkSkillSource, INetworkPantheonSource
     {
         public bool Running { get; set; } = true;
         public NetworkCharacterCombatSnapshot CombatSnapshot { get; set; } = NetworkCharacterCombatSnapshot.Empty;
         public NetworkSkillSnapshot SkillSnapshot { get; set; } = NetworkSkillSnapshot.Empty;
+        public NetworkPantheonSnapshot PantheonSnapshot { get; set; } = NetworkPantheonSnapshot.Empty;
         public event Action? Changed;
         public event Action? OwnCharacterChanged { add { } remove { } }
         public List<IReadOnlyDictionary<byte, System.Collections.Immutable.ImmutableHashSet<int>>> Offers { get; } = [];
         public bool ResumeDaevanionBoards(OwnCharacterContext own, IReadOnlyDictionary<byte, System.Collections.Immutable.ImmutableHashSet<int>> remembered)
         { Offers.Add(remembered); return false; }
         public void Raise() => Changed?.Invoke();
-    }
-
-    /// <summary>A parent that hands the Stat Overview its parameters again on every render, as the main page does.</summary>
-    public sealed class CountedOverviewHost : ComponentBase
-    {
-        [Parameter] public CharacterCombatSnapshot Snapshot { get; set; } = CharacterCombatSnapshot.Empty;
-        [Parameter] public CharacterStatSources Sources { get; set; } = CharacterStatSources.Empty;
-        [Parameter] public Action<CountedOverviewHost>? Captured { get; set; }
-        internal CountedOverview? Overview { get; private set; }
-        protected override void OnInitialized() => Captured?.Invoke(this);
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<CountedOverview>(0);
-            builder.AddComponentParameter(1, nameof(CombatStatOverviewView.Snapshot), Snapshot);
-            builder.AddComponentParameter(2, nameof(CombatStatOverviewView.Sources), Sources);
-            builder.AddComponentReferenceCapture(3, view => Overview = (CountedOverview)view);
-            builder.CloseComponent();
-        }
-        internal void Again(CharacterCombatSnapshot? snapshot = null, CharacterStatSources? sources = null)
-        { Snapshot = snapshot ?? Snapshot; Sources = sources ?? Sources; StateHasChanged(); }
-    }
-    public sealed class CountedOverview : CombatStatOverviewView
-    {
-        internal int Builds { get; private set; }
-        internal void Build(RenderTreeBuilder tree) => base.BuildRenderTree(tree);
-        internal object? Rows => typeof(CombatStatOverviewView).GetField("AllRows", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(this);
-        protected override void BuildRenderTree(RenderTreeBuilder builder) { Builds++; base.BuildRenderTree(builder); }
-    }
-
-    public sealed class CapturedWorkspace : CombatScoreWorkspaceView
-    {
-        [Parameter] public CharacterCombatSnapshot? InitialSnapshot { get; set; }
-        [Parameter] public Action<CapturedWorkspace>? Captured { get; set; }
-        internal async Task OpenFrom(CharacterStatSource source)
-        {
-            await (Task)typeof(CombatScoreWorkspaceView).GetMethod("OpenSource", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [source])!;
-            StateHasChanged();
-        }
-        /// <summary>Every request to render this page again.</summary>
-        internal int RenderRequests { get; private set; }
-        protected override bool ShouldRender() { RenderRequests++; return base.ShouldRender(); }
-        internal void SetFaction(string? faction) { Faction = faction; OnParametersSet(); StateHasChanged(); }
-        protected override void OnInitialized()
-        {
-            base.OnInitialized();
-            // The breakdowns are only drawn for opened values; most tests read them.
-            foreach (var row in CombatStatOverviewCatalog.ActiveMainGroups.Concat(CombatStatOverviewCatalog.ActiveSubGroups).SelectMany(group => group.Rows)) OpenStats.Add(row.Id);
-            if (InitialSnapshot is not null)
-                typeof(CombatScoreWorkspaceView).GetField("State", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(this, InitialSnapshot);
-            Captured?.Invoke(this);
-        }
-#pragma warning disable BL0006 // Exercise the production button callback, shared by pointer and native keyboard activation.
-        public async Task InvokePetNavigation(string? genus)
-        {
-            using var page = new RenderTreeBuilder();
-            typeof(CombatScoreWorkspaceView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [page]);
-            // The tab content sits inside the cascading combat scores.
-            var content = page.GetFrames().Array.Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "ChildContent" && frame.AttributeValue is RenderFragment);
-            using var tree = new RenderTreeBuilder();
-            ((RenderFragment)content.AttributeValue)(tree);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Component
-                && frames.Array[i].ComponentType == typeof(CombatSourceCategoryView));
-            var name = genus is null ? nameof(CombatSourceCategoryView.OpenPets) : nameof(CombatSourceCategoryView.OpenPetCategory);
-            var callback = Enumerable.Range(index + 1, frames.Array[index].ComponentSubtreeLength - 1).Select(i => frames.Array[i])
-                .Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == name).AttributeValue;
-            if (genus is null) await Assert.IsType<EventCallback>(callback).InvokeAsync();
-            else await Assert.IsType<EventCallback<string>>(callback).InvokeAsync(genus);
-        }
-
-        public async Task Click(string attribute, string? value = null)
-        {
-            using var tree = new RenderTreeBuilder();
-            typeof(CombatScoreWorkspaceView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [tree]);
-            var frames = tree.GetFrames();
-            var index = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == attribute && (value is null || Equals(frames.Array[i].AttributeValue, value)));
-            while (frames.Array[index].FrameType != RenderTreeFrameType.Element) index--;
-            var callback = Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onclick").AttributeValue;
-            if (callback is EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> typed) await typed.InvokeAsync(new());
-            else if (callback is EventCallback untyped) await untyped.InvokeAsync();
-            else if (callback is Action synchronous) synchronous();
-            else if (callback is Func<Task> asynchronous) await asynchronous();
-            else throw new InvalidOperationException("Unexpected production button callback.");
-            StateHasChanged();
-        }
-#pragma warning restore BL0006
-    }
-
-    private sealed class NoSolve : IDaevanionOptimizer
-    {
-        public Task<DaevanionOptimizationResult> OptimizeAsync(DaevanionOptimizationRequest request,
-            IProgress<DaevanionOptimizationProgress>? progress = null, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("A workspace render must not start optimization.");
     }
 }

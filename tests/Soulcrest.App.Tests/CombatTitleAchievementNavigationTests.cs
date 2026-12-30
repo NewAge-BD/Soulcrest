@@ -1,14 +1,11 @@
 using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Combat;
@@ -180,10 +177,10 @@ public sealed class CombatTitleAchievementNavigationTests
     {
         private readonly string _language = UiText.Language;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private HtmlRootComponent _root;
-        private CapturedView? _view;
-        private CapturedRewards? _rewards;
+        private readonly ViewRenderer _renderer;
+        private RenderedView? _view;
+        private RenderedView? _rewards;
+        private long _sequence;
         public List<int> OpenedTitles { get; } = [];
         public Fixture(string language)
         {
@@ -193,92 +190,33 @@ public sealed class CombatTitleAchievementNavigationTests
         }
         public async Task<string> RenderView(CombatAchievementNavigationRequest? navigation = null)
         {
-            _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<CapturedView>(
-                ParameterView.FromDictionary(new Dictionary<string, object?>
+            _view = await _renderer.RenderAsync<CombatAchievementsView>(new Dictionary<string, object?>
                 {
-                    [nameof(CapturedView.Snapshot)] = CharacterCombatSnapshot.Empty with { ProfileId = "synthetic-navigation-profile" },
-                    [nameof(CapturedView.Catalog)] = Achievements(), [nameof(CapturedView.TitleCatalog)] = Titles(),
-                    [nameof(CapturedView.TitleUnlockCatalog)] = Unlocks(), [nameof(CapturedView.Navigation)] = navigation,
-                    [nameof(CapturedView.ShowTitle)] = EventCallback.Factory.Create<int>(OpenedTitles, (int id) => OpenedTitles.Add(id)),
-                    [nameof(CapturedView.Captured)] = (Action<CapturedView>)(view => _view = view),
-                })));
-            return await Html();
+                    [nameof(CombatAchievementsView.Snapshot)] = CharacterCombatSnapshot.Empty with { ProfileId = "synthetic-navigation-profile" },
+                    [nameof(CombatAchievementsView.Catalog)] = Achievements(), [nameof(CombatAchievementsView.TitleCatalog)] = Titles(),
+                    [nameof(CombatAchievementsView.TitleUnlockCatalog)] = Unlocks(), [nameof(CombatAchievementsView.Navigation)] = navigation,
+                    [nameof(CombatAchievementsView.ShowTitle)] = EventCallback.Factory.Create<int>(OpenedTitles, (int id) => OpenedTitles.Add(id)),
+                });
+            return await _view.Html();
         }
         public async Task<string> RenderRewards(int family, int stage, int build, int titleBuild = 42, int unlockBuild = 42)
         {
-            _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<CapturedRewards>(
-                ParameterView.FromDictionary(new Dictionary<string, object?>
+            _rewards = await _renderer.RenderAsync<CombatAchievementTitleRewards>(new Dictionary<string, object?>
                 {
-                    [nameof(CapturedRewards.FamilyId)] = family, [nameof(CapturedRewards.StageId)] = stage,
-                    [nameof(CapturedRewards.MetadataBuild)] = build, [nameof(CapturedRewards.Catalog)] = Titles(titleBuild),
-                    [nameof(CapturedRewards.UnlockCatalog)] = Unlocks(unlockBuild),
-                    [nameof(CapturedRewards.ShowTitle)] = EventCallback.Factory.Create<int>(OpenedTitles, (int id) => OpenedTitles.Add(id)),
-                    [nameof(CapturedRewards.Captured)] = (Action<CapturedRewards>)(view => _rewards = view),
-                })));
-            return await Html();
+                    [nameof(CombatAchievementTitleRewards.FamilyId)] = family, [nameof(CombatAchievementTitleRewards.StageId)] = stage,
+                    [nameof(CombatAchievementTitleRewards.MetadataBuild)] = build, [nameof(CombatAchievementTitleRewards.Catalog)] = Titles(titleBuild),
+                    [nameof(CombatAchievementTitleRewards.UnlockCatalog)] = Unlocks(unlockBuild),
+                    [nameof(CombatAchievementTitleRewards.ShowTitle)] = EventCallback.Factory.Create<int>(OpenedTitles, (int id) => OpenedTitles.Add(id)),
+                });
+            return await _rewards.Html();
         }
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_root.ToHtmlString()));
-        public Task<string> Update(CombatAchievementNavigationRequest? navigation) => _renderer.Dispatcher.InvokeAsync(() =>
-        { _view!.Update(navigation); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        public Task<string> ChangeStage(int family, int stage) => _renderer.Dispatcher.InvokeAsync(async () =>
-        { await _view!.ChangeStage(family, stage); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        public Task<string> Click(string attribute, string value) => _renderer.Dispatcher.InvokeAsync(async () =>
-        { await _view!.Click(attribute, value); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        public Task<string> ClickText(string text) => _renderer.Dispatcher.InvokeAsync(async () =>
-        { await _view!.ClickText(text); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
-        public Task ClickReward(int id) => _renderer.Dispatcher.InvokeAsync(() => _rewards!.Click(id));
+        public Task<string> Update(CombatAchievementNavigationRequest? navigation) => _view!.Set((nameof(CombatAchievementsView.Navigation), navigation),
+            (nameof(CombatAchievementsView.Snapshot), CharacterCombatSnapshot.Empty with { ProfileId = "synthetic-navigation-profile", Sequence = ++_sequence }));
+        public Task<string> ChangeStage(int family, int stage) => _view!.Change($"[data-achievement-stage-select='{family}']", stage.ToString());
+        public Task<string> Click(string attribute, string value) => _view!.Click($"[{attribute}='{value}']");
+        public Task<string> ClickText(string text) => _view!.Click("button", text);
+        public Task ClickReward(int id) => _rewards!.Click($"[data-achievement-title-link='{id}']");
         public async ValueTask DisposeAsync()
-        { await _renderer.DisposeAsync(); await _provider.DisposeAsync(); UiText.Language = _language; }
+        { await _renderer.CloseAsync(); await _provider.DisposeAsync(); UiText.Language = _language; }
     }
-
-    public sealed class CapturedView : CombatAchievementsView
-    {
-        [Parameter] public Action<CapturedView>? Captured { get; set; }
-        protected override void OnInitialized() => Captured?.Invoke(this);
-        internal void Update(CombatAchievementNavigationRequest? navigation)
-        { Navigation = navigation; Snapshot = Snapshot with { Sequence = Snapshot.Sequence + 1 }; OnParametersSet(); StateHasChanged(); }
-        internal async Task Click(string attribute, string value)
-        { await InvokeElement(this, typeof(CombatAchievementsView), attribute, value, "onclick"); StateHasChanged(); }
-        internal async Task ClickText(string text)
-        { await InvokeElement(this, typeof(CombatAchievementsView), null, text, "onclick"); StateHasChanged(); }
-        internal async Task ChangeStage(int family, int stage)
-        {
-            await InvokeElement(this, typeof(CombatAchievementsView), "data-achievement-stage-select",
-                family.ToString(System.Globalization.CultureInfo.InvariantCulture), "onchange",
-                new ChangeEventArgs { Value = stage.ToString(System.Globalization.CultureInfo.InvariantCulture) });
-            StateHasChanged();
-        }
-    }
-    public sealed class CapturedRewards : CombatAchievementTitleRewards
-    {
-        [Parameter] public Action<CapturedRewards>? Captured { get; set; }
-        protected override void OnInitialized() => Captured?.Invoke(this);
-        internal Task Click(int title) => InvokeElement(this, typeof(CombatAchievementTitleRewards), "data-achievement-title-link", title, "onclick");
-    }
-
-#pragma warning disable BL0006 // Exercise actual production pointer/keyboard callbacks without a browser.
-    private static async Task InvokeElement(object component, Type productionType, string? attribute, object value,
-        string eventName, ChangeEventArgs? change = null)
-    {
-        using var tree = new RenderTreeBuilder();
-        productionType.GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(component, [tree]);
-        var frames = tree.GetFrames();
-        var elements = Enumerable.Range(0, frames.Count).Where(index => frames.Array[index].FrameType == RenderTreeFrameType.Element);
-        var element = elements.Single(index => attribute is null
-            ? frames.Array[index].ElementName == "button" && Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1)
-                .Select(child => frames.Array[child]).Any(frame => frame.FrameType == RenderTreeFrameType.Text && Equals(frame.TextContent, value))
-            : Enumerable.Range(index + 1, frames.Array[index].ElementSubtreeLength - 1).Select(child => frames.Array[child])
-                .TakeWhile(frame => frame.FrameType == RenderTreeFrameType.Attribute).Any(frame => frame.AttributeName == attribute
-                    && string.Equals(Convert.ToString(frame.AttributeValue, System.Globalization.CultureInfo.InvariantCulture),
-                        Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)));
-        var callback = Enumerable.Range(element + 1, frames.Array[element].ElementSubtreeLength - 1).Select(index => frames.Array[index])
-            .Single(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == eventName).AttributeValue;
-        if (callback is EventCallback<ChangeEventArgs> changed) await changed.InvokeAsync(change!);
-        else if (callback is EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs> clicked) await clicked.InvokeAsync(new());
-        else if (callback is EventCallback untyped) await untyped.InvokeAsync(change);
-        else if (callback is Action action) action();
-        else if (callback is Func<Task> asynchronous) await asynchronous();
-        else throw new InvalidOperationException("Unexpected production navigation callback.");
-    }
-#pragma warning restore BL0006
 }

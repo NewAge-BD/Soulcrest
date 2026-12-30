@@ -106,7 +106,7 @@ internal static class OverlayEditorPresentation
             && Guid.TryParse(saved.ProfileId, out var dailyProfile) && dailyProfile != Guid.Empty
             && (session is null || saved.ProfileId == session.Character?.ProfileId) ? saved.Total : (long?)null;
         var dailyConfirmed = daily is not null && state.DailyConfirmed && state.TrackingAvailable;
-        const long limit = 1_000_000;
+        const long limit = LootTrackerDailyKinaPresentation.DailyLimit;
         var fraction = daily is { } total ? Math.Clamp(total / (double)limit, 0, 1) : (double?)null;
         double? sessionStartFraction = null, sessionFraction = null;
         // The parent can also contain other activities; only its proven PvE Bound receipts belong to this bar.
@@ -198,7 +198,7 @@ internal static class OverlayEditorPresentation
             return AbyssRankOverlaySnapshot.Empty;
         return snapshot with
         {
-            KillFeed = Array.AsReadOnly(AbyssRankOverlayRenderer.KillFeedEntries(snapshot).ToArray()),
+            KillFeed = Array.AsReadOnly(AbyssKillFeedPresentation.Entries(snapshot).ToArray()),
         };
     }
 

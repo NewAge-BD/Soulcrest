@@ -1,11 +1,5 @@
-using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.RenderTree;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -16,7 +10,6 @@ using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Pets;
 using Xunit;
-using MouseEventArgs = Microsoft.AspNetCore.Components.Web.MouseEventArgs;
 
 namespace Soulcrest.App.Tests;
 
@@ -54,7 +47,7 @@ public sealed class MapPetFilterControlsTests
         Assert.Contains("class=\"dot\" style=\"background:#abcdef\"", unknown);
         Assert.DoesNotContain("<img", unknown);
 
-        await fixture.Invoke("ToggleGroupOpen", "Monsters");
+        await fixture.View.ToggleLegendGroup("Monsters");
         html = await fixture.Html();
         var monster = LegendCategories(html, "Cogni")[1];
         Assert.Contains("src=\"icons/synthetic-monster.png\"", monster);
@@ -79,21 +72,22 @@ public sealed class MapPetFilterControlsTests
         Assert.Contains("checked", Input(html, "map-exclusive-only"));
         Assert.True(html.IndexOf("id=\"map-exclusive-notice\"", StringComparison.Ordinal) < html.IndexOf("id=\"map\"", StringComparison.Ordinal));
         await fixture.Export("exclusive-active");
-        await fixture.Invoke("ToggleSidebar");
+        await fixture.View.Click(".side-toggle", "‹");
+        Assert.Contains("mapview left-collapsed", await fixture.Html());
         Assert.Contains("id=\"map-exclusive-notice\"", await fixture.Html());
         await fixture.Export("exclusive-collapsed");
 
         var saved = File.ReadAllBytes(AppPaths.SettingsFile);
+        var invalidations = fixture.Js.Calls.Count(c => c.Name == "soulcrestMap.invalidate");
         await fixture.Click("dismiss-map-exclusive-notice");
         Assert.DoesNotContain("id=\"map-exclusive-notice\"", await fixture.Html());
         Assert.True(fixture.Settings.Current.ExclusivePetsOnly);
         Assert.Equal(saved, File.ReadAllBytes(AppPaths.SettingsFile));
         Assert.Contains("checked", Input(await fixture.Html(), "map-exclusive-only"));
-        var invalidations = fixture.Js.Calls.Count(c => c.Name == "soulcrestMap.invalidate");
-        await fixture.Invoke("OnAfterRenderAsync", false);
+        // Without the notice the map has more room and must measure itself again.
         Assert.True(fixture.Js.Calls.Count(c => c.Name == "soulcrestMap.invalidate") > invalidations);
 
-        await fixture.Invoke("SwitchMap", "verteron", null);
+        await fixture.View.ChooseMap("verteron");
         fixture.Ui.Navigate("options");
         await fixture.SetActive(false);
         fixture.Ui.Navigate("map");
@@ -150,9 +144,9 @@ public sealed class MapPetFilterControlsTests
         Assert.Empty(new SettingsService().Current.ProgressionPetGenera);
         await fixture.Export("genera-empty");
 
-        await fixture.Invoke("SetProgressionKind", "pets", false);
+        await fixture.View.Change(".progression-kinds input", false, "Pets");
         Assert.DoesNotContain("id=\"progression-genus-", await fixture.Html());
-        await fixture.Invoke("SetProgressionKind", "pets", true);
+        await fixture.View.Change(".progression-kinds input", true, "Pets");
         html = await fixture.Html();
         foreach (var genus in Genera) Assert.DoesNotContain("checked", Input(html, "progression-genus-" + genus));
         Assert.Contains(paused, html);
@@ -203,7 +197,7 @@ public sealed class MapPetFilterControlsTests
         var expected = new[] { "natura", "legacy-natura", "fera", "legacy-fera" }.Order(StringComparer.Ordinal).ToArray();
         foreach (var goal in new[] { "5", "30", "105", "closest" })
         {
-            await fixture.Invoke("SetProgressionGoal", new ChangeEventArgs { Value = goal });
+            await fixture.View.Change(".tile-field select", goal);
             foreach (var density in new[] { false, true })
             {
                 await fixture.Change("progression-highest-density", density);
@@ -225,8 +219,8 @@ public sealed class MapPetFilterControlsTests
     {
         await using var fixture = new Fixture();
         await fixture.Render();
-        await fixture.Invoke("SetProgressionKind", "dungeon", true);
-        await fixture.Invoke("SetProgressionKind", "stronghold", true);
+        await fixture.View.Change(".progression-kinds input", true, "Sealed Dungeons");
+        await fixture.View.Change(".progression-kinds input", true, "Strongholds");
         foreach (var genus in Genera) await fixture.Change("progression-genus-" + genus, false);
         foreach (var (id, kind) in new[] { ("dungeon-fixture", "Sealed Dungeon"), ("stronghold-fixture", "Stronghold") })
         {
@@ -296,9 +290,8 @@ public sealed class MapPetFilterControlsTests
         private readonly string _previousLanguage = UiText.Language;
         private readonly Dictionary<string, byte[]?> _backups = [];
         private readonly string _language;
-        private HtmlRenderer _renderer;
-        private Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent _root;
-        private MapView? _view;
+        private ViewRenderer _renderer;
+        public RenderedView View { get; private set; } = null!;
         public ServiceProvider Provider { get; }
         public SettingsService Settings => Provider.GetRequiredService<SettingsService>();
         public UiState Ui => Provider.GetRequiredService<UiState>();
@@ -348,32 +341,25 @@ public sealed class MapPetFilterControlsTests
             Provider = services.BuildServiceProvider();
             Settings.Update(s => { s.LootTrackingEnabled = false; s.UiLanguage = s.NameLanguage = language; s.LastMap = "altgard";
                 s.FollowPlayer = false; s.ProgressionEnabled = true; s.ProgressionKinds = ["pets"]; s.ShowRoutesInGame = true; });
-            _renderer = new HtmlRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>());
+            _renderer = new ViewRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>(), afterRender: true);
         }
 
-        public async Task Render()
-        {
-            _root = await _renderer.Dispatcher.InvokeAsync(() => _renderer.RenderComponentAsync<CaptureMapView>(ParameterView.FromDictionary(
-                new Dictionary<string, object?> { [nameof(CaptureMapView.Capture)] = (Action<MapView>)(view => _view = view) })));
-            await Invoke("OnAfterRenderAsync", true);
-        }
+        public async Task Render() => View = await _renderer.RenderAsync<MapView>((nameof(MapView.Active), true));
 
         public async Task Remount()
         {
-            await _renderer.DisposeAsync();
-            _renderer = new HtmlRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>());
+            await _renderer.CloseAsync();
+            _renderer = new ViewRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>(), afterRender: true);
             await Render();
         }
 
-        public Task<string> Html() => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(_root.ToHtmlString()));
-        public Task SetActive(bool active) => _renderer.Dispatcher.InvokeAsync(() => _view!.SetParametersAsync(ParameterView.FromDictionary(
-            new Dictionary<string, object?> { [nameof(MapView.Active)] = active })));
-        public Task Invoke(string method, params object?[] args) => _renderer.Dispatcher.InvokeAsync(async () =>
+        public Task<string> Html() => View.Html();
+        public Task SetActive(bool active) => View.Set((nameof(MapView.Active), active));
+        public async Task Callback(string petId, double x, double y)
         {
-            if (typeof(MapView).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_view, args) is Task task) await task;
-            await _view!.SetParametersAsync(ParameterView.Empty);
-        });
-        public Task Callback(string petId, double x, double y) => _renderer.Dispatcher.InvokeAsync(() => _view!.OnProgressionTarget("altgard", petId, x, y, "Synthetic target"));
+            var map = await View.Component<MapView>();
+            await View.Run(() => map.OnProgressionTarget("altgard", petId, x, y, "Synthetic target"));
+        }
         public (string Name, object?[] Arguments) ProgressionCall() => Js.Calls.Last(call => call.Name == "soulcrestMap.setProgression");
         public string[] AllowedPets()
         {
@@ -382,34 +368,8 @@ public sealed class MapPetFilterControlsTests
             return JsonSerializer.Deserialize<string[]>((string)call.Arguments[9]!)!;
         }
 
-        public Task Change(string id, bool value) => Event(id, "onchange", new ChangeEventArgs { Value = value });
-        public Task Click(string id) => Event(id, "onclick", new MouseEventArgs());
-
-#pragma warning disable BL0006
-        private Task Event(string id, string eventName, EventArgs args) => _renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            using var builder = new RenderTreeBuilder();
-            typeof(MapView).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_view, [builder]);
-            var frames = builder.GetFrames();
-            var attribute = Enumerable.Range(0, frames.Count).Single(i => frames.Array[i].FrameType == RenderTreeFrameType.Attribute
-                && frames.Array[i].AttributeName == "id" && Equals(frames.Array[i].AttributeValue, id));
-            var element = attribute;
-            while (frames.Array[element].FrameType != RenderTreeFrameType.Element) element--;
-            var callback = Enumerable.Range(element + 1, frames.Array[element].ElementSubtreeLength - 1).Select(i => frames.Array[i])
-                .First(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == eventName).AttributeValue;
-            switch (callback)
-            {
-                case EventCallback<ChangeEventArgs> change: await change.InvokeAsync((ChangeEventArgs)args); break;
-                case EventCallback<MouseEventArgs> click: await click.InvokeAsync((MouseEventArgs)args); break;
-                case EventCallback untyped: await untyped.InvokeAsync(args); break;
-                case MulticastDelegate handler:
-                    if (handler.DynamicInvoke(handler.Method.GetParameters().Length == 0 ? [] : [args]) is Task task) await task;
-                    break;
-                default: throw new InvalidOperationException("Unexpected callback for " + id);
-            }
-            await _view!.SetParametersAsync(ParameterView.Empty);
-        });
-#pragma warning restore BL0006
+        public Task Change(string id, bool value) => View.Change("#" + id, value);
+        public Task Click(string id) => View.Click("#" + id);
 
         public async Task Export(string state)
         {
@@ -424,7 +384,7 @@ public sealed class MapPetFilterControlsTests
 
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await Provider.DisposeAsync();
             foreach (var (path, bytes) in _backups)
                 if (bytes is null)
@@ -439,18 +399,6 @@ public sealed class MapPetFilterControlsTests
             Environment.SetEnvironmentVariable("SOULCREST_MAPDATA", _previousMapData);
             UiText.Language = _previousLanguage;
             Directory.Delete(_folder, true);
-        }
-    }
-
-    private sealed class CaptureMapView : ComponentBase
-    {
-        [Parameter] public Action<MapView> Capture { get; set; } = default!;
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<MapView>(0);
-            builder.AddAttribute(1, nameof(MapView.Active), true);
-            builder.AddComponentReferenceCapture(2, value => Capture((MapView)value));
-            builder.CloseComponent();
         }
     }
 

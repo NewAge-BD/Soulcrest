@@ -27,7 +27,7 @@ public sealed class MerchantNetworkIntegrationTests
     {
         using var f = new Fixture(withExploration: true);
         var exploration = f.Exploration!;
-        typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(f.Network, true);
+        f.Network.Running = true;
         f.Bind();
         f.Network.ProcessProgressMessage(OwnStream, Packet(0x8D09, writer =>
         {

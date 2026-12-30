@@ -6,20 +6,20 @@ namespace Soulcrest.Core.Tests;
 public sealed class PantheonCatalogTests
 {
     [Fact]
-    public void DisplayCollectionHasExactly133GlobalAnd111PerKnownFactionWithoutInternalRows()
+    public void DisplayCollectionHasExactly136GlobalAnd114PerKnownFactionWithoutInternalRows()
     {
         var catalog = PantheonCatalog.Default;
         Assert.Equal(26425393, catalog.MetadataBuild);
-        Assert.Equal(133, catalog.Items.Count);
-        Assert.Equal(133, catalog.Items.Select(item => item.Id).Distinct().Count());
-        Assert.Equal(102, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Artwork));
+        Assert.Equal(136, catalog.Items.Count);
+        Assert.Equal(136, catalog.Items.Select(item => item.Id).Distinct().Count());
+        Assert.Equal(105, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Artwork));
         Assert.Equal(26, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Statue));
         Assert.Equal(5, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Colossus));
         foreach (var faction in new[] { "elyos", "asmodian" })
         {
             var own = catalog.Items.Where(item => item.IncludesFaction(faction)).ToArray();
-            Assert.Equal(111, own.Length);
-            Assert.Equal(85, own.Count(item => item.Category == PantheonDecorCategory.Artwork));
+            Assert.Equal(114, own.Length);
+            Assert.Equal(88, own.Count(item => item.Category == PantheonDecorCategory.Artwork));
             Assert.Equal(22, own.Count(item => item.Category == PantheonDecorCategory.Statue));
             Assert.Equal(4, own.Count(item => item.Category == PantheonDecorCategory.Colossus));
         }
@@ -31,6 +31,9 @@ public sealed class PantheonCatalogTests
     [Theory]
     [InlineData(53, 514310053, 4, "Artwork: Dying Dramata's Nest", "Illusion", "Life", "Wisdom")]
     [InlineData(122, 514310122, 4, "Artwork: Cradle of Nihility", "Destiny", "Life", "Wisdom")]
+    [InlineData(144, 514310126, 4, "Artwork: Executioner Dramos", "Destiny", "Illusion", "Life")]
+    [InlineData(145, 514310127, 4, "Artwork: Turncoat Ducal", "Illusion", "Life", "Wisdom")]
+    [InlineData(146, 514310128, 4, "Artwork: Ravager Marakha", "Destiny", "Illusion", "Wisdom")]
     [InlineData(202, 514310202, 5, "Artwork: Wrathful Ferocious Horn Den", "Destiny", "Illusion", "Wisdom")]
     [InlineData(203, 514310203, 5, "Artwork: Wrathful Fire Temple", "Destiny", "Life", "Wisdom")]
     [InlineData(204, 503700137, 5, "Artwork: Wrathful Cradle of Nihility", "Destiny", "Life", "Wisdom")]

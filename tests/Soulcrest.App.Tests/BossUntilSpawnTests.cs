@@ -379,8 +379,7 @@ public sealed class BossUntilSpawnTests
         {
             PlaySound = true, Sound = "beep", ShowOverlay = false, OverlayLeadMinutes = 0
         }));
-        var receipts = (System.Collections.IList)typeof(AlertsService).GetField("_receipts",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(fixture.Alerts)!;
+        var receipts = fixture.Alerts._receipts;
         receipts.Clear();
         fixture.Alerts.Tick();
         Assert.Equal(original.Key, Assert.Single(fixture.Alerts.NotificationRows).Key);
@@ -672,8 +671,7 @@ public sealed class BossUntilSpawnTests
             runTimer: false, bosses: Bosses, settings: Settings);
         public void RestoreCached(params BossSpawn[] bosses)
         {
-            var state = (BossRushState)typeof(BossRushService).GetField("_state",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(Bosses)!;
+            var state = Bosses._state;
             state.Restore(new(1110, bosses, ServerNow, TimeSpan.Zero));
         }
         public BossSpawn Upcoming(int number, int seconds) => new(111000 + number, false, ServerNow + seconds * 1000L);

@@ -2,6 +2,20 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.26.1 – 2026-12-30
+
+- **New:** The Middle Reshanta map now shows 100 Empyrean Traces and 9 updrafts.
+- **New:** Ten new titles, the Outland achievements and the three artworks Executioner Dramos, Turncoat Ducal and Ravager Marakha
+  are included.
+- **Improved:** Loot of the five bosses in Middle Reshanta, skill and achievement texts and new items match the current game version.
+- **Fixed:** Most pets were missing from the Outer Reshanta map. It now shows 12 instead of 4.
+- **Fixed:** In the Abyss, the first Abyss Points and Kina gained after entering were sometimes missing from the session.
+- **Fixed:** The Achievement and Genus Insight overlays jumped back to their old position if a game menu opened while you
+  were moving them.
+- **Fixed:** A Daevanion route activated earlier in the old calculator could no longer be turned off. The game now only
+  shows the route from “Assign in game”.
+- **Improved:** Internal cleanup. Parts that were no longer used are gone.
+
 ## 0.26.0 – 2026-12-30
 
 - **New:** Live Gear. The Skill Planner can now calculate with your equipped gear and the Arcana cards you own. It shows

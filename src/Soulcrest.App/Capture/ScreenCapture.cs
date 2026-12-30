@@ -93,13 +93,4 @@ public static class ScreenCapture
             bitmap.UnlockBits(data);
         }
     }
-
-    public static string ToDataUrl(Bitmap bitmap, int maxWidth = 520)
-    {
-        var scale = Math.Min(1.0, (double)maxWidth / bitmap.Width);
-        using var small = new Bitmap(bitmap, new Size(Math.Max(1, (int)(bitmap.Width * scale)), Math.Max(1, (int)(bitmap.Height * scale))));
-        using var stream = new MemoryStream();
-        small.Save(stream, ImageFormat.Jpeg);
-        return "data:image/jpeg;base64," + Convert.ToBase64String(stream.ToArray());
-    }
 }

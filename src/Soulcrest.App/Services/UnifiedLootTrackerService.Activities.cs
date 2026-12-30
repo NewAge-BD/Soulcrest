@@ -88,7 +88,7 @@ public sealed partial class UnifiedLootTrackerService
             QueueActivity(GainChannel.RankPoints, gain.Character, gain.At, gain.Sequence, gain.Delta);
     }
 
-    private void Gathered(NetworkGathering gathering)
+    internal void Gathered(NetworkGathering gathering)
     {
         if (!_gathering.Running || !_gathering.GatheringVerified || !ReferenceEquals(_gathering.OwnCharacter, gathering.Character)
             || !Enum.IsDefined(gathering.Outcome)
@@ -222,7 +222,7 @@ public sealed partial class UnifiedLootTrackerService
         }
         foreach (var reward in rewards) accepted.Add(new(next.Id, character.ProfileId!, activity.At, reward.Id, reward.Name, reward.Quantity));
         if (!abyss && QualifiedWorld(world, activity.Own, activity.At)
-            && QualifiedDaily(_daily, activity.Own, activity.At) && _daily.Total is { } total && total >= Overlay.LootOverlaySnapshot.DailyLimit)
+            && QualifiedDaily(_daily, activity.Own, activity.At) && _daily.Total is { } total && total >= LootTrackerDailyKinaPresentation.DailyLimit)
             next = next with { Mode = LootTrackerSessionMode.LimitedKina };
         Save(next);
         if (activity.Channel is GainChannel.Drop or GainChannel.Harvest && !rewards.IsDefaultOrEmpty)

@@ -1,10 +1,8 @@
 using System.Collections.Immutable;
 using System.Net;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -30,8 +28,7 @@ public sealed class CraftingInputFeedbackViewTests
     {
         await using var fixture = new Fixture(language);
         var changes = new List<CraftingLevelSelection>();
-        var root = await fixture.Render(State(mode), value => changes.Add(value));
-        var html = await fixture.Html(root);
+        var html = await fixture.Render(State(mode), value => changes.Add(value));
         Assert.DoesNotContain("craft-input-error", html);
         Assert.Contains(UiText.F("Rechenlevel für {0}", "Blacksmithing"), html);
         var noSelection = mode is "none" or "invalid";
@@ -42,8 +39,7 @@ public sealed class CraftingInputFeedbackViewTests
             Assert.Contains(mode == "normal" ? "data-crafting-selected=\"1\"" : "data-transfer-crafting=\"2\"", html);
         }
 
-        await fixture.ChangeLevel("101");
-        html = await fixture.Html(root);
+        html = await fixture.ChangeLevel("101");
         var alert = Regex.Match(html,
             "<p(?=[^>]*class=\"craft-input-error\")(?=[^>]*role=\"alert\")[^>]*>(.*?)</p>",
             RegexOptions.Singleline);
@@ -54,8 +50,7 @@ public sealed class CraftingInputFeedbackViewTests
         Assert.Empty(changes);
         if (noSelection) AssertEmptyPlan(html, language);
 
-        await fixture.ChangeLevel("100");
-        html = await fixture.Html(root);
+        html = await fixture.ChangeLevel("100");
         Assert.DoesNotContain("craft-input-error", html);
         Assert.Equal(new CraftingLevelSelection("Blacksmithing", 100), Assert.Single(changes));
         if (noSelection) AssertEmptyPlan(html, language);
@@ -103,19 +98,12 @@ public sealed class CraftingInputFeedbackViewTests
         }
     ]);
 
-    public sealed class CaptureView : CraftingCalculatorView
-    {
-        [Parameter] public Action<CaptureView>? Captured { get; set; }
-        protected override void OnInitialized() { base.OnInitialized(); Captured?.Invoke(this); }
-        public void RenderAgain() => StateHasChanged();
-    }
-
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly string _previous;
         private readonly ServiceProvider _provider;
-        private readonly HtmlRenderer _renderer;
-        private CaptureView? _view;
+        private readonly ViewRenderer _renderer;
+        private RenderedView? _view;
         public Fixture(string language)
         {
             _previous = UiText.Language;
@@ -123,24 +111,16 @@ public sealed class CraftingInputFeedbackViewTests
             _provider = new ServiceCollection().AddLogging().BuildServiceProvider();
             _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
-        public Task<HtmlRootComponent> Render(CraftingCalculatorSnapshot state, Action<CraftingLevelSelection> changed) =>
-            _renderer.Dispatcher.InvokeAsync(async () => await _renderer.RenderComponentAsync<CaptureView>(
-                ParameterView.FromDictionary(new Dictionary<string, object?>
-                {
-                    [nameof(CraftingCalculatorView.Catalog)] = Catalog(), [nameof(CraftingCalculatorView.State)] = state,
-                    [nameof(CraftingCalculatorView.LevelChanged)] = EventCallback.Factory.Create(this, changed),
-                    [nameof(CaptureView.Captured)] = (Action<CaptureView>)(view => _view = view)
-                })));
-        public Task<string> Html(HtmlRootComponent root) => _renderer.Dispatcher.InvokeAsync(() => WebUtility.HtmlDecode(root.ToHtmlString()));
-        public Task ChangeLevel(string value) => _renderer.Dispatcher.InvokeAsync(async () =>
+        public async Task<string> Render(CraftingCalculatorSnapshot state, Action<CraftingLevelSelection> changed)
         {
-            var method = typeof(CraftingCalculatorView).GetMethod("SetLevel", BindingFlags.NonPublic | BindingFlags.Instance)!;
-            await (Task)method.Invoke(_view!, ["Blacksmithing", new ChangeEventArgs { Value = value }])!;
-            _view!.RenderAgain();
-        });
+            _view = await _renderer.RenderAsync<CraftingCalculatorView>((nameof(CraftingCalculatorView.Catalog), Catalog()),
+                (nameof(CraftingCalculatorView.State), state), (nameof(CraftingCalculatorView.LevelChanged), EventCallback.Factory.Create(this, changed)));
+            return await _view.Html();
+        }
+        public Task<string> ChangeLevel(string value) => _view!.Change($"[aria-label='{UiText.F("Rechenlevel für {0}", "Blacksmithing")}']", value);
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
+            await _renderer.CloseAsync();
             await _provider.DisposeAsync();
             UiText.Language = _previous;
         }

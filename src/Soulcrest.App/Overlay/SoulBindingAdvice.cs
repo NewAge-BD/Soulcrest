@@ -1,4 +1,4 @@
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.Core.Combat;
 using Soulcrest.Core.Daevanion;
 using Soulcrest.Core.Network;

@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Drawing;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.OverlayEditorKit;
@@ -297,13 +296,12 @@ public sealed class OverlayEditorLiveHostTests
         fixture.Host.Invalidate();
         fixture.Renderer.Pending.SetResult(new Bitmap(360, 260));
         var deadline = Environment.TickCount64 + 3000;
-        var rendering = typeof(OverlayEditorLiveHostCoordinator).GetField("_rendering", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        while ((bool)rendering.GetValue(fixture.Host)! && Environment.TickCount64 < deadline)
+        while (fixture.Host._rendering && Environment.TickCount64 < deadline)
         {
             Application.DoEvents();
             Thread.Sleep(1);
         }
-        Assert.False((bool)rendering.GetValue(fixture.Host)!);
+        Assert.False(fixture.Host._rendering);
         Assert.Equal(0, surface.Shows);
         Assert.False(surface.Visible);
         Assert.False(fixture.Editor.GetState("default").IsVisible);
@@ -323,15 +321,13 @@ public sealed class OverlayEditorLiveHostTests
             fixture.Renderer.Pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
             fixture.Host.Start();
             var surface = Assert.Single(fixture.Surfaces);
-            var epochField = typeof(OverlayEditorLiveHostCoordinator).GetField("_epoch", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            var requestedField = typeof(OverlayEditorLiveHostCoordinator).GetField("_requested", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            var before = (long)epochField.GetValue(fixture.Host)!;
+            var before = fixture.Host._epoch;
             // Also queue an animation follow-up. It must not adopt a new authority
             // generation while the matching UI snapshot has not been applied yet.
-            requestedField.SetValue(fixture.Host, true);
+            fixture.Host._requested = true;
             fixture.Source.Frame = fixture.Source.Frame with { SessionActive = false };
             Task.Run(fixture.Source.Publish).GetAwaiter().GetResult();
-            Assert.True((long)epochField.GetValue(fixture.Host)! > before);
+            Assert.True(fixture.Host._epoch > before);
             Assert.Equal(1, fixture.Source.Captures); // Owner.BeginInvoke has not been pumped.
             fixture.Renderer.Pending.SetResult(new Bitmap(360, 260));
             Assert.True(scheduler.WaitForPost(TimeSpan.FromSeconds(5)));
@@ -339,7 +335,7 @@ public sealed class OverlayEditorLiveHostTests
             Assert.Equal(1, fixture.Source.Captures);
             Assert.Equal(0, surface.Shows);
             Assert.False(surface.Visible);
-            Assert.False((bool)typeof(OverlayEditorLiveHostCoordinator).GetField("_rendering", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(fixture.Host)!);
+            Assert.False(fixture.Host._rendering);
         }
         finally { SynchronizationContext.SetSynchronizationContext(previousContext); }
         Application.DoEvents();
@@ -434,7 +430,7 @@ public sealed class OverlayEditorLiveHostTests
         fixture.Source.Frame = fixture.Source.Frame with { ItemAnimationsEnabled = true };
         fixture.Editor.SaveAsync(fixture.Editor.Settings with { Widgets = [OverlayCatalog.CreateWidget("drop-grid")] }).GetAwaiter().GetResult();
         fixture.Host.Start();
-        typeof(OverlayEditorLiveHostCoordinator).GetMethod("Tick", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(fixture.Host, [null, EventArgs.Empty]);
+        fixture.Host.Tick(null, EventArgs.Empty);
         Assert.Equal(1, fixture.Source.Captures);
         var session = Assert.Single(fixture.Renderer.Sessions);
         Assert.Equal(2, session.Snapshots.Count);
@@ -848,7 +844,7 @@ public sealed class OverlayEditorLiveHostTests
         fixture.Host.Start();
         var surface = Assert.Single(fixture.Surfaces);
         var stale = fixture.Editor.Settings;
-        var gate = (SemaphoreSlim)typeof(OverlayService).GetField("_saveGate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(fixture.Editor)!;
+        var gate = fixture.Editor._saveGate;
         gate.Wait();
         Task<OverlaySaveResult> layout;
         try
@@ -882,7 +878,7 @@ public sealed class OverlayEditorLiveHostTests
         var original = Assert.Single(fixture.Surfaces);
         original.RejectAccessAfterDispose = true;
         var before = File.ReadAllBytes(fixture.Path);
-        var gate = (SemaphoreSlim)typeof(OverlayService).GetField("_saveGate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(fixture.Editor)!;
+        var gate = fixture.Editor._saveGate;
         gate.Wait();
         try
         {
@@ -954,14 +950,13 @@ public sealed class OverlayEditorLiveHostTests
 
     private static void DrainRender(Fixture fixture)
     {
-        var rendering = typeof(OverlayEditorLiveHostCoordinator).GetField("_rendering", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var deadline = Environment.TickCount64 + 3000;
-        while ((bool)rendering.GetValue(fixture.Host)! && Environment.TickCount64 < deadline)
+        while (fixture.Host._rendering && Environment.TickCount64 < deadline)
         {
             Application.DoEvents();
             Thread.Sleep(1);
         }
-        Assert.False((bool)rendering.GetValue(fixture.Host)!);
+        Assert.False(fixture.Host._rendering);
     }
 
     private static Task RunSta(Action action)

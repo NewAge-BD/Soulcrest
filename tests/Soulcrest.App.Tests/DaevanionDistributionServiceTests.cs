@@ -454,7 +454,7 @@ public sealed class DaevanionDistributionServiceTests
         try
         {
             settings.Update(s => { s.DaevanionOverlayEnabled = true; s.DaevanionNodeContentVisible = true; s.OverlayLanguage = "de"; });
-            typeof(NetworkLootService).GetProperty(nameof(NetworkLootService.Running))!.SetValue(network, true);
+            network.Running = true;
             Rectangle? game = new(40, 40, 1240, 900);
             using var service = new DaevanionService(network, settings, capture, () => game);
             network.ObserveIdentity("own", f.Own.Identity, DateTimeOffset.UnixEpoch);
@@ -589,7 +589,6 @@ public sealed class DaevanionDistributionServiceTests
             }
             image.Save(Path.Combine(folder, "marchutan.png"), ImageFormat.Png);
         }
-
     }
 
     private static HashSet<int> Reach(DaevanionBoard board, int count)
@@ -650,7 +649,7 @@ public sealed class DaevanionDistributionServiceTests
         internal async Task Plan(int? skill)
         {
             if (skill is int id) { await Draft.Submit(SkillBuild.Empty.Set(id, new(Board: 2))); Planner.SetPoints("normal", 60); }
-            typeof(ArcanaDraft).GetField("_key", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(Draft, Key);
+            Draft._key = Key;
             Planner.Follow(Draft, CharacterCombatSnapshot.Empty);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             while (!Planner.State("normal").Current) await Task.Delay(20, timeout.Token);

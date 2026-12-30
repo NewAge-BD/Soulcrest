@@ -775,8 +775,6 @@ public sealed class ExchangeMarketApiTests
         Assert.Equal(Now, restored.ServersFetchedAt);
         Assert.Null(restored.PersistenceError);
         Assert.Single(Directory.GetFiles(directory.Root));
-        cache.RemoveQuotes(11301, [1]);
-        Assert.Null(new ExchangeMarketCache(clock, directory.Root).GetQuote(11301, 1));
     }
 
     [Fact]

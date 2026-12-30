@@ -1,5 +1,5 @@
 using System.Collections.Immutable;
-using Soulcrest.App.Components;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Achievements;
 using Soulcrest.Core.Network;
@@ -44,7 +44,7 @@ public sealed class AchievementRuleEvaluatorTests
             .ToImmutableDictionary(family => family.Id, _ => new CharacterAchievement(0, long.MaxValue, 0)),
             ImmutableDictionary<int, ImmutableArray<bool>>.Empty);
         var result = new AchievementRuleEvaluator().Evaluate(raw, contracts.MetadataBuild, 1, 1);
-        Assert.Equal(716, result.Families.Count);
+        Assert.Equal(722, result.Families.Count);
         foreach (var type in contracts.Contracts)
         foreach (var family in type.Families)
         {
@@ -132,9 +132,9 @@ public sealed class AchievementRuleEvaluatorTests
     {
         var definitions = AchievementDefinitionCatalog.Default;
         var contracts = CombatAchievementProgressContractCatalog.Default;
-        Assert.Equal(7910, definitions.Definitions.Count);
+        Assert.Equal(7928, definitions.Definitions.Count);
         Assert.Equal(14, definitions.Definitions.Count(definition => contracts.FindFamily(definition.Id)?.CounterRule == CombatAchievementCounterRule.Cumulative));
-        Assert.Equal(702, definitions.Definitions.Count(definition => contracts.FindFamily(definition.Id)?.CounterRule == CombatAchievementCounterRule.Unqualified));
+        Assert.Equal(708, definitions.Definitions.Count(definition => contracts.FindFamily(definition.Id)?.CounterRule == CombatAchievementCounterRule.Unqualified));
         Assert.All(definitions.Definitions.Where(definition => definition.Role != AchievementRole.PlayerFacing),
             definition => Assert.Null(contracts.FindFamily(definition.Id)));
     }
