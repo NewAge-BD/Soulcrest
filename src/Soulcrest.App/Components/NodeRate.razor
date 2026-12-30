@@ -1,0 +1,14 @@
+@using Soulcrest.Core.Combat
+@using static Soulcrest.App.Services.UiText
+
+@* Points and combat score of one node on a planner card. *@
+<div class="sp-total bp-rate" data-node-rate="@Cost" title="@T(Hint)">
+    <small>@T("Kostet") <b>@(Cost == 1 ? T("1 Punkt") : F("{0} Punkte", Cost))</b></small>
+    <small>@T("Pro Punkt") <strong>@CombatScoreShareText.PerPoint(Share, Cost)</strong></small>
+</div>
+
+@code {
+    internal const string Hint = "Combat Score dieser Node geteilt durch ihre Board-Punkte. Nodes auf dem Weg dorthin zählen nicht mit.";
+    [Parameter] public CombatScoreShare? Share { get; set; }
+    [Parameter, EditorRequired] public int Cost { get; set; }
+}

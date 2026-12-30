@@ -72,6 +72,17 @@ public sealed class CharacterStatScores
     public CombatScoreShare? Adding(IEnumerable<CombatTitleDisplayEffect> effects, IEnumerable<CombatTitleDisplayEffect>? replaced = null) =>
         Amounts(effects) is { } amounts ? Adding(amounts, replaced?.Select(Raw)) : null;
 
+    /// <summary>What changes when other bonuses take the place of the worn ones; null when the amounts of any side are unknown.
+    /// Values that were read with other bonuses than the worn ones are first corrected to the worn ones.</summary>
+    public CombatScoreShare? Replacing(IEnumerable<CombatTitleDisplayEffect> effects, IEnumerable<CombatTitleDisplayEffect> worn, IEnumerable<CombatTitleDisplayEffect>? included = null)
+    {
+        if (Amounts(effects) is not { } gained || Amounts(worn) is not { } lost) return null;
+        if (included is null) return Adding(Net(gained, lost));
+        return Amounts(included) is { } old ? Adding(Net(gained, lost), Net(old, lost)) : null;
+        static IEnumerable<(string StatId, decimal Raw)> Net((string StatId, decimal Raw)[] with, (string StatId, decimal Raw)[] without) =>
+            with.Concat(without.Select(amount => (amount.StatId, -amount.Raw)));
+    }
+
     /// <summary>Null when bonuses are listed but none of their amounts is known; that is not the same as no bonus.</summary>
     private static (string StatId, decimal Raw)[]? Amounts(IEnumerable<CombatTitleDisplayEffect> effects)
     {

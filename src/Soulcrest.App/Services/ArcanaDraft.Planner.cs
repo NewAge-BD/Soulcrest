@@ -64,6 +64,9 @@ public sealed partial class ArcanaDraft
         BoardResult = [];
         _worn = _aligned = null;
         _alignTimeouts = 0;
+        // Levels of another class must not stay visible for one repaint.
+        StopLive();
+        LiveProblem = null;
         Revision++;
         if (Own(_builds) is { } saved)
         {
@@ -74,7 +77,7 @@ public sealed partial class ArcanaDraft
         else
         {
             Apply(Own(_drafts) ?? [], persist: false);
-            if (_showMaxima) _ = Submit(Build);
+            if (_showMaxima && !UseLiveGear) _ = Submit(Build);
         }
     }
 
@@ -94,7 +97,11 @@ public sealed partial class ArcanaDraft
     public void ShowMaxima()
     {
         _showMaxima = true;
-        if (!Checking && _maxima.Count < Plan.Allowed.Count) _ = Submit(Build);
+        // A search without an answer gets another try with every visit.
+        if (_liveFailed) _liveRequest = null;
+        _liveFailed = false;
+        if (UseLiveGear) FollowLiveGear();
+        else if (!Checking && _maxima.Count < Plan.Allowed.Count) _ = Submit(Build);
     }
 
     public Task Edit(int id, SkillInput input)
@@ -327,6 +334,7 @@ public sealed partial class ArcanaDraft
             }
             // A rejected edit keeps the old plan, which may still wait for changed cards.
             FollowWornCards();
+            FollowLiveGear();
             Changed?.Invoke();
             if (Solution == null) return;
             var current = Build;
@@ -338,7 +346,7 @@ public sealed partial class ArcanaDraft
                 token.ThrowIfCancellationRequested();
                 try
                 {
-                    if (_showMaxima && !_maxima.ContainsKey(id))
+                    if (_showMaxima && !UseLiveGear && !_maxima.ContainsKey(id))
                     {
                         int maximum = await Task.Run(() => SkillPlanner.Solve(job, current, id, token)!.Levels[id].Total, token);
                         token.ThrowIfCancellationRequested();

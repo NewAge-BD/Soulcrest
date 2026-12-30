@@ -18,7 +18,7 @@
     </nav>
     @if (Current is not { } current)
     {
-        <BoardPlannerView Planner="Planner" OpenBoard="@(family => _selected = family)" Distribution="Distribution" />
+        <BoardPlannerView Planner="Planner" Draft="Draft" OpenBoard="@(family => _selected = family)" Distribution="Distribution" />
     }
     else
     {
@@ -26,10 +26,12 @@
         // Scores are only set for a character of the planned class.
         var actual = live ? Character.ActivatedBoards.Value?.Boards.GetValueOrDefault(current.Id)
             : Scores is null ? null : CharacterStatSources.Known(Scores.Sources.Snapshot.ActivatedBoards)?.Boards.GetValueOrDefault(current.Id);
-        var state = Planner.StateOf(current);
+        var state = Planner.GearMissing ? null : Planner.StateOf(current);
         var route = state is { HasInputs: true, Plan: { } plan } ? plan.NodeIds : null;
         <div class="bp-bar arc" data-family="@current.FamilyId">
             <h3>@current.Name.For(Language)</h3>
+            <GearModeSwitch Draft="Draft" Boards="Planner" Compact="true" />
+            @if (Planner.GearMissing) { <small data-live-missing>@T("Für diesen Charakter ist noch keine Ausrüstung bekannt.")</small> }
             <small class="db-actual">@(actual == null ? T("Dieses Board wurde noch nicht aktuell erkannt.") : T(live ? "Aktuell erkannt" : "Zuletzt gespeicherter Charakterstand") + " · " + Nodes(current, actual))@if (Scores is not null && actual is not null) { <CombatScoreTag Class="inline" Share="Share(current, actual)" /> }</small>
             @if (route is not null) { <small class="bp-route" data-board-route>@T("Geplante Route") · @Nodes(current, route)@(state!.Manual ? $" · {state.Plan!.Cost} / {state.Points?.ToString() ?? "?"} " + T("Punkte") : "")@if (Scores is not null) { <CombatScoreTag Class="inline" Share="Share(current, route)" /> }</small> }
             @if (route is not null && actual is not null && actual.Any(id => !route.Contains(id))) { <small class="bp-removed">@T("Aktiviert, aber nicht in der Route")</small> }
@@ -81,8 +83,9 @@
         .Select(id => (Id: id, Level: Level(id))).OrderByDescending(x => x.Level).ToArray();
     private int Level(int id)
     {
-        var pin = Draft.Build.For(id);
-        return pin.Board ?? (pin.Target.HasValue ? Draft.Solution?.Levels.GetValueOrDefault(id)?.Board ?? 0 : 0);
+        var pin = Draft.UseLiveGear ? Draft.LiveInputs.GetValueOrDefault(id) ?? new() : Draft.Build.For(id);
+        var levels = Draft.UseLiveGear ? Draft.LiveSolution?.Levels : Draft.Solution?.Levels;
+        return pin.Board ?? (pin.Target.HasValue ? levels?.GetValueOrDefault(id)?.Board ?? 0 : 0);
     }
     /// <summary>Null while the stat values are unknown or the plan is for another class.</summary>
     [CascadingParameter] public CharacterStatScores? Scores { get; set; }
@@ -91,7 +94,7 @@
     // The boards of a locked level have no planner and stay as they are.
     private void Edit((int Node, bool Add) step)
     {
-        if (Current is { } board && Planner.StateOf(board) is { } state) Planner.EditNode(state.Group.Id, step.Node, step.Add);
+        if (!Planner.GearMissing && Current is { } board && Planner.StateOf(board) is { } state) Planner.EditNode(state.Group.Id, step.Node, step.Add);
     }
     protected override void OnInitialized()
     {

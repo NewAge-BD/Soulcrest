@@ -2148,6 +2148,30 @@
       ]
     },
     {
+      "id": 203,
+      "itemId": 514310203,
+      "nameDe": "Gemälde: Feuertempel des Zorns",
+      "nameEn": "Artwork: Wrathful Fire Temple",
+      "category": "Artwork",
+      "grade": 5,
+      "iconPath": "pantheon/p-9a4061905933d2d0f9e9.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Destiny",
+          "amount": 5
+        },
+        {
+          "statId": "Life",
+          "amount": 5
+        },
+        {
+          "statId": "Wisdom",
+          "amount": 5
+        }
+      ]
+    },
+    {
       "id": 204,
       "itemId": 503700137,
       "nameDe": "Gemälde: Wiege des Nichts (Zorn)",
@@ -2448,6 +2472,46 @@
       ]
     },
     {
+      "id": 1025,
+      "itemId": 534320026,
+      "nameDe": "Steinstatue: Seelenernter Rathman",
+      "nameEn": "Statue: Soulreaper Rathman",
+      "category": "Statue",
+      "grade": 2,
+      "iconPath": "pantheon/p-00d3bbb3aecfbf12d705.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Death",
+          "amount": 8
+        },
+        {
+          "statId": "Freedom",
+          "amount": 8
+        }
+      ]
+    },
+    {
+      "id": 1027,
+      "itemId": 534320028,
+      "nameDe": "Steinstatue: Versiegelter Sura",
+      "nameEn": "Statue: Sealed Sura",
+      "category": "Statue",
+      "grade": 2,
+      "iconPath": "pantheon/p-cbd17f14bd13d2651da2.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Death",
+          "amount": 8
+        },
+        {
+          "statId": "Space",
+          "amount": 8
+        }
+      ]
+    },
+    {
       "id": 1028,
       "itemId": 534320029,
       "nameDe": "Steinstatue: Fafnirs Giftblut",
@@ -2508,6 +2572,26 @@
       ]
     },
     {
+      "id": 1033,
+      "itemId": 534320034,
+      "nameDe": "Steinstatue: Scharfaulak",
+      "nameEn": "Statue: Sharp Aulak",
+      "category": "Statue",
+      "grade": 2,
+      "iconPath": "pantheon/p-c4a7a18f96a2e68df150.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Freedom",
+          "amount": 8
+        },
+        {
+          "statId": "Space",
+          "amount": 8
+        }
+      ]
+    },
+    {
       "id": 1034,
       "itemId": 534320035,
       "nameDe": "Steinstatue: Rasender Feruk",
@@ -2515,6 +2599,26 @@
       "category": "Statue",
       "grade": 2,
       "iconPath": "pantheon/p-78305cac42e74e7f1d73.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Death",
+          "amount": 8
+        },
+        {
+          "statId": "Space",
+          "amount": 8
+        }
+      ]
+    },
+    {
+      "id": 1035,
+      "itemId": 534320036,
+      "nameDe": "Steinstatue: Mutierter Ulgorn",
+      "nameEn": "Statue: Mutated Ulgorn",
+      "category": "Statue",
+      "grade": 2,
+      "iconPath": "pantheon/p-5ab64ca394bdb9fb9f13.png",
       "faction": null,
       "effects": [
         {
@@ -2579,6 +2683,46 @@
       "effects": [
         {
           "statId": "Freedom",
+          "amount": 10
+        },
+        {
+          "statId": "Space",
+          "amount": 10
+        }
+      ]
+    },
+    {
+      "id": 1056,
+      "itemId": 534320057,
+      "nameDe": "Steinstatue: Wütende Reda",
+      "nameEn": "Statue: Enraged Reda",
+      "category": "Statue",
+      "grade": 3,
+      "iconPath": "pantheon/p-cd28744c6587075d78d7.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Freedom",
+          "amount": 10
+        },
+        {
+          "statId": "Space",
+          "amount": 10
+        }
+      ]
+    },
+    {
+      "id": 1057,
+      "itemId": 534320058,
+      "nameDe": "Steinstatue: Gefängniswärter Santras",
+      "nameEn": "Statue: Warden Santras",
+      "category": "Statue",
+      "grade": 3,
+      "iconPath": "pantheon/p-92cdf3dde51156d6db98.png",
+      "faction": null,
+      "effects": [
+        {
+          "statId": "Death",
           "amount": 10
         },
         {

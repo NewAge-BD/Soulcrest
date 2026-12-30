@@ -1,0 +1,74 @@
+@using Soulcrest.Core.Combat
+@using Soulcrest.Core.Daevanion
+@using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
+@using static Soulcrest.App.Services.UiText
+
+@* User request 2026-12-30: small pictures of the owned cards that still fit the reached targets. Only shows known results. *@
+<div class="arc-rest @(Busy ? "busy" : "")" data-live-rest="@Place" aria-busy="@(Busy ? "true" : "false")">
+    <p><span>@T("Noch möglich")</span><b>@(Cards is null ? "…" : Cards.Length)<i> / @Total</i></b></p>
+    @if (Cards is { Length: > 0 } cards)
+    {
+        <div>
+            @foreach (var (own, index) in Shown(cards))
+            {
+                bool selected = index == Selected(cards);
+                var text = Describe(own);
+                <button @key="index" type="button" class="arc-mini @(selected ? Chosen ? "own" : "pick" : "")" aria-pressed="@(selected ? "true" : "false")" title="@text" aria-label="@text" data-live-choice="@own.Key"
+                        style="background-image:linear-gradient(transparent 38%,#0a0c12e0 72%),url('@((ArcanaSet.For(Place).FirstOrDefault(s => s.Id == own.Set) ?? ArcanaSet.For(Place)[0]).Image(Place))')" @onclick="() => Choose.InvokeAsync(own)">
+                    @if (own.Enchant is { } level) { <b class="@(level == 0 ? "zero" : "")">+@level</b> }
+                    @foreach (var line in own.Lines) { <img src="@DaevanionCatalog.Default.GetAsset(DaevanionCatalog.Default.GetSkill(line.SkillId)!.ImageAssetId)?.Path" alt="" /> }
+                </button>
+            }
+            @if (cards.Length > Most)
+            {
+                <button type="button" class="arc-mini more" aria-expanded="@(_all ? "true" : "false")" data-live-more @onclick="Toggle">@if (_all) { <span>@T("Weniger")</span> } else { <span>@(cards.Length - Most + 1)<small>@T("weitere")</small></span> }</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>Two rows; the last field opens the rest.</summary>
+    private const int Most = 10;
+    [Parameter, EditorRequired] public ArcanaCard Place { get; set; }
+    /// <summary>Null until the first answer is known.</summary>
+    [Parameter] public OwnedArcanaCard[]? Cards { get; set; }
+    [Parameter] public string? Used { get; set; }
+    /// <summary>The used card is the choice of the player.</summary>
+    [Parameter] public bool Chosen { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public int Total { get; set; }
+    [Parameter] public EventCallback<OwnedArcanaCard> Choose { get; set; }
+    private bool _all, _changed = true;
+    private object? _last;
+
+    // The page renders with every new maximum; the pictures only follow their own values.
+    protected override void OnParametersSet()
+    {
+        var now = (Cards, Used, Chosen, Busy, Total, Language);
+        _changed |= !now.Equals(_last);
+        _last = now;
+    }
+
+    protected override bool ShouldRender()
+    {
+        if (!_changed) return false;
+        _changed = false;
+        return true;
+    }
+
+    private void Toggle() => (_all, _changed) = (!_all, true);
+    private int Selected(OwnedArcanaCard[] cards) => Array.FindIndex(cards, c => c.Key == Used);
+
+    /// <summary>The used card is always visible.</summary>
+    private IEnumerable<(OwnedArcanaCard Card, int Index)> Shown(OwnedArcanaCard[] cards)
+    {
+        var all = cards.Select((c, i) => (c, i));
+        if (_all || cards.Length <= Most) return all;
+        int selected = Selected(cards);
+        return selected < Most - 1 ? all.Take(Most - 1) : all.Take(Most - 2).Append((cards[selected], selected));
+    }
+
+    private string Describe(OwnedArcanaCard own) => string.Join("\n", new[] { (own.Enchant is { } level ? $"+{level} · " : "") + (ArcanaSet.For(Place).FirstOrDefault(s => s.Id == own.Set)?.Name ?? T("Set nicht erkannt")) + (own.Worn ? " · " + T("Ausgerüstet") : "") }
+        .Concat(own.Lines.Select(l => $"{SkillName(l.SkillId)} +{l.Level}")));
+}

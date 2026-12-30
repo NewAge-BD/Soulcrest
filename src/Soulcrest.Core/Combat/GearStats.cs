@@ -62,6 +62,8 @@ public sealed class GearStats
 
     /// <summary>Lowest and highest amount of every stat a soulbind of this item can roll, by transmitted stat; null when the item is not known.</summary>
     public IReadOnlyDictionary<ushort, int[]>? Rolls(int itemId) => _rolls.GetValueOrDefault(itemId);
+    /// <summary>Items with known roll ranges.</summary>
+    public IReadOnlyCollection<int> RolledItems => _rolls.Keys;
 
     private static int At(int[] values, int level) => values.Length == 1 ? values[0] : values[level];
 

@@ -99,7 +99,7 @@
     public Task EditNode(int node, bool add) => _disposed || _shown?.Nodes.Any(n => n.Id == node) != true ? Task.CompletedTask
         : InvokeAsync(() => NodeEdited.InvokeAsync((node, add)));
 
-    private string Tooltip(DaevanionNode node) => Describe(node) + (node.Kind == DaevanionNodeKind.Start || Score(node) is not { } share ? "" : " · " + CombatScoreShareText.Text(share));
+    private string Tooltip(DaevanionNode node) => Describe(node) + (node.Kind == DaevanionNodeKind.Start || Score(node) is not { } share ? "" : " · " + CombatScoreShareText.Text(share) + " · " + CombatScoreShareText.PerPoint(share, DaevanionRuleCatalog.Cost(node)) + " / " + T("Punkt"));
     // Equal inactive nodes add the same.
     private readonly Dictionary<(string, bool), Soulcrest.Core.Combat.CombatScoreShare?> _scores = [];
     private CharacterStatScores? _scored;

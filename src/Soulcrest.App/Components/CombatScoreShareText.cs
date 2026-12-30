@@ -18,11 +18,26 @@ public static class CombatScoreShareText
     public static string Text(CombatScoreShare? share, bool gain = false)
     {
         if (share is not { } known) return "—";
-        var points = Math.Round(known.Value, MidpointRounding.AwayFromZero);
+        var points = Points(known);
+        return (IsRough(known) ? "≈ " : "") + (points < 0 ? "−" : gain && points > 0 ? "+" : "") + Math.Abs(points).ToString("#,0", Culture) + " CP";
+    }
+
+    /// <summary>The number as shown. A negative share smaller than its uncertainty says nothing but "about zero".</summary>
+    public static double Points(CombatScoreShare share)
+    {
+        var points = Math.Round(share.Value, MidpointRounding.AwayFromZero);
+        return points < 0 && IsRough(share) && share.Deviation >= -share.Value ? 0 : points;
+    }
+
+    /// <summary>User request 2026-12-30: what one board point brings. Only a real division shows a decimal place.</summary>
+    public static string PerPoint(CombatScoreShare? share, int cost)
+    {
+        if (share is not { } known || cost <= 0) return "—";
+        if (cost == 1) return Text(share);
+        var value = Math.Round(known.Value / cost, 1, MidpointRounding.AwayFromZero);
         var rough = IsRough(known);
-        // A negative share smaller than its uncertainty says nothing but "about zero".
-        if (rough && points < 0 && known.Deviation >= -known.Value) points = 0;
-        return (rough ? "≈ " : "") + (points < 0 ? "−" : gain && points > 0 ? "+" : "") + Math.Abs(points).ToString("#,0", Culture) + " CP";
+        if (rough && value < 0 && known.Deviation >= -known.Value) value = 0;
+        return (rough ? "≈ " : "") + (value < 0 ? "−" : "") + Math.Abs(value).ToString("#,0.#", Culture) + " CP";
     }
 
     public static bool IsRough(CombatScoreShare share) => share.Deviation > 0.5 && share.Deviation * 4 >= Math.Abs(share.Value);

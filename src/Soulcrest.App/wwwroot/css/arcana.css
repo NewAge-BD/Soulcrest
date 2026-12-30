@@ -91,3 +91,22 @@
 .arc-missing p { display:grid; grid-template-columns:26px 1fr auto; align-items:center; gap:7px; margin:0; padding:5px 0; font-size:12px; overflow-wrap:anywhere; }
 .arc-cards .arc-missing img { width:26px; height:26px; }
 .arc-worn b { font-weight:600; }
+/* Live Gear: the chosen card and small pictures of the cards that still fit. */
+.arc-cards h4 .arc-level { margin-left:auto; font-style:normal; color:#ffd98a; }
+.arc .arc-cards .arc-set.mine { width:100%; color:#8fe9e2; border-color:#4bcac280; cursor:pointer; }
+.arc-set.mine i { float:right; margin-right:4px; font-style:normal; }
+.arc-rest { padding:8px 9px 10px; border:1px solid #b7945740; border-radius:9px; background:linear-gradient(#14131acc,#0c0e14); }
+.arc-rest.busy>div { opacity:.55; }
+.arc-rest p { display:flex; justify-content:space-between; align-items:baseline; margin:0 0 7px; font-size:11.5px; color:#b9b3a4; }
+.arc-rest p b { color:#ffe1a3; font-size:13px; }
+.arc-rest p i { font-style:normal; font-weight:400; font-size:11.5px; color:#8f8a80; }
+.arc-rest>div { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }
+.arc .arc-mini { position:relative; box-sizing:border-box; aspect-ratio:5/8; min-width:0; height:auto; display:grid; grid-template-columns:1fr 1fr; align-content:end; justify-items:center; gap:2px; padding:3px; border:1px solid #b7945780; border-radius:4px; background-color:#0c0e14; background-size:cover,cover; background-position:center,center 20%; cursor:pointer; }
+.arc .arc-mini:hover { border-color:#ffe1a3; }
+.arc-mini img { width:100%; max-width:15px; aspect-ratio:1; border-radius:3px; }
+.arc-mini b { position:absolute; top:2px; left:2px; padding:0 3px; border-radius:3px; background:#0a0c12d9; color:#ffd98a; font-size:10.5px; line-height:14px; font-weight:700; }
+.arc-mini b.zero { color:#9a968c; font-weight:500; }
+.arc .arc-mini.pick { border-color:#ffd98a; box-shadow:0 0 0 1px #ffd98a,0 0 9px #eebd5780; }
+.arc .arc-mini.own { border-color:#4bcac2; box-shadow:0 0 0 1px #4bcac2,0 0 9px #4bcac280; }
+.arc .arc-mini.more { display:flex; align-items:center; justify-content:center; border-style:dashed; background:#14131a; color:#ffe1a3; font-size:12px; line-height:1.2; }
+.arc-mini.more small { display:block; font-size:9px; color:#b9b3a4; }

@@ -9,7 +9,7 @@
         <div><span class="cw-eyebrow">SOULCREST · CHARACTER</span><h2><CombatScoreIcon />Combat Score Calculator</h2><p>@UiText.T("Dein Charakter. Alle Werte und Quellen an einem Ort.")</p></div>
         <div class="cw-character-state"><span class="cw-live @(State.IsFresh ? "known" : "")"><i aria-hidden="true"></i>@UiText.T(State.IsFresh ? "Eigener Charakter erkannt" : Character.LiveProfile is { Length: > 0 } && Character.SelectedProfile is not null ? "Gespeichertes Profil" : "Warte auf Charakterdaten")</span><small>@ClassName(State.ClassId ?? Character.SelectedGearClass) · @UiText.F("Level {0}", (State.CharacterLevel ?? SavedStats?.CharacterLevel)?.ToString() ?? "—")</small></div>
     </header>
-    <CharacterProfileBar Draft="Arcana" />
+    <CharacterProfileBar Draft="Arcana" LiveGear="@LivePlanner" />
     <nav class="cw-tabs" aria-label="@UiText.T("Charakterbereiche")">
         @foreach (var tab in CombatWorkspaceCatalog.Sections)
         {
@@ -19,7 +19,10 @@
             </button>
         }
     </nav>
-    <PlannerStatus Draft="Arcana" Section="@SelectedSection" />
+    @if (!LivePlanner)
+    {
+        <PlannerStatus Draft="Arcana" Section="@SelectedSection" />
+    }
     <BoardMinimumView Draft="Arcana" Character="State" Section="@SelectedSection"
                       OpenBoard="@(() => SelectSection("daevanion"))" />
     <div class="cw-content">
@@ -34,6 +37,7 @@
             var items = PlannerClass == Arcana.ClassId ? Character.ReadGear(State) : [];
             var others = items.Where(i => GearPresentation.Piece(i.Detail.EquipSlot).StartsWith("slot-")).ToArray();
             <section class="arc" @key="(State.ProfileId, State.Generation, Character.SelectedProfile)">
+                <GearModeSwitch Draft="Arcana" GearTab="true" />
                 <div class="arc-title">
                     <h3>@UiText.T("Ausrüstung") · @items.Length</h3>
                     <small role="status">@UiText.T(Character.GearStorageError ? "Plan konnte nicht gespeichert werden." :
@@ -43,6 +47,8 @@
                 {
                     <CombatScoreSummary Items="@([new("gear", UiText.T("Ausrüstung zusammen"), scores.Gear(items), false, UiText.F("{0} Teile, ohne Arcana", items.Length))])" />
                 }
+                @if (Arcana.UseLiveGear) { <LiveGearView Draft="Arcana" Equipped="items" /> }
+                else {
                 <TopGearPreset Draft="Arcana" Equipped="items" />
                 <SkillGearView Draft="Arcana" Active="true" Equipped="items" />
                 <SkillGearView Draft="Arcana" Active="false" Equipped="items" />
@@ -70,15 +76,15 @@
                                     var change = row.Missing ? _forecasts.Row(PlanScores, entry, row.Current, row.Target) : null;
                                     <div class="sg-line @row.Status">
                                         <b class="sg-marker">@row.Marker</b>
-                                        <select @key="_forecasts.Ordered(PlanScores, entry)" aria-label="@UiText.F("Slot {0}", index + 1)" value="@targets[index]"
-                                                @onpointerover="() => _forecasts.Open(list, PlanScores)" @onfocus="() => _forecasts.Open(list, PlanScores)"
+                                        <span class="sg-pick"><select @key="_forecasts.Ordered(PlanScores, entry)" aria-label="@UiText.F("Slot {0}", index + 1)" value="@targets[index]"
+                                                @onpointerover="() => _forecasts.Point(list, PlanScores)" @onfocus="() => _forecasts.Use(list, PlanScores)"
                                                 @onchange="e => Arcana.SetAccessoryTargets(key, targets.Select((v,i) => i == index ? e.Value?.ToString() ?? v : v).ToArray())">
                                             <option value="">@(row.Retained ? row.Current!.Name : UiText.T("Automatisch"))</option>
                                             @foreach (var stat in _forecasts.Order(PlanScores, entry, Soulcrest.Core.Combat.SkillGear.Options(kind, accessory?.Pool ?? 10).Concat(rolls.Select(r => r.Name)).Append(row.Target).Distinct().Where(x => x.Length > 0 && (x == row.Target || !targets.Contains(x)))))
                                             {
-                                                @SoulbindOption.Of(stat, stat, _forecasts.Choice(list, entry, row.Current, stat), stat == targets[index])
+                                                @SoulbindOption.Of(stat, stat, _forecasts.Choice(list, entry, row.Current, stat), _forecasts.Held(list, row.Current, stat), stat == targets[index])
                                             }
-                                        </select>
+                                        </select>@SoulbindOption.Name(targets[index] == "" ? null : targets[index])</span>
                                         <small>@(row.Missing ? GearPresentation.Percent(row.Chance) : row.Current?.Value)@if (PlanScores is not null && !row.Missing && row.Current is not null) { <CombatScoreTag Class="below" Share="PlanScores.Roll(row.Current)" /> }@if (change is not null) { <span class="cw-score-tag below" data-soulbind-target title="@change.Amount">@change.Score</span> }</small>
                                         @if (row.Missing && row.Current != null)
                                         {
@@ -90,6 +96,7 @@
                             </article>
                         }
                     </div>
+                }
                 }
             </section>
         }
@@ -207,6 +214,7 @@
                 && CharacterStatChange.Same(kept.Wings, SavedWings) && CharacterStatChange.Same(kept.Genus, GenusState) && CharacterStatChange.Same(kept.Pets, PetState)
                 && CharacterStatChange.Same(kept.Pantheon, PantheonState) && kept.Gear.SequenceEqual(gear) && kept.Arcana.SequenceEqual(arcana) && kept.Profile == Character.SelectedProfile) return kept.Result;
             var sources = CharacterStatSources.Create(SourceState, gear, SavedTitles, SavedWings, GenusState) with { Pantheon = PantheonState, Pets = PetState, SavedArcana = arcana };
+            if (SavedStats is { } values) sources = sources with { ValuesWing = values.EquippedWing.Value?.WingId };
             _sources = (SavedStats, State, SavedTitles, SavedWings, GenusState, PetState, PantheonState, gear, arcana, Character.SelectedProfile, sources);
             return sources;
         }
@@ -259,6 +267,7 @@
     /// <summary>The value the Stat Overview shows; a plan for another class has nothing to do with this character.</summary>
     internal static decimal? CooldownPercent(CharacterCombatSnapshot snapshot, string? plannedClass) => snapshot.ClassId != plannedClass ? null
         : snapshot.DisplayStats.Rows.FirstOrDefault(row => row.Id == "Cooldown") is { Status: Soulcrest.Core.Combat.CombatKnowledgeStatus.Complete } row ? row.Value : null;
+    private bool LivePlanner => SelectedSection is "skill-planner" or "gear" or "daevanion" && Arcana.UseLiveGear;
     private string? PlannerClass => State.IsFresh ? State.ClassId : Character.SelectedGearClass ?? Arcana.ClassId;
     /// <summary>A complete own skill list; a partial or old one never replaces the saved Stigma levels.</summary>
     private bool SkillsKnown => State is { IsFresh: true, SkillStatus: Soulcrest.App.Network.NetworkCombatSourceStatus.Complete };

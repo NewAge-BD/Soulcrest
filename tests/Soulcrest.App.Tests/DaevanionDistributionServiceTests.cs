@@ -63,6 +63,105 @@ public sealed class DaevanionDistributionServiceTests
     }
 
     [Fact]
+    public async Task OwnChangesInLiveGearStartAndUpdateTheGuidance()
+    {
+        using var f = new Fixture();
+        f.Service.FollowLive(f.Planner);
+        await f.Plan(17150000);
+        f.Planner.SetTarget("normal", "Critical", 1);
+        await Fixture.Until(() => f.Planner.State("normal").Current);
+        // Neither the target board nor just looking at Live Gear starts anything.
+        await f.Mode(true);
+        Assert.Equal((true, 0, 0), (f.Planner.Live, f.Service.Targets, f.Planner.WaitingLiveRoutes));
+
+        f.Planner.SetTarget("normal", "Critical", 3);
+        await Fixture.Until(() => f.Planner.State("normal").Current && f.Guided);
+        Assert.True(f.Service.View(Fixture.Key, "normal")!.On);
+
+        // A level from the Skill Planner counts as well.
+        f.Draft.EditLive(17060000, new(Board: 1));
+        await f.Mode(true);
+        await Fixture.Until(() => f.Planner.State("normal").Current && f.Guided);
+        Assert.Contains(17060000, f.Planner.State("normal").Skills.Keys);
+
+        // Hidden in the game stays hidden, but the target follows. The same route is not stored again.
+        f.Service.Toggle(Fixture.Key);
+        f.Planner.SetTarget("normal", "Critical", 2);
+        await Fixture.Until(() => f.Planner.State("normal").Current && f.Guided);
+        var view = f.Service.View(Fixture.Key, "normal")!;
+        Assert.False(view.On);
+        await f.Mode(true);
+        Assert.Same(view, f.Service.View(Fixture.Key, "normal"));
+
+        // After the end the next change starts again.
+        f.Service.End(Fixture.Key, "normal");
+        Assert.False(f.Service.Started(Fixture.Key, "normal"));
+        f.Planner.EditNode("normal", f.Planner.State("normal").Group.Boards[0].Nodes[^1].Id, !f.Planner.State("normal").Plan!.NodeIds.Contains(f.Planner.State("normal").Group.Boards[0].Nodes[^1].Id));
+        Assert.True(f.Guided);
+        Assert.True(f.Service.View(Fixture.Key, "normal")!.On);
+
+        // The target board never replaces it on its own.
+        await f.Mode(false);
+        f.Planner.SetTarget("normal", "Critical", 2);
+        await Fixture.Until(() => f.Planner.State("normal").Current);
+        await f.Mode(true);
+        Assert.True(f.Guided);
+    }
+
+    [Fact]
+    public async Task AResultOfTheOldRouteDoesNotUseUpALiveChange()
+    {
+        using var f = new Fixture();
+        f.Service.FollowLive(f.Planner);
+        await f.Plan(17150000);
+        await f.Mode(true);
+        var old = f.Planner.State("normal").Plan!.NodeIds;
+        List<IReadOnlySet<int>> reported = [];
+        f.Planner.LiveRouteChanged += (_, state) => reported.Add(state.Plan!.NodeIds);
+        // A maximum of the old route arrives while the change is still being saved.
+        f.Planner.Saving = f.Planner.ReportLive;
+        f.Planner.SetTarget("normal", "Critical", 5);
+        Assert.Empty(reported);
+        await Fixture.Until(() => f.Planner.State("normal").Current && f.Guided);
+        Assert.False(old.SetEquals(f.Planner.State("normal").Plan!.NodeIds));
+    }
+
+    [Fact]
+    public async Task LeavingTheBoardsStillFinishesTheRouteForTheGame()
+    {
+        using var f = new Fixture();
+        f.Service.FollowLive(f.Planner);
+        await f.Plan(17150000);
+        await f.Mode(true);
+        f.Planner.SetTarget("normal", "Critical", 5);
+        f.Planner.Pause();
+        await Fixture.Until(() => f.Planner.State("normal") is { Current: true, Busy: false } && f.Guided);
+        // Only the route: nobody looks at the maxima until the boards are opened again.
+        Assert.Empty(f.Planner.State("normal").Maxima);
+        f.Planner.Follow(f.Draft, CharacterCombatSnapshot.Empty);
+        await Fixture.Until(() => f.Planner.State("normal").Maxima.Count > 0);
+    }
+
+    [Fact]
+    public async Task ResettingTheLiveTargetsEndsTheGuidanceButKeepsItHidden()
+    {
+        using var f = new Fixture();
+        f.Service.FollowLive(f.Planner);
+        await f.Plan(17150000);
+        await f.Mode(true);
+        var stat = f.Planner.State("ariel").Group.Boards[0].Nodes.Select(DaevanionStatPlanner.KindOf).First(k => k is not null)!;
+        f.Planner.SetTarget("ariel", stat, 1);
+        await Fixture.Until(() => f.Service.Started(Fixture.Key, "ariel"));
+        f.Service.Toggle(Fixture.Key);
+        f.Planner.Clear("ariel");
+        await Fixture.Until(() => !f.Service.Started(Fixture.Key, "ariel"));
+        Assert.Equal(0, f.Service.Targets);
+        f.Planner.SetTarget("ariel", stat, 1);
+        await Fixture.Until(() => f.Service.Started(Fixture.Key, "ariel"));
+        Assert.False(f.Service.View(Fixture.Key, "ariel")!.On);
+    }
+
+    [Fact]
     public async Task AStartedRouteStaysFrozenAndFollowsLiveNodes()
     {
         using var f = new Fixture();
@@ -518,7 +617,8 @@ public sealed class DaevanionDistributionServiceTests
         internal readonly DaevanionDistributionService Service;
         internal readonly DaevanionNodeScoreService Scores;
         internal readonly DaevanionBoardPlanner Planner = new();
-        internal readonly ArcanaDraft Draft = new();
+        private static readonly LiveEquipment Gear = new(new Dictionary<int, int> { [17150000] = 1 }, [], 1, 0, true, DateTimeOffset.UnixEpoch);
+        internal readonly ArcanaDraft Draft = new() { LiveEquipmentOf = (_, _) => Gear };
         internal OwnCharacterContext Own = new(new(101, 501, 300, "Synthetic") { ClassId = "Cleric" }, 7) { ObservedAt = At };
         internal string Profile = "profile-a";
         internal int SkillLevel = 10;
@@ -532,6 +632,20 @@ public sealed class DaevanionDistributionServiceTests
             Service = new(Character, Source, File, () => Now); Scores = new(Character, Source, ScoreFile);
             Draft.Select("Cleric", null);
         }
+        internal static async Task Until(Func<bool> done)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            while (!done()) await Task.Delay(20, timeout.Token);
+        }
+        /// <summary>Shows the board of one gear mode with the current draft.</summary>
+        internal async Task Mode(bool live)
+        {
+            Draft.SelectGearMode(live);
+            await Until(() => !live || !Draft.LiveChecking && Draft.LiveSolution is not null);
+            Planner.Follow(Draft, CharacterCombatSnapshot.Empty);
+            await Until(() => Planner.State("normal").Current);
+        }
+        internal bool Guided => Service.Matches(Key, "normal", Planner.State("normal").Plan!.NodeIds);
         /// <summary>One skill node (or the current draft) as the route, stored under the key of the played character.</summary>
         internal async Task Plan(int? skill)
         {

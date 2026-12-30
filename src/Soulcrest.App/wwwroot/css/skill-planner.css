@@ -12,7 +12,7 @@
 .sp-grid article { padding:14px; display:flex; flex-direction:column; gap:11px; }
 .sp-name,.sp-target,.sp-marks,.sp-total,.sg-count { display:flex; gap:6px; align-items:center; }
 .sp-name { gap:10px; min-height:38px; }
-.sp-name span { margin-left:auto; color:var(--muted); font-size:12px; white-space:nowrap; }
+.sp-name span { margin-left:auto; text-align:right; color:var(--muted); font-size:12px; white-space:nowrap; }
 .sp-name b,.sp-total b { color:var(--mint); }
 .sp-target label { margin-right:auto; }
 .sp-target button,.sp-target input,.sp-marks button,.sp-pins input { height:30px; text-align:center; padding:0; }
@@ -26,8 +26,50 @@
 .sp-cooldown input { width:64px; font-size:14px; }
 .sp-reduction { margin-bottom:12px; }
 .sp-reduction label { margin-right:0; }
+/* Live Gear has its own accent for the whole page, so it never looks like the target plan. */
+.sp.sp-live { --mint:#b9a4ff; }
+.sp-mode { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:14px 0 0; }
+.arc .sp-mode button { --mode:#4bcac2; display:grid; gap:4px; padding:12px 16px; text-align:left; border-radius:8px; border-width:2px; opacity:.72; }
+.arc .sp-mode button[data-mode-live] { --mode:#b9a4ff; }
+.arc .sp-mode button:is(:hover,:focus-visible,[aria-pressed=true]) { opacity:1; }
+.arc .sp-mode button[aria-pressed=true] { border-color:var(--mode); background:color-mix(in srgb,var(--mode) 15%,transparent); }
+.sp-mode b { font-size:16px; }
+.arc .sp-mode.compact { display:flex; gap:6px; margin:0; }
+.arc .sp-mode.compact button { padding:5px 12px; border-width:1px; }
+.arc .sp-mode.compact b { font-size:13px; }
+.sp-mode [aria-pressed=true] b,.sp-scope b { color:var(--mode); }
+.sp-mode small { white-space:normal; color:var(--muted); }
+.sp-scope { --mode:#4bcac2; position:sticky; top:-26px; z-index:3; display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; margin:12px 0; padding:9px 14px; font-size:13px; border-left:4px solid var(--mode); border-radius:0 8px 8px 0; background:color-mix(in srgb,var(--mode) 16%,#151923); }
+/* The offset is the top padding of .cw-workspace, so nothing shows through above the bar. */
+@media (max-width:1250px) { .sp-scope { top:-22px; } }
+@media (max-width:760px) { .sp-scope { top:-16px; } }
+.sp-scope[data-plan-scope=live] { --mode:#b9a4ff; }
+.arc .sp-planned { color:var(--muted); }
+.sp-held { display:flex; align-items:center; justify-content:flex-end; gap:4px; margin-top:3px; font-style:normal; font-size:11px; color:#d9b978; cursor:help; }
+.arc article .sp-held img,.arc article .sp-ask img { width:18px; height:18px; border-radius:4px; }
+.sp-ask { display:flex; align-items:center; gap:6px; font-size:12px; color:#ffd58a; }
+.sp-ask span { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-right:auto; }
+.arc .sp-ask button { padding:4px 10px; }
+.arc .sp-ask [data-live-prefer] { border-color:#ffb847; color:#ffd58a; }
+.arc-cards select.chosen { border-color:var(--mint); color:var(--mint); }
+.sp-rerolls { display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; margin:12px 0; padding:10px 14px; font-size:13px; border:1px solid #b9a4ff44; border-radius:8px; background:#b9a4ff12; }
+.sp-rerolls b { color:#b9a4ff; }
+.sp-rerolls button { margin-left:auto; }
+.sp.sp-live article.target { border-color:#b9a4ff88; background:linear-gradient(125deg,#b9a4ff1c,var(--panel)); }
+.sp-live .sp-marks button.met { background:#b9a4ff19; border-color:#b9a4ff66; }
+.arc-cards .arc-set + .arc-set { margin-top:4px; }
+.arc .sp-missing { color:#ff8c28; font-weight:600; }
+.sp-pins input:disabled { opacity:.75; cursor:default; }
 .sp input::placeholder { color:var(--muted); opacity:.93; }
 .sp-marks button { flex:1; color:var(--gold); border-color:#99753c85; background:#eebd570b; height:24px; }
+/* One fixed size, with or without costs, so that the cards keep a calm grid. */
+.sp-live .sp-marks button { position:relative; height:58px; line-height:1.2; }
+.sp-marks button i { display:flex; justify-content:center; gap:7px; margin:3px 8px 0; padding-top:4px; border-top:1px solid #eebd5733; font-style:normal; font-size:11px; line-height:14px; color:#d9b978; }
+.sp-marks i span { display:grid; grid-template-columns:auto auto; column-gap:3px; align-items:center; }
+.arc article .sp-marks img { width:14px; height:14px; border-radius:3px; }
+.sp-marks i b { font-weight:500; color:#b3b8cc; }
+.sp-marks i em { grid-column:1/-1; font-style:normal; font-weight:650; text-align:right; white-space:nowrap; }
+.sp-marks i small { position:absolute; top:3px; right:5px; font-size:10px; color:inherit; }
 .sp-marks button.met { color:var(--mint); background:#4dccc519; border-color:#44ac9b66; }
 .sp-marks button:disabled { color:#ef988c; border-color:#e8848444; opacity:.72; }
 .sp-pins { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px; }
@@ -112,9 +154,9 @@
 .sg-progress { float:right; color:#7dece0; font-weight:600; font-variant-numeric:tabular-nums; }
 .sg-config summary { cursor:pointer; padding:3px 0 7px; font-size:12px; color:#bbcadc; }
 .sg-line.roll { grid-template-columns:17px 21px minmax(0,1fr) minmax(62px,max-content); }
-.sg-line.done :is(select,b,small) { color:#57ebdb; }
-.sg-line.pending :is(select,b,small) { color:#deb4ff; }
-.sg-line.retained :is(select,b,small),.sg-actual.retained { color:#e4cda6; }
+.sg-line.done :is(select,b,small,.sg-name) { color:#57ebdb; }
+.sg-line.pending :is(select,b,small,.sg-name) { color:#deb4ff; }
+.sg-line.retained :is(select,b,small,.sg-name),.sg-actual.retained { color:#e4cda6; }
 .sg-line b.sg-marker,.sg-actual b.sg-marker { display:grid; place-items:center; width:17px; height:17px; line-height:1; font-family:"Segoe UI Symbol",sans-serif; font-size:14px; }
 .sg-line.pending b.sg-marker { animation:sg-reroll 3s linear infinite; font-size:17px; }
 .sg-line.retained b.sg-marker,.sg-actual.retained b.sg-marker { font-size:11px; }
@@ -122,6 +164,7 @@
 @media (prefers-reduced-motion:reduce) { .sg-line.pending b.sg-marker { animation:none; } }
 .sg-card option.gain { color:#5fe07a; }
 .sg-card option.loss { color:#ff8f8f; }
+.sg-card option.current { color:#ffd98a; background:#2b3345; font-weight:700; }
 .sg-line .sg-swap { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:2px 8px; }
 .sg-line .sg-swap .sg-delta { margin-left:auto; padding:1px 7px; border-radius:9px; font-size:12.5px; font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; color:#e2e8ef; background:#ffffff1a; }
 .sg-line .sg-swap .sg-delta.gain { color:#7df29a; background:#1d6b3580; }
@@ -129,6 +172,11 @@
 .sg-line .sg-from { grid-column:2/-1; font-size:11px; color:#c0bdca; margin:-4px 0 5px 5px; }
 .sg-line .sg-from.sg-swap { margin-top:1px; }
 .sg-line select { font-size:13px; padding:4px 0; }
+/* The chosen entry carries numbers; the closed list hides them behind the short name. */
+.sg-pick { position:relative; display:block; min-width:0; }
+.sg-pick .sg-name { position:absolute; inset:0 20px 0 5px; display:flex; align-items:center; overflow:hidden; white-space:nowrap; font-size:13px; color:#f3ebdc; pointer-events:none; }
+.sg-pick:has(.sg-name) select { -webkit-text-fill-color:transparent; }
+.sg-pick :is(option,optgroup) { -webkit-text-fill-color:currentcolor; }
 .sg-line.extra:not(.pending) { border-top:1px solid #b683ee66; }
 .sg-line select:hover { border-color:#ffffff30; }
 .sg-line small,.sg-line b { text-align:center; font-size:12px; }

@@ -1,0 +1,29 @@
+@using static Soulcrest.App.Services.UiText
+
+<section class="bp-guide" data-board-guide aria-label="@T("So planst du deine Boards")">
+    <div class="bp-guide-head">
+        <h3>@T("So planst du deine Boards")</h3>
+        <p>@T("Fang mit dem Stat an, den du unbedingt haben willst, und arbeite dich nach Wichtigkeit nach unten. So sind deine wichtigsten Stats voll, und wenn Punkte fehlen, dann nur bei den unwichtigeren.")</p>
+    </div>
+    <ol>
+        @foreach (var (title, text) in Steps)
+        {
+            <li><b>@T(title)</b><span>@T(text)</span></li>
+        }
+    </ol>
+    <div class="bp-guide-end">
+        <small>@T("Board-Level aus dem Skill Planner plant der Rechner immer zuerst ein. Dafür musst du hier nichts einstellen.")</small>
+        <button type="button" data-board-guide-close @onclick="Closed">@T("Verstanden")</button>
+    </div>
+</section>
+
+@code {
+    [Parameter] public EventCallback Closed { get; set; }
+    private static readonly (string Title, string Text)[] Steps =
+    [
+        ("Punkte prüfen", "Jeder umrandete Bereich hat eigene Punkte. Fehlt die Zahl oder stimmt sie nicht, trage deine Board-Punkte ein."),
+        ("Wichtigsten Stat auf Max", "Drücke beim wichtigsten Stat auf „Max“. Gibt es ihn auch als Kombination mit einem zweiten Stat, stelle diese Karte ebenfalls auf „Max“."),
+        ("Nächsten Stat wählen", "Weiter mit dem zweitwichtigsten Stat, dann mit dem dritten. „Max.“ zeigt, was mit den übrigen Punkten noch geht. Deine früheren Ziele bleiben dabei erhalten."),
+        ("Route übernehmen", "Fertig bist du, wenn kein weiterer Stat mehr dazukommen kann. Öffne ein Board, um die Route zu sehen, und verteile die Punkte im Spiel."),
+    ];
+}

@@ -17,12 +17,14 @@ public sealed record SoulbindForecast(string Amount, CombatScoreShare Low, Comba
     // Ranges never change, so each item is put together only once.
     private static readonly ConcurrentDictionary<int, Dictionary<string, (string StatId, ushort Id, int Low, int High)>> Named = new();
     private double Now => Loss?.Value ?? 0;
+    /// <summary>False when the soulbind of the slot has no known contribution, such as Intelligence. Then there is a score but no difference.</summary>
+    public bool Comparable { get; init; } = true;
     /// <summary>1 when even the lowest roll gains, -1 when even the highest one loses, otherwise 0.</summary>
-    public int Sign => Math.Round(Low.Value - Now) > 0 ? 1 : Math.Round(High.Value - Now) < 0 ? -1 : 0;
+    public int Sign => !Comparable ? 0 : Math.Round(Low.Value - Now) > 0 ? 1 : Math.Round(High.Value - Now) < 0 ? -1 : 0;
     public string Css => Sign > 0 ? "gain" : Sign < 0 ? "loss" : "even";
     public double Middle => (Low.Value + High.Value) / 2 - Now;
     public string Score => CombatScoreShareText.Range(AboutZero(Low), AboutZero(High), false, CombatScoreShareText.IsRough(High));
-    public string Difference => CombatScoreShareText.Range(Low.Value - Now, High.Value - Now, true,
+    public string Difference => !Comparable ? Score : CombatScoreShareText.Range(Low.Value - Now, High.Value - Now, true,
         CombatScoreShareText.IsRough(High) || Loss is { } loss && CombatScoreShareText.IsRough(loss));
 
     // A negative share smaller than its uncertainty says nothing but "about zero".
@@ -38,17 +40,18 @@ public sealed record SoulbindForecast(string Amount, CombatScoreShare Low, Comba
     public static SoulbindForecast? Of(CharacterStatScores scores, CharacterEquipmentItem item, GearPresentation.Roll? current, string target)
     {
         CombatScoreShare? loss = current is null ? null : scores.Roll(current);
-        if (target is "" or "-" || current is not null && loss is null) return null;
+        if (target is "" or "-") return null;
+        var comparable = current is null || loss is not null;
         if (int.TryParse(target, out int skill))
         {
             // A skill soulbind gives one level.
-            return scores.SkillLevel(skill) is { } level && CombatSkillShares.Between(skill, level, level + 1) is { } step ? new("Lv. +1", step, step, loss) : null;
+            return scores.SkillLevel(skill) is { } level && CombatSkillShares.Between(skill, level, level + 1) is { } step ? new("Lv. +1", step, step, loss) { Comparable = comparable } : null;
         }
         if (RangeOf(item.ItemId, target) is not var (name, id, lowest, highest)) return null;
         // The soulbind that goes away no longer raises the new one.
         (string, decimal)[]? replaced = current is { Skill: 0 } && CharacterStatScores.NameOf(current.Stat) is { } old ? [(old, current.Raw)] : null;
         return scores.Adding([(name, lowest)], replaced) is { } low && scores.Adding([(name, highest)], replaced) is { } high
-            ? new(GearPresentation.RangeText(id, lowest, highest), low, high, loss) : null;
+            ? new(GearPresentation.RangeText(id, lowest, highest), low, high, loss) { Comparable = comparable } : null;
     }
 }
 
@@ -58,22 +61,37 @@ public sealed record SoulbindForecast(string Amount, CombatScoreShare Low, Comba
 /// </summary>
 internal sealed class SoulbindForecasts
 {
-    private readonly Dictionary<(CharacterEquipmentItem, GearPresentation.Roll?, string), SoulbindForecast?> _rows = [], _choices = [];
+    private readonly Dictionary<(CharacterEquipmentItem, GearPresentation.Roll?, string), SoulbindForecast?> _rows = [];
     // Combat score of one raw unit of a stat, rough but enough to sort by; one calculation per stat instead of one per piece and stat.
     private readonly Dictionary<string, double> _units = new(StringComparer.Ordinal);
     private readonly HashSet<int> _ordered = [];
-    private CharacterStatScores? _scores, _listScores;
-    private string? _list;
+    private CharacterStatScores? _scores;
+    // An open list covers the rows below it, and the browser still reports the pointer over those. The list in use is therefore kept apart
+    // from the one the pointer is over; otherwise it would lose its numbers as soon as the pointer moves into it.
+    private Numbered? _used, _pointed;
+
+    private sealed record Numbered(string List, CharacterStatScores? Scores)
+    {
+        public Dictionary<(CharacterEquipmentItem, GearPresentation.Roll?, string), SoulbindForecast?> Choices { get; } = [];
+    }
 
     /// <summary>For the test that rules out needless work.</summary>
     internal int Calculations { get; private set; }
 
-    public void Open(string list, CharacterStatScores? scores)
+    /// <summary>The pointer is over a list, so its numbers are ready before it opens.</summary>
+    public void Point(string list, CharacterStatScores? scores)
     {
-        if (_list == list && ReferenceEquals(_listScores, scores)) return;
-        (_list, _listScores) = (list, scores);
-        _choices.Clear();
+        if (_used?.List == list) _used = _pointed = With(list, scores);
+        else _pointed = With(list, scores);
     }
+
+    /// <summary>A list has the focus and may be open. It keeps its numbers until another list gets the focus.</summary>
+    public void Use(string list, CharacterStatScores? scores) => _used = With(list, scores);
+
+    private Numbered With(string list, CharacterStatScores? scores) =>
+        Find(list) is { } known && ReferenceEquals(known.Scores, scores) ? known : new(list, scores);
+
+    private Numbered? Find(string list) => _used?.List == list ? _used : _pointed?.List == list ? _pointed : null;
 
     public SoulbindForecast? Row(CharacterStatScores? scores, CharacterEquipmentItem? item, GearPresentation.Roll? current, string target)
     {
@@ -105,9 +123,13 @@ internal sealed class SoulbindForecasts
     /// <summary>Part of the key of a list, which has to be built anew when its order becomes known.</summary>
     public bool Ordered(CharacterStatScores? scores, CharacterEquipmentItem? item) => item is not null && (scores is null ? _ordered.Contains(item.ItemId) : _ordered.Add(item.ItemId) || true);
 
-    /// <summary>The numbers of the entry in the list that the user points at; none for the soulbind the slot holds.</summary>
+    /// <summary>The numbers of an entry in a list that is pointed at or in use; none for the soulbind the slot holds, see <see cref="Held"/>.</summary>
     public SoulbindForecast? Choice(string list, CharacterEquipmentItem? item, GearPresentation.Roll? current, string target) =>
-        list != _list || current?.Target == target ? null : Cached(_choices, _listScores, item, current, target);
+        Find(list) is not { } numbered || current?.Target == target ? null : Cached(numbered.Choices, numbered.Scores, item, current, target);
+
+    /// <summary>Value and combat score of the entry that the slot holds now; null for other entries and lists without numbers.</summary>
+    public string? Held(string list, GearPresentation.Roll? current, string target) =>
+        current?.Target == target && Find(list)?.Scores is { } scores ? $"{current.Value} · {CombatScoreShareText.Text(scores.Roll(current))}" : null;
 
     private SoulbindForecast? Cached(Dictionary<(CharacterEquipmentItem, GearPresentation.Roll?, string), SoulbindForecast?> cache,
         CharacterStatScores? scores, CharacterEquipmentItem? item, GearPresentation.Roll? current, string target)

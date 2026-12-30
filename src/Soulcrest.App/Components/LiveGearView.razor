@@ -1,0 +1,88 @@
+@using Soulcrest.Core.Network
+@using Soulcrest.Core.Combat
+@using Soulcrest.Core.Daevanion
+@using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
+@using static Soulcrest.App.Services.UiText
+
+@* User request 2026-12-29: the worn soulbinds are facts here. A single slot can be given to the planner. *@
+@if (Draft.LiveGear is { } equipment)
+{
+    <div class="sp-rerolls" data-live-free="@equipment.FreeSlots">
+        <b>@F("Slots auf automatisch: {0}", equipment.FreeSlots)</b>
+        <span>@T("Der Rechner belegt nur diese Slots neu, und nur wenn es einem Live-Ziel hilft.")</span>
+        <button type="button" disabled="@(equipment.FreeSlots == 0)" data-live-fix-all @onclick="Draft.FixAllSlots">@T("Alle Slots wieder fest")</button>
+    </div>
+}
+@foreach (var (title, items) in Groups())
+{
+    if (items.Length == 0) continue;
+    <div class="arc-title"><h3>@title</h3></div>
+    <div class="sg-grid sg-live">
+    @foreach (var item in items)
+    {
+        var key = GearPresentation.Piece(item.Detail.EquipSlot);
+        var model = SkillGear.Identify(item.ItemId);
+        var type = key.TrimEnd('1', '2');
+        // Shown and calculated gear come from the same source; without the piece in the calculation nothing can be freed.
+        var piece = Draft.LiveGear?.Pieces.FirstOrDefault(p => p.Key == key && p.ItemId == item.ItemId);
+        var planned = Draft.LiveChecking || piece is null ? null : Draft.LiveSolution?.Rerolls.GetValueOrDefault(key);
+        var slots = GearPresentation.LiveSlots(item);
+        var skills = Catalog.Skills.Count(s => s.ClassId == Draft.ClassId && (s.Kind == DaevanionSkillKind.Active) == SkillGear.Active.Contains(key));
+        <article class="sg-card @(model?.Grade == "Heroic" ? "heroic" : "")" @key="key" data-gear-piece="@key">
+            <GearHeading Label="@GearPresentation.PieceLabel(key)" Model="model" Item="item" />
+            <GearValues Item="item" />
+            @foreach (var (slot, roll) in slots.OrderBy(s => s.Roll?.Extra == true ? 3 : s.Slot.Empty ? 2 : s.Slot.Skill > 0 ? 1 : 0))
+            {
+                var free = piece?.Slots.FirstOrDefault(s => s.Id == slot.Id)?.Free;
+                int next = planned?.GetValueOrDefault(slot.Id) ?? 0;
+                var name = GearPresentation.SlotName(slot);
+                var skill = Catalog.GetSkill(next > 0 ? next : slot.Skill);
+                var change = next > 0 ? _forecasts.Row(Scores, item, roll, next.ToString()) : null;
+                @if (roll?.Extra == true) { <div class="sg-philosopher"><label>Philosopher</label></div> }
+                <div class="sg-line @(next > 0 ? "pending" : slot.Empty ? "" : "retained") @(skill != null ? "roll" : "")" @key="slot.Id" data-live-slot="@slot.Id"
+                     data-automatic="@(free == true ? "yes" : "no")" data-planned-skill="@(next > 0 ? next : null)" title="@($"{name} · {roll?.Value}")">
+                    <b class="sg-marker">@(next > 0 ? "↻" : slot.Empty ? "" : "◆")</b>
+                    @if (skill != null) { <img src="@Catalog.GetAsset(skill.ImageAssetId)?.Path" alt="" /> }
+                    @if (free is not { } open) { <span>@name</span> }
+                    else
+                    {
+                        <select @key="(open, _revision)" aria-label="@($"{GearPresentation.PieceLabel(key)} · {name}")" value="@(open ? Automatic : Fixed)"
+                                @onchange="e => Choose(key, slot.Id, e.Value?.ToString() == Automatic)">
+                            <option value="@Fixed">@name@(open ? " · " + T("wie ausgerüstet") : "")</option>
+                            <option value="@Automatic" class="sg-planner">⚙&#xFE0E; @(next > 0 ? SkillName(next) + " · " + T("Automatisch") : open && !slot.Empty ? name + " · " + T("Automatisch") : T("Automatischer Skill-Slot"))</option>
+                        </select>
+                    }
+                    <small>@(next > 0 ? GearPresentation.Percent(SkillGear.Chance(type, next.ToString(), slots.Where(s => s.Roll is not null && s.Slot.Id != slot.Id).Select(s => s.Roll!.Target), skills)) : roll?.Value ?? "—")@if (Scores is not null && next == 0 && roll is not null) { <CombatScoreTag Class="below" Share="Scores.Roll(roll)" /> }@if (change is not null) { <span class="cw-score-tag below" title="@change.Amount">@change.Score</span> }</small>
+                    @if (next > 0 && roll is not null) { <SoulbindSwap Current="roll" Share="Scores?.Roll(roll)" Forecast="change" /> }
+                </div>
+            }
+            <GearObserved Item="item" />
+        </article>
+    }
+    </div>
+}
+
+@code {
+    private const string Fixed = "fixed", Automatic = "automatic";
+    /// <summary>Null while the stat values are unknown or the plan is for another class.</summary>
+    [CascadingParameter] public CharacterStatScores? Scores { get; set; }
+    [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
+    [Parameter] public CharacterEquipmentItem[] Equipped { get; set; } = [];
+    private readonly SoulbindForecasts _forecasts = new();
+    private int _revision;
+    private static DaevanionCatalog Catalog => DaevanionCatalog.Default;
+
+    private IEnumerable<(string Title, CharacterEquipmentItem[] Items)> Groups()
+    {
+        CharacterEquipmentItem[] Of(string[] keys) => [.. keys.Select(key => Equipped.FirstOrDefault(i => GearPresentation.Piece(i.Detail.EquipSlot) == key)).OfType<CharacterEquipmentItem>()];
+        yield return ("Gear · " + T("Aktive Skills"), Of(SkillGear.Active));
+        yield return ("Gear · " + T("Passive Skills"), Of(SkillGear.Passive));
+        yield return (T("Weitere Ausrüstung"), [.. Equipped.Where(i => GearPresentation.Piece(i.Detail.EquipSlot).StartsWith("slot-", StringComparison.Ordinal))]);
+    }
+
+    private void Choose(string piece, string slot, bool free)
+    {
+        _revision++;
+        Draft.FreeSlot(piece, slot, free);
+    }
+}

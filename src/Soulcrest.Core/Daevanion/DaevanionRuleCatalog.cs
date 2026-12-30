@@ -68,7 +68,7 @@ public sealed class DaevanionRuleCatalog
 
     // User confirmation 2026-10-31: normal stats 1, green/passive 2, blue/active 3,
     // orange 4, including the green/blue/orange stat tiers on Ariel and Azphel.
-    private static int Cost(DaevanionNode node) => node.Kind == DaevanionNodeKind.Start ? 0 : node.Quality switch
+    public static int Cost(DaevanionNode node) => node.Kind == DaevanionNodeKind.Start ? 0 : node.Quality switch
     {
         DaevanionNodeQuality.Common => 1,
         DaevanionNodeQuality.Rare => 2,

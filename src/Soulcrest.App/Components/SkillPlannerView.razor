@@ -3,7 +3,7 @@
 @using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
 @using static Soulcrest.App.Services.UiText
 
-<section class="arc sp" data-skill-planner>
+<section class="arc sp @(Live ? "sp-live" : "")" data-skill-planner>
     <header>
         <h2><img src="combat-icons/planner.svg" alt="" /> Skill Planner</h2>
         <label>@T("Klasse")
@@ -15,13 +15,25 @@
                 }
             </select>
         </label>
-        @if (Draft.CanImport)
+        @if (Live)
         {
-            <button disabled="@Draft.Checking" @onclick="Draft.Import">@T("Arcana-Wünsche importieren")</button>
+            @if (Draft.HasLiveInputs)
+            {
+                <button data-live-follow @onclick="Draft.UseTargetLevels">@T("Werte aus Target übernehmen")</button>
+            }
+            <button disabled="@(Draft.LiveSolution is null)" @onclick="Draft.ClearLive">@T("Live-Ziele zurücksetzen")</button>
         }
-        <button disabled="@Draft.Checking" @onclick="() => Draft.Submit(SkillBuild.Empty)">@T("Plan zurücksetzen")</button>
+        else
+        {
+            @if (Draft.CanImport)
+            {
+                <button disabled="@Draft.Checking" @onclick="Draft.Import">@T("Arcana-Wünsche importieren")</button>
+            }
+            <button disabled="@Draft.Checking" @onclick="() => Draft.Submit(SkillBuild.Empty)">@T("Plan zurücksetzen")</button>
+        }
     </header>
-    @if (!Draft.HasAutomaticSlots)
+    <GearModeSwitch Draft="Draft" />
+    @if (!Live && !Draft.HasAutomaticSlots)
     {
         <div class="sp-alert sp-setup" role="note" data-planner-setup>
             <div>
@@ -32,10 +44,23 @@
             <button type="button" class="btn" data-open-gear @onclick="OpenGear">@T("Zum Gear-Tab")</button>
         </div>
     }
+    @if (!Live || Draft.LiveGear is not null)
+    {
+    var points = Live ? Draft.LiveSolution?.Points : Draft.Solution?.Points;
     <div class="sp-budget">
-        <div><small>@T("Skillpunkte")</small><strong>@Draft.Solution?.Points <small>/ 383</small></strong>
-            <progress value="@(Draft.Solution?.Points ?? 0)" max="383"></progress>
+        <div><small>@T("Skillpunkte")</small><strong>@points <small>/ 383</small></strong>
+            <progress value="@(points ?? 0)" max="383"></progress>
         </div>
+        @if (Live && Draft.LiveGear is { } worn)
+        {
+            <div><small>Arcana</small><strong>@Draft.LiveSolution?.Cards.Values.Sum(c => c.Lines.Sum(l => l.Level)) <small>/ 54</small></strong></div>
+            <div><small>@T("Aktive Skill-Soulbinds")</small><strong>@worn.ActiveSoulbinds</strong></div>
+            <div><small>@T("Passive Skill-Soulbinds")</small><strong>@worn.PassiveSoulbinds</strong></div>
+            var wanted = Draft.LiveInputs.Where(x => x.Value.Target.HasValue).ToArray();
+            <div data-live-reached><small>@T("Ziele erreicht")</small><strong>@wanted.Count(x => Draft.LiveSolution?.Levels[x.Key].Total >= x.Value.Target) <small>/ @wanted.Length</small></strong></div>
+        }
+        else
+        {
         <div><small>Arcana</small><strong>54 <small>/ 54</small></strong></div>
         @foreach (var active in new[] { true, false })
         {
@@ -43,8 +68,14 @@
             <div><small>@T(active ? "Aktive Skill-Soulbinds" : "Passive Skill-Soulbinds")</small><strong>@budget.Used <small>/ @budget.Capacity</small></strong></div>
         }
         <div><small>@T("Ziellevel")</small><strong>@Draft.Build.Skills.Count(x => x.Value.Target.HasValue) <small>/ @Catalog.Skills.Count(s => s.ClassId == Draft.ClassId)</small></strong></div>
+        }
     </div>
     <CombatScoreSummary Items="ScoreItems" />
+    @if (Live && Draft.LiveGear is { } gear && Draft.LiveSolution is { } best)
+    {
+        <LiveRerolls Plan="best" Equipment="gear" OpenGear="OpenGear" />
+        <LiveArcanaCards Plan="best" Equipment="gear" Draft="Draft" />
+    }
     <div class="sp-target sp-cooldown sp-reduction" title="@(SavedHint + " " + T("Leer gilt der Wert deines Charakters. 0 rechnet ohne Reduktion."))">
         <label for="cooldown-reduction">@T("Abklingzeitreduktion") (%)</label>
         <input @key="@((Draft.CooldownReduction, _cooldownRevision))" id="cooldown-reduction" type="number" min="@(-ArcanaDraft.MaximumCooldownReduction)" max="@ArcanaDraft.MaximumCooldownReduction" step="any" data-cooldown-reduction
@@ -52,46 +83,85 @@
         <button type="button" disabled="@(Draft.CooldownReduction is null)" title="@T("Eigene Abklingzeitreduktion entfernen")" aria-label="@T("Eigene Abklingzeitreduktion entfernen")" @onclick="() => Draft.SetCooldownReduction(null)">×</button>
         <small>@T(Draft.CooldownReduction is not null ? "Eigener Wert" : CooldownPercent is not null ? "Wert deines Charakters" : "Charakterwert unbekannt, es gelten die Grundwerte.")</small>
     </div>
-    <small>@T("Leere Felder bleiben automatisch. Eingetragene Beiträge sind fixiert. Das Board-Budget begrenzt die Ziellevel nicht.")</small>
+    <small>@T(Live ? "Ränge und Board lassen sich fixieren. Arcana und Gear sind deine echten Werte, nur im Gear-Tab freigegebene Slots darf der Rechner neu belegen. Nicht erreichbare Ziele bleiben stehen und zeigen, wie viele Level fehlen."
+        : "Leere Felder bleiben automatisch. Eingetragene Beiträge sind fixiert. Das Board-Budget begrenzt die Ziellevel nicht.")</small>
     @foreach (var kind in Enum.GetValues<DaevanionSkillKind>())
     {
         <div class="arc-title">
             <h3>@T(kind == DaevanionSkillKind.Active ? "Aktive Skills" : "Passive Skills")</h3>
-            <small>@T("Basislevel") 1 · @T("Max. je Skill bei unveränderten übrigen Zielen")</small>
+            <small>@T("Basislevel") 1 · @T(Live ? "Max. je Skill, ohne ein erreichtes Ziel zu verlieren" : "Max. je Skill bei unveränderten übrigen Zielen")</small>
         </div>
         <div class="sp-grid">
         @foreach (var skill in Catalog.Skills.Where(s => s.ClassId == Draft.ClassId && s.Kind == kind))
         {
             var id = skill.Id;
             var name = SkillName(id);
-            var pin = Draft.Editing.For(id);
-            var row = Draft.Solution?.Levels[id];
-            int? max = !Draft.Checking && Draft.Maxima.TryGetValue(id, out int limit) ? limit : null;
+            var pin = Input(id);
+            var row = Live ? Draft.LiveSolution?.Levels[id] : Draft.Solution?.Levels[id];
+            int? max = !(Live ? Draft.LiveChecking : Draft.Checking) && (Live ? Draft.LiveMaxima : Draft.Maxima).TryGetValue(id, out int limit) ? limit : null;
+            var held = Live && !Draft.LiveChecking ? Draft.LiveLimits.GetValueOrDefault(id) : null;
+            // Levels above the maximum can be entered as long as other targets hold them back; the card then asks.
+            var preferred = held is not null && pin.Target > max ? Draft.LivePreferred.GetValueOrDefault(id) : null;
+            bool asking = preferred is not null;
+            var costs = Live && !Draft.LiveChecking ? Draft.LiveMilestones.Where(m => m.Key.Skill == id).ToArray() : [];
+            // The button of the milestone already shows what it costs.
+            bool shown = asking && costs.Any(c => c.Key.Level == held!.Level);
+            int? top = held is not null ? held.Level : max;
             var level = pin.Target ?? row?.Total ?? 1;
+            // Live levels can stay below or lie above the target; every value of the card uses what is really reached.
+            var reached = Live ? row?.Total ?? 1 : level;
+            int missing = Live && row is not null && pin.Target > row.Total ? pin.Target.Value - row.Total : 0;
+            var targetLevel = Live ? Draft.Build.For(id).Target : null;
             <article @key="id" class="@(pin.Target != null ? "target" : "")" data-planner-skill="@id">
                 <div class="sp-name">
                     <img alt="" src="@Catalog.GetAsset(skill.ImageAssetId)?.Path" />
                     <strong>@name</strong>
-                    <button type="button" class="si-open" data-skill-info-open="@id" title="@T("Skillbeschreibung")" aria-label="@(name + ": " + T("Skillbeschreibung"))" @onclick="() => _info = (skill, level)">?</button>
-                    <span>@T("Max.") <b>@(max?.ToString() ?? "…")</b></span>
+                    <button type="button" class="si-open" data-skill-info-open="@id" title="@T("Skillbeschreibung")" aria-label="@(name + ": " + T("Skillbeschreibung"))" @onclick="() => _info = (skill, reached)">?</button>
+                    <span>@T("Max.") <b>@(max?.ToString() ?? "…")</b>
+                        @* Small on purpose (user request 2026-12-30): the icons say it, the full sentence is the tooltip. *@
+                        @if (Live && !Draft.LiveChecking && pin.Target is not null && Held(id) is { Length: > 0 } holding)
+                        {
+                            var sentence = F("Dieses Ziel begrenzt: {0}", string.Join(", ", holding.Select(Open)));
+                            <i class="sp-held" role="img" aria-label="@sentence" title="@sentence" data-live-holding="@holding.Length">@T("begrenzt") @Icons(holding)</i>
+                        }
+                    </span>
                 </div>
                 <div class="sp-target">
-                    <label for="@($"level-{id}")">@T("Ziellevel")</label>
+                    <label for="@($"level-{id}")">@T(Live ? "Live-Ziel" : "Ziellevel")</label>
                     <button disabled="@(level <= 1)" aria-label="@T("Level senken")" @onclick="() => SetTarget(id, level - 1)">−</button>
-                    <input @key="Draft.Revision" id="@($"level-{id}")" type="number" min="1" max="@max" placeholder="@row?.Total" value="@pin.Target"
+                    <input @key="FieldKey" id="@($"level-{id}")" type="number" min="1" max="@top" placeholder="@row?.Total" value="@pin.Target"
                         @onchange="e => Change(id, -1, e)" />
-                    <button disabled="@(max != null && level >= max)" aria-label="@T("Level erhöhen")" @onclick="() => SetTarget(id, level + 1)">+</button>
+                    <button disabled="@(top != null && level >= top)" aria-label="@T("Level erhöhen")" @onclick="() => SetTarget(id, level + 1)">+</button>
                     <button class="max" data-set-max disabled="@(max is null || pin.Target == max)" title="@T("Höchstwert als Ziel setzen")" aria-label="@(name + ": " + T("Höchstwert als Ziel setzen"))" @onclick="() => SetTarget(id, max)">Max</button>
                     <button disabled="@(pin.Target == null)" title="@T("Ziel entfernen")" @onclick="() => SetTarget(id, null)">×</button>
                 </div>
+                @if (targetLevel is not null)
+                {
+                    <small class="sp-planned" data-target-level="@targetLevel">@F("Im Target-Plan: Level {0}", targetLevel)</small>
+                }
+                @if (missing > 0 && !asking)
+                {
+                    <small class="sp-missing" data-live-gap="@missing">@F("Mit Live Gear Level {0} · noch {1} bis zum Ziel", reached, missing)</small>
+                }
+                @if (asking)
+                {
+                    var question = F("Level {0} geht nur, wenn du {1} senkst. Möchtest du das wirklich?", held!.Level, Lowered(held.Skills, preferred!));
+                    <div class="sp-ask" role="group" aria-label="@question" title="@question" data-live-ask="@held.Level">
+                        <span>@if (shown) { @F("Level {0} nehmen?", held.Level) } else { @F("Für {0} senken:", held.Level) @Icons(held.Skills, preferred) }</span>
+                        <button type="button" data-live-prefer title="@F("Ja, Level {0} nehmen", held.Level)" aria-label="@F("Ja, Level {0} nehmen", held.Level)" @onclick="() => Draft.PreferLive(id)">@T("Ja")</button>
+                        <button type="button" data-live-keep title="@F("Nein, bei {0} bleiben", max)" aria-label="@F("Nein, bei {0} bleiben", max)" @onclick="() => SetTarget(id, max)">@T("Nein")</button>
+                    </div>
+                }
                 @if (kind == DaevanionSkillKind.Active)
                 {
                     <div class="sp-marks">
-                        @foreach (var mark in new[] { 12, 16, 20 })
+                        @foreach (int mark in ArcanaDraft.Milestones)
                         {
-                            var reached = level >= mark;
-                            <button data-milestone="@mark" disabled="@(max < mark)" class="@(reached ? "met" : "")"
-                                @onclick="() => SetTarget(id, mark)">@(reached ? "✓" : "◇") @mark</button>
+                            var met = reached >= mark;
+                            var cost = costs.FirstOrDefault(c => c.Key.Level == mark).Value;
+                            var sentence = cost.Limit is null ? null : F("Level {0} geht nur, wenn du {1} senkst.", mark, Lowered(cost.Limit.Skills, cost.After));
+                            <button data-milestone="@mark" disabled="@(top < mark && cost.Limit is null)" class="@(met ? "met" : "")" title="@sentence" aria-label="@(sentence is null ? null : mark + ". " + sentence)"
+                                @onclick="() => SetTarget(id, mark)">@(met ? "✓" : "◇") @mark@if (cost.Limit is not null) { <i data-milestone-cost="@cost.Limit.Skills.Length">@Steps(cost.Limit.Skills, cost.After)</i> }</button>
                         }
                     </div>
                 }
@@ -100,8 +170,8 @@
                     {
                         <label class="@(value != null ? "fixed" : "")">
                             @label
-                            <input @key="Draft.Revision" type="number" min="0" max="@bound" aria-label="@(name + " · " + label)"
-                                placeholder="@(actual?.ToString() ?? "·")" value="@value" @onchange="e => Change(id, index, e)" />
+                            <input @key="FieldKey" type="number" min="0" max="@bound" aria-label="@(name + " · " + label)"
+                                disabled="@(Live && index > 1)" placeholder="@(actual?.ToString() ?? "·")" value="@value" @onchange="e => Change(id, index, e)" />
                             @if (value.HasValue)
                             {
                                 <button title="@T("Fixierung lösen")" @onclick="() => Update(id, index, null)">×</button>
@@ -121,6 +191,7 @@
         }
         </div>
     }
+    }
     <StigmaSkillsView Draft="Draft" CooldownPercent="CooldownChange" Live="StigmaLive" />
     @if (_info is var (described, planned))
     {
@@ -138,6 +209,17 @@
     [Parameter] public bool StigmaLive { get; set; }
     [Parameter] public SkillInfoCatalog Texts { get; set; } = SkillInfoCatalog.Default;
     private (DaevanionSkill Skill, int Level)? _info;
+    private bool Live => Draft.UseLiveGear;
+    /// <summary>At most three skill icons, optionally with their old and new target; the sentence around them names all.</summary>
+    private RenderFragment Icons(int[] ids, IReadOnlyDictionary<int, SkillInput>? lowered = null) => @<text>@foreach (int id in ids.Take(3)) { <img src="@Catalog.GetAsset(Catalog.GetSkill(id)!.ImageAssetId)?.Path" alt="" />@(lowered is null ? null : Input(id).Target + " → " + lowered[id].Target) }@(ids.Length > 3 ? "+" + (ids.Length - 3) : "")</text>;
+    // User request 2026-12-30: side by side, the current target next to the icon and below it the level it drops to.
+    private RenderFragment Steps(int[] ids, IReadOnlyDictionary<int, SkillInput> after) => @<text>@foreach (int id in ids.Take(2)) { <span><img src="@Catalog.GetAsset(Catalog.GetSkill(id)!.ImageAssetId)?.Path" alt="" /><b>@Input(id).Target</b><em>→ @after[id].Target</em></span> }@if (ids.Length > 2) { <small>+@(ids.Length - 2)</small> }</text>;
+    private string Lowered(int[] ids, IReadOnlyDictionary<int, SkillInput> after) => string.Join(" + ", ids.Select(s => Goal(s) + " → " + after[s].Target));
+    private string Goal(int id) => SkillName(id) + " " + Input(id).Target;
+    private string Open(int id) => F("{0} (Max. {1}, Ziel {2})", SkillName(id), Draft.LiveMaxima.GetValueOrDefault(id), Input(id).Target);
+    /// <summary>Open targets that this reached one holds back.</summary>
+    private int[] Held(int id) => [.. Draft.LiveLimits.Where(l => l.Value.Skills.Contains(id) && Input(l.Key).Target > Draft.LiveMaxima.GetValueOrDefault(l.Key)).Select(l => l.Key)];
+    private SkillInput Input(int id) => Live ? Draft.LiveInputs.GetValueOrDefault(id) ?? new() : Draft.Editing.For(id);
     /// <summary>The totals of the cards below. Skill levels need no stat values.</summary>
     private IReadOnlyList<CombatScoreSummaryItem> ScoreItems
     {
@@ -145,8 +227,10 @@
         {
             CombatScoreSummaryItem Total(DaevanionSkillKind kind, string key, string label)
             {
+                // Without a live answer the levels are unknown; level 1 would look like a real total.
+                if (Live && Draft.LiveSolution is null) return new(key, T(label), null, false);
                 var totals = Catalog.Skills.Where(skill => skill.ClassId == Draft.ClassId && skill.Kind == kind).Select(skill =>
-                    CombatScoreWeights.SkillTotal(kind, Draft.Solution?.Levels[skill.Id].Total ?? Draft.Editing.For(skill.Id).Target ?? 1)).ToArray();
+                    CombatScoreWeights.SkillTotal(kind, (Live ? Draft.LiveSolution!.Levels[skill.Id].Total : Draft.Solution?.Levels[skill.Id].Total ?? Draft.Editing.For(skill.Id).Target) ?? 1)).ToArray();
                 var notes = new List<string> { F("{0} Skills im Plan", totals.Length) };
                 if (totals.Any(total => total.Estimated)) notes.Add(T("teilweise geschätzt"));
                 if (totals.Any(total => !total.Complete)) notes.Add(T("Mindestwert"));
@@ -159,10 +243,11 @@
     }
     private static string Score((int Score, bool Estimated) value) => new DaevanionNodeScore(value.Score, value.Score, Estimated: value.Estimated).Text(Language);
     private static DaevanionCatalog Catalog => DaevanionCatalog.Default;
-    private int _cooldownRevision;
+    private int _cooldownRevision, _liveRevision;
+    private (bool, int) FieldKey => (Live, Live ? _liveRevision : Draft.Revision);
     /// <summary>The cooldown stat the descriptions and Stigma cards calculate with: the player's own reduction before the one of the character.</summary>
     private decimal? CooldownChange => Draft.CooldownReduction is { } own ? -own : CooldownPercent;
-    private string SavedHint => Draft.ActivePreset is { } preset ? F("Wird sofort im Preset „{0}“ gespeichert.", preset.Name) : T("Wird mit dem Plan gespeichert.");
+    private string SavedHint => Live ? T("Gilt nur für Live Gear. Dein Target-Plan bleibt unverändert.") : Draft.ActivePreset is { } preset ? F("Wird sofort im Preset „{0}“ gespeichert.", preset.Name) : T("Wird mit dem Plan gespeichert.");
     // Number fields use the invariant form in every language.
     private static string? Decimal(decimal? value) => value is 0 ? "0" : value?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     private void EnterReduction(ChangeEventArgs args)
@@ -192,14 +277,19 @@
             int.TryParse(args.Value?.ToString(), out int level) ? level : -1);
     private Task Update(int id, int index, int? value)
     {
-        var input = Draft.Editing.For(id);
-        return Draft.Edit(id, index switch
+        var input = Input(id);
+        var next = index switch
         {
             0 => input with { Ranks = value },
             1 => input with { Board = value },
             2 => input with { Arcana = value },
             3 => input with { Gear = value },
             _ => input with { Target = value }
-        });
+        };
+        if (!Live) return Draft.Edit(id, next);
+        // A refused entry gets a fresh field, so the typed text does not stay.
+        _liveRevision++;
+        Draft.EditLive(id, next);
+        return Task.CompletedTask;
     }
 }

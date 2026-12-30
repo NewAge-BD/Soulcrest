@@ -10,7 +10,9 @@ public sealed partial class ArcanaDraft
     private readonly Dictionary<string, Dictionary<int, int>> _ownStigma = [];
 
     /// <summary>Levels the player entered; every other skill follows the own character.</summary>
-    public IReadOnlyDictionary<int, int> StigmaTargets => Own(_stigma) ?? [];
+    public IReadOnlyDictionary<int, int> StigmaTargets => UseLiveGear && _liveStigma.TryGetValue(_key, out var live) ? live : PlannedStigma;
+    /// <summary>The levels of the target plan and its presets, also while Live Gear is shown.</summary>
+    public IReadOnlyDictionary<int, int> PlannedStigma => Own(_stigma) ?? [];
     /// <summary>Last observed own levels of this character and class; null until a complete skill list was received.</summary>
     public IReadOnlyDictionary<int, int>? OwnStigma => _ownStigma.GetValueOrDefault(_key);
     public int StigmaLevel(int skill) => StigmaTargets.TryGetValue(skill, out var level) ? level : OwnStigma?.GetValueOrDefault(skill) ?? 0;
@@ -37,7 +39,12 @@ public sealed partial class ArcanaDraft
 
     private bool ChangeStigma(Func<IReadOnlyDictionary<int, int>, Dictionary<int, int>> change)
     {
-        _stigma[_key] = change(StigmaTargets);
+        if (UseLiveGear)
+        {
+            _liveStigma[_key] = change(StigmaTargets);
+            return Commit();
+        }
+        _stigma[_key] = change(PlannedStigma);
         if (PresetProfile is { } profile && ActivePreset is { } active)
             Replace(profile, active with { Stigma = change(active.Stigma ?? []) });
         return Commit();

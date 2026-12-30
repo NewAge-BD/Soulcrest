@@ -1,7 +1,7 @@
 @* The soulbind that has to go and what replacing it changes. *@
 <span class="sg-from sg-swap">
     <span>@Current.Name · @Current.Value@if (Share is not null) { <CombatScoreTag Class="inline" Share="Share" /> }</span>
-    @if (Forecast is { } known)
+    @if (Forecast is { Comparable: true } known)
     {
         <b class="sg-delta @known.Css" data-soulbind-delta title="@Soulcrest.App.Services.UiText.F("Neuer Soulbind {0}: {1}. Unterschied zum aktuellen, vom niedrigsten bis zum höchsten Roll.", known.Amount, known.Score)">@known.Difference</b>
     }

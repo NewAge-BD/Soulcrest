@@ -7,13 +7,20 @@
     <header>
         <h2><img src="combat-icons/daevanion.png" alt="" /> Daevanion Board Planner</h2>
         <small>@T("Skill-Level aus dem Skill Planner haben immer Vorrang. Danach folgen deine Skill-Nodes, dann die Stat-Nodes.")</small>
+        <button type="button" data-board-guide-toggle aria-expanded="@(Planner.GuideVisible ? "true" : "false")" @onclick="Planner.ToggleGuide">@T(Planner.GuideVisible ? "Anleitung schließen" : "Anleitung")</button>
     </header>
+    @if (Draft is not null) { <GearModeSwitch Draft="Draft" Boards="Planner" /> }
+    @if (Planner.GuideVisible)
+    {
+        <BoardPlannerGuide Closed="Planner.ToggleGuide" />
+    }
     @if (Planner.StorageError)
     {
         <div class="sp-alert" role="alert">@T("Plan konnte nicht gespeichert werden.")</div>
     }
-    @if (Scores is not null) { <CombatScoreSummary Items="ScoreItems" /> }
-    @foreach (var id in DaevanionBoardPlanner.GroupIds)
+    @* The switch already says that no gear is known; a board without skill levels would look like a plan. *@
+    @if (Scores is not null && !Planner.GearMissing) { <CombatScoreSummary Items="ScoreItems" /> }
+    @foreach (var id in Planner.GearMissing ? [] : DaevanionBoardPlanner.GroupIds)
     {
         var state = Planner.State(id);
         var group = state.Group;
@@ -151,10 +158,12 @@
                         </div>
                         @if (Scores is not null)
                         {
+                            var shares = nodes.Select(n => (Cost: DaevanionRuleCatalog.Cost(n.Node), Share: Scores.Nodes([n.Node]))).ToArray();
                             <div class="sp-total" data-node-score>
-                                @foreach (var (_, node) in nodes) { <small>@T("Je Node") <CombatScoreTag Share="Scores.Nodes([node])" /></small> }
+                                @foreach (var (_, share) in shares) { <small>@T("Je Node") <CombatScoreTag Share="share" /></small> }
                                 @if (count > 0) { <small>@T("Route") <CombatScoreTag Share="Scores.Nodes(InRoute(group, state.Plan!.NodeIds, stat))" /></small> }
                             </div>
+                            @foreach (var (cost, share) in shares) { <NodeRate Cost="cost" Share="share" /> }
                         }
                         @if (target > count && state.Plan is not null && !(state.Busy && max is null))
                         {
@@ -212,10 +221,12 @@
                             </div>
                             @if (Scores is not null)
                             {
+                                var share = Scores.Nodes([nodes[0].Node]);
                                 <div class="sp-total" data-node-score>
-                                    <small>@T("Je Node") <CombatScoreTag Share="Scores.Nodes([nodes[0].Node])" /></small>
+                                    <small>@T("Je Node") <CombatScoreTag Share="share" /></small>
                                     @if (count > 0) { <small>@T("Route") <CombatScoreTag Share="Scores.Nodes(InRoute(group, state.Plan!.NodeIds, key))" /></small> }
                                 </div>
+                                <NodeRate Cost="DaevanionRuleCatalog.Cost(nodes[0].Node)" Share="share" />
                             }
                             @if (target > count && state.Plan is not null && !(state.Busy && max is null))
                             {
@@ -232,6 +243,7 @@
 
 @code {
     [Parameter, EditorRequired] public DaevanionBoardPlanner Planner { get; set; } = null!;
+    [Parameter] public ArcanaDraft? Draft { get; set; }
     [Parameter] public EventCallback<string> OpenBoard { get; set; }
     [Parameter] public DaevanionDistributionService? Distribution { get; set; }
     /// <summary>Null while the stat values are unknown or the plan is for another class.</summary>

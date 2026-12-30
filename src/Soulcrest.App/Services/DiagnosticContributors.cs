@@ -370,6 +370,8 @@ public static class DiagnosticContributors
                 ? Result(health.Valid ? DiagnosticStatus.Healthy : DiagnosticStatus.Warning,
                     ("cards", health.Cards), ("skills", health.Skills), ("skillTexts", Soulcrest.Core.Combat.SkillInfoCatalog.Default.Described), ("goals", health.Goals), ("elapsedMs", health.ElapsedMs),
                     ("manualClass", draft.Selection.Length > 0), ("automaticSkillSlots", draft.HasAutomaticSlots), ("panelOverlay", draft.PanelOverlayEnabled),
+                    ("liveGearMode", draft.UseLiveGear), ("liveGearKnown", draft.LiveGear is not null), ("liveCalculated", draft.LiveSolution is not null), ("liveIncomplete", draft.LiveProblem is not null),
+                    ("liveGearSkills", draft.LiveGear?.Gear.Count), ("ownedArcanaCards", draft.LiveGear?.Cards.Count(c => !c.Unread)), ("unreadWornCards", draft.LiveGear?.Cards.Count(c => c.Unread)), ("allOwnedCardsKnown", draft.LiveGear?.AllCards), ("ownLiveTargets", draft.HasLiveInputs), ("freedLiveSlots", draft.LiveGear?.FreeSlots), ("remainingLiveCards", draft.LiveRemaining.Sum(c => c.Value.Length)), ("chosenLiveCards", Enum.GetValues<Soulcrest.Core.Combat.ArcanaCard>().Count(c => draft.LiveCard(c) is not null)), ("liveCardLevelsKnown", draft.LiveGear?.Cards.Count(c => c.Enchant is not null)), ("chosenLiveSets", Enum.GetValues<Soulcrest.Core.Combat.ArcanaCard>().Count(c => draft.LiveSet(c) is not null)), ("limitedLiveSkills", draft.LiveLimits.Count), ("plannedRerolls", draft.LiveSolution?.Rerolls.Values.Sum(p => p.Count)),
                     ("panelStage", draft.PanelHealth?.Stage), ("panelReads", draft.PanelHealth?.Reads),
                     ("panelRows", draft.PanelHealth?.Rows), ("panelLevelsRead", draft.PanelHealth?.Levels),
                     ("panelMisses", draft.PanelHealth?.Misses), ("panelWidth", draft.PanelHealth?.Width),
@@ -902,6 +904,7 @@ public static class DiagnosticContributors
                     ("ownedWingsMissingInCatalogue", snapshot.WingOwnership.Value?.Wings.Keys.Count(id => Components.CombatWingDisplayCatalog.Default.Find(id) is null)),
                     ("equipmentStatus", EnumValue(snapshot.EquippedWing.Status)), ("equipmentFresh", snapshot.EquippedWing.IsFresh),
                     ("shopWingsHidden", Settings?.HideShopWings),
+                    ("wingSort", Components.CombatWingsPresentation.SortKey(Settings?.WingSort)),
                     ("wingsWithOrigin", Components.CombatWingOriginCatalog.Default.Wings.Values.Count(wing => wing.Routes.Count > 0)),
                     ("priceStatus", Existing<CombatWingPriceService>()?.Snapshot.Status.ToString()),
                     ("pricedMaterials", Existing<CombatWingPriceService>()?.Snapshot.Quotes.Count),
@@ -967,11 +970,11 @@ public static class DiagnosticContributors
             bool calculated = states.Any(s => s.Plan is not null);
             return Result(planner.StorageError || states.Any(s => s.Failed) ? DiagnosticStatus.Warning
                     : !calculated || states.Any(s => s.Busy) ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy,
-                [("storageError", planner.StorageError), ("distributionTargets", Existing<DaevanionDistributionService>()?.Targets),
+                [("storageError", planner.StorageError), ("liveBoardShown", planner.Live), ("ownLiveBoard", planner.HasLiveBoard), ("liveGearMissing", planner.GearMissing), ("waitingLiveRoutes", planner.WaitingLiveRoutes), ("distributionTargets", Existing<DaevanionDistributionService>()?.Targets),
                  ("distributionStorageError", Existing<DaevanionDistributionService>()?.StorageError),
                  ("nodeScoresMeasured", Existing<DaevanionNodeScoreService>()?.Measured), ("nodeScoresStorageError", Existing<DaevanionNodeScoreService>()?.StorageError),
                  ("ownBoardsFresh", Existing<CharacterCombatStateService>()?.Snapshot.ActivatedBoards.IsFresh), ("ownBoardsSource", Existing<CharacterCombatStateService>()?.Snapshot.ActivatedBoards.Source),
-                 ("rememberedBoardCharacters", Existing<DaevanionBoardMemory>()?.Characters), ("boardMemoryStorageError", Existing<DaevanionBoardMemory>()?.StorageError), ("overlayVisible", planner.OverlayVisible), ("statTargets", planner.Targets), ("skillNodeTargets", planner.SkillTargets), ("manualRoutes", planner.ManualRoutes),
+                 ("rememberedBoardCharacters", Existing<DaevanionBoardMemory>()?.Characters), ("boardMemoryStorageError", Existing<DaevanionBoardMemory>()?.StorageError), ("overlayVisible", planner.OverlayVisible), ("guideVisible", planner.GuideVisible), ("statTargets", planner.Targets), ("skillNodeTargets", planner.SkillTargets), ("manualRoutes", planner.ManualRoutes),
                  .. states.Where(s => s.Group.Id.Length > 0).SelectMany(s => new (string, object?)[]
                  {
                      (s.Group.Id + "Boards", s.Group.Boards.Count), (s.Group.Id + "PointsKnown", s.Points.HasValue),
@@ -1061,12 +1064,17 @@ public static class DiagnosticContributors
             // PantheonStateService.Snapshot calls Refresh and may persist profiles. Read the producer only.
             if (Existing<NetworkLootService>() is not { } source) return Missing();
             var snapshot = source.PantheonSnapshot;
-            return Domain(snapshot.Decorations, ("sourceRunning", source.Running),
+            // One placed decoration without catalogue facts hides the effects and the combat score of all places.
+            var missing = snapshot.Decorations.Value?.Decorations.Where(pair => Soulcrest.Core.Pantheon.PantheonCatalog.Default.Find(pair.Key) is null)
+                .OrderBy(pair => pair.Key).ToArray();
+            var result = Domain(snapshot.Decorations, ("sourceRunning", source.Running),
                 ("ownBound", snapshot.Character is not null), ("decorations", snapshot.Decorations.Value?.Decorations.Count),
                 ("catalogueDecorations", Soulcrest.Core.Pantheon.PantheonCatalog.Default.Items.Count),
-                ("ownedDecorationsMissingInCatalogue", snapshot.Decorations.Value?.Decorations.Keys
-                    .Count(id => Soulcrest.Core.Pantheon.PantheonCatalog.Default.Find(id) is null)),
+                ("ownedDecorationsMissingInCatalogue", missing?.Length), ("placedDecorationsMissingInCatalogue", missing?.Count(pair => pair.Value != 0)),
+                ("missingDecorationIds", missing is null ? null : string.Join(',', missing.Take(20).Select(pair => pair.Key))),
                 ("presentationServiceAvailable", Existing<PantheonStateService>() is not null));
+            return result.Status == DiagnosticStatus.Healthy && missing is { Length: > 0 }
+                ? Result(DiagnosticStatus.Warning, [.. result.Facts.Select(fact => (fact.Key, fact.Value))]) : result;
         }
 
         private DiagnosticResult Editor()

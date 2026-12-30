@@ -29,7 +29,11 @@ public sealed partial class ArcanaDraft
         Dictionary<string, List<PlannerPreset>>? Presets = null, Dictionary<string, string>? ActivePresets = null,
         bool ShowTargetBuild = false, bool SoulbindOverlayEnabled = true,
         Dictionary<string, Dictionary<int, decimal>>? Cooldowns = null, Dictionary<string, decimal?>? CooldownReductions = null,
-        Dictionary<string, Dictionary<int, int>>? Stigma = null, Dictionary<string, Dictionary<int, int>>? OwnStigma = null);
+        Dictionary<string, Dictionary<int, int>>? Stigma = null, Dictionary<string, Dictionary<int, int>>? OwnStigma = null,
+        bool UseLiveGear = false, Dictionary<string, Dictionary<int, SkillInput>>? LiveSkills = null,
+        Dictionary<string, Dictionary<int, int>>? LiveStigma = null, Dictionary<string, decimal?>? LiveCooldownReductions = null,
+        Dictionary<string, Dictionary<string, FreedSlots>>? LiveFreeSlots = null,
+        Dictionary<string, Dictionary<string, string>>? LiveSets = null, Dictionary<string, Dictionary<string, string>>? LiveCards = null);
     private Dictionary<string, string[]> _accessoryTargets = [];
     public string[]? AccessoryTargets(string key) => _accessoryTargets.GetValueOrDefault(key);
     public void SetAccessoryTargets(string key, string[] values)
@@ -81,7 +85,32 @@ public sealed partial class ArcanaDraft
             PanelOverlayEnabled = saved.PanelOverlayEnabled;
             SoulbindOverlayEnabled = saved.SoulbindOverlayEnabled;
             ShowTargetBuild = saved.ShowTargetBuild;
+            UseLiveGear = saved.UseLiveGear;
+            foreach (var (key, inputs) in saved.LiveSkills ?? [])
+                if (inputs != null && LiveSkillPlanner.Valid(KeyClass(key), inputs)) _liveSkills[key] = inputs;
             var classes = DaevanionCatalog.Default.Classes.Select(c => c.Id).ToHashSet();
+            foreach (var (key, levels) in saved.LiveStigma ?? [])
+                if (classes.Contains(KeyClass(key))) _liveStigma[key] = KnownStigma(KeyClass(key), levels);
+            foreach (var (key, pieces) in saved.LiveFreeSlots ?? [])
+                if (classes.Contains(KeyClass(key)) && pieces != null)
+                    _liveFreeSlots[key] = pieces.Where(p => p.Value?.Slots != null).ToDictionary(p => p.Key, p => p.Value);
+            foreach (var (key, sets) in saved.LiveSets ?? [])
+                if (classes.Contains(KeyClass(key)) && sets != null)
+                {
+                    var known = Enum.GetValues<ArcanaCard>().Where(c => ArcanaSet.For(c).Any(s => s.Id == sets.GetValueOrDefault(c.ToString())))
+                        .ToDictionary(c => c, c => sets[c.ToString()]);
+                    if (known.Count > 0) _liveSets[key] = known;
+                }
+            foreach (var (key, cards) in saved.LiveCards ?? [])
+                if (classes.Contains(KeyClass(key)) && cards != null)
+                {
+                    // In the saved order: the newest choice is the last one.
+                    var known = cards.Where(c => c.Value is { Length: > 0 }).Select(c => (Card: Enum.GetValues<ArcanaCard>().Cast<ArcanaCard?>().FirstOrDefault(k => k.ToString() == c.Key), Key: c.Value))
+                        .Where(c => c.Card is not null).ToDictionary(c => c.Card!.Value, c => c.Key);
+                    if (known.Count > 0) _liveCards[key] = known;
+                }
+            foreach (var (key, percent) in saved.LiveCooldownReductions ?? [])
+                if (classes.Contains(KeyClass(key)) && percent is null or (>= -MaximumCooldownReduction and <= MaximumCooldownReduction)) _liveCooldownReductions[key] = percent;
             if (classes.Contains(saved.Selection ?? "")) Selection = saved.Selection!;
             foreach (var (key, choices) in saved.Sets ?? [])
                 if (classes.Contains(KeyClass(key)) && choices != null) _sets[key] = choices;
@@ -113,7 +142,9 @@ public sealed partial class ArcanaDraft
         if (_path is null) return;
         try
         {
-            JsonFile.Save(_path, new SavedDraft(Selection, _drafts, _sets, OverlayEnabled, PanelOverlayEnabled, _builds, _accessoryTargets, _presets, _activePresets, ShowTargetBuild, SoulbindOverlayEnabled, _cooldowns, _cooldownReductions, _stigma, _ownStigma));
+            JsonFile.Save(_path, new SavedDraft(Selection, _drafts, _sets, OverlayEnabled, PanelOverlayEnabled, _builds, _accessoryTargets, _presets, _activePresets, ShowTargetBuild, SoulbindOverlayEnabled, _cooldowns, _cooldownReductions, _stigma, _ownStigma, UseLiveGear, _liveSkills, _liveStigma, _liveCooldownReductions, _liveFreeSlots,
+                _liveSets.ToDictionary(s => s.Key, s => s.Value.ToDictionary(c => c.Key.ToString(), c => c.Value)),
+                _liveCards.ToDictionary(s => s.Key, s => s.Value.ToDictionary(c => c.Key.ToString(), c => c.Value))));
             StorageError = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -163,6 +194,7 @@ public sealed partial class ArcanaDraft
             ChangePlannerClass(id);
         }
         FollowWornCards();
+        FollowLiveGear();
         if (changed) Save();
     }
 

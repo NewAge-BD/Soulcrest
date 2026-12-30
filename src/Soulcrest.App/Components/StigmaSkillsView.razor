@@ -25,6 +25,7 @@
     var own = Draft.OwnStigma is { } levels && levels.TryGetValue(id, out var observed) ? observed : (int?)null;
     var level = Draft.StigmaLevel(id);
     var max = Draft.StigmaMaximum(id);
+    var planned = Draft.UseLiveGear && Draft.PlannedStigma.TryGetValue(id, out var kept) ? kept : (int?)null;
     var estimate = skill.Info.EstimatedCooldown(CooldownPercent, Math.Max(1, level));
     <article @key="id" class="@(target != null ? "target" : "")" data-stigma-skill="@id">
         <div class="sp-name">
@@ -34,13 +35,17 @@
             <span>@T("Max.") <b>@max</b></span>
         </div>
         <div class="sp-target" title="@T("Leer gilt die Stufe deines Charakters.")">
-            <label for="@($"stigma-{id}")">@T("Ziellevel")</label>
+            <label for="@($"stigma-{id}")">@T(Draft.UseLiveGear ? "Live-Ziel" : "Ziellevel")</label>
             <button type="button" disabled="@(level <= 0)" aria-label="@(name + ": " + T("Level senken"))" @onclick="() => Draft.SetStigma(id, level - 1)">−</button>
             <input @key="@((target, _revisions.GetValueOrDefault(id)))" id="@($"stigma-{id}")" type="number" min="0" max="@Math.Max(max, level)" placeholder="@level" value="@target" data-stigma-level="@level" @onchange="e => Enter(id, e)" />
             <button type="button" disabled="@(level >= max)" aria-label="@(name + ": " + T("Level erhöhen"))" @onclick="() => Draft.SetStigma(id, level + 1)">+</button>
             <button type="button" class="max" disabled="@(level >= max)" title="@T("Höchstwert als Ziel setzen")" aria-label="@(name + ": " + T("Höchstwert als Ziel setzen"))" @onclick="() => Draft.SetStigma(id, max)">Max</button>
             <button type="button" disabled="@(target is null)" title="@T("Ziel entfernen")" aria-label="@(name + ": " + T("Ziel entfernen"))" @onclick="() => Draft.SetStigma(id, null)">×</button>
         </div>
+        @if (planned is not null)
+        {
+            <small class="sp-planned" data-target-stigma="@planned">@F("Im Target-Plan: Level {0}", planned)</small>
+        }
         <div class="sp-marks">
             @foreach (var mark in skill.Info.Specialties.Select(s => s.Level))
             {

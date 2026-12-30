@@ -1,0 +1,35 @@
+@using Soulcrest.Core.Combat
+@using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
+@using static Soulcrest.App.Services.UiText
+
+@* What the freed slots are used for, in short. The Gear tab shows the same on each piece. *@
+<div class="sp-rerolls" data-live-rerolls="@Count">
+    @if (Equipment.FreeSlots == 0)
+    {
+        <span>@T("Alle Soulbinds sind fest. Würdest du einen Slot neu rollen, stelle ihn im Gear-Tab auf automatisch.")</span>
+    }
+    else
+    {
+        <b>@F("Neu rollen: {0} von {1} freigegebenen Slots", Count, Equipment.FreeSlots)</b>
+        @if (Count == 0)
+        {
+            <span>@T("Für deine Live-Ziele hilft kein neuer Soulbind. Alles bleibt, wie es ist.")</span>
+        }
+        @foreach (var piece in Equipment.Pieces)
+        {
+            if (!Plan.Rerolls.TryGetValue(piece.Key, out var planned)) continue;
+            foreach (var slot in piece.Slots.Where(s => planned.ContainsKey(s.Id)))
+            {
+                <span data-live-reroll="@piece.Key">↻ @GearPresentation.PieceLabel(piece.Key): @GearPresentation.SlotName(slot) → <strong>@SkillName(planned[slot.Id])</strong></span>
+            }
+        }
+    }
+    <button type="button" class="btn" data-open-gear @onclick="OpenGear">@T("Zum Gear-Tab")</button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public LiveSkillSolution Plan { get; set; } = null!;
+    [Parameter, EditorRequired] public LiveEquipment Equipment { get; set; } = null!;
+    [Parameter] public EventCallback OpenGear { get; set; }
+    private int Count => Plan.Rerolls.Values.Sum(p => p.Count);
+}

@@ -26,6 +26,8 @@ public sealed record CharacterStatSources(CharacterCombatSnapshot Snapshot, IRea
     public IReadOnlySet<int> KnownBoards { get; init; } = new HashSet<int>();
     /// <summary>The lists of owned titles and wings were read or saved, so an empty one really is empty.</summary>
     public bool AreCollectionsKnown { get; init; }
+    /// <summary>The wings the stat values were read with: zero without wings, null when unknown. Saved values may still contain others than the ones worn now.</summary>
+    public int? ValuesWing { get; init; } = Known(Snapshot.EquippedWing)?.WingId;
 
     private static readonly HashSet<string> PetStats = [.. CombatPetsPresentation.Genera
         .SelectMany(genus => CombatPetOwnedEffectCatalog.Effects(genus, CombatPetOwnedEffectCatalog.MaximumLevel)!).Select(effect => effect.StatId)];

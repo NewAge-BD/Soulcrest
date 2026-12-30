@@ -87,19 +87,36 @@ public sealed class DaevanionDistributionService : IDisposable
     }
 
     /// <summary>Freezes the current route of the planner as the target, or updates an existing one.</summary>
-    public bool Start(DaevanionBoardPlanner planner, string group)
+    public bool Start(DaevanionBoardPlanner planner, string group) => Start(planner.PlanKey, planner.State(group), show: true);
+
+    /// <summary>User request 2026-12-30: own changes in Live Gear start the guidance and keep its target up to date.</summary>
+    public void FollowLive(DaevanionBoardPlanner planner)
     {
-        var state = planner.State(group);
-        if (planner.PlanKey.Length == 0 || !state.Current || state.Plan is not { } route || !state.HasInputs) return false;
+        if (_planner is not null) _planner.LiveRouteChanged -= StartLive;
+        _planner = planner;
+        planner.LiveRouteChanged += StartLive;
+    }
+    private DaevanionBoardPlanner? _planner;
+    // A guidance the player has hidden in the game stays hidden.
+    private void StartLive(string key, BoardPlanState state)
+    {
+        if (state.HasInputs) Start(key, state, show: false);
+        // Without any wish left the old route is no target any more.
+        else End(key, state.Group.Id, keepHidden: true);
+    }
+
+    private bool Start(string key, BoardPlanState state, bool show)
+    {
+        if (key.Length == 0 || !state.Current || state.Plan is not { } route || !state.HasInputs) return false;
         lock (_gate)
         {
-            var plan = Edit(planner.PlanKey);
-            plan.On = true;
-            plan.Groups[group] = new()
-            {
-                Nodes = [.. route.NodeIds.Order()], Points = state.Points,
-                First = [.. state.Group.Boards.SelectMany(b => b.Nodes).Where(state.Planned).Select(n => n.Id).Order()]
-            };
+            if (_disposed) return false;
+            int[] nodes = [.. route.NodeIds.Order()], first = [.. state.Group.Boards.SelectMany(b => b.Nodes).Where(state.Planned).Select(n => n.Id).Order()];
+            if (!show && _plans.GetValueOrDefault(key)?.Groups.GetValueOrDefault(state.Group.Id) is { } same
+                && same.Points == state.Points && same.Nodes.SequenceEqual(nodes) && same.First.SequenceEqual(first)) return true;
+            var plan = Edit(key);
+            if (show) plan.On = true;
+            plan.Groups[state.Group.Id] = new() { Nodes = nodes, Points = state.Points, First = first };
         }
         Commit();
         return true;
@@ -109,7 +126,9 @@ public sealed class DaevanionDistributionService : IDisposable
     public bool Matches(string key, string group, IReadOnlySet<int> route)
     { lock (_gate) return Find(key)?.Plan.Groups.GetValueOrDefault(group) is { } saved && route.SetEquals(saved.Nodes); }
 
-    public void End(string key, string group)
+    public void End(string key, string group) => End(key, group, keepHidden: false);
+
+    private void End(string key, string group, bool keepHidden)
     {
         lock (_gate)
         {
@@ -117,7 +136,7 @@ public sealed class DaevanionDistributionService : IDisposable
             var plan = Edit(key);
             plan.Groups.Remove(group);
             // An empty own plan stays while a shared one exists; otherwise the ended guidance would come back from there.
-            if (plan.Groups.Count == 0 && (JobOf(key) == key || !_plans.ContainsKey(JobOf(key)))) _plans.Remove(key);
+            if (plan.Groups.Count == 0 && (plan.On || !keepHidden) && (JobOf(key) == key || !_plans.ContainsKey(JobOf(key)))) _plans.Remove(key);
         }
         Commit();
     }
@@ -260,6 +279,7 @@ public sealed class DaevanionDistributionService : IDisposable
     public void Dispose()
     {
         _character.Changed -= Follow; _network.Changed -= Follow;
+        if (_planner is not null) _planner.LiveRouteChanged -= StartLive;
         lock (_gate) { _disposed = true; _views.Clear(); }
         _settled.Dispose();
     }

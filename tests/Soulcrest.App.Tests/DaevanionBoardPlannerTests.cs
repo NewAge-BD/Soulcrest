@@ -1,4 +1,8 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Soulcrest.App.Network;
@@ -27,6 +31,69 @@ public sealed class DaevanionBoardPlannerTests(ITestOutputHelper output) : IDisp
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         while (planner.State(group) is var s && (s.Plan is null || s.Busy) && !(onlyRoute && s.Plan is not null && s.Maxima.Count > 0))
             await Task.Delay(20, timeout.Token);
+    }
+
+    /// <summary>The way the guide describes: maximum by maximum in order of importance keeps every earlier stat.</summary>
+    [Fact]
+    public async Task FollowingTheGuideKeepsEveryEarlierStat()
+    {
+        using var planner = new DaevanionBoardPlanner(FilePath);
+        planner.Follow(Draft(), Character(60));
+        await Settled(planner);
+        var stats = planner.State("normal").Maxima.Where(m => m.Key.Board is null && DaevanionStatPlanner.SkillOf(m.Key.Stat) is null)
+            .OrderByDescending(m => m.Value).ThenBy(m => m.Key.Stat, StringComparer.Ordinal).Select(m => m.Key.Stat).Take(4).ToArray();
+        var chosen = new Dictionary<string, int>();
+        foreach (var stat in stats)
+        {
+            int most = planner.State("normal").Maxima[(stat, null)];
+            if (most == 0) continue;
+            planner.SetTarget("normal", stat, most);
+            chosen[stat] = most;
+            await Settled(planner);
+            var plan = planner.State("normal").Plan!;
+            Assert.InRange(plan.Cost, 0, 60);
+            Assert.All(chosen, c => Assert.True(plan.Count(c.Key) >= c.Value));
+        }
+        Assert.NotEmpty(chosen);
+    }
+
+    [Theory]
+    [InlineData("de", "So planst du deine Boards")]
+    [InlineData("en", "How to plan your boards")]
+    public async Task TheGuideIsOpenUntilItIsClosedAndCanBeOpenedAgain(string language, string title)
+    {
+        var before = Soulcrest.App.Services.UiText.Language;
+        Soulcrest.App.Services.UiText.Language = language;
+        try
+        {
+            using (var planner = new DaevanionBoardPlanner(FilePath))
+            {
+                planner.Follow(Draft(), Character(60));
+                await Settled(planner);
+                var html = await RenderView(planner);
+                Assert.Contains("data-board-guide-close", html);
+                Assert.Contains(title, html);
+                if (Environment.GetEnvironmentVariable("SOULCREST_BOARD_GUIDE_HTML") is { Length: > 0 } path) File.WriteAllText($"{path}.{language}.html", html);
+                planner.ToggleGuide();
+            }
+            using var again = new DaevanionBoardPlanner(FilePath);
+            again.Follow(Draft(), Character(60));
+            Assert.False(again.GuideVisible);
+            var closed = await RenderView(again);
+            Assert.DoesNotContain("data-board-guide-close", closed);
+            Assert.Contains("data-board-guide-toggle", closed);
+            again.ToggleGuide();
+            Assert.True(again.GuideVisible);
+        }
+        finally { Soulcrest.App.Services.UiText.Language = before; }
+    }
+
+    private static async Task<string> RenderView(DaevanionBoardPlanner planner)
+    {
+        using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        return System.Net.WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<Soulcrest.App.Components.BoardPlannerView>(
+            ParameterView.FromDictionary(new Dictionary<string, object?> { ["Planner"] = planner }))).ToHtmlString()));
     }
 
     [Fact]
@@ -62,6 +129,82 @@ public sealed class DaevanionBoardPlannerTests(ITestOutputHelper output) : IDisp
         Assert.False(planner.State("ariel").HasInputs);
         planner.Clear("normal");
         Assert.Null(planner.Target("normal", stat));
+    }
+
+    [Fact]
+    public async Task TargetAndLiveGearKeepTwoSeparateBoards()
+    {
+        const int Aura = 17150000;
+        var gear = new LiveEquipment(new Dictionary<int, int> { [Aura] = 1 }, [], 1, 0, true, DateTimeOffset.UnixEpoch);
+        var draft = new ArcanaDraft { LiveEquipmentOf = (_, _) => gear };
+        draft.FollowCharacter("me", 1, "Cleric");
+        await draft.Submit(SkillBuild.Empty.Set(Aura, new(Board: 2)));
+        async Task Mode(DaevanionBoardPlanner planner, bool live)
+        {
+            draft.SelectGearMode(live);
+            while (live && (draft.LiveChecking || draft.LiveSolution is null)) await Task.Delay(20);
+            planner.Follow(draft, Character(60));
+        }
+        using (var planner = new DaevanionBoardPlanner(FilePath))
+        {
+            planner.Follow(draft, Character(60));
+            planner.SetTarget("normal", "Critical", 3);
+            planner.SetPoints("ariel", 30);
+            await Settled(planner);
+            planner.EditNode("ariel", planner.State("ariel").Group.Boards[0].Nodes.First(n => n.Kind != DaevanionNodeKind.Start).Id, true);
+            var target = planner.State("normal").Plan;
+
+            // Until its first change the Live board shows the target board, but uses its own skill levels.
+            draft.SelectGearMode(true);
+            draft.EditLive(Aura, new(Board: 1));
+            await Mode(planner, true);
+            await Settled(planner);
+            Assert.Equal((true, false, 3, 1), (planner.Live, planner.HasLiveBoard, planner.Target("normal", "Critical"), planner.State("normal").Skills[Aura]));
+            Assert.True(planner.State("ariel").Manual);
+            planner.SetTarget("normal", "Critical", 1);
+            planner.SetTarget("normal", "HPMax", 2);
+            planner.CalculateAgain("ariel");
+            planner.SetPoints("ariel", 40);
+            await Settled(planner);
+            Assert.True(planner.HasLiveBoard);
+            Assert.False(planner.State("ariel").Manual);
+
+            // Back on the target board everything is still there, without a new calculation. Points belong to the character.
+            await Mode(planner, false);
+            Assert.Same(target, planner.State("normal").Plan);
+            Assert.False(planner.State("normal").Busy);
+            Assert.Equal((3, null, 40, 2), (planner.Target("normal", "Critical"), planner.Target("normal", "HPMax"), planner.EnteredPoints("ariel"), planner.State("normal").Skills[Aura]));
+            Assert.Equal((true, 1), (planner.State("ariel").Manual, planner.State("ariel").UndoSteps));
+            planner.SetTarget("normal", "Critical", 2);
+        }
+        using var again = new DaevanionBoardPlanner(FilePath);
+        again.Follow(draft, Character(60));
+        Assert.Equal((2, null), (again.Target("normal", "Critical"), again.Target("normal", "HPMax")));
+        await Mode(again, true);
+        Assert.Equal((1, 2, 40), (again.Target("normal", "Critical"), again.Target("normal", "HPMax"), again.EnteredPoints("ariel")));
+        Assert.False(again.State("ariel").Manual);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("nezekan")]
+    public async Task WithoutKnownGearTheLiveBoardOnlyOffersTheSwitch(string? family)
+    {
+        var draft = new ArcanaDraft { LiveEquipmentOf = (_, _) => null };
+        draft.FollowCharacter("me", 1, "Cleric");
+        draft.SelectGearMode(true);
+        using var planner = new DaevanionBoardPlanner();
+        using var services = new ServiceCollection().AddLogging().AddSingleton(planner).BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        var root = await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<Soulcrest.App.Components.CurrentBoards>(
+            ParameterView.FromDictionary(new Dictionary<string, object?> { ["Draft"] = draft, ["Character"] = Character(60), ["InitialFamily"] = family })));
+        var html = await renderer.Dispatcher.InvokeAsync(root.ToHtmlString);
+        Assert.Contains("data-gear-mode=\"live\"", html);
+        Assert.Contains("data-live-missing", html);
+        Assert.DoesNotContain("data-board-group", html);
+        Assert.DoesNotContain("data-board-route", html);
+        Assert.True(planner.GearMissing);
+        Assert.All(DaevanionBoardPlanner.GroupIds, id => Assert.False(planner.State(id).Busy));
     }
 
     [Fact]

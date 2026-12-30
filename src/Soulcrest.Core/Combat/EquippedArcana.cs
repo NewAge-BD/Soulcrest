@@ -39,18 +39,48 @@ public static class EquippedArcana
         foreach (var group in items.Where(i => i.Detail.EquipSlot is >= FirstSlot and < FirstSlot + 6).GroupBy(i => i.Detail.EquipSlot))
         {
             var card = (ArcanaCard)(group.Key - FirstSlot);
-            if (group.Count() != 1 || group.Single() is not { } item ||
-                item.ItemId < FirstItem || (item.ItemId - FirstItem) / 100000 != (int)card) continue;
-            var skills = item.Detail.SubSkills;
-            var extra = item.Detail.AdditionalSubSkills;
-            if (skills.IsDefaultOrEmpty || skills.Select(s => s.SkillId).Distinct().Count() != skills.Length ||
-                !extra.IsDefaultOrEmpty && extra.Any(e => skills.All(s => s.SkillId != e.SkillId))) continue;
-            var lines = skills.Select(s => new ArcanaLine(s.SkillId, (int)s.Level +
-                (extra.IsDefaultOrEmpty ? 0 : extra.Where(e => e.SkillId == s.SkillId).Sum(e => (int)e.Level)))).ToArray();
-            if (Valid(card, lines, pool)) result[card] = lines;
+            if (group.Count() == 1 && ReadCard(card, group.Single(), pool) is { } lines) result[card] = lines;
         }
         return result;
     }
+
+    private static ArcanaLine[]? ReadCard(ArcanaCard card, CharacterEquipmentItem item, IReadOnlyDictionary<int, ArcanaCard> pool)
+    {
+        if (item.ItemId < FirstItem || (item.ItemId - FirstItem) / 100000 != (int)card) return null;
+        var skills = item.Detail.SubSkills;
+        var extra = item.Detail.AdditionalSubSkills;
+        if (skills.IsDefaultOrEmpty || skills.Select(s => s.SkillId).Distinct().Count() != skills.Length ||
+            !extra.IsDefaultOrEmpty && extra.Any(e => skills.All(s => s.SkillId != e.SkillId))) return null;
+        var lines = skills.Select(s => new ArcanaLine(s.SkillId, (int)s.Level +
+            (extra.IsDefaultOrEmpty ? 0 : extra.Where(e => e.SkillId == s.SkillId).Sum(e => (int)e.Level)))).ToArray();
+        return Valid(card, lines, pool) ? lines : null;
+    }
+
+    /// <summary>
+    /// All readable cards of the character, worn or stored, in a stable order. Stored cards of other classes stay out;
+    /// a worn card that is not readable stays in without lines, because its slot is not free.
+    /// </summary>
+    public static OwnedArcanaCard[] ReadOwned(string? classId, CharacterEquipmentState equipment)
+    {
+        var pool = ArcanaPools.ForClass(classId ?? "");
+        var worn = Read(classId, equipment.Items);
+        var sets = ReadSets(equipment.Items);
+        var stored = equipment.StoredArcana.Where(i => i.ItemId is >= FirstItem and < FirstItem + 600000).Select(item =>
+        {
+            var card = (ArcanaCard)((item.ItemId - FirstItem) / 100000);
+            return ReadCard(card, item, pool) is { } lines ? new OwnedArcanaCard(card, SetOf(card, item.ItemId), lines, false) { Enchant = EnchantOf(item) } : null;
+        }).OfType<OwnedArcanaCard>();
+        var unread = equipment.Items.Where(i => i.Detail.EquipSlot is >= FirstSlot and < FirstSlot + 6)
+            .Select(i => (ArcanaCard)(i.Detail.EquipSlot - FirstSlot)).Distinct().Where(card => !worn.ContainsKey(card))
+            .Select(card => new OwnedArcanaCard(card, sets.GetValueOrDefault(card), [], true));
+        return worn.Select(w => new OwnedArcanaCard(w.Key, sets.GetValueOrDefault(w.Key), w.Value, true)
+            { Enchant = EnchantOf(equipment.Items.Single(i => i.Detail.EquipSlot == FirstSlot + (int)w.Key)) }).Concat(unread).Concat(stored)
+            .OrderBy(c => c.Card).ThenByDescending(c => c.Worn).ThenBy(c => c.Set, StringComparer.Ordinal)
+            .ThenBy(c => string.Join(",", c.Lines.Select(l => l.SkillId + ":" + l.Level)), StringComparer.Ordinal).ToArray();
+    }
+
+    // Own captures 2026-12-30: the inventory reports 0 to 5 for every card. The lines alone do not always prove it.
+    private static int? EnchantOf(CharacterEquipmentItem item) => item.Detail.EnchantLevel <= 5 ? item.Detail.EnchantLevel : null;
 
     /// <summary>
     /// The set of each worn card. Item IDs are 810, card, grade 3 to 6, then the set number: the item names prove
@@ -62,20 +92,23 @@ public static class EquippedArcana
         foreach (var group in items.Where(i => i.Detail.EquipSlot is >= FirstSlot and < FirstSlot + 6).GroupBy(i => i.Detail.EquipSlot))
         {
             var card = (ArcanaCard)(group.Key - FirstSlot);
-            if (group.Count() != 1) continue;
-            int rest = group.Single().ItemId - FirstItem - (int)card * 100000;
-            if (rest / 10000 is < 3 or > 6) continue;
-            // Scale has no Vigor or Magic card.
-            string? set = (rest % 10000) switch
-            {
-                1 when card != ArcanaCard.Scale => "vigor",
-                2 when card != ArcanaCard.Scale => "magic",
-                5 => "punishment", 6 => "protection", 7 => "indomitability",
-                _ => null
-            };
-            if (set != null) result[card] = set;
+            if (group.Count() == 1 && SetOf(card, group.Single().ItemId) is { } set) result[card] = set;
         }
         return result;
+    }
+
+    private static string? SetOf(ArcanaCard card, int itemId)
+    {
+        int rest = itemId - FirstItem - (int)card * 100000;
+        if (rest / 10000 is < 3 or > 6) return null;
+        // Scale has no Vigor or Magic card.
+        return (rest % 10000) switch
+        {
+            1 when card != ArcanaCard.Scale => "vigor",
+            2 when card != ArcanaCard.Scale => "magic",
+            5 => "punishment", 6 => "protection", 7 => "indomitability",
+            _ => null
+        };
     }
 
     /// <summary>The set is active only if its cards are exactly the worn ones.</summary>

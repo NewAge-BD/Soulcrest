@@ -1,8 +1,15 @@
+@using static Soulcrest.App.Services.UiText
 @code {
     /// <summary>
-    /// One entry of a soulbind list with its difference to the soulbind of the slot. The chosen entry stays short, because the closed list
-    /// shows it. A fragment and no component, so that the option belongs to its select from the start.
+    /// One entry of a soulbind list with its difference to the soulbind of the slot. The soulbind of the slot has its own value and combat
+    /// score instead (<paramref name="held"/>). A fragment and no component, so that the option belongs to its select from the start.
     /// </summary>
-    public static RenderFragment Of(string value, string name, SoulbindForecast? forecast, bool chosen = false) =>
-        @<option value="@value" class="@forecast?.Css">@name@(forecast is not null && !chosen ? $" · {forecast.Amount} · {forecast.Difference}" : "")</option>;
+    public static RenderFragment Of(string value, string name, SoulbindForecast? forecast, string? held, bool chosen = false) =>
+        @<option value="@value" class="@forecast?.Css @(chosen || held is not null ? "current" : "")">@name@(held is not null ? $" · {held} · {T("Aktuell")}" : (forecast is not null ? $" · {forecast.Amount} · {forecast.Difference}" : "") + (chosen ? $" · {T("Aktuelles Ziel")}" : ""))</option>;
+
+    /// <summary>
+    /// The short name over a closed list (class sg-pick), whose chosen entry carries numbers. The entry itself stays chosen, so the list opens
+    /// at it and choosing it again changes nothing. Null leaves the text of the list visible.
+    /// </summary>
+    public static RenderFragment Name(string? name) => @<text>@if (name is not null) { <span class="sg-name" aria-hidden="true">@name</span> }</text>;
 }

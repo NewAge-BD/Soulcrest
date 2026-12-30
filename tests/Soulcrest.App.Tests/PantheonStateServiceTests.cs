@@ -115,6 +115,19 @@ public sealed class PantheonStateServiceTests
         Assert.True(unknownUnplaced.AreEffectsKnown); Assert.Contains(int.MaxValue, unknownUnplaced.OwnedIds);
     }
 
+    [Fact]
+    public void TheReportedPlacementWithADecemberStatueHasKnownEffects()
+    {
+        // Placement of the diagnosis of 2026-12-29: statue 1057 was unknown and hid the values of all seventeen pieces.
+        int[] placed = [198, 73, 199, 202, 118, 119, 201, 54, 53, 188, 120, 109, 1000, 1023, 1020, 1057, 5001];
+        var result = PantheonStateService.Project("synthetic-profile",
+            Decor([.. placed.Select((id, index) => (id, (byte)(index + 1))), (1025, 0), (1027, 0), (1033, 0), (1035, 0), (1056, 0)]), At, PantheonSourceKind.Live);
+        Assert.All(result.Slots, slot => { Assert.True(slot.IsKnown); Assert.Equal(placed[slot.SlotId - 1], slot.DecorId); });
+        Assert.True(result.AreEffectsKnown);
+        Assert.Equal(placed.Sum(id => PantheonCatalog.Default.Find(id)!.Effects.Sum(effect => effect.Amount)), result.EquippedEffects.Sum(effect => effect.Amount));
+        Assert.All(result.OwnedIds, id => Assert.NotNull(PantheonCatalog.Default.Find(id)));
+    }
+
     [Theory]
     [InlineData("profile", false)]
     [InlineData("profile", true)]

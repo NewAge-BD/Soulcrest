@@ -97,9 +97,9 @@
                     <div class="sg-line retained @(worn != null ? "roll" : "")" data-unplanned-slot title="@($"{rest.Name} · {rest.Value}")">
                         <b class="sg-marker">◆</b>
                         @if (worn != null) { <img src="@DaevanionCatalog.Default.GetAsset(worn.ImageAssetId)?.Path" alt="" /> }
-                        <select @key="(Draft.Revision, _forecasts.Ordered(Scores, actual))" aria-label="@($"{name} · {rest.Name}")" value="-"
-                                @onpointerover="() => _forecasts.Open(free, Scores)" @onfocus="() => _forecasts.Open(free, Scores)"
-                                @onchange="e => ExtendLine(key, gear, reference, actual!, e.Value?.ToString() ?? string.Empty)">
+                        <span class="sg-pick"><select @key="(Draft.Revision, _forecasts.Ordered(Scores, actual))" aria-label="@($"{name} · {rest.Name}")" value="-"
+                                @onpointerover="() => _forecasts.Point(free, Scores)" @onfocus="() => _forecasts.Use(free, Scores)"
+                                @onchange="e => ExtendLine(free, key, gear, reference, actual!, e.Value?.ToString() ?? string.Empty)">
                             <option value="-" hidden>@rest.Name</option>
                             <option value="" class="sg-planner">⚙&#xFE0E; @T("Automatischer Skill-Slot")</option>
                             @if (GearPresentation.Confirmable(NoTarget, new(NoTarget, rest, false, null), targets) is { } kept)
@@ -107,12 +107,12 @@
                                 <option value="@(Confirm + kept)" class="sg-confirm">✓ @T("Als Ziel-Soulbind bestätigen") · @rest.Name</option>
                             }
                             <optgroup label="@T("Attribut reservieren")">
-                                @foreach (var stat in _forecasts.Order(Scores, actual, (model?.Attributes ?? SkillGear.Options(type)).Where(a => !targets.Contains(a)))) { @SoulbindOption.Of(stat, stat, _forecasts.Choice(free, actual, rest, stat)) }
+                                @foreach (var stat in _forecasts.Order(Scores, actual, (model?.Attributes ?? SkillGear.Options(type)).Where(a => !targets.Contains(a)))) { @SoulbindOption.Of(stat, stat, _forecasts.Choice(free, actual, rest, stat), _forecasts.Held(free, rest, stat)) }
                             </optgroup>
                             <optgroup label="@T("Skill fixieren")">
-                                @foreach (var s in Skills.Where(s => !targets.Contains(s.Id.ToString()))) { @SoulbindOption.Of(s.Id.ToString(), SkillName(s.Id), _forecasts.Choice(free, actual, rest, s.Id.ToString())) }
+                                @foreach (var s in Skills.Where(s => !targets.Contains(s.Id.ToString()))) { @SoulbindOption.Of(s.Id.ToString(), SkillName(s.Id), _forecasts.Choice(free, actual, rest, s.Id.ToString()), _forecasts.Held(free, rest, s.Id.ToString())) }
                             </optgroup>
-                        </select>
+                        </select>@SoulbindOption.Name(ShortName(free, NoTarget))</span>
                         <small>@rest.Value@if (Scores is not null) { <CombatScoreTag Class="below" Share="Scores.Roll(rest)" /> }</small>
                     </div>
                     continue;
@@ -148,9 +148,9 @@
                      title="@(row.Current == null ? null : $"{row.Current.Name} · {row.Current.Value}")">
                     <b class="sg-marker">@row.Marker</b>
                     @if (skill != null) { <img src="@DaevanionCatalog.Default.GetAsset(skill.ImageAssetId)?.Path" alt="" /> }
-                    <select @key="(Draft.Revision, _forecasts.Ordered(Scores, actual))" aria-label="@slotLabel" value="@line"
-                            @onpointerover="() => _forecasts.Open(list, Scores)" @onfocus="() => _forecasts.Open(list, Scores)"
-                            @onchange="e => SetLine(key, gear, i, e.Value?.ToString() ?? string.Empty)">
+                    <span class="sg-pick"><select @key="(Draft.Revision, _forecasts.Ordered(Scores, actual))" aria-label="@slotLabel" value="@line"
+                            @onpointerover="() => _forecasts.Point(list, Scores)" @onfocus="() => _forecasts.Use(list, Scores)"
+                            @onchange="e => SetLine(list, key, gear, i, e.Value?.ToString() ?? string.Empty)">
                         <option value="" class="sg-planner">⚙&#xFE0E; @(automatic && assigned > 0 ? SkillName(assigned) + " · " + T("Automatisch") : T("Automatischer Skill-Slot"))</option>
                         @if (GearPresentation.Confirmable(line, row, targets.Where((_, j) => j != i).ToArray()) is { } shown)
                         {
@@ -163,12 +163,12 @@
                         }
                         <optgroup label="@T("Attribut reservieren")">
                             @foreach (var stat in _forecasts.Order(Scores, actual,
-                                (equipped?.Attributes ?? SkillGear.Options(type)).Union(SkillGear.Attributes.Where(a => a == line)).Where(a => !blocked.Contains(a)))) { @SoulbindOption.Of(stat, stat, _forecasts.Choice(list, actual, row.Current, stat), stat == line) }
+                                (equipped?.Attributes ?? SkillGear.Options(type)).Union(SkillGear.Attributes.Where(a => a == line)).Where(a => !blocked.Contains(a)))) { @SoulbindOption.Of(stat, stat, _forecasts.Choice(list, actual, row.Current, stat), _forecasts.Held(list, row.Current, stat), stat == line) }
                         </optgroup>
                         <optgroup label="@T("Skill fixieren")">
-                            @foreach (var s in Skills.Where(s => !blocked.Contains(s.Id.ToString()))) { @SoulbindOption.Of(s.Id.ToString(), SkillName(s.Id), _forecasts.Choice(list, actual, row.Current, s.Id.ToString()), s.Id.ToString() == line) }
+                            @foreach (var s in Skills.Where(s => !blocked.Contains(s.Id.ToString()))) { @SoulbindOption.Of(s.Id.ToString(), SkillName(s.Id), _forecasts.Choice(list, actual, row.Current, s.Id.ToString()), _forecasts.Held(list, row.Current, s.Id.ToString()), s.Id.ToString() == line) }
                         </optgroup>
-                    </select>
+                    </select>@SoulbindOption.Name(ShortName(list, line))</span>
                     <small>@(row.Missing ? GearPresentation.Percent(row.Chance) : row.Current?.Value ?? "—")@if (Scores is not null && !row.Missing && row.Current is not null) { <CombatScoreTag Class="below" Share="Scores.Roll(row.Current)" /> }@if (change is not null) { <span class="cw-score-tag below" data-soulbind-target title="@change.Amount">@change.Score</span> }</small>
                     @if (row.Misplaced)
                     {
@@ -195,6 +195,19 @@
     private const string NoTarget = "-";
     // Keeps the entry apart from the same soulbind in the lists below, so the select never shows it as chosen.
     private const string Confirm = "confirm:";
+    // A choice is shown at once, although the plan takes it over only after the planner is done.
+    private (string List, string Target, int Revision)? _picked;
+    private string? ShortName(string list, string line)
+    {
+        if (_picked is { } picked && picked.List == list && picked.Revision == Draft.Revision) line = picked.Target;
+        return line is "" or NoTarget ? null : int.TryParse(line, out int skill) ? SkillName(skill) : line;
+    }
+    private string Pick(string list, string value)
+    {
+        if (value.StartsWith(Confirm, StringComparison.Ordinal)) value = value[Confirm.Length..];
+        _picked = (list, value, Draft.Revision);
+        return value;
+    }
     [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
     [Parameter] public CharacterEquipmentItem[] Equipped { get; set; } = [];
     // Sort only the view. Planner assignments and edits use the original slot indices.
@@ -229,12 +242,11 @@
     }
     private Task Resize(string key, GearBinding gear, int count) =>
         Draft.Bind(key, gear with { Lines = Enumerable.Range(0, count).Select(i => gear.Lines.ElementAtOrDefault(i) ?? "-").ToArray() });
-    private Task ExtendLine(string key, GearBinding gear, SkillGearItem? worn, CharacterEquipmentItem item, string value) =>
-        Draft.Bind(key, GearPresentation.Extend(gear, worn, item.Detail,
-            value.StartsWith(Confirm, StringComparison.Ordinal) ? value[Confirm.Length..] : value));
-    private Task SetLine(string key, GearBinding gear, int i, string value)
+    private Task ExtendLine(string list, string key, GearBinding gear, SkillGearItem? worn, CharacterEquipmentItem item, string value) =>
+        Draft.Bind(key, GearPresentation.Extend(gear, worn, item.Detail, Pick(list, value)));
+    private Task SetLine(string list, string key, GearBinding gear, int i, string value)
     {
-        if (value.StartsWith(Confirm, StringComparison.Ordinal)) value = value[Confirm.Length..];
+        value = Pick(list, value);
         if (i == gear.Lines.Length) return Draft.Bind(key, GearTargets.SetPhilosopher(gear, value));
         var lines = gear.Lines.ToArray();
         lines[i] = value;

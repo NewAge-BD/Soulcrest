@@ -304,9 +304,89 @@ public sealed class CharacterTitlePersistenceTests
         Assert.Null(Saved().Active);
         Assert.Equal(3, Saved().Sets.Count);
         Assert.DoesNotContain("InstanceKey", File.ReadAllText(f.Path));
+        // Every owned card reaches the live calculation, also after a restart.
+        var live = new ExplorationService(f.Path, []).OwnLiveEquipment(id, "Cleric")!;
+        Assert.True(live.AllCards);
+        Assert.Equal([("vigor", true), ("punishment", false)], live.Cards.Select(c => (c.Set!, c.Worn)));
+        // The upgrade levels are part of the saved character.
+        Assert.All(live.Cards, c => Assert.NotNull(c.Enchant));
+        Assert.Null(f.Exploration.OwnLiveEquipment(id, "Ranger"));
         Assert.Null(f.Exploration.SavedArcanaLoadouts(id, "Ranger"));
         f.Login(102, 8, []);
         Assert.Null(f.Exploration.SavedArcanaLoadouts(f.State.Snapshot.ProfileId!, "Cleric"));
+    }
+
+    [Fact]
+    public void OwnedCardsAreOnlyReadAgainWhenTheyWereReportedAgain()
+    {
+        using var f = new Fixture();
+        f.Login(101, 7, []);
+        var id = f.State.Snapshot.ProfileId!;
+        CharacterEquipmentItem Card(int level) => new(810130001, new(5, 0, 0, 0, 0, 80, false, 41, [], 0, [], [], [], [], [new(17150000, (byte)level)], [], [], [], 0));
+        void Report(int level, int at)
+        {
+            f.Source.CombatSnapshot = f.Source.CombatSnapshot with { Equipment = new(new([Card(level)]), NetworkCombatSourceStatus.Partial, true, At.AddSeconds(at), at, "own-equipped-inventory-update") };
+            f.Source.Raise();
+        }
+        // In combat only other values change.
+        void Fight(int sequence)
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                f.Source.CombatSnapshot = f.Source.CombatSnapshot with { Sequence = sequence + i };
+                f.Source.Raise();
+            }
+        }
+        int start = f.Exploration.GearReads;
+        Report(1, 1); Fight(100);
+        Assert.Equal(start + 1, f.Exploration.GearReads);
+        // The next login lists the same cards; the saved time stays older, but nothing is read again and again.
+        Report(1, 2); Fight(200);
+        Assert.Equal(start + 2, f.Exploration.GearReads);
+        // A real change is still saved.
+        Report(2, 3); Fight(300);
+        Assert.Equal(start + 3, f.Exploration.GearReads);
+        Assert.Equal(2, new ExplorationService(f.Path, []).OwnLiveEquipment(id, "Cleric")!.Cards.Single().Lines.Single().Level);
+    }
+
+    [Fact]
+    public void OnlyWornPiecesAndArcanaCardsConcernTheGear()
+    {
+        CharacterEquipmentDetail detail = new(5, 0, 0, 0, 0, 80, false, 41, [], 0, [], [], [], [], [new(17150000, 1)], [], [], [], 0);
+        var gear = new CharacterEquipmentState([new(810130001, detail) { InstanceKey = 11 }]) { StoredArcana = [new(810130005, detail) { InstanceKey = 12 }] };
+        bool Concerns(long key, int item, byte container, bool equipment) => NetworkLootService.ConcernsGear(gear,
+            [new(key, item, 1, container) { Equipment = equipment ? detail : null }]);
+        Assert.False(NetworkLootService.ConcernsGear(gear, []));
+        Assert.False(Concerns(90, 200000001, 14, false));
+        Assert.False(Concerns(91, 120000001, 14, true));
+        // A new card, a newly worn piece, and anything that happens to a known one.
+        Assert.True(Concerns(92, 810230001, 14, true));
+        Assert.True(Concerns(93, 120000001, 11, true));
+        Assert.True(Concerns(11, 810130001, 0, false));
+        Assert.True(Concerns(12, 810130005, 0, false));
+    }
+
+    [Fact]
+    public void LiveGearAddsEnhancementLevelsWithoutCountingThemAsSoulbinds()
+    {
+        using var f = new Fixture(); f.Login(101, 7, []);
+        var id = f.State.Snapshot.ProfileId!;
+        CharacterEquipmentItem Piece(int itemId, byte slot, int skill, byte level, byte extra) => new(itemId, new(5, 0, 0, 0, 0, 80, false, slot,
+            [], 0, [], [], [], [], [new(skill, level)], [new(skill, extra)], [], [], 0));
+        f.Source.CombatSnapshot = f.Source.CombatSnapshot with
+        {
+            Equipment = new(new([Piece(120000003, 3, 17730000, 1, 1), Piece(810130001, 41, 11020000, 1, 0)]),
+                NetworkCombatSourceStatus.Partial, true, At.AddSeconds(1), 2, "own-equipped-inventory-update")
+        };
+        f.Source.Raise();
+        // The worn card of another class is unreadable, but its slot stays occupied, also after a restart.
+        var live = new ExplorationService(f.Path, []).OwnLiveEquipment(id, "Cleric")!;
+        Assert.Equal(2, live.Gear[17730000]);
+        Assert.Equal((0, 1), (live.ActiveSoulbinds, live.PassiveSoulbinds));
+        Assert.True(Assert.Single(live.Cards).Unread);
+        // The enhancement level stays with the piece, so the soulbind slot itself holds only one level.
+        var piece = Assert.Single(live.Pieces);
+        Assert.Equal(("helm", 17730000, 1), (piece.Key, piece.Slots[0].Skill, piece.Slots[0].Level));
     }
 
     internal sealed class Fixture : IDisposable

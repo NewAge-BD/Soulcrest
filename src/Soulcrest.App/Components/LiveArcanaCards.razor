@@ -1,0 +1,77 @@
+@using Soulcrest.Core.Combat
+@using Soulcrest.Core.Daevanion
+@using static Soulcrest.App.Components.CombatScoreCalculatorPresentation
+@using static Soulcrest.App.Services.UiText
+
+<div class="arc-title">
+    <h3>@T("Beste eigene Arcana-Karten")</h3>
+    <small>@F("{0} eigene Karten berücksichtigt", Equipment.Cards.Count(c => !c.Unread)) · @F("Stand {0}", Equipment.ObservedAt.ToLocalTime().ToString("g", Culture))</small>
+    @if (!Equipment.AllCards)
+    {
+        <small data-live-partial>@T("Bisher sind nur die Karten deiner Arcana-Sets bekannt. Beim nächsten Einloggen liest Soulcrest alle eigenen Karten.")</small>
+    }
+    <small>@T("Klicke auf einen Set-Effekt, um nur Karten dieser Sorte zu nutzen.")</small>
+</div>
+<div class="arc-cards" data-live-cards>
+    @foreach (var card in Enum.GetValues<ArcanaCard>())
+    {
+        var own = Plan.Cards.GetValueOrDefault(card);
+        var chosen = Draft.LiveSet(card);
+        var set = (own?.Set ?? chosen) is { } id ? ArcanaSet.For(card).FirstOrDefault(s => s.Id == id) : null;
+        var name = card == ArcanaCard.Compass ? T("Kompass") : card.ToString();
+        <article @key="card" data-live-card="@card" class="@(own is null ? "vacant" : "")" style="background-image:var(--shade),url('@((set ?? ArcanaSet.For(card)[0]).Image(card))')">
+            <h4>@name @if (own?.Enchant is { } level) { <em class="arc-level" title="@T("Aufwertungsstufe")">+@level</em> }</h4>
+            <select @key="@((card, chosen))" data-live-set="@(chosen ?? "")" class="@(chosen is null ? "" : "chosen")" aria-label="@name · @T("Set-Effekt")" value="@(chosen ?? "")" @onchange="args => Draft.SelectLiveSet(card, args.Value?.ToString())">
+                <option value="">@(chosen is null && own is not null ? (set?.Name ?? T("Set nicht erkannt")) + " · Auto" : T("Automatisch"))</option>
+                @foreach (var option in ArcanaSet.For(card))
+                {
+                    var count = Draft.OwnedCards(card, option.Id);
+                    <option value="@option.Id" disabled="@(count == 0 && option.Id != chosen)">@option.Name (@count)</option>
+                }
+            </select>
+            @if (own is null)
+            {
+                <p class="arc-vacant">@T(chosen is null ? "Keine Karte erkannt" : "Keine eigene Karte mit diesem Set-Effekt")</p>
+            }
+            else if (own.Unread)
+            {
+                <p class="arc-set exact" data-live-worn="yes">✓ @T("Ausgerüstet")</p>
+                <p class="arc-vacant" data-live-unread>@T("Karte nicht lesbar. Ihre Level fehlen in der Rechnung, deshalb gibt es hier keinen Tauschvorschlag.")</p>
+            }
+            else
+            {
+                @if (Draft.LiveCardUsed(card))
+                {
+                    <button type="button" class="arc-set mine" data-live-chosen title="@T("Wieder automatisch wählen")" aria-label="@(name + ": " + T("Wieder automatisch wählen"))" @onclick="() => Draft.SelectLiveCard(card, null)">@(own.Worn ? "✓" : "↻") @T("Von dir gewählt") <i>×</i></button>
+                }
+                else
+                {
+                <p class="arc-set @(own.Worn ? "exact" : "below")" data-live-worn="@(own.Worn ? "yes" : "no")">@(own.Worn ? "✓ " + T("Ausgerüstet") : "↻ " + T("Aus dem Inventar anlegen"))</p>
+                }
+                @foreach (var line in own.Lines)
+                {
+                    <div>
+                        <img src="@DaevanionCatalog.Default.GetAsset(DaevanionCatalog.Default.GetSkill(line.SkillId)!.ImageAssetId)?.Path" alt="" />
+                        <span>@SkillName(line.SkillId)</span>
+                        <strong>+@line.Level</strong>
+                    </div>
+                }
+            }
+        </article>
+    }
+    @foreach (var card in Enum.GetValues<ArcanaCard>())
+    {
+        var own = Plan.Cards.GetValueOrDefault(card);
+        var total = Draft.OwnedCards(card);
+        if (total == 0 || own is { Unread: true }) { <div @key="@("rest-" + card)"></div>; continue; }
+        <LiveCardChoices @key="@("rest-" + card)" Place="card" Cards="@(Draft.LiveRemaining.Count == 0 ? null : Draft.LiveRemaining.GetValueOrDefault(card) ?? [])" Used="@own?.Key" Chosen="@Draft.LiveCardUsed(card)"
+                         Busy="@(!Draft.LiveComplete)" Total="total" Choose="@(choice => Draft.SelectLiveCard(card, choice))" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public LiveSkillSolution Plan { get; set; } = null!;
+    [Parameter, EditorRequired] public LiveEquipment Equipment { get; set; } = null!;
+    [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
+    private static System.Globalization.CultureInfo Culture => System.Globalization.CultureInfo.GetCultureInfo(Language == "de" ? "de-DE" : "en-US");
+}

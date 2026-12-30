@@ -101,6 +101,22 @@ public static class GearPresentation
         foreach (var skill in detail.SoulAdditionalSubSkills) yield return Skill(skill, true);
     }
 
+    /// <summary>
+    /// The slots of a worn piece with what is bound there, empty ones last. An ID names the content, "+" the Philosopher slot, so a
+    /// rerolled slot never inherits the choice made for its former soulbind.
+    /// </summary>
+    public static (LiveSlot Slot, Roll? Roll)[] LiveSlots(CharacterEquipmentItem item)
+    {
+        var used = new HashSet<string>();
+        string Unique(string id) { while (!used.Add(id)) id += "#"; return id; }
+        var rolls = Rolls(item.Detail).Select(roll => (new LiveSlot(Unique((roll.Extra ? "+" : "") + roll.Target), roll.Skill, roll.Skill > 0 ? roll.Raw : 0), (Roll?)roll)).ToArray();
+        int empty = (SkillGear.Identify(item.ItemId)?.Slots ?? 0) - rolls.Count(r => !r.Item2!.Extra);
+        return [.. rolls, .. Enumerable.Range(0, Math.Max(0, empty)).Select(i => (new LiveSlot(LiveSlot.EmptyPrefix + i, 0, 0), (Roll?)null))];
+    }
+
+    public static string SlotName(LiveSlot slot) => slot.Empty ? Services.UiText.T("Leerer Slot")
+        : slot.Skill > 0 ? CombatScoreCalculatorPresentation.SkillName(slot.Skill) : slot.Id.TrimStart('+').TrimEnd('#');
+
     public static GearBinding Observed(SkillGearItem? item, CharacterEquipmentDetail detail)
     {
         var rolls = Rolls(detail).ToArray();

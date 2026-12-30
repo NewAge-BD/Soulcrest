@@ -191,7 +191,8 @@ public sealed class MainForm : Form
             Path.Combine(AppPaths.DataDirectory, "arcana-drafts.json")) {
             WornCards = sp.GetRequiredService<ExplorationService>().WornArcana,
             WornSets = sp.GetRequiredService<ExplorationService>().WornArcanaSets,
-            Loadouts = sp.GetRequiredService<ExplorationService>().SavedArcanaLoadouts
+            Loadouts = sp.GetRequiredService<ExplorationService>().SavedArcanaLoadouts,
+            LiveEquipmentOf = sp.GetRequiredService<ExplorationService>().OwnLiveEquipment
         });
         services.AddSingleton<UiState>();
         services.AddSingleton<Soulcrest.App.OverlayEditorKit.IOverlayService>(_ => new Soulcrest.App.OverlayEditorKit.OverlayService());
@@ -235,6 +236,7 @@ public sealed class MainForm : Form
                 && gear.ClassId == job ? items : []);
         _services.GetRequiredService<DaevanionBoardMemory>();
         _services.GetRequiredService<DaevanionNodeScoreService>(); // Records measured nodes; no view shows them.
+        _services.GetRequiredService<DaevanionDistributionService>().FollowLive(_services.GetRequiredService<DaevanionBoardPlanner>());
         _daevanionOverlay = new DaevanionOverlayForm(_services.GetRequiredService<DaevanionService>(), _settings,
             _services.GetRequiredService<DaevanionPlanService>(), _services.GetRequiredService<DaevanionBoardEditService>(),
             _services.GetRequiredService<DaevanionDistributionService>());

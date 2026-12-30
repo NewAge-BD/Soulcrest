@@ -9,7 +9,12 @@
             <strong>Daevanion · @T("Mindestbedarf")</strong>
             <small>@T("Geplante Skill-Level mit gemeinsamen Wegen ab Start")</small>
         </div>
-        @if (_pending || (Draft.Checking && Draft.Solution == null))
+        @if (Draft.LiveUnsolved)
+        {
+            <span data-board-minimum-failed>@T("Berechnung unvollständig. Bitte erneut versuchen.")</span>
+            <button type="button" class="btn" @onclick="Draft.ShowMaxima">@T("Neu berechnen")</button>
+        }
+        else if (_pending || (Draft.ShownBoards == null && (Draft.UseLiveGear ? Draft.LiveSolution == null : Draft.Solution == null)))
         {
             <span>@T("Mindestbedarf wird berechnet …")</span>
         }
@@ -49,7 +54,7 @@
     [Parameter, EditorRequired] public CharacterCombatSnapshot Character { get; set; } = null!;
     [Parameter] public string? Section { get; set; }
     [Parameter] public EventCallback OpenBoard { get; set; }
-    private bool Visible => Section == "skill-planner";
+    private bool Visible => Section == "skill-planner" && !(Draft.UseLiveGear && Draft.LiveGear is null);
     private bool Matches => Character.IsFresh && Character.ClassId == Draft.ClassId;
     private int Level => Matches && Character.CharacterLevel is > 0 ? Character.CharacterLevel.Value : int.MaxValue;
     private int? Budget => Matches ? DaevanionLiveInputResolver.OwnedPoints(
@@ -72,14 +77,11 @@
             }
             return;
         }
-        if (Draft.Checking) return;
+        if (Draft.ShownBoards is not { } targets) return;
         var job = Draft.ClassId;
         int level = Level;
         int unlocked = DaevanionRuleCatalog.Default.ForClass(job)
             .Count(b => b.Pool == DaevanionBudgetPool.Normal && b.MinimumLevel <= level);
-        var targets = Draft.Solution == null ? [] : Draft.Build.Skills
-            .Where(s => s.Value.Target.HasValue || s.Value.Board.HasValue)
-            .ToDictionary(s => s.Key, s => Draft.Solution.Levels[s.Key].Board);
         // Remaining points, card choices and progressive maxima do not change path costs.
         if (_job == job && _unlocked == unlocked && _targets.Count == targets.Count &&
             targets.All(t => _targets.GetValueOrDefault(t.Key, -1) == t.Value)) return;

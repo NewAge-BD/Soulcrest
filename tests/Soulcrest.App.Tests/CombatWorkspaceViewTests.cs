@@ -177,8 +177,69 @@ public sealed class CombatWorkspaceViewTests
         Assert.All(cards, card => Assert.DoesNotContain("cw-score-tag effects", card.Value));
     }
 
+    [Theory]
+    [InlineData("de", "Unterschied zu den ausgerüsteten Flügeln")]
+    [InlineData("en", "Difference to the equipped wings")]
+    public async Task WingCardsShowTheChangeFromTheEquippedWings(string language, string hint)
+    {
+        await using var fixture = new Fixture(language);
+        var snapshot = CollectionSnapshot();
+        var catalog = CombatWingDisplayCatalog.Default;
+        var dark = catalog.Entries.Values.Where(wing => wing.Race == "Dark").ToArray();
+        var wornId = snapshot.EquippedWing.Value!.WingId!.Value;
+        async Task<string> Show(int? id) => WebUtility.HtmlDecode(await fixture.Render("wings", snapshot with
+        { EquippedWing = new(new(id, 0, null), id is null ? NetworkCombatSourceStatus.Partial : NetworkCombatSourceStatus.Complete, true, At, 1, "fixture") }, Factions.Asmodian));
+        static string? Tag(string html, int id) => Regex.Match(html, "data-wing-id=\"" + id + "\".*?class=\"ct-card-equipped\"(.*?)class=\"ct-effects\"", RegexOptions.Singleline).Groups[1].Value
+            is var part && Regex.Match(part, "data-score-tag=\"([^\"]*)\"") is { Success: true } tag ? tag.Groups[1].Value : null;
+        static double Number(string? tag) => double.Parse(tag!, CultureInfo.InvariantCulture);
+
+        var bare = await Show(0);
+        var html = await Show(wornId);
+        Assert.Contains(hint, html);
+        Assert.Equal("0", Tag(html, wornId));
+        // The panel keeps what the worn wings give on their own.
+        Assert.True(Total(html, "equipped") > 0);
+
+        // Exactly the score with the worn bonuses taken out and the other ones put in, minus the score now.
+        var scores = CharacterStatScores.Create(snapshot, CharacterStatSources.Create(snapshot, [], null, null, GenusInsightSnapshot.Empty))!;
+        bool Direct(CombatWingDisplayEntry wing) => wing.EquippedEffects is { Count: > 0 } effects
+            && effects.All(effect => effect.Value is not null && effect.StatId != "MPUseDecrease" && CharacterStatScores.CurveOf(effect.StatId) is null);
+        var worn = catalog.Find(wornId)!;
+        Assert.True(Direct(worn));
+        var changes = new List<double>();
+        foreach (var wing in dark.Where(wing => wing.Id != wornId && Direct(wing)))
+        {
+            var with = new Dictionary<string, decimal>(scores.Counted);
+            foreach (var (stat, raw) in worn.EquippedEffects!.Select(CharacterStatScores.Raw)) if (CombatScoreFormula.Default.Uses(stat)) with[stat] = with.GetValueOrDefault(stat) - raw;
+            foreach (var (stat, raw) in wing.EquippedEffects!.Select(CharacterStatScores.Raw)) if (CombatScoreFormula.Default.Uses(stat)) with[stat] = with.GetValueOrDefault(stat) + raw;
+            var expected = CombatScoreFormula.Default.Difference(scores.Counted, with).Value;
+            Assert.Equal(Math.Round(expected), Number(Tag(html, wing.Id)));
+            changes.Add(expected);
+        }
+        Assert.Contains(changes, change => change > 0);
+
+        // An empty slot has nothing to lose, so the card shows the whole bonus.
+        Assert.True(Number(Tag(bare, wornId)) > 0);
+        // Wings without any effect lose everything the worn ones give.
+        var empty = dark.First(wing => wing.EquippedEffects is { Count: 0 });
+        Assert.True(Number(Tag(html, empty.Id)) < 0);
+        Assert.Null(Tag(bare, empty.Id));
+    }
+
+    [Fact]
+    public async Task WingCardsStayUnknownWhileTheEquippedWingsAreUnknown()
+    {
+        await using var fixture = new Fixture("en");
+        var html = WebUtility.HtmlDecode(await fixture.Render("wings", CollectionSnapshot() with { EquippedWing = NetworkCombatDomain<CharacterWingEquipment>.Unknown }, Factions.Asmodian));
+        var tags = Regex.Matches(html, "class=\"ct-card-equipped\"(.*?)class=\"ct-effects\"", RegexOptions.Singleline)
+            .Select(card => Regex.Match(card.Value, "data-score-tag=\"([^\"]*)\"")).Where(tag => tag.Success).ToArray();
+        Assert.NotEmpty(tags);
+        Assert.All(tags, tag => Assert.Equal("", tag.Groups[1].Value));
+        Assert.Contains("The equipped wings are not known yet", html);
+    }
+
     /// <summary>A collection with every third title and wing of one faction.</summary>
-    private static CharacterCombatSnapshot CollectionSnapshot()
+    internal static CharacterCombatSnapshot CollectionSnapshot()
     {
         var titles = CombatTitleDisplayCatalog.Default;
         var estimate = CombatTitleRosterEstimate.Default;
@@ -758,10 +819,52 @@ public sealed class CombatWorkspaceViewTests
         await using var fixture = new Fixture("de");
         fixture.Arcana.Select("Cleric", null);
         await fixture.Render("daevanion", SourceSnapshot());
-        Assert.DoesNotContain("data-score-tag", await fixture.OpenBoard(SourceSnapshot(), "nezekan"));
+        var plain = await fixture.OpenBoard(SourceSnapshot(), "nezekan");
+        Assert.DoesNotContain("data-score-tag", plain); Assert.DoesNotContain("data-legend-rate", plain);
         var html = await fixture.OpenBoard(SourceSnapshot(), "nezekan", SourceScores());
         Assert.Contains("data-score-tag", html);
         Assert.Matches("[0-9] CP", html);
+        Assert.Equal(Regex.Matches(html, "data-legend=\"").Count, Regex.Matches(html, "data-legend-rate").Count);
+    }
+
+    [Fact]
+    public async Task EveryNodeCardNamesItsCostAndTheScorePerPoint()
+    {
+        await using var fixture = new Fixture("de");
+        fixture.Arcana.Select("Cleric", null);
+        await fixture.Render("daevanion", SourceSnapshot());
+        var html = await fixture.Markup();
+        string Card(string id) => Regex.Match(html, "<article[^>]*" + id + ".*?</article>", RegexOptions.Singleline).Value;
+        string Rate(string card, string cost) => Regex.Match(card, "data-node-rate=\"" + cost + "\".*?<strong>([^<]*)</strong>", RegexOptions.Singleline).Groups[1].Value;
+        double Score(string card) => double.Parse(Regex.Match(card, "data-score-tag=\"(-?[0-9]+)\"").Groups[1].Value);
+        // A normal node costs one point, an orange one four, an active skill three and a passive one two.
+        var critical = Card("data-board-stat=\"Critical\"");
+        Assert.EndsWith(Score(critical) + " CP", Rate(critical, "1"));
+        foreach (var (card, cost) in new[] { (Card("data-board-stat=\"CombatSpeed\""), 4), (Card("data-board-skill=\"17060000\""), 3), (Card("data-board-skill=\"17730000\""), 2) })
+        {
+            var rate = double.Parse(Rate(card, cost.ToString()).Replace("≈ ", "").Replace(" CP", ""), System.Globalization.CultureInfo.GetCultureInfo("de-DE"));
+            Assert.InRange(rate * cost, Score(card) - 0.75, Score(card) + 0.75);
+        }
+    }
+
+    [Theory]
+    [InlineData(450, 0, 4, "112,5 CP")]
+    [InlineData(100, 0, 2, "50 CP")]
+    [InlineData(17.4, 0, 1, "17 CP")]
+    [InlineData(-9, 0, 2, "−4,5 CP")]
+    [InlineData(16, 8, 3, "≈ 5,3 CP")]
+    [InlineData(-2, 8, 3, "≈ 0 CP")]
+    [InlineData(100, 0, 0, "—")]
+    public void TheScorePerPointDividesTheExactShare(double value, double deviation, int cost, string text)
+    {
+        var before = UiText.Language;
+        try
+        {
+            UiText.Language = "de";
+            Assert.Equal(text, CombatScoreShareText.PerPoint(new(value, deviation), cost));
+            Assert.Equal("—", CombatScoreShareText.PerPoint(null, 2));
+        }
+        finally { UiText.Language = before; }
     }
 
     [Fact]
@@ -2012,13 +2115,26 @@ public sealed class CombatWorkspaceViewTests
         // The same item from another message counts as the same.
         Assert.NotNull(forecasts.Row(scores, helm with { }, accuracy with { }, "Attack"));
         Assert.Equal(4, forecasts.Calculations);
-        forecasts.Open("helm/1", scores);
+        forecasts.Use("helm/1", scores);
         for (int i = 0; i < 50; i++) Draw(scores);
         Assert.Equal(4 + 3, forecasts.Calculations);
         // New values of the character: the shown row only. The open list keeps its numbers.
         var next = SourceScores();
         for (int i = 0; i < 50; i++) Draw(next);
         Assert.Equal(7 + 1, forecasts.Calculations);
+        // An open list covers the rows below it. The pointer over those must neither take its numbers nor calculate them again.
+        forecasts.Point("helm/2", next);
+        Assert.NotNull(forecasts.Choice("helm/1", helm, accuracy, "Attack"));
+        Assert.NotNull(forecasts.Choice("helm/2", helm, accuracy, "Attack"));
+        forecasts.Point("helm/3", next);
+        Assert.Null(forecasts.Choice("helm/2", helm, accuracy, "Attack"));
+        Assert.NotNull(forecasts.Choice("helm/1", helm, accuracy, "Attack"));
+        Assert.Equal(8 + 1, forecasts.Calculations);
+        // The soulbind of the slot has its own value and combat score, without a further calculation.
+        Assert.Equal($"{accuracy.Value} · {CombatScoreShareText.Text(scores.Roll(accuracy))}", forecasts.Held("helm/1", accuracy, "Accuracy"));
+        Assert.Null(forecasts.Held("helm/1", accuracy, "Attack"));
+        Assert.Null(forecasts.Held("helm/2", accuracy, "Accuracy"));
+        Assert.Equal(9, forecasts.Calculations);
     }
 
     [Fact]
@@ -2044,16 +2160,66 @@ public sealed class CombatWorkspaceViewTests
                     .Select(i => (frames.Skip(i).Take(frames[i].ElementSubtreeLength).First(f => f.FrameType == RenderTreeFrameType.Attribute && f.AttributeName == "value").AttributeValue as string ?? "",
                         string.Concat(frames.Skip(i).Take(frames[i].ElementSubtreeLength).Where(f => f.FrameType == RenderTreeFrameType.Text).Select(f => f.TextContent)))).ToArray();
             }
+            (string? Value, string Name) Closed(string list)
+            {
+                using var tree = new RenderTreeBuilder();
+                view.Build(tree);
+                var frames = tree.GetFrames();
+                int at = Array.FindIndex(frames.Array, frame => frame.FrameType == RenderTreeFrameType.Attribute && Equals(frame.AttributeValue, list));
+                while (frames.Array[at].FrameType != RenderTreeFrameType.Element) at--;
+                var value = frames.Array.Skip(at).First(frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "value").AttributeValue as string;
+                int name = Array.FindIndex(frames.Array, at + frames.Array[at].ElementSubtreeLength, frame => frame.FrameType == RenderTreeFrameType.Attribute && Equals(frame.AttributeValue, "sg-name"));
+                return (value, frames.Array.Skip(name).First(frame => frame.FrameType == RenderTreeFrameType.Text).TextContent);
+            }
 #pragma warning restore BL0006
             var (first, second) = (Options("Helm · 1"), Options("Helm · 2"));
             Assert.DoesNotContain(first.Concat(second), option => option.Text.Contains(" CP"));
             await Fire(view.Build, "aria-label", "Helm · 1", "onpointerover", new Microsoft.AspNetCore.Components.Web.PointerEventArgs());
             var opened = Options("Helm · 1");
             Assert.Equal(first.Select(option => option.Value), opened.Select(option => option.Value));
-            Assert.Equal("Perfect Resist", opened.Single(option => option.Value == "Perfect Resist").Text);
+            // The closed list keeps the short name; the target and the soulbind of the slot have their numbers in the open one.
+            // The entry itself stays chosen, so the list opens at it and choosing it again changes nothing.
+            Assert.Equal(("Perfect Resist", "Perfect Resist"), Closed("Helm · 1"));
+            Assert.Matches(@"^Perfect Resist · .*%.* · .* CP · Current target$", opened.Single(option => option.Value == "Perfect Resist").Text);
+            Assert.Single(opened, option => option.Text.EndsWith(" CP · Current", StringComparison.Ordinal));
             Assert.Matches(@"^Attack · 22–32 · .* CP$", opened.Single(option => option.Value == "Attack").Text);
             Assert.Equal(second, Options("Helm · 2"));
+            // The pointer moves within the open list and thereby over the row it covers.
+            await Fire(view.Build, "aria-label", "Helm · 1", "onfocus", new Microsoft.AspNetCore.Components.Web.FocusEventArgs());
+            await Fire(view.Build, "aria-label", "Helm · 2", "onpointerover", new Microsoft.AspNetCore.Components.Web.PointerEventArgs());
+            Assert.Equal(opened, Options("Helm · 1"));
         });
+    }
+
+    [Fact]
+    public void EveryPieceShowsNumbersForEverySoulbindItCanRollAndForTheWornOne()
+    {
+        var scores = SourceScores();
+        var missing = new SortedSet<string>(StringComparer.Ordinal);
+        int checkedPieces = 0;
+        foreach (var id in SkillGear.Items.Where(item => !item.Absent && item.Level != 45).Select(item => item.Ids[0]).Concat(GearStats.Default.RolledItems.Where(id => SkillGear.Identify(id)?.Type is "accessory" or "bracelet")).Distinct())
+        {
+            if (GearStats.Default.Rolls(id) is not { } ranges) { missing.Add($"{SkillGear.Identify(id)!.Type}: {SkillGear.Identify(id)!.Name} has no ranges"); continue; }
+            checkedPieces++;
+            var item = SpiritHelm() with { ItemId = id };
+            var forecasts = new SoulbindForecasts();
+            forecasts.Use("list", scores);
+            foreach (var stat in SkillGear.Identify(id)!.Attributes)
+            {
+                if (forecasts.Choice("list", item, null, stat) is null) missing.Add($"{SkillGear.Identify(id)!.Type}: {stat}");
+                if (SoulbindForecast.RangeOf(id, stat) is { } range
+                    && forecasts.Held("list", new GearPresentation.Roll(stat, "1") { Stat = range.Id, Raw = range.Low }, stat)?.EndsWith(" CP", StringComparison.Ordinal) != true)
+                    missing.Add($"{SkillGear.Identify(id)!.Type}: worn {stat}");
+            }
+        }
+        Assert.True(checkedPieces > 100, checkedPieces.ToString());
+        // Nothing that Intelligence raises has a proven contribution, so it stays without a number.
+        Assert.DoesNotContain(missing, entry => !entry.EndsWith("Intelligence", StringComparison.Ordinal));
+        // Worn, it must not take the numbers of the other entries away; they show their score instead of a difference.
+        var ring = SkillGear.Items.First(item => item.Type == "ring" && !item.Absent && item.Level != 45);
+        var intelligence = SoulbindForecast.RangeOf(ring.Ids[0], "Intelligence")!.Value;
+        var known = SoulbindForecast.Of(scores, SpiritHelm() with { ItemId = ring.Ids[0] }, new("Intelligence", "1") { Stat = intelligence.Id, Raw = intelligence.Low }, "Might")!;
+        Assert.Equal((false, 0, known.Score), (known.Comparable, known.Sign, known.Difference));
     }
 
     public sealed class CapturedGear : SkillGearView

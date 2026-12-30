@@ -320,6 +320,18 @@ public sealed class ArcanaDraftPresetTests
             Assert.Equal(4, System.Text.RegularExpressions.Regex.Count(html, "data-preset-skill=\"\\d+\"><img src=\"[^\"]+\""));
             Assert.Contains(Soulcrest.App.Components.CombatScoreCalculatorPresentation.SkillName(Skill), html);
             Assert.Contains("<b>21</b>", html);
+
+            // Live Gear offers nothing that saves, loads or deletes the target plan.
+            html = await renderer.Dispatcher.InvokeAsync(async () =>
+            {
+                var root = renderer.BeginRenderingComponent(typeof(Soulcrest.App.Components.CharacterProfileBar),
+                    ParameterView.FromDictionary(new Dictionary<string, object?> { ["Draft"] = draft, ["LiveGear"] = true }));
+                await root.QuiescenceTask;
+                return System.Net.WebUtility.HtmlDecode(root.ToHtmlString());
+            });
+            Assert.Contains("data-preset-target-only", html);
+            foreach (var control in new[] { "select", "new", "update", "revert", "rename", "delete" })
+                Assert.DoesNotContain("data-preset-" + control, html);
         }
         finally { UiText.Language = before; }
     }

@@ -184,7 +184,14 @@
 @media(max-width:450px){.cw-wing-grid{grid-template-columns:1fr}.cw-wing-card{min-height:215px}.cw-wing-emblem{width:95px;height:100px}}
 .cw-wing-owned .cw-wing-emblem{opacity:1}
 .cw-wing-price{margin-top:12px;padding-top:10px;border-top:1px solid #819bc52b;font-size:13px;line-height:1.5}.cw-wing-price>span{font-size:11px;color:#8bbeb4}.cw-wing-price>p{margin:4px 0 0}.cw-wing-price dl{margin:6px 0}.cw-wing-price dl>div{display:flex;justify-content:space-between;gap:10px;padding:3px 0}.cw-wing-price dt{min-width:0;color:#aec2d6}.cw-wing-price dt small{display:block}.cw-wing-price dd{margin:0;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:#d9e7f0}.cw-wing-price-total{border-top:1px solid #819bc52b;margin-top:4px}.cw-wing-price .cw-wing-price-total dd{color:#f4ce61;font-weight:650}.cw-wing-price small{font-size:11px;color:#91a4be}.cw-wing-price a{color:#9dd6cf}
-.cw-wing-shop-switch{margin-left:auto;padding:0 6px;font-size:13px;color:#9eb1c5}
+/* Narrow stat cards with the score next to the value. User request 2026-12-30. */
+.cw-wings .ct-passive-list{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:5px;max-height:200px}
+.cw-wings .ct-passive-total,.cw-wings .ct-passive-list>button{display:flex;flex-wrap:wrap;align-content:flex-start;gap:0 8px;padding:5px 8px;background:#758ead12;border-color:#6d88af1f;line-height:1.35}
+.cw-wings .ct-passive-list>button:hover{border-color:#6faba64d;background:#78b9b610}.cw-wings .ct-passive-list>button.selected{border-color:#73d0be77;background:#457b791f}
+.cw-wings .ct-passive-total>span:first-child,.cw-wings .ct-passive-list>button>span:first-child{flex:1 0 100%;width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cw-wings .ct-passive-total>strong,.cw-wings .ct-passive-list>button>strong{font-size:14px}
+.cw-wing-sort{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:13px;color:#9eb1c5;white-space:nowrap}.cw-wing-sort select{border:1px solid #829ec344;border-radius:6px;background:#111b2a;color:#d0deef;padding:6px 10px;font:inherit}
+.cw-wing-shop-switch{padding:0 6px;font-size:13px;color:#9eb1c5}
 .cw-wing-card{cursor:pointer}.cw-origin-materials{margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.6}
 
 /* Shared pet collection bonuses and completed stage ratios. User request 2026-11-09. */

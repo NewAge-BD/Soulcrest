@@ -21,7 +21,11 @@
         {
             <button type="button" class="btn" data-profile-live @onclick="() => ShowProfile(live)">@UiText.T("Zum eingeloggten Charakter")</button>
         }
-        @if (Draft.PresetProfile is not null)
+        @if (LiveGear && Draft.PresetProfile is not null)
+        {
+            <small data-preset-target-only>@UiText.T("Presets gehören zu Target Gear. Live Gear ändert sie nicht.")</small>
+        }
+        else if (Draft.PresetProfile is not null)
         {
             var busy = Draft.Checking;
             var presets = Draft.Presets;
@@ -89,6 +93,8 @@
 
 @code {
     [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
+    /// <summary>The page shows the live calculation; presets belong to the target plan only.</summary>
+    [Parameter] public bool LiveGear { get; set; }
     private ExplorationService? Exploration => Provider.GetService(typeof(ExplorationService)) as ExplorationService;
     private string? _action, _message, _profile, _choice;
     private string _name = "";
@@ -96,6 +102,7 @@
 
     protected override void OnParametersSet()
     {
+        if (LiveGear) Close();
         if (_profile == Draft.PresetProfile) return;
         _profile = Draft.PresetProfile; _message = null; Close();
     }

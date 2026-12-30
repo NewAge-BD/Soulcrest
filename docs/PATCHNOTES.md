@@ -2,6 +2,22 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.26.0 – 2026-12-30
+
+- **Neu:** Live Gear. Der Skill Planner rechnet auf Wunsch mit deiner ausgerüsteten Ausrüstung und deinen eigenen
+  Arcana-Karten. Er zeigt, welche Skill-Level damit möglich sind und welche Karten du dafür brauchst. Dein bisheriger Plan
+  heißt jetzt Target Gear und bleibt davon unberührt. Damit alle deine Karten bekannt sind, logge dich einmal mit laufendem
+  Soulcrest ein.
+- **Neu:** Im Gear-Tab stellst du einzelne Soulbind-Slots auf automatisch. Live Gear sagt dir, ob sich ein Neurollen für deine Ziele lohnt.
+- **Neu:** Der Board Planner hat ein eigenes Board für Live Gear. Änderungen daran erscheinen direkt in „Im Spiel verteilen“.
+- **Neu:** Der Board Planner zeigt zu jeder Node die Kosten und den Combat Score pro Punkt. Eine kurze Anleitung erklärt
+  die Planung.
+- **Verbessert:** Der Wings-Tab zeigt, wie viel Combat Score du beim Wechsel zu anderen Flügeln gewinnst oder verlierst.
+  Die Liste lässt sich nach Seltenheit oder Combat Score sortieren.
+- **Behoben:** Im Pantheon fehlten sieben Dekorationen. War eine davon aufgestellt, zeigte der Tab keinen Combat Score.
+- **Behoben:** In den Soulbind-Listen im Gear-Tab verschwanden die Combat-Score-Werte. Auch dein aktueller Soulbind zeigt
+  jetzt seinen Wert.
+
 ## 0.25.2 – 2026-12-29
 
 - **Verbessert:** Im Stat Overview steht jede Quelle in einer eigenen Zeile mit Menge und Combat Score. Linien und

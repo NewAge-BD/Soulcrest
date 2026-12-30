@@ -2,6 +2,21 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.26.0 – 2026-12-30
+
+- **New:** Live Gear. The Skill Planner can now calculate with your equipped gear and the Arcana cards you own. It shows
+  which skill levels are possible and which cards you need for them. Your existing plan is now called Target Gear and is
+  not affected. Log in once with Soulcrest running so that all your cards are known.
+- **New:** In the Gear tab you can set individual soulbind slots to automatic. Live Gear tells you whether a reroll helps your targets.
+- **New:** The Board Planner has a separate board for Live Gear. Changes to it show up directly in “Assign in game”.
+- **New:** The Board Planner shows the cost and the Combat Score per point of each node. A short guide explains how to
+  plan.
+- **Improved:** The Wings tab shows how much Combat Score you gain or lose by switching to other wings. You can sort the
+  list by rarity or Combat Score.
+- **Fixed:** Seven decorations were missing in the Pantheon. If you had placed one of them, the tab showed no Combat Score.
+- **Fixed:** Combat Score values disappeared in the soulbind lists in the Gear tab. Your current soulbind now shows its
+  value as well.
+
 ## 0.25.2 – 2026-12-29
 
 - **Improved:** The Stat Overview lists each source on its own line with its amount and Combat Score. Lines and

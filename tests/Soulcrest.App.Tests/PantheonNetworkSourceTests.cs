@@ -240,6 +240,21 @@ public sealed class PantheonNetworkSourceTests
         Assert.Same(current, f.Network.PantheonSnapshot);
     }
 
+    [Theory]
+    [InlineData(202, 0, DiagnosticStatus.Healthy, 0, 0, "")]
+    [InlineData(999, 0, DiagnosticStatus.Warning, 1, 0, "999")]
+    [InlineData(999, 17, DiagnosticStatus.Warning, 1, 1, "999")]
+    public void ADecorationMissingInTheCatalogueIsNamedInTheDiagnosis(int id, byte slot, DiagnosticStatus status, int owned, int placed, string ids)
+    {
+        using var f = new Fixture(); f.Login(); f.Send(List((11, 1), (id, slot)), 4);
+        var services = new DiagnosticServiceRegistry(f.Network);
+        var result = Assert.Single(DiagnosticContributors.Create(services), item => item.FeatureIds.Contains("combat-pantheon")).Collect("combat-pantheon");
+        Assert.Equal(status, result.Status);
+        Assert.Equal(owned, result.Facts["ownedDecorationsMissingInCatalogue"]);
+        Assert.Equal(placed, result.Facts["placedDecorationsMissingInCatalogue"]);
+        Assert.Equal(ids, result.Facts["missingDecorationIds"]);
+    }
+
     private static byte[] List(params (int Id, byte Slot)[] rows) => Packet(0x8AAF, writer =>
     { V(writer, (uint)rows.Length); foreach (var row in rows) { writer.Write(row.Id); writer.Write(row.Slot); } });
     private static byte[] Candidate(long character = 101, uint entity = 300) => Packet(0x3620, writer =>

@@ -56,12 +56,19 @@ public sealed partial class ArcanaDraft
     // A null entry means the player removed the value, so an older shared class plan does not bring it back.
     private readonly Dictionary<string, decimal?> _cooldownReductions = [];
     /// <summary>User request 2026-12-24: the player's own cooldown reduction in percent. Null uses the value of the character.</summary>
-    public decimal? CooldownReduction => _cooldownReductions.TryGetValue(_key, out var own) ? own : _cooldownReductions.GetValueOrDefault(ClassId);
+    public decimal? CooldownReduction => UseLiveGear && _liveCooldownReductions.TryGetValue(_key, out var live) ? live : PlannedCooldownReduction;
+    /// <summary>The value of the target plan and its presets, also while Live Gear is shown.</summary>
+    private decimal? PlannedCooldownReduction => _cooldownReductions.TryGetValue(_key, out var own) ? own : _cooldownReductions.GetValueOrDefault(ClassId);
     /// <summary>Saved like the cooldowns of the skills. A negative value makes them longer, 0 keeps the base values.</summary>
     public bool SetCooldownReduction(decimal? percent)
     {
         if (percent is < -MaximumCooldownReduction or > MaximumCooldownReduction) return false;
         if (percent is { } value) percent = Math.Round(value, 2);
+        if (UseLiveGear)
+        {
+            _liveCooldownReductions[_key] = percent;
+            return Commit();
+        }
         _cooldownReductions[_key] = percent;
         if (PresetProfile is { } profile && ActivePreset is { } active) Replace(profile, active with { CooldownReduction = percent });
         return Commit();
@@ -152,7 +159,7 @@ public sealed partial class ArcanaDraft
     }
 
     private PlannerPreset Capture(string profile, string id, string name) => new(id, name, ClassId, Copy(Build),
-        new(Sets ?? []), AccessoriesOf(profile), DateTimeOffset.UtcNow, new(Cooldowns), CooldownReduction, new(StigmaTargets));
+        new(Sets ?? []), AccessoriesOf(profile), DateTimeOffset.UtcNow, new(Cooldowns), PlannedCooldownReduction, new(PlannedStigma));
 
     private void Replace(string profile, PlannerPreset preset)
     {
@@ -173,7 +180,7 @@ public sealed partial class ArcanaDraft
 
     private static SkillBuild Copy(SkillBuild build) => build with { Skills = new(build.Skills), Gear = new(build.Gear) };
 
-    private string Current(string profile) => Fingerprint(Build, Sets ?? [], AccessoriesOf(profile), CooldownReduction, StigmaTargets);
+    private string Current(string profile) => Fingerprint(Build, Sets ?? [], AccessoriesOf(profile), PlannedCooldownReduction, PlannedStigma);
     // The entered cooldowns of single skills stay out: no page shows them any more, so a difference would be a warning nobody can clear.
     private static string Fingerprint(PlannerPreset preset) =>
         Fingerprint(preset.Build, preset.Sets, preset.AccessoryTargets, preset.CooldownReduction, preset.Stigma ?? []);

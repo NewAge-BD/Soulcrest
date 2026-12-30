@@ -16,7 +16,7 @@
     {
         <p class="ct-history-note" data-wing-saved-stand><strong>@UiText.T("Gespeicherter Flügelstand")</strong><time datetime="@SavedOwnership!.ObservedAt.ToString("O")">@UiText.F("Stand: {0}", SavedOwnership.ObservedAt.ToLocalTime().ToString("g", Culture))</time><span>@UiText.T("Historischer Flügelbesitz dieses Charakters. Aktuelle Netzwerkdaten sind noch nicht vollständig bestätigt.")</span></p>
     }
-    @{ var owned = OwnedSummary; var missing = MissingSummary; }
+    @{ var owned = OwnedSummary; var missing = MissingSummary; var visible = VisibleIds; }
     <CombatScoreSummary Items="ScoreItems" />
     <div class="ct-passive-summaries">
         <section class="ct-passive-panel" data-wing-owned-passive-status="@owned.Status">
@@ -24,7 +24,7 @@
             <div class="ct-passive-list">
                 @foreach (var effect in owned.Rows)
                 {
-                    <div class="ct-passive-total" data-wing-owned-stat="@PassiveKeyText(effect.Key)" data-wing-owned-stat-value="@Machine(effect.Value)"><span>@PassiveLabel(effect.LabelDe, effect.LabelEn, UiText.Language)</span><strong>@PassiveValue(effect.Value, effect.Key.Unit, UiText.Language)</strong>@if (Scores is not null) { <CombatScoreTag Class="row" Share="Scores.Removing([Total(effect)])" /> }</div>
+                    <div class="ct-passive-total" title="@PassiveLabel(effect.LabelDe, effect.LabelEn, UiText.Language)" data-wing-owned-stat="@PassiveKeyText(effect.Key)" data-wing-owned-stat-value="@Machine(effect.Value)"><span>@PassiveLabel(effect.LabelDe, effect.LabelEn, UiText.Language)</span><strong>@PassiveValue(effect.Value, effect.Key.Unit, UiText.Language)</strong>@if (Scores is not null) { <CombatScoreTag Class="row" Share="Scores.Removing([Total(effect)])" /> }</div>
                 }
             </div>
             @if (owned.Rows.Count == 0) { <p class="ct-passive-note">@UiText.T(owned.Status == CombatKnowledgeStatus.Complete ? "Keine Besitzboni im erfassten Stand." : "Besitzboni noch nicht vollständig bestätigt.")</p> }
@@ -34,7 +34,7 @@
             <div class="ct-passive-list">
                 @foreach (var effect in missing.Rows)
                 {
-                    <button type="button" class="@(_passive == effect.Key ? "selected" : "")" aria-pressed="@(_passive == effect.Key ? "true" : "false")" data-wing-passive-filter="@PassiveKeyText(effect.Key)" data-wing-missing-stat-value="@Machine(effect.Value)" @onclick="@(() => SelectPassive(effect.Key))"><span>@PassiveLabel(effect.LabelDe, effect.LabelEn, UiText.Language)</span><strong>@(effect.Value is not null ? "≈ " + PassiveValue(effect.Value, effect.Key.Unit, UiText.Language) : "—")</strong><small>@UiText.F("{0} Katalogflügel", effect.WingCount)</small>@if (Scores is not null && effect.Value is not null) { <CombatScoreTag Class="row" Gain="true" Share="Scores.Adding([Total(effect)])" /> }</button>
+                    <button type="button" class="@(_passive == effect.Key ? "selected" : "")" aria-pressed="@(_passive == effect.Key ? "true" : "false")" title="@(PassiveLabel(effect.LabelDe, effect.LabelEn, UiText.Language) + " · " + UiText.F("{0} Katalogflügel", effect.WingCount))" data-wing-passive-filter="@PassiveKeyText(effect.Key)" data-wing-missing-stat-value="@Machine(effect.Value)" @onclick="@(() => SelectPassive(effect.Key))"><span>@PassiveLabel(effect.LabelDe, effect.LabelEn, UiText.Language)</span><strong>@(effect.Value is not null ? "≈ " + PassiveValue(effect.Value, effect.Key.Unit, UiText.Language) : "—")</strong>@if (Scores is not null && effect.Value is not null) { <CombatScoreTag Class="row" Gain="true" Share="Scores.Adding([Total(effect)])" /> }</button>
                 }
             </div>
             <p class="ct-passive-note">@UiText.T(MissingConfirmed ? "Basisboni fehlender Flügel im Katalog deiner Fraktion." : "Fehlende Gesamtwerte benötigen einen vollständigen Besitzstand und eine bekannte Fraktion.")</p>
@@ -47,16 +47,17 @@
                 {
                     <button type="button" class="@(_ownership == filter.Key ? "selected" : "")" aria-pressed="@(_ownership == filter.Key ? "true" : "false")" data-wing-ownership-filter="@filter.Key" @onclick="@(() => SelectOwnership(filter.Key))">@UiText.T(filter.Label)</button>
                 }
+                <label class="cw-wing-sort"><span>@UiText.T("Sortieren nach")</span><select @bind:get="Sort" @bind:set="SetSort" data-wing-sort="@Sort">@foreach (var option in SortOptions) { <option value="@option.Key">@UiText.T(option.Label)</option> }</select></label>
                 <label class="switch cw-wing-shop-switch"><input type="checkbox" @bind:get="HideShopWings" @bind:set="SetHideShopWings" data-wing-hide-shop="@(HideShopWings ? "true" : "false")" /><span class="switch-track" aria-hidden="true"></span><span>@UiText.T("Shop-Wings ausblenden")</span></label>
             </nav>
-            @if (_shopWingError) { <p class="ct-favorite-error" role="alert" data-wing-hide-shop-error>@UiText.T("Einstellung konnte nicht gespeichert werden.")</p> }
+            @if (_settingError) { <p class="ct-favorite-error" role="alert" data-wing-hide-shop-error>@UiText.T("Einstellung konnte nicht gespeichert werden.")</p> }
             @if (_passive is { } selected)
             {
                 <div class="ct-passive-selection" data-wing-passive-selection="@PassiveKeyText(selected)"><div><strong>@SelectedPassiveLabel</strong><span>@UiText.T("Fehlender Besitzbonus · passende Katalogflügel")</span></div><button type="button" data-wing-clear-passive-filter="clear" @onclick="@(() => SelectOwnership("All"))">@UiText.T("Statfilter aufheben")</button></div>
             }
             @if (DisplayOwned is null) { <p class="cw-wing-catalog-note" data-source-awaiting-current>@UiText.T("Flügelkatalog · Besitz noch nicht bestätigt.")</p> }
-            <div class="ct-title-grid cw-wing-grid" role="list" aria-label="@UiText.T("Flügelkatalog")" data-wing-visible-count="@VisibleIds.Count">
-                @foreach (var id in VisibleIds)
+            <div class="ct-title-grid cw-wing-grid" role="list" aria-label="@UiText.T("Flügelkatalog")" data-wing-visible-count="@visible.Count">
+                @foreach (var id in visible)
                 {
                     var definition = Catalog.Find(id);
                     var isOwned = DisplayOwned?.ContainsKey(id) == true;
@@ -65,13 +66,13 @@
                     <article class="ct-title-card cw-wing-card @GradeClass(definition?.Grade) @(isOwned ? "cw-wing-owned" : "") @(equipped ? "equipped" : "") @(_selectedWingId == id ? "selected" : "")" role="listitem" data-wing-id="@id" data-wing-owned="@status" data-wing-grade="@definition?.Grade" @onclick="@(() => SelectWing(id))">
                         @if (definition?.IconPath is { } icon) { <img class="ct-card-emblem cw-wing-emblem" src="@icon" alt="" loading="lazy" /> }
                         <header><h4><button type="button" class="ct-title-select" data-wing-select-id="@id.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-pressed="@(_selectedWingId == id ? "true" : "false")" @onclick="@(() => SelectWing(id))" @onclick:stopPropagation="true"><ItemName Grade="@definition?.Grade" Text="@Wp.Name(Catalog, id, UiText.Language)" /></button></h4><div class="ct-card-badges"><span class="ct-ownership-badge @(isOwned ? "owned" : DisplayOwnershipComplete ? "notowned" : "unknown")">@UiText.T(isOwned ? UsingSavedOwnership ? "Gespeicherter Besitz" : "Im Besitz" : DisplayOwnershipComplete ? "Nicht im Besitz" : "Besitz ungeklärt")</span>@if (equipped) { <span class="ct-equipped-badge">@UiText.T("Ausgerüstet")</span> }</div></header>
-                        <div class="ct-card-equipped"><span class="ct-effect-label">@UiText.T("Beim Ausrüsten")</span>@if (Scores is not null && definition?.EquippedEffects is { Count: > 0 }) { <CombatScoreTag Class="beside" Gain="@(!equipped)" Share="WornBonus(definition)" /> }@Effects(definition?.EquippedEffects, "Equipped")</div>
-                        <footer class="ct-card-owned"><span class="ct-effect-label">@UiText.T("Besitzbonus")</span>@if (Scores is not null && definition?.OwnedEffects is { Count: > 0 }) { <CombatScoreTag Class="beside" Gain="@(!isOwned)" Share="@(isOwned ? Scores.Removing(definition?.OwnedEffects ?? []) : Scores.Adding(definition?.OwnedEffects ?? []))" /> }@Effects(definition?.OwnedEffects, "Owned")</footer>
+                        <div class="ct-card-equipped"><span class="ct-effect-label">@UiText.T("Beim Ausrüsten")</span>@if (Scores is not null && definition?.EquippedEffects is { } worn && (worn.Count > 0 || WornId is > 0)) { var change = CardScores(id).Equipped; <CombatScoreTag Class="beside" Gain="true" Share="change" Hint="@WornChangeHint(change, equipped)" /> }@Effects(definition?.EquippedEffects, "Equipped")</div>
+                        <footer class="ct-card-owned"><span class="ct-effect-label">@UiText.T("Besitzbonus")</span>@if (Scores is not null && definition?.OwnedEffects is { Count: > 0 }) { <CombatScoreTag Class="beside" Gain="@(!isOwned)" Share="CardScores(id).Owned" /> }@Effects(definition?.OwnedEffects, "Owned")</footer>
                     </article>
                 }
             </div>
-            @if (VisibleIds.Count == 0) { <p class="ct-empty-filter">@UiText.T("Keine passenden Flügel in dieser Auswahl.")</p> }
-            <footer class="ct-browser-footer"><span>@UiText.F("{0} Katalogflügel angezeigt", VisibleIds.Count)</span><small>@UiText.T("Angezeigt werden Basiswerte. Verfügbarkeit weiterer Flügel bleibt ungeklärt.")</small></footer>
+            @if (visible.Count == 0) { <p class="ct-empty-filter">@UiText.T("Keine passenden Flügel in dieser Auswahl.")</p> }
+            <footer class="ct-browser-footer"><span>@UiText.F("{0} Katalogflügel angezeigt", visible.Count)</span><small>@UiText.T("Angezeigt werden Basiswerte. Verfügbarkeit weiterer Flügel bleibt ungeklärt.")</small></footer>
         </div>
         <aside class="ct-equipped-panel cw-wing-equipped @(_selectedWingId is null ? "" : "ct-detail-panel")" aria-label="@UiText.T(_selectedWingId is null ? "Ausgerüstete Flügel" : "Flügeldetails")">
             @if (_selectedWingId is { } selectedWing)
@@ -118,8 +119,29 @@
     [Parameter] public CharacterStatScores? Scores { get; set; }
     private static CombatTitleDisplayEffect Total(CombatWingPassiveTotal row) => new(row.Key.StatId, row.LabelDe, row.LabelEn, row.Value, row.Key.Unit);
     private CombatWingDisplayEntry? Worn => WornId is > 0 and var id ? Catalog.Find(id) : null;
-    /// <summary>Always compared with no wings, so all wings can be compared with each other.</summary>
-    private CombatScoreShare? WornBonus(CombatWingDisplayEntry? wing) => wing?.EquippedEffects is { } effects ? Scores?.Adding(effects, Worn?.EquippedEffects) : null;
+    /// <summary>What the worn wings give compared with no wings.</summary>
+    private CombatScoreShare? WornBonus(CombatWingDisplayEntry? wing) => wing?.EquippedEffects is { } effects && EffectsInValues is { } included ? Scores?.Adding(effects, included) : null;
+    /// <summary>What the wings gave when the shown values were read; saved values may be older than a change of wings.</summary>
+    private IReadOnlyList<CombatTitleDisplayEffect>? EffectsInValues => Scores?.Sources.ValuesWing switch { null => null, 0 => [], int id => Catalog.Find(id)?.EquippedEffects };
+    /// <summary>The change when these wings replace the worn ones; null while the worn wings or their effects are unknown.</summary>
+    private CombatScoreShare? WornChange(CombatWingDisplayEntry wing) =>
+        wing.EquippedEffects is { } effects && (WornId == 0 ? [] : Worn?.EquippedEffects) is { } worn && EffectsInValues is { } included ? Scores?.Replacing(effects, worn, included) : null;
+    private Dictionary<int, (CombatScoreShare? Equipped, CombatScoreShare? Owned)> _cardScores = [];
+    private (CharacterStatScores?, CombatWingDisplayCatalog, int?, object?) _cardScoresFor;
+    /// <summary>Both scores of a card, calculated once until the values, the worn wings or the ownership change.</summary>
+    private (CombatScoreShare? Equipped, CombatScoreShare? Owned) CardScores(int id)
+    {
+        if (Scores is null || Catalog.Find(id) is not { } wing) return default;
+        var source = (Scores, Catalog, WornId, (object?)DisplayOwned);
+        if (_cardScoresFor != source) { _cardScoresFor = source; _cardScores = []; }
+        if (!_cardScores.TryGetValue(id, out var scores))
+            _cardScores[id] = scores = (WornChange(wing), wing.OwnedEffects is not { } effects ? null
+                : DisplayOwned?.ContainsKey(id) == true ? Scores.Removing(effects) : Scores.Adding(effects));
+        return scores;
+    }
+    private string? WornChangeHint(CombatScoreShare? change, bool equipped) => equipped ? UiText.T("Diese Flügel sind ausgerüstet")
+        : WornId is null ? UiText.T("Die ausgerüsteten Flügel sind noch nicht bekannt")
+        : change is { } known ? UiText.F("Unterschied zu den ausgerüsteten Flügeln, Unsicherheit ± {0} CP", Math.Round(known.Deviation).ToString("#,0", CombatScoreShareText.Culture)) : null;
     private IReadOnlyList<CombatScoreSummaryItem> ScoreItems
     {
         get
@@ -162,29 +184,49 @@
     private System.Globalization.CultureInfo Culture => System.Globalization.CultureInfo.GetCultureInfo(UiText.Language == "de" ? "de-DE" : "en-GB");
     private CombatWingPassiveSummary OwnedSummary => Wp.OwnedPassives(Catalog, DisplayOwned?.Keys, DisplayOwnershipComplete, UiText.Language);
     private CombatWingPassiveSummary MissingSummary => Wp.MissingPassives(Catalog, DisplayOwned?.Keys, DisplayOwnershipComplete, Faction, UiText.Language);
-    private IReadOnlyList<int> VisibleIds => Wp.CollectionIds(Catalog, DisplayOwned?.Keys, Faction, UiText.Language)
+    private IReadOnlyList<int> VisibleIds => Sort switch
+    {
+        Wp.SortByEquipped => Wp.ByScore(FilteredIds, id => CardScores(id).Equipped).ToArray(),
+        Wp.SortByOwned => Wp.ByScore(FilteredIds, id => CardScores(id).Owned).ToArray(),
+        _ => FilteredIds
+    };
+    private IReadOnlyList<int> FilteredIds => Wp.CollectionIds(Catalog, DisplayOwned?.Keys, Faction, UiText.Language)
         .Where(id => !HideShopWings || !Wp.IsShopWing(Catalog, id))
         .Where(id => _passive is { } key ? DisplayOwned?.ContainsKey(id) != true && Wp.HasOwnedStat(Catalog, id, key)
             : _ownership == "Owned" ? DisplayOwned?.ContainsKey(id) == true : _ownership != "Missing" || DisplayOwned?.ContainsKey(id) != true).ToArray();
     private string SelectedPassiveLabel => _passive is { } key && Catalog.Entries.Values.SelectMany(wing => wing.OwnedEffects ?? [])
         .FirstOrDefault(effect => Key(effect) == key) is { } selected ? EffectLabel(selected, UiText.Language) : "—";
     private static string? Machine(decimal? value) => value?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private static readonly (string Key, string Label)[] SortOptions =
+        [(Wp.SortByGrade, "Seltenheit"), (Wp.SortByEquipped, "CP beim Ausrüsten"), (Wp.SortByOwned, "CP Besitzbonus")];
+    private string? _sort;
+    private string Sort => _sort ??= Wp.SortKey(Settings?.Current.WingSort);
+    private void SetSort(string? sort)
+    {
+        var key = Wp.SortKey(sort);
+        if (Stored(() => Settings?.SetWingSort(key))) _sort = key;
+    }
     private bool? _hideShopWings;
-    private bool _shopWingError;
+    private bool _settingError;
     private SettingsService? Settings => Provider.GetService(typeof(SettingsService)) as SettingsService;
     private bool HideShopWings => _hideShopWings ??= Settings?.Current.HideShopWings ?? false;
     private void SetHideShopWings(bool hide)
     {
-        _shopWingError = false;
-        try { Settings?.SetHideShopWings(hide); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            LogFile.Error("Shop wing filter", error);
-            _shopWingError = true; // the switch keeps showing the stored value
-            return;
-        }
+        if (!Stored(() => Settings?.SetHideShopWings(hide))) return;
         _hideShopWings = hide;
         if (hide && _selectedWingId is { } id && Wp.IsShopWing(Catalog, id)) _selectedWingId = null;
+    }
+    /// <summary>After a failed save the control keeps showing the stored value.</summary>
+    private bool Stored(Action save)
+    {
+        _settingError = false;
+        try { save(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            LogFile.Error("Wing list settings", error);
+            _settingError = true;
+        }
+        return !_settingError;
     }
     private void SelectWing(int id) => _selectedWingId = id;
     private void SelectPassive(CombatTitlePassiveKey key) { _passive = key; _ownership = "Missing"; }

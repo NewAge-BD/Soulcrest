@@ -210,6 +210,97 @@ public sealed class CombatWingsViewTests
         Assert.Contains("data-wing-price-total=\"unknown\"", html); Assert.Contains("No offer", html);
     }
 
+    [Fact]
+    public async Task ListSortsByEitherScoreInEveryFilterAndRemembersIt()
+    {
+        using var stored = new CombatWingOriginTests.PriceFixture(); // restores the settings file
+        stored.Settings.Current.HideShopWings = false; stored.Settings.Current.WingSort = "nonsense";
+        var catalog = CombatWingDisplayCatalog.Default;
+        var snapshot = CombatWorkspaceViewTests.CollectionSnapshot();
+        var scores = CharacterStatScores.Create(snapshot, CharacterStatSources.Create(snapshot, [], null, null, GenusInsightSnapshot.Empty))!;
+        await using (var fixture = new Fixture(settings: stored.Settings))
+        {
+            var html = await fixture.Render(snapshot, catalog: catalog, faction: Factions.Asmodian, scores: scores);
+            var byGrade = OrderedIds(html);
+            Assert.Contains("data-wing-sort=\"Grade\"", html);
+            Assert.Equal(CombatWingsPresentation.CollectionIds(catalog, null, Factions.Asmodian, "en"), byGrade);
+            foreach (var (sort, part) in new[] { ("Equipped", "ct-card-equipped"), ("Owned", "ct-card-owned") })
+            {
+                html = await fixture.Sort(sort);
+                Assert.Contains("data-wing-sort=\"" + sort + "\"", html);
+                Assert.NotEqual(byGrade, OrderedIds(html));
+                Assert.Equal(byGrade.Order(), OrderedIds(html).Order());
+                AssertDescending(html, part);
+                foreach (var filter in new[] { "Owned", "Missing" }) AssertDescending(await fixture.Click("data-wing-ownership-filter", filter), part);
+                await fixture.Click("data-wing-ownership-filter", "All");
+            }
+            Assert.Equal(byGrade, OrderedIds(await fixture.Sort("Grade")));
+            await fixture.Sort("Equipped");
+        }
+        Assert.Equal("Equipped", new SettingsService().Current.WingSort);
+        await using var reopened = new Fixture(settings: stored.Settings);
+        AssertDescending(await reopened.Render(snapshot, catalog: catalog, faction: Factions.Asmodian, scores: scores), "ct-card-equipped");
+
+        static void AssertDescending(string html, string part)
+        {
+            var values = OrderedIds(html).Select(id => Regex.Match(WingCard(html, id), "class=\"" + part + "\".*?data-score-tag=\"(-?\\d+)\"[^>]*>([^<]*)<", RegexOptions.Singleline))
+                .Where(match => match.Success).Select(match => match.Groups[2].Value.Contains(" 0 CP", StringComparison.Ordinal) ? 0 : int.Parse(match.Groups[1].Value)).ToArray();
+            Assert.True(values.Length > 3);
+            Assert.Equal(values.OrderDescending(), values);
+        }
+    }
+
+    [Fact]
+    public void UnknownScoresComeLastAndEqualOnesKeepTheirOrder()
+    {
+        var scores = new Dictionary<int, CombatScoreShare?> { [1] = null, [2] = new(-5, 0), [3] = new(7, 0), [4] = new(7.2, 0), [5] = new(0, 0) };
+        Assert.Equal([3, 4, 5, 2, 1], CombatWingsPresentation.ByScore([1, 2, 3, 4, 5], id => scores[id]));
+    }
+
+    [Fact]
+    public async Task CardScoresAreCalculatedOnceUntilTheirSourcesChange()
+    {
+        var snapshot = CombatWorkspaceViewTests.CollectionSnapshot();
+        var scores = CharacterStatScores.Create(snapshot, CharacterStatSources.Create(snapshot, [], null, null, GenusInsightSnapshot.Empty))!;
+        await using var fixture = new Fixture();
+        await fixture.Render(snapshot, catalog: CombatWingDisplayCatalog.Default, faction: Factions.Asmodian, scores: scores);
+        var before = fixture.CardScores;
+        Assert.NotNull(before);
+        await fixture.Sort("Owned"); await fixture.Click("data-wing-ownership-filter", "Missing"); await fixture.Update(snapshot with { });
+        Assert.Same(before, fixture.CardScores);
+        await fixture.Update(snapshot with { EquippedWing = new(new(0, null, null), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture") });
+        Assert.NotSame(before, fixture.CardScores);
+    }
+
+    [Fact]
+    public async Task SavedValuesWithOtherWingsStillCompareWithTheWornOnes()
+    {
+        var catalog = CombatWingDisplayCatalog.Default;
+        var values = CombatWorkspaceViewTests.CollectionSnapshot();
+        var scores = CharacterStatScores.Create(values, CharacterStatSources.Create(values, [], null, null, GenusInsightSnapshot.Empty))!;
+        int old = scores.Sources.ValuesWing!.Value;
+        // Another wing with a clearly different score is worn by now, the values are still the saved ones.
+        var worn = catalog.Entries.Values.Where(wing => wing.Race == catalog.Find(old)!.Race && wing.EquippedEffects is { Count: > 0 })
+            .MaxBy(wing => Math.Abs(scores.Replacing(wing.EquippedEffects!, catalog.Find(old)!.EquippedEffects!)?.Value ?? 0))!.Id;
+        var now = values with { EquippedWing = new(new(worn, null, null), NetworkCombatSourceStatus.Complete, true, At, 2, "fixture") };
+        await using var fixture = new Fixture();
+        await fixture.Render(values, catalog: catalog, faction: Factions.Asmodian, scores: scores);
+        var html = await fixture.Render(now, catalog: catalog, faction: Factions.Asmodian, scores: scores);
+        double change = scores.Replacing(catalog.Find(worn)!.EquippedEffects!, catalog.Find(old)!.EquippedEffects!)!.Value.Value;
+        Assert.True(Math.Abs(change) > 5);
+        Assert.Equal(0, Equipped(html, worn));
+        // Going back to the wings of the values is exactly the opposite of the change to the worn ones.
+        Assert.InRange(Equipped(html, old)!.Value, -change - 1, -change + 1);
+
+        // Without the wings of the saved values the comparison is unknown.
+        var unknown = CharacterStatScores.Create(values, scores.Sources with { ValuesWing = null })!;
+        html = await fixture.Render(now, catalog: catalog, faction: Factions.Asmodian, scores: unknown);
+        Assert.Null(Equipped(html, worn)); Assert.Null(Equipped(html, old));
+
+        static int? Equipped(string html, int id) => Regex.Match(WingCard(html, id), "class=\"ct-card-equipped\".*?data-score-tag=\"(-?\\d*)\"", RegexOptions.Singleline) is { Success: true } match
+            ? match.Groups[1].Value.Length == 0 ? null : int.Parse(match.Groups[1].Value) : throw new InvalidOperationException("no score tag");
+    }
+
     [DiagnosticTheory]
     [Trait("Category", "Diagnostic")]
     [InlineData("de")]
@@ -243,6 +334,7 @@ public sealed class CombatWingsViewTests
     }
 
     private static int[] WingIds(string html) => Regex.Matches(html, "data-wing-id=\"(\\d+)\"").Select(match => int.Parse(match.Groups[1].Value)).Order().ToArray();
+    private static int[] OrderedIds(string html) => Regex.Matches(html, "data-wing-id=\"(\\d+)\"").Select(match => int.Parse(match.Groups[1].Value)).ToArray();
     private static string WingCard(string html, int id) => Regex.Match(html, "<article\\b[^>]*data-wing-id=\"" + id + "\"[^>]*>.*?</article>", RegexOptions.Singleline).Value;
     private static ImmutableDictionary<int, byte> Wings(IEnumerable<int> ids) => ids.ToImmutableDictionary(id => id, _ => (byte)255);
     private static CharacterCombatSnapshot Snapshot(int[] ids) => new()
@@ -278,12 +370,12 @@ public sealed class CombatWingsViewTests
             var services = new ServiceCollection(); services.AddLogging(); if (prices is not null) services.AddSingleton(prices); if (settings is not null) services.AddSingleton(settings); _provider = services.BuildServiceProvider();
             _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
-        public Task<string> Render(CharacterCombatSnapshot snapshot, ProfileWingSnapshot? saved = null, CombatWingDisplayCatalog? catalog = null, string? faction = Factions.Elyos) => _renderer.Dispatcher.InvokeAsync(async () =>
+        public Task<string> Render(CharacterCombatSnapshot snapshot, ProfileWingSnapshot? saved = null, CombatWingDisplayCatalog? catalog = null, string? faction = Factions.Elyos, CharacterStatScores? scores = null) => _renderer.Dispatcher.InvokeAsync(async () =>
         {
             _root = await _renderer.RenderComponentAsync<CapturedWings>(ParameterView.FromDictionary(new Dictionary<string, object?>
             {
                 [nameof(CapturedWings.Snapshot)] = snapshot, [nameof(CapturedWings.SavedWings)] = saved,
-                [nameof(CapturedWings.Catalog)] = catalog ?? Catalog(), [nameof(CapturedWings.Faction)] = faction,
+                [nameof(CapturedWings.Catalog)] = catalog ?? Catalog(), [nameof(CapturedWings.Faction)] = faction, [nameof(CapturedWings.Scores)] = scores,
                 [nameof(CapturedWings.Captured)] = (Action<CapturedWings>)(view => _view = view)
             }));
             return WebUtility.HtmlDecode(_root.ToHtmlString());
@@ -292,6 +384,9 @@ public sealed class CombatWingsViewTests
         public Task<string> Markup() => _renderer.Dispatcher.InvokeAsync(_root.ToHtmlString);
         public Task<string> Click(string attribute, string value) => _renderer.Dispatcher.InvokeAsync(async () =>
         { await _view!.Click(attribute, value); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
+        public object? CardScores => typeof(CombatWingsView).GetField("_cardScores", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_view);
+        public Task<string> Sort(string sort) => _renderer.Dispatcher.InvokeAsync(() =>
+        { _view!.Sort(sort); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
         public Task<string> HideShop(bool hide) => _renderer.Dispatcher.InvokeAsync(() =>
         { _view!.HideShop(hide); return WebUtility.HtmlDecode(_root.ToHtmlString()); });
         public Task Update(CharacterCombatSnapshot snapshot, ProfileWingSnapshot? saved = null) => _renderer.Dispatcher.InvokeAsync(() => _view!.Update(snapshot, saved));
@@ -302,6 +397,11 @@ public sealed class CombatWingsViewTests
     {
         [Parameter] public Action<CapturedWings>? Captured { get; set; }
         protected override void OnInitialized() => Captured?.Invoke(this);
+        internal void Sort(string sort)
+        {
+            typeof(CombatWingsView).GetMethod("SetSort", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [sort]);
+            StateHasChanged();
+        }
         internal void HideShop(bool hide)
         {
             typeof(CombatWingsView).GetMethod("SetHideShopWings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [hide]);

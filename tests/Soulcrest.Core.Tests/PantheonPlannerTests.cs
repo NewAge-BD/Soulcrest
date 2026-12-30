@@ -33,7 +33,7 @@ public sealed class PantheonPlannerTests(ITestOutputHelper output)
     [Theory]
     [InlineData("Wisdom", "Illusion")]
     [InlineData("Destiny", "Life")]
-    [InlineData("Freedom", "Space")]
+    [InlineData("Freedom", "Death")]
     public void FixingOneStatLowersWhatTheOtherCanStillReachAndThatRestIsReallyReachable(string first, string second)
     {
         var open = PantheonPlanner.Solve(Pool, Goals());

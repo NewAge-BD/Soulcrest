@@ -13,6 +13,14 @@ public static class CombatWingsPresentation
 {
     /// <summary>The turquoise grade: cosmetic wings without any bonus.</summary>
     internal static bool IsShopWing(CombatWingDisplayCatalog catalog, int id) => catalog.Find(id)?.Grade == "Special";
+    public const string SortByGrade = "Grade", SortByEquipped = "Equipped", SortByOwned = "Owned";
+    public static IReadOnlyList<string> SortKeys { get; } = [SortByGrade, SortByEquipped, SortByOwned];
+    public static string SortKey(string? stored) => stored is not null && SortKeys.Contains(stored) ? stored : SortByGrade;
+
+    /// <summary>Highest shown score first, unknown ones last; equal scores keep the given order.</summary>
+    public static IEnumerable<int> ByScore(IEnumerable<int> ids, Func<int, CombatScoreShare?> score) =>
+        ids.OrderByDescending(id => score(id) is { } share ? CombatScoreShareText.Points(share) : double.NegativeInfinity);
+
     public static string? Race(string? faction) => faction switch
     {
         Factions.Elyos => "Light", Factions.Asmodian => "Dark", _ => null

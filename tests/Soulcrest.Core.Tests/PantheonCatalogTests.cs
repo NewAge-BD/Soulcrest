@@ -6,21 +6,21 @@ namespace Soulcrest.Core.Tests;
 public sealed class PantheonCatalogTests
 {
     [Fact]
-    public void DisplayCollectionHasExactly126GlobalAnd104PerKnownFactionWithoutInternalRows()
+    public void DisplayCollectionHasExactly133GlobalAnd111PerKnownFactionWithoutInternalRows()
     {
         var catalog = PantheonCatalog.Default;
         Assert.Equal(26425393, catalog.MetadataBuild);
-        Assert.Equal(126, catalog.Items.Count);
-        Assert.Equal(126, catalog.Items.Select(item => item.Id).Distinct().Count());
-        Assert.Equal(101, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Artwork));
-        Assert.Equal(20, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Statue));
+        Assert.Equal(133, catalog.Items.Count);
+        Assert.Equal(133, catalog.Items.Select(item => item.Id).Distinct().Count());
+        Assert.Equal(102, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Artwork));
+        Assert.Equal(26, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Statue));
         Assert.Equal(5, catalog.Items.Count(item => item.Category == PantheonDecorCategory.Colossus));
         foreach (var faction in new[] { "elyos", "asmodian" })
         {
             var own = catalog.Items.Where(item => item.IncludesFaction(faction)).ToArray();
-            Assert.Equal(104, own.Length);
-            Assert.Equal(84, own.Count(item => item.Category == PantheonDecorCategory.Artwork));
-            Assert.Equal(16, own.Count(item => item.Category == PantheonDecorCategory.Statue));
+            Assert.Equal(111, own.Length);
+            Assert.Equal(85, own.Count(item => item.Category == PantheonDecorCategory.Artwork));
+            Assert.Equal(22, own.Count(item => item.Category == PantheonDecorCategory.Statue));
             Assert.Equal(4, own.Count(item => item.Category == PantheonDecorCategory.Colossus));
         }
         Assert.DoesNotContain(catalog.Items, item => item.IncludesFaction(null));
@@ -32,6 +32,7 @@ public sealed class PantheonCatalogTests
     [InlineData(53, 514310053, 4, "Artwork: Dying Dramata's Nest", "Illusion", "Life", "Wisdom")]
     [InlineData(122, 514310122, 4, "Artwork: Cradle of Nihility", "Destiny", "Life", "Wisdom")]
     [InlineData(202, 514310202, 5, "Artwork: Wrathful Ferocious Horn Den", "Destiny", "Illusion", "Wisdom")]
+    [InlineData(203, 514310203, 5, "Artwork: Wrathful Fire Temple", "Destiny", "Life", "Wisdom")]
     [InlineData(204, 503700137, 5, "Artwork: Wrathful Cradle of Nihility", "Destiny", "Life", "Wisdom")]
     [InlineData(205, 503700138, 5, "Artwork: Wrathful Dying Dramata's Nest", "Illusion", "Life", "Wisdom")]
     public void Season2DungeonArtworksAreInTheCollection(int id, int itemId, int grade, string name, params string[] gods)
@@ -39,6 +40,21 @@ public sealed class PantheonCatalogTests
         var item = PantheonCatalog.Default.Find(id)!;
         Assert.Equal((itemId, grade, name), (item.ItemId, item.Grade, item.NameEn));
         Assert.Equal(gods.Select(god => new PantheonGodEffect(god, grade)), item.Effects);
+        Assert.True(item.IncludesFaction("elyos")); Assert.True(item.IncludesFaction("asmodian"));
+    }
+
+    [Theory]
+    [InlineData(1025, 534320026, 2, 8, "Statue: Soulreaper Rathman", "Death", "Freedom")]
+    [InlineData(1027, 534320028, 2, 8, "Statue: Sealed Sura", "Death", "Space")]
+    [InlineData(1033, 534320034, 2, 8, "Statue: Sharp Aulak", "Freedom", "Space")]
+    [InlineData(1035, 534320036, 2, 8, "Statue: Mutated Ulgorn", "Death", "Space")]
+    [InlineData(1056, 534320057, 3, 10, "Statue: Enraged Reda", "Freedom", "Space")]
+    [InlineData(1057, 534320058, 3, 10, "Statue: Warden Santras", "Death", "Space")]
+    public void StatuesOfTheDecemberClientAreInTheCollection(int id, int itemId, int grade, int amount, string name, params string[] gods)
+    {
+        var item = PantheonCatalog.Default.Find(id)!;
+        Assert.Equal((itemId, grade, name, PantheonDecorCategory.Statue), (item.ItemId, item.Grade, item.NameEn, item.Category));
+        Assert.Equal(gods.Select(god => new PantheonGodEffect(god, amount)), item.Effects);
         Assert.True(item.IncludesFaction("elyos")); Assert.True(item.IncludesFaction("asmodian"));
     }
 

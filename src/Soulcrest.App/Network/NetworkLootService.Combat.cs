@@ -626,6 +626,9 @@ public sealed partial class NetworkLootService
                 var changes = CurrencyInventoryMessage.TryParseChanges(message);
                 if (changes is null) return state with { Equipment = Conflict(state.Equipment) };
                 if (!state.Equipment.IsFresh || state.Equipment.Value is not { } currentGear) return state;
+                // A preset report newer than the gear still waits for one later message.
+                if (!(state.ArcanaPresets.ObservedAt > state.Equipment.ObservedAt) &&
+                    !ConcernsGear(currentGear, changes.AllChanges.Select(change => change.Item))) return state;
                 var items = currentGear.Items.ToList();
                 var stored = currentGear.StoredArcana.ToList();
                 foreach (var change in changes.AllChanges)
@@ -703,6 +706,11 @@ public sealed partial class NetworkLootService
             default: return state;
         }
     }
+
+    /// <summary>Loot and consumables change the inventory all the time; only worn pieces and Arcana cards are read again.</summary>
+    internal static bool ConcernsGear(CharacterEquipmentState gear, IEnumerable<CurrencyInventoryItem> changed) => changed.Any(item =>
+        item is { Container: 11, Equipment: not null } || IsStoredArcana(item) ||
+        gear.Items.Any(known => known.InstanceKey == item.InstanceKey) || gear.StoredArcana.Any(known => known.InstanceKey == item.InstanceKey));
 
     private static bool IsStoredArcana(CurrencyInventoryItem item) =>
         item is { Container: 14, Equipment: not null, ItemId: >= 810100000 and < 810700000 };
