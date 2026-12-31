@@ -1,61 +1,175 @@
+<div align="center">
+
+<img src="docs/images/logo.png" width="96" alt="Soulcrest logo">
+
 # Soulcrest
 
-**A free companion app for Aion 2 that helps you complete your pets.** Windows only, runs locally.
+**The free companion app for Aion 2.**<br>
+Offline map, pet and soul tracking, a complete build planner, loot sessions and overlays right in the game.
 
-*Deutsch weiter unten.*
+[![Latest release](https://img.shields.io/github/v/release/NewAge-BD/Soulcrest?label=release&color=2dd4bf)](../../releases/latest)
+[![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-3b82f6)](#requirements)
+[![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-a78bfa)](LICENSE.md)
 
-- **Interactive map, offline**: all maps of Elyos, Asmodians and the Abyss with pet spawns, the monsters that drop each pet's soul,
-  Kibelisks, Sealed Dungeons, Strongholds, resources and hidden cubes. Search, filters, your own
-  targets and saved routes.
-- **Player tracking**: Soulcrest finds you on the in-game minimap and follows you on its map. An
-  overlay on the in-game map draws lines to your targets with the distance in game metres.
-- **Soul tracker**: counts every soul you pick up and credits it to the right pet. It reads the
-  game's network traffic (read-only, see below).
-- **Pet progress**: reads acquired levels and available souls from the passive game stream, shared
-  by characters on the same server. No pet window scan is needed.
-- **Exploration progress**: keeps your character profiles and receives quest and teleport data.
-  Dungeons and Strongholds support undiscovered, discovered incomplete and discovered completed.
-  Unverified network status values remain unknown; existing checks and manual corrections stay intact.
-- **Progression mode**: always leads you to the nearest pet that still needs souls.
-- **Loot market estimates**: optional prices from [aion2.exchange](https://aion2.exchange/),
-  with an explicitly selected market per character profile. Net estimates use configurable
-  fees and are frozen for each new loot entry; missing prices stay unknown.
+**[Download for Windows](../../releases/latest)** · **[Skill Planner in the browser](https://newage-bd.github.io/Soulcrest/)** · [Patch notes](docs/PATCHNOTES.en.md) · [Deutsch](README.de.md)
 
-The interface is in English and German.
+</div>
 
-## Skill Planner in the browser
+![Interactive map of Altgard with pet spawns, Kibelisks and a planned route](docs/images/en/map.webp)
 
-The Skill Planner with gear, Arcana and Daevanion boards also runs without installation: [newage-bd.github.io/Soulcrest](https://newage-bd.github.io/Soulcrest/).
-It works entirely in your browser; its source is in [`web/skill-planner`](web/skill-planner).
+Soulcrest runs locally on your PC, is [passive](#safety-what-soulcrest-does-and-does-not-do) and comes in English and German.
+The app screenshots show example data.
 
-## Safety: what Soulcrest does and does not do
+## What it does
 
-Soulcrest is **passive**. It reads pixels of the game window (Windows Graphics Capture) and draws
-its own overlay windows. It never reads or writes game memory, injects nothing and sends no input to
-the game.
+| | |
+|---|---|
+| **[Map and navigation](#map-and-navigation)** | Nine maps offline, with your position, targets and routes |
+| **[Pets and souls](#pets-and-souls)** | Counts every soul and leads you to the next pet |
+| **[Build planner](#build-planner)** | Skills, gear, soulbinds, Arcana and Daevanion boards in one plan |
+| **[Combat Score](#combat-score-and-collections)** | Shows what each part of your character contributes |
+| **[In-game overlays](#overlays-in-the-game)** | Your plan shown directly in the game menus |
+| **[Loot and Abyss](#loot-and-abyss-sessions)** | Automatic sessions with items, Kina, AP and rank points |
+| **[Events and bosses](#events-and-bosses)** | Timers, alerts and guidance to the next boss |
 
-The soul tracker reads the game's network traffic **read-only** with Npcap: only the server → client
-stream of the game. Nothing is decrypted. Your own character identity selects the profile;
-pet, quest and teleport progress are processed locally. Optional Exchange price requests send only
-the selected market and item IDs, with no character or profile data. You can turn online prices
-and the tracker off independently in the settings. Details:
-[docs/SAFETY.md](docs/SAFETY.md).
+## Map and navigation
 
-Using any third-party tool with an online game is at your own risk.
+- **Nine maps of the Elyos, the Asmodians and the Abyss, offline**: pet spawns, soul monsters, Kibelisks, Sealed Dungeons,
+  Strongholds, field bosses, resources, monster drops and hidden cubes, with search and filters.
+- **Player tracking**: Soulcrest finds you on the in-game minimap and follows you on its own map.
+- **Overlay on the in-game map** with lines to your targets and the distance in metres.
+- **Routes**: set your own targets, save farm routes or follow the leveling routes for both factions.
+- **Exploration progress** per character for dungeons, Strongholds and Kibelisks.
 
-## Requirements
+## Pets and souls
 
-- Windows 10 2004 or later, 64-bit
-- Microsoft Edge WebView2 Runtime (included in Windows 11)
-- [Npcap](https://npcap.com/) for the soul tracker. The setup offers to download and install the
-  official installer; Npcap is not bundled.
-- Aion 2 in **borderless window** mode (not exclusive full screen)
+![Pet collection with level and soul progress](docs/images/en/pets.webp)
+
+- **Soul tracker**: counts every soul you pick up and credits it to the right pet.
+- **Pet progress**: levels and available souls are detected automatically, no window scan needed.
+- **Soul sources**: see on which maps and in which dungeons a pet's souls drop.
+- **Progression mode**: always leads you to the nearest pet that still needs souls, or to the densest farm area.
+- **Black Cloud Merchant overlay**: your soul count directly below each pet on offer.
+
+## Build planner
+
+Plan your **Target Gear** build, or switch to **Live Gear** and see what your equipped gear and your own Arcana cards
+can already reach. Works for all nine classes, with up to 20 presets per character.
+
+![Skill Planner in Live Gear mode with the best Arcana cards you own](docs/images/en/skill-planner.webp)
+
+- **Skill Planner**: distributes skill points, board levels, Arcana and soulbinds so that your target levels are reached.
+  Includes Stigma skills, skill descriptions and cooldowns.
+- **Gear**: choose target items, enhancement and soulbinds, see the Combat Score difference and the chance per roll. The
+  **Top 100 preset** fills in the most used soulbinds of your class.
+- **Arcana**: finds the best cards and sets for your target skills.
+- **Daevanion Board Planner**: say how many nodes you want per stat and skill, Soulcrest plans the route on all seven boards.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/en/gear.webp" alt="Gear tab with target items and soulbinds"></td>
+<td width="50%"><img src="docs/images/en/board.webp" alt="Daevanion board with a planned route"></td>
+</tr>
+<tr>
+<td align="center">Target gear and soulbinds</td>
+<td align="center">Planned route on a Daevanion board</td>
+</tr>
+</table>
+
+### Skill Planner in the browser
+
+The Skill Planner with gear, Arcana and Daevanion boards also runs without installation:
+**[newage-bd.github.io/Soulcrest](https://newage-bd.github.io/Soulcrest/)**. It works entirely in your browser; its source is in
+[`web/skill-planner`](web/skill-planner).
+
+## Combat Score and collections
+
+![Pantheon calculator with the best combination of pieces](docs/images/en/pantheon.webp)
+
+- **Stat Overview**: your character's stats with the sources they come from and their Combat Score. Estimates are marked with ≈.
+- **Pantheon calculator**: enter the God Stats you want and get the best combination, optionally only from pieces you own.
+- **Wings and titles**: owned and missing bonuses. Wings also show where they come from and, if tradable, their market price.
+- **Genus Insight**: your current rolls and every possible stat for each slot.
+- **Achievements**: progress and rewards, with a tracker overlay for your favorites.
+
+## Overlays in the game
+
+Soulcrest draws your plan next to the matching game menu. You decide which overlays you want to see.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/overlay-soul-binding.webp" alt="Soul Binding menu with target soulbinds and the chance per roll"></td>
+<td width="50%"><img src="docs/images/overlay-genus-insight.webp" alt="Genus Insight menu with roll quality and favorite stats"></td>
+</tr>
+<tr>
+<td align="center"><b>Soul Binding</b>: what to keep, what to reroll</td>
+<td align="center"><b>Genus Insight</b>: how good each roll is</td>
+</tr>
+</table>
+
+![Daevanion overlay with the next node to buy](docs/images/en/daevanion-overlay.webp)
+
+**Daevanion**: shows what every node gives and, with "Assign in game", which node to take next.
+
+There are also overlays for Arcana, the map, pet progress, bosses, events and achievements. In the **Overlay Editor** you build your own
+windows from live modules such as drops, Kina, AP, rank progress and kill feed:
+
+![Overlay Editor with three custom overlay windows](docs/images/en/editor.webp)
+
+## Loot and Abyss sessions
+
+![Loot Tracker with total items, Kina and recent sessions](docs/images/en/loot.webp)
+
+- **Automatic sessions** for open-world farming, gathering and the Abyss, with items, bound and unbound Kina and hourly rates.
+- **Abyss**: AP, rank points, rank progress and a feed of your own kills, deaths and estimated assists.
+- **Rare drops** announce themselves with an animation and sound.
+- **Market estimates** with prices from [aion2.exchange](https://aion2.exchange/), after adjustable fees. Each new drop keeps the value
+  it had at that moment; missing prices stay unknown.
+
+## Events and bosses
+
+![Events and alerts with timers and a timeline](docs/images/en/alerts.webp)
+
+- **Timers** for the Spacetime Rift, Dimensional Invasion, Shugo Festival, Abyss Siege and resets, as a list, timeline or overlay.
+- **Your own alerts** with advance warnings and sounds.
+- **Boss Rush Mode**: spawn times of the field bosses and guidance to the next one on the map.
 
 ## Install
 
-Download the installer from [Releases](../../releases), run it and follow the short setup tutorial
-on first start (enlarge and mark the minimap). Your progress is stored in
-`%LOCALAPPDATA%\Soulcrest` and never leaves your PC.
+1. Download the **Setup** file from the [latest release](../../releases/latest) and run it.
+2. Follow the short tutorial on first start (enlarge and mark the minimap).
+3. For everything that is detected automatically, install [Npcap](https://npcap.com/). The setup offers to download and install
+   the official installer; Npcap is not bundled.
+
+Your progress is stored in `%LOCALAPPDATA%\Soulcrest` and never leaves your PC.
+
+### Requirements
+
+- Windows 10 2004 or later, 64-bit
+- Microsoft Edge WebView2 Runtime (included in Windows 11)
+- Npcap for network tracking (souls, pets, loot, character data)
+- Aion 2 in **borderless window** mode (not exclusive full screen)
+
+## Safety: what Soulcrest does and does not do
+
+Soulcrest is **passive**. It reads pixels of the game window (Windows Graphics Capture) and draws its own overlay windows.
+
+| Soulcrest does | Soulcrest never does |
+|---|---|
+| Read the image of the game window | Read or write game memory |
+| Read your own game's network traffic with Npcap, **read-only** | Change, send or decrypt game traffic |
+| Draw its own windows over the game | Inject anything into the game or change game files |
+| Process and store your data locally | Send input to the game or automate actions |
+
+Soulcrest goes online for two things only:
+
+- **Market prices** from aion2.exchange. Only market and item IDs are sent, no character or profile data. The market is detected
+  from your character. If you turn the automatic detection off and choose no server, no prices are requested.
+- **Update check** on GitHub. You can turn it off under Info; an installer is only downloaded when you click.
+
+Network tracking can be turned off in the options. Details: [docs/SAFETY.md](docs/SAFETY.md) (German).
+
+Using any third-party tool with an online game is at your own risk.
 
 ## Build from source
 
@@ -73,11 +187,9 @@ this repository; please keep the fetch script's rate limit.
 
 ## Credits
 
-- Map, marker, pet portrait and name data: [aion2.gaming.tools](https://aion2.gaming.tools/), used
-  with permission.
+- Map, marker, pet portrait and name data: [aion2.gaming.tools](https://aion2.gaming.tools/), used with permission.
 - [Leaflet](https://leafletjs.com/), [OpenCvSharp](https://github.com/shimat/opencvsharp),
-  [SharpPcap](https://github.com/dotpcap/sharppcap) and more, see
-  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+  [SharpPcap](https://github.com/dotpcap/sharppcap) and more, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Support
 
@@ -86,46 +198,8 @@ Soulcrest is free and stays free. If you would like to support its development:
 
 ## License
 
-The Soulcrest source code is licensed under the
-[PolyForm Noncommercial License 1.0.0](LICENSE.md): you may use, change and share it, but not
-commercially. Game content and the aion2.gaming.tools data are not covered by this license.
+The Soulcrest source code is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): you may use, change and
+share it, but not commercially. Game content and the aion2.gaming.tools data are not covered by this license.
 
-Unofficial fan project, not affiliated with or endorsed by NCSOFT. Aion, Aion 2 and all game content
-are trademarks or property of NCSOFT Corporation.
-
----
-
-## Deutsch
-
-**Soulcrest ist ein kostenloser Begleiter für Aion 2, der beim Vervollständigen der Pets hilft.**
-Nur Windows, läuft lokal.
-
-- **Interaktive Offline-Karte** mit Pet-Spawns, Soul-Quellen, Kibelisks, Sealed Dungeons,
-  Strongholds und Ressourcen, eigenen Zielen und gespeicherten Routen.
-- **Spieler-Tracking** über die Minimap, mit Overlay auf der Ingame-Karte und Entfernung in Metern.
-- **Soul-Tracker**: zählt jedes aufgesammelte Soul für das richtige Pet (Netzwerkverkehr, nur
-  lesend).
-- **Pet-Fortschritt** übernimmt erworbene Stufen und verfügbare Souls passiv aus dem Netzwerk,
-  getrennt nach Server. Der Pet-Fenster-Scan entfällt.
-- **Erkundungsfortschritt** behält Charakterprofile und empfängt Quest- und Teleportdaten.
-  Dungeons und Garnisonen unterstützen drei Zustände: unentdeckt, entdeckt und offen, entdeckt
-  und erledigt. Unbestätigte Netzwerkwerte bleiben unbekannt; vorhandene Haken bleiben erhalten.
-- **Progressionsmodus** führt immer zum nächsten Pet, das noch Souls braucht.
-- **Marktwerte der Beute**: optionale Preise von [aion2.exchange](https://aion2.exchange/),
-  mit ausdrücklich gewähltem Markt je Charakterprofil. Netto-Richtwerte verwenden
-  einstellbare Gebühren und bleiben je neuer Beute eingefroren; fehlende Preise bleiben unbekannt.
-
-Den **Skill Planner** mit Gear, Arcana und Daevanion Boards gibt es auch ohne Installation im Browser:
-[newage-bd.github.io/Soulcrest](https://newage-bd.github.io/Soulcrest/).
-
-Soulcrest ist **passiv**: nur Bildpunkte des Spielfensters und eigene Overlay-Fenster, kein
-Spielspeicher, keine Injektion, keine Eingaben ans Spiel. Der Netzwerkverkehr wird nur gelesen, nichts
-wird entschlüsselt. Optionale Preisabfragen an aion2.exchange übertragen nur die gewählte
-Marktkennung und Item-IDs, keine Charakter- oder Profildaten; sie sind separat abschaltbar.
-Die Nutzung von Zusatzprogrammen in Onlinespielen
-geschieht auf eigenes Risiko.
-
-Installation über den Installer unter [Releases](../../releases); beim ersten Start führt ein kurzes
-Tutorial durch die Einrichtung. Spenden sind freiwillig:
-[ko-fi.com/newage57976](https://ko-fi.com/newage57976). Lizenz: PolyForm Noncommercial 1.0.0.
-Inoffizielles Fanprojekt, nicht mit NCSOFT verbunden.
+Unofficial fan project, not affiliated with or endorsed by NCSOFT. Aion, Aion 2 and all game content are trademarks or property
+of NCSOFT Corporation.
