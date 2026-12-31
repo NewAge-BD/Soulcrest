@@ -5,7 +5,7 @@
 # Soulcrest
 
 **Der kostenlose Begleiter für Aion 2.**<br>
-Offline-Karte, Pet- und Soul-Tracking, ein kompletter Build-Planer, Loot-Sessions und Overlays direkt im Spiel.
+Dein Combat Score bis zur letzten Quelle aufgeschlüsselt, Offline-Karte, Pet- und Soul-Tracking, ein kompletter Build-Planer, Loot-Sessions und Overlays direkt im Spiel.
 
 [![Neueste Version](https://img.shields.io/github/v/release/NewAge-BD/Soulcrest?label=Version&color=2dd4bf)](../../releases/latest)
 [![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-3b82f6)](#voraussetzungen)
@@ -20,14 +20,31 @@ Offline-Karte, Pet- und Soul-Tracking, ein kompletter Build-Planer, Loot-Session
 Soulcrest läuft lokal auf deinem PC, ist [passiv](#sicherheit-was-soulcrest-macht-und-was-nicht) und auf Deutsch und Englisch verfügbar.
 Die App-Screenshots zeigen Beispieldaten.
 
+## Sieh, woher dein Combat Score kommt
+
+Soulcrest schlüsselt die Werte deines Charakters bis zum einzelnen Item, Titel, Flügel und Board auf und zeigt,
+**wie viel Combat Score jedes davon bringt**.
+
+![Angriff und Verteidigung, aufgeschlüsselt nach Ausrüstung, Titeln, Flügeln und Daevanion Boards, jede Zeile mit ihrem Combat Score](docs/images/de/combat-score.webp)
+
+- **Jede Quelle in einer eigenen Zeile**: Ausrüstung, Skin-Sammlung, Titel, Flügel, Genus Insight, Pantheon, Pets und Daevanion Boards,
+  jeweils mit Menge und Combat Score.
+- **Vom Grundwert zum Ergebnis**: sieh, was Macht, Zerstörung oder Gerechtigkeit in Prozent dazugeben und was gar nicht zum Combat Score zählt.
+- **Ein Klick weiter**: Ein Klick auf eine Quelle öffnet ihren Tab. Dort siehst du, was du verbessern kannst.
+- **Ehrliche Zahlen**: Der Score wird aus den Daten deines eigenen Charakters errechnet. Schätzungen sind mit ≈ markiert, Unbekanntes bleibt
+  nicht zugeordnet.
+
+Mehr dazu: [Build planen](#build-planer) und [Combat Score in den übrigen Tabs](#combat-score-und-sammlungen).
+
 ## Was Soulcrest kann
 
 | | |
 |---|---|
+| **[Combat Score](#sieh-woher-dein-combat-score-kommt)** | Zeigt, was jeder Teil deines Charakters beiträgt |
 | **[Karte und Navigation](#karte-und-navigation)** | Neun Karten offline, mit deiner Position, Zielen und Routen |
 | **[Pets und Souls](#pets-und-souls)** | Zählt jedes Soul und führt dich zum nächsten Pet |
 | **[Build-Planer](#build-planer)** | Skills, Gear, Soulbinds, Arcana und Daevanion Boards in einem Plan |
-| **[Combat Score](#combat-score-und-sammlungen)** | Zeigt, was jeder Teil deines Charakters beiträgt |
+| **[Sammlungen](#combat-score-und-sammlungen)** | Pantheon, Flügel, Titel, Genus Insight und Erfolge mit ihrem Combat Score |
 | **[Overlays im Spiel](#overlays-im-spiel)** | Dein Plan direkt in den Spielmenüs |
 | **[Loot und Abyss](#loot--und-abyss-sessions)** | Automatische Sessions mit Items, Kina, AP und Rangpunkten |
 | **[Events und Bosse](#events-und-bosse)** | Timer, Alerts und Wegführung zum nächsten Boss |
@@ -87,7 +104,6 @@ liegt in [`web/skill-planner`](web/skill-planner).
 
 ![Pantheon-Rechner mit der besten Kombination](docs/images/de/pantheon.webp)
 
-- **Stat Overview**: die Werte deines Charakters mit ihren Quellen und ihrem Combat Score. Schätzungen sind mit ≈ markiert.
 - **Pantheon-Rechner**: gewünschte God Stats eingeben und die beste Kombination erhalten, auf Wunsch nur aus eigenen Stücken.
 - **Flügel und Titel**: vorhandene und fehlende Boni. Bei Flügeln siehst du auch die Herkunft und, falls handelbar, den Marktpreis.
 - **Genus Insight**: deine aktuellen Werte und alle möglichen Stats je Slot.

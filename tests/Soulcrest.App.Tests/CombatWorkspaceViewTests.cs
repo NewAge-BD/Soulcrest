@@ -2671,6 +2671,63 @@ public sealed class CombatWorkspaceViewTests
                 + "\nhtml,body{height:auto}.cw-workspace,.dc-calculator{height:auto;overflow:visible}</style></head><body>" + html + "</body></html>";
     }
 
+    /// <summary>The Combat Score breakdown for the start page on GitHub, with a completely equipped example character.</summary>
+    [DiagnosticTheory]
+    [Trait("Category", "Diagnostic")]
+    [InlineData("de")]
+    [InlineData("en")]
+    public async Task ExportExampleBreakdown(string language)
+    {
+        var folder = Path.GetFullPath(TestPrerequisites.RequiredValue("SOULCREST_BREAKDOWN_UI_EXPORT"));
+        await using var fixture = new Fixture(language);
+        await fixture.Render(snapshot: ExampleCharacter(), faction: Factions.Asmodian);
+        foreach (var state in new object[] { ScoredPets(), ScoredPantheon(), ScoredGenus() }) await fixture.Show(state);
+        await fixture.Open("Attack", "Defense");
+        var html = await fixture.Markup();
+        Assert.Contains("data-stat-breakdown=\"Attack\"", html); Assert.Contains("data-stat-breakdown=\"Defense\"", html);
+        Assert.DoesNotContain("workspace-profile", html); Assert.DoesNotContain("FixtureHiddenIdentity", html);
+        var wwwroot = Path.Combine(TestPrerequisites.RepositoryRoot, "src", "Soulcrest.App", "wwwroot");
+        var css = string.Join("\n", new[] { "css/app.css", "combat-score-calculator.css" }.Select(file => File.ReadAllText(Path.Combine(wwwroot, file))));
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "breakdown-" + language + ".html"), "<!doctype html><html lang=\"" + language + "\"><head><meta charset=\"utf-8\"><base href=\""
+            + WebUtility.HtmlEncode(new Uri(wwwroot + Path.DirectorySeparatorChar).AbsoluteUri) + "\"><style>" + css + "\nhtml,body{height:auto}.cw-workspace{height:auto;overflow:visible}</style></head><body>" + html + "</body></html>");
+    }
+
+    /// <summary>All values are the sums of the example's own gear, titles, wings, boards and collections, so nothing is left unassigned.</summary>
+    private static CharacterCombatSnapshot ExampleCharacter()
+    {
+        CharacterEquipmentItem Worn(byte slot, int id, byte level) => new(id, ExampleMace().Detail with
+            { EquipSlot = slot, EnchantLevel = level, Magicstones = [], SubStats = [], AdditionalSubStats = [], SoulAdditionalSubStats = [], SubSkills = [] });
+        CharacterEquipmentItem[] gear = [Worn(1, 110720007, 12), Worn(2, 115020011, 11), Worn(3, 210320011, 10), Worn(4, 210420011, 10), Worn(5, 210120007, 12), Worn(6, 210220011, 11),
+            Worn(7, 210520011, 9), Worn(8, 210630041, 13), Worn(10, 310120007, 10), Worn(11, 310220013, 9), Worn(12, 310230041, 12), Worn(13, 310320013, 9), Worn(14, 310330041, 13), Worn(19, 210720011, 8)];
+        var collection = CollectionSnapshot();
+        var titles = collection.TitleOwnership.Value!.Order().Where((_, index) => index % 4 == 0).Concat(collection.Titles.Value!.EquippedByCategory.Values).ToImmutableHashSet();
+        var boards = DaevanionCatalog.Default.Boards.Where(board => board.ClassId == "Cleric").Take(4)
+            .ToImmutableDictionary(board => board.Id, board => board.Nodes.Select(node => node.Id).Take(board.Nodes.Count * 2 / 3).ToImmutableHashSet());
+        var values = GodValues.ToDictionary(god => god.NativeId, god => god.Value);
+        (values[1], values[2], values[4], values[5], values[6]) = (78, 52, 41, 66, 35);
+        (values[7], values[8], values[9], values[10], values[11], values[13], values[14], values[15], values[16], values[17]) = (51, 63, 50, 52, 76, 76, 38, 31, 25, 38);
+        foreach (var id in new ushort[] { 496, 500, 501, 502, 503, 504, 506, 507, 508, 509, 510, 511 }) values[id] = 1200;
+        CharacterCombatSnapshot With() => DemoSnapshot(values) with
+        {
+            Equipment = new(new([.. gear]), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture"),
+            Titles = new(collection.Titles.Value with { OwnedTitleIds = titles }, NetworkCombatSourceStatus.Complete, true, At, 1, "fixture"),
+            TitleOwnership = new(titles, NetworkCombatSourceStatus.Complete, true, At, 1, "fixture"),
+            WingOwnership = collection.WingOwnership, EquippedWing = collection.EquippedWing,
+            ActivatedBoards = new(new(boards), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture"),
+            Skills = ImmutableDictionary<int, OwnSkillLevel>.Empty.Add(DemoDefensePassive, new(DemoDefensePassive, 10, 10, null)), SkillStatus = NetworkCombatSourceStatus.Complete
+        };
+        var snapshot = With();
+        var sources = CharacterStatSources.Create(snapshot, GearHistory.Equipped(snapshot), null, null, ScoredGenus()) with { Pets = ScoredPets(), Pantheon = ScoredPantheon() };
+        foreach (var id in Enumerable.Range(18, 430).Select(id => (ushort)id))
+            if (CombatScoreFormula.Default.NameOf(id) is { } stat && !stat.EndsWith("Ratio", StringComparison.Ordinal) && sources.For(stat, id).Sum(source => source.Percent) is > 0 and var sum)
+                values[id] = (int)(sum * (CharacterStatBreakdown.InHundredths(stat, CombatEffectCatalog.Default) ? 100 : 1));
+        foreach (var (id, stat) in new (ushort, string)[] { (425, "DamageRatio"), (426, "DefenseRatio") })
+            values[id] = (int)(sources.For(stat, id).Sum(source => source.Percent) * 100) + CombatEffectCatalog.Default.CurvesRaising(stat).Sum(curve =>
+                (int)(CombatEffectCatalog.Default.GetPrimaryLevel(curve.PrimaryStatId, values[GodValues.FirstOrDefault(god => god.Id == curve.PrimaryStatId) is { Id: not null } god ? god.NativeId : (ushort)(curve.PrimaryStatId == "STR" ? 1 : 4)])?.Effects.Where(effect => effect.StatId == stat).Sum(effect => effect.RawValue) ?? 0));
+        return With();
+    }
+
     private static readonly int DemoDefensePassive = CombatEffectCatalog.Default.PassiveEffects
         .First(rule => rule.StatId == "DefenseRatio" && CombatEffectCatalog.Default.GetSkill(rule.SkillId)?.ClassId == "Cleric" && rule.HasUnconditionalPassiveChain).SkillId;
 

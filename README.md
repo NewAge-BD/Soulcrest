@@ -5,7 +5,7 @@
 # Soulcrest
 
 **The free companion app for Aion 2.**<br>
-Offline map, pet and soul tracking, a complete build planner, loot sessions and overlays right in the game.
+Your Combat Score broken down to the last source, offline map, pet and soul tracking, a complete build planner, loot sessions and overlays right in the game.
 
 [![Latest release](https://img.shields.io/github/v/release/NewAge-BD/Soulcrest?label=release&color=2dd4bf)](../../releases/latest)
 [![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-3b82f6)](#requirements)
@@ -20,14 +20,29 @@ Offline map, pet and soul tracking, a complete build planner, loot sessions and 
 Soulcrest runs locally on your PC, is [passive](#safety-what-soulcrest-does-and-does-not-do) and comes in English and German.
 The app screenshots show example data.
 
+## See where your Combat Score comes from
+
+Soulcrest breaks your character's stats down to the single item, title, wing and board, and shows **how much Combat Score each of them gives**.
+
+![Attack and Defense broken down into equipment, titles, wings and Daevanion boards, each line with its Combat Score](docs/images/en/combat-score.webp)
+
+- **Every source on its own line**: equipment, appearance collection, titles, wings, Genus Insight, Pantheon, pets and Daevanion boards,
+  each with its amount and its Combat Score.
+- **From base value to result**: see what Might, Destruction or Justice add in percent, and what does not count for the Combat Score at all.
+- **One click further**: click a source to open its tab and see what you could improve there.
+- **Honest numbers**: the score is calculated from your own character's data. Estimates are marked with ≈, unknown parts stay unassigned.
+
+More: [planning your build](#build-planner) and [Combat Score in all other tabs](#combat-score-and-collections).
+
 ## What it does
 
 | | |
 |---|---|
+| **[Combat Score](#see-where-your-combat-score-comes-from)** | Shows what each part of your character contributes |
 | **[Map and navigation](#map-and-navigation)** | Nine maps offline, with your position, targets and routes |
 | **[Pets and souls](#pets-and-souls)** | Counts every soul and leads you to the next pet |
 | **[Build planner](#build-planner)** | Skills, gear, soulbinds, Arcana and Daevanion boards in one plan |
-| **[Combat Score](#combat-score-and-collections)** | Shows what each part of your character contributes |
+| **[Collections](#combat-score-and-collections)** | Pantheon, wings, titles, Genus Insight and achievements with their Combat Score |
 | **[In-game overlays](#overlays-in-the-game)** | Your plan shown directly in the game menus |
 | **[Loot and Abyss](#loot-and-abyss-sessions)** | Automatic sessions with items, Kina, AP and rank points |
 | **[Events and bosses](#events-and-bosses)** | Timers, alerts and guidance to the next boss |
@@ -86,7 +101,6 @@ The Skill Planner with gear, Arcana and Daevanion boards also runs without insta
 
 ![Pantheon calculator with the best combination of pieces](docs/images/en/pantheon.webp)
 
-- **Stat Overview**: your character's stats with the sources they come from and their Combat Score. Estimates are marked with ≈.
 - **Pantheon calculator**: enter the God Stats you want and get the best combination, optionally only from pieces you own.
 - **Wings and titles**: owned and missing bonuses. Wings also show where they come from and, if tradable, their market price.
 - **Genus Insight**: your current rolls and every possible stat for each slot.
