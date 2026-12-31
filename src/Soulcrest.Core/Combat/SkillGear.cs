@@ -58,6 +58,14 @@ public static class SkillGear
         return Items.Where(item => item.Type == type && (item.Job.Length == 0 || item.Job == job));
     }
 
+    /// <summary>
+    /// Items for a slot without skill soulbinds: bracelets, belt, amulet and runes. Their names repeat across grades, so the family of the item
+    /// number decides. Empty for every other slot.
+    /// </summary>
+    public static IReadOnlyList<SkillGearItem> ForSlot(byte slot) => Families.GetValueOrDefault(slot) ?? [];
+    private static readonly Dictionary<byte, SkillGearItem[]> Families = new (byte[] Slots, int Family)[] { ([15, 16], 3104), ([17], 2152), ([22], 3110), ([23, 24], 3109) }
+        .SelectMany(row => row.Slots.Select(slot => (slot, Items: Data.Accessories.Where(item => item.Ids[0] / 100_000 == row.Family).ToArray()))).ToDictionary(row => row.slot, row => row.Items);
+
     /// <summary>Carries a saved choice over to the current name and slot count of the same model.</summary>
     public static GearBinding Upgrade(string job, string piece, GearBinding saved)
     {
@@ -66,20 +74,39 @@ public static class SkillGear
         var item = choices.FirstOrDefault(x => x.Name == saved.Item)
             ?? choices.FirstOrDefault(x => x.Former?.Contains(saved.Item) == true);
         if (item == null || item.Name == saved.Item && item.Slots == saved.Lines.Length) return saved;
+        return Fit(saved, item);
+    }
+
+    /// <summary>
+    /// Moves the planned soulbinds to an item with its own number of slots. Targets without a place are kept aside and return with the next
+    /// item that has room for them.
+    /// </summary>
+    public static GearBinding Fit(GearBinding saved, SkillGearItem item)
+    {
         var lines = saved.Lines.ToList();
+        var dropped = (saved.Dropped ?? []).ToList();
         while (lines.Count > item.Slots)
         {
             // Give up a slot without a target before touching a chosen one.
             int unused = lines.LastIndexOf("-");
+            if (unused < 0) dropped.Insert(0, lines[^1]);
             lines.RemoveAt(unused >= 0 ? unused : lines.Count - 1);
         }
-        while (lines.Count < item.Slots) lines.Add("-");
-        return saved with { Item = item.Name, Lines = lines.ToArray() };
+        while (lines.Count < item.Slots)
+        {
+            // A target that was planned again meanwhile must not appear twice.
+            dropped.RemoveAll(line => line.Length > 0 && (lines.Contains(line) || saved.Philosopher == line));
+            lines.Add(dropped.FirstOrDefault() ?? "-");
+            if (dropped.Count > 0) dropped.RemoveAt(0);
+        }
+        return saved with { Item = item.Name, Lines = lines.ToArray(), Dropped = dropped.Count > 0 ? dropped.ToArray() : null };
     }
 }
 
 // Lines use an empty string for automatic, "-" for disabled, a stat name or a decimal skill ID.
-public sealed record GearBinding(string Item, string[] Lines, string? Philosopher = null)
+/// <param name="Level">Wanted enchant level with stars counted on. Only set for an item chosen as target gear.</param>
+/// <param name="Dropped">Planned soulbinds the current item has no slot for.</param>
+public sealed record GearBinding(string Item, string[] Lines, string? Philosopher = null, int? Level = null, string[]? Dropped = null)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public IEnumerable<string> All => Philosopher == null ? Lines : Lines.Append(Philosopher);

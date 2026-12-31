@@ -27,6 +27,8 @@
 @container (max-width:1450px) { .arc-skills small b span { display:none; } }
 .arc-skills small { grid-column:2; grid-row:2; text-align:right; font-size:11px; justify-self:end; }
 .arc-skills small b { display:block; }
+.arc-skills small b.none { font-weight:400; opacity:.5; }
+.arc-skills small.arc-gap { grid-column:1/3; grid-row:3; justify-self:start; text-align:left; color:#ff8c28; }
 .arc small b, .arc .target input { color:var(--mint); }
 .arc-skills small[role=alert] { grid-column:1/3; grid-row:3; color:#ffa994; }
 .arc-cards { display:grid; grid-template-columns:repeat(6,minmax(200px,1fr)); overflow-x:auto; gap:10px; padding-bottom:12px; }

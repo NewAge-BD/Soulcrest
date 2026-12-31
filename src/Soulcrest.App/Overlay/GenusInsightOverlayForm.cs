@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Soulcrest.App.OverlayEditorKit;
 using Soulcrest.App.Services;
 
@@ -11,6 +12,14 @@ public sealed class GenusInsightOverlayForm : ResizableOverlayForm
     private readonly GenusInsightStateService? _state;
     private readonly LootOverlayIconCache _icons = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
+    /// <summary>Loading rings turn at 20 frames per second and only for a short time; a longer wait shows a still dash.</summary>
+    private readonly System.Windows.Forms.Timer _spinner = new() { Interval = 50 };
+    internal static readonly TimeSpan SpinnerLimit = TimeSpan.FromSeconds(5);
+    private readonly Func<long> _clock;
+    private long _pendingSince;
+    private string? _shownGenus;
+    private byte? _shownPreset;
+    private IReadOnlySet<byte> _shownLocks = new HashSet<byte>();
     private GenusInsightSnapshot _snapshot = GenusInsightSnapshot.Empty;
     private OverlayThemeDefinition _theme;
     private IDisposable? _lease;
@@ -28,9 +37,10 @@ public sealed class GenusInsightOverlayForm : ResizableOverlayForm
         state.Changed += QueueRefresh;
     }
 
-    internal GenusInsightOverlayForm(Func<GenusInsightSnapshot> read, Func<IDisposable> observe, SettingsService settings) : base(settings)
+    internal GenusInsightOverlayForm(Func<GenusInsightSnapshot> read, Func<IDisposable> observe, SettingsService settings,
+        Func<long>? clock = null) : base(settings)
     {
-        _read = read; _observe = observe;
+        _read = read; _observe = observe; _clock = clock ?? Stopwatch.GetTimestamp;
         _theme = OverlayThemeDefinition.Resolve(settings.Current.OverlayTheme);
         _scale = GenusInsightOverlayRenderer.NormalizeScale(settings.Current.GenusInsightOverlayScale);
         AutoScaleMode = AutoScaleMode.None;
@@ -38,6 +48,7 @@ public sealed class GenusInsightOverlayForm : ResizableOverlayForm
         LayeredOverlayPresenter.Configure(this, true, .94);
         _settings.Changed += QueueRefresh;
         _timer.Tick += RefreshTick;
+        _spinner.Tick += SpinnerTick;
         ApplyGeometry();
     }
 
@@ -76,6 +87,20 @@ public sealed class GenusInsightOverlayForm : ResizableOverlayForm
         catch (InvalidOperationException) { Interlocked.Exchange(ref _refreshQueued, 0); }
     }
     private void RefreshTick(object? sender, EventArgs e) => ApplySettings();
+    private void SpinnerTick(object? sender, EventArgs e) => RenderPanel();
+    internal bool SpinnerRunning => _spinner.Enabled;
+
+    /// <summary>Rotation of the loading rings, or null while values are confirmed or have been missing for too long.</summary>
+    private float? Spinner(bool pending)
+    {
+        if (!pending) { _pendingSince = 0; _spinner.Stop(); return null; }
+        var now = _clock();
+        if (_pendingSince == 0) _pendingSince = now;
+        var waited = Stopwatch.GetElapsedTime(_pendingSince, now);
+        if (waited >= SpinnerLimit) { _spinner.Stop(); return null; }
+        _spinner.Start();
+        return (float)(waited.TotalSeconds % 1);
+    }
 
     public void ApplySettings()
     {
@@ -125,6 +150,7 @@ public sealed class GenusInsightOverlayForm : ResizableOverlayForm
     private void HideFrame()
     {
         _presentationAllowed = false;
+        Spinner(pending: false);
         CancelGesture();
         Relock();
         if (Visible) base.SetVisibleCore(false);
@@ -145,9 +171,17 @@ public sealed class GenusInsightOverlayForm : ResizableOverlayForm
             // The other tab of the game shows a different list in the same place.
             if (placement is { RollListShown: false }) { HideFrame(); return; }
             SetDocked(placement);
+            var spinner = Spinner(snapshot.OverlaySelectionPending);
+            if (snapshot.ViewedBoard is { } board)
+            {
+                _shownGenus = board.Genus; _shownPreset = snapshot.ViewedPreset;
+                _shownLocks = board.Slots.Where(slot => slot.IsLocked == true).Select(slot => slot.Slot).ToHashSet();
+            }
+            // Another category or preset has locks of its own.
+            var locks = (snapshot.SelectedGenus ?? snapshot.ReadGenus ?? _shownGenus) == _shownGenus && (snapshot.ViewedPreset ?? _shownPreset) == _shownPreset ? _shownLocks : null;
             using var image = placement is not null
-                ? GenusInsightDockedRenderer.Render(snapshot, placement, _settings.Current.LootNameLanguage, _settings.Current.GenusInsightOverlayWishes)
-                : GenusInsightOverlayRenderer.Render(snapshot, _theme, _scale, _settings.Current.LootNameLanguage, _icons);
+                ? GenusInsightDockedRenderer.Render(snapshot, placement, _settings.Current.LootNameLanguage, _settings.Current.GenusInsightOverlayWishes, _shownGenus, spinner, locks)
+                : GenusInsightOverlayRenderer.Render(snapshot, _theme, _scale, _settings.Current.LootNameLanguage, _icons, spinner);
             if (!CheckFrame(snapshot, revision)) return;
             if (!LayeredOverlayPresenter.Present(this, image)) { HideFrame(); return; }
             if (!CheckFrame(snapshot, revision)) return;
@@ -175,7 +209,7 @@ public sealed class GenusInsightOverlayForm : ResizableOverlayForm
         && first.MenuSourceGeneration == second.MenuSourceGeneration && first.OverlaySourceGeneration == second.OverlaySourceGeneration;
 
     private static bool SameFrame(GenusInsightSnapshot expected, GenusInsightSnapshot current) =>
-        SameBinding(expected, current) && expected.Sequence == current.Sequence && expected.SelectedGenus == current.SelectedGenus
+        SameBinding(expected, current) && expected.Sequence == current.Sequence && expected.SelectedGenus == current.SelectedGenus && expected.ReadGenus == current.ReadGenus
         && expected.ViewedPreset == current.ViewedPreset && expected.ObservedAt == current.ObservedAt
         && expected.MenuPlacement == current.MenuPlacement && ReferenceEquals(expected.OverlayWishes, current.OverlayWishes)
         && (expected.OverlaySelectionPending ? current.OverlaySelectionPending
@@ -192,6 +226,7 @@ public sealed class GenusInsightOverlayForm : ResizableOverlayForm
             _settings.Changed -= QueueRefresh;
             CancelGesture();
             _timer.Stop(); _timer.Dispose();
+            _spinner.Stop(); _spinner.Dispose();
             ReleaseLease();
             _icons.Dispose();
         }

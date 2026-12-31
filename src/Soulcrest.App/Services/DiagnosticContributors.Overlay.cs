@@ -70,6 +70,7 @@ public static partial class DiagnosticContributors
         facts["historical"] = source?.IsHistorical;
         facts["menuVisible"] = menu?.MenuVisible;
         facts["categoryKnown"] = categoryKnown;
+        facts["lockedSlots"] = board?.Slots.Count(slot => slot.IsLocked == true);
         facts["viewedPresetKnown"] = presetKnown;
         facts["liveDisplayAllowed"] = allowed;
         facts["slots"] = board?.Slots.Count;
@@ -442,6 +443,8 @@ public static partial class DiagnosticContributors
                     facts.Add(("menuChecks", genusChecks?.Checks)); facts.Add(("menuChecksFound", genusChecks?.Found));
                     facts.Add(("menuGlyphsWithoutWheel", genusChecks?.GlyphsWithoutWheel));
                     facts.Add(("menuLastFoundStage", genusChecks?.LastFoundStage));
+                    facts.Add(("menuBridgedFrames", genusChecks?.Bridged)); facts.Add(("menuSelectionsLost", genusChecks?.Lost));
+                    facts.Add(("menuLastLostPart", genusChecks?.LastLostStage));
                     facts.Add(("dockedToGameList", settings.GenusInsightOverlayDocked)); facts.Add(("wishColumnEnabled", settings.GenusInsightOverlayWishes)); facts.Add(("menuUiScale", genusChecks?.UiScale));
                     facts.Add(("menuWindowWidth", genusChecks?.Width)); facts.Add(("menuWindowHeight", genusChecks?.Height));
                     return GenusInsightOverlaySnapshot(enabled, runtime, genusSource, genusMenu, DateTimeOffset.UtcNow, facts);

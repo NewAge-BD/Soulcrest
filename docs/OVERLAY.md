@@ -1074,11 +1074,14 @@ gelber Stat erkennbar länger als ein schlecht gerollter oranger. Der hellere Be
 ist die Spanne der gerollten Seltenheit, der weiße Strich der eigene Wert. Darunter läuft auf derselben
 Skala die nächsthöhere Seltenheit desselben Stats: dunkel, was der eigene Roll schon übertrifft, hell, was
 noch besser wäre. Ihre Spanne steht in ihrer Farbe vor dem Wert. Links neben der Liste stehen die
-Wunschstats des Slots (`GenusInsightOverlayWishes`). Ein erreichter Wunsch steht allein mit goldenem Haken,
-sonst erscheinen alle rollbaren Wünsche; was nicht in die Zeile passt, wird als „+N“ gezählt. Nur der
+Wunschstats des Slots (`GenusInsightOverlayWishes`). Alle rollbaren Wünsche bleiben dauerhaft in fester
+Reihenfolge stehen, ein erreichter bekommt einen goldenen Haken (Nutzerentscheidung 31.12.2026); was nicht in die Zeile passt, wird als „+N“ gezählt (mit Haken, wenn der Treffer darunter ist).
+Größe und Zeilen hängen nicht vom Roll ab. In gelockten Slots sind alle Wünsche samt Haken matt, auch während der Ladering läuft (Nutzerentscheidung 31.12.2026); hell leuchten nur Slots, die noch rollen.
+Die Diagnose zählt sie (`lockedSlots`). Nur der
 exakte Höchstwert zeigt „MAX“; gerundet wird nie auf 100. Lage und Größe folgen Fensterhöhe,
-rechtem Fensterrand und erkannter UI-Skalierung. Im Spielreiter „All Applied Effects“ und bei
-unbestätigter Auswahl erscheinen keine Balken. Diese Ansicht verwendet immer die Farben der Spielliste,
+rechtem Fensterrand und erkannter UI-Skalierung. Im Spielreiter „All Applied Effects“ erscheint
+nichts. Solange eine Auswahl nach einem Roll unbestätigt ist, bleiben Wünsche und beide Überschriften stehen; Haken fehlen, die Balken sind leer und statt
+der Prozentzahl dreht sich ein Ladering (20 Bilder je Sekunde, höchstens fünf Sekunden, danach „—“). Diese Ansicht verwendet immer die Farben der Spielliste,
 keine Overlay-Themes, und lässt sich nicht verschieben.
 
 Ausgeschaltet bleibt das freie 340×510-Pixel-Fenster mit denselben Balken, dazu Stat, Wert und
@@ -1104,6 +1107,12 @@ hängen am linken Rand, die Presets oben rechts und das Rad mittig dazwischen. D
 Detektor am Abstand des ersten und letzten Symbols. Die Diagnose nennt
 dazu Anzeigeart (`dockedToGameList`, `wishColumnEnabled`), UI-Skalierung (`menuUiScale`), Fenstergröße (`menuWindowWidth`, `menuWindowHeight`), geprüfte und erkannte Bilder
 (`menuChecks`, `menuChecksFound`) und Bilder mit Symbolen ohne Rad (`menuGlyphsWithoutWheel`).
+
+Seit 31.12.2026 beendet ein einzelnes schlechtes Bild die Anzeige nicht mehr. Nach einer vollständigen Erkennung genügen drei der fünf Symbole an ihrer
+Stelle zusammen mit Preset-Rahmen oder halbem Rad. Eine kurz unlesbare Gattung oder ein kurz unlesbares Preset wird höchstens 600 ms überbrückt, ein ganz
+fehlendes Menü ein Bild lang; eine andere lesbare Auswahl gilt sofort als neu. Überbrückte Bilder behalten ihre alte Bildzeit und bestätigen deshalb nach
+einem Roll nichts. Die Diagnose zählt überbrückte Bilder (`menuBridgedFrames`) und verlorene Auswahlen (`menuSelectionsLost`) und nennt den zuletzt
+fehlenden Teil (`menuLastLostPart`: `menu`, `category` oder `preset`).
 
 Korrektur vom 12.11.2026: Die bereits global akzeptierte frische Petliste versorgt
 Genus zusätzlich über eine eigene flüchtige RAM-Quelle. Sie darf vor der vollen

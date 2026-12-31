@@ -19,7 +19,8 @@ internal static class SoulBindingRenderer
     internal static Bitmap Render(Size game, float pitch, SoulBindingAdvice advice, out Rectangle area)
     {
         int rows = Math.Max(1, advice.Steps.Length);
-        const float top = SoulBindingReader.RateBar - 1.35f;
+        // The target item stands above the column, beside the shown one.
+        float top = advice.Target == null ? SoulBindingReader.RateBar - 1.35f : 3.4f;
         var bounds = RectangleF.FromLTRB(1.7f * pitch, top * pitch, (Start + Width + 2.2f) * pitch,
             (SoulBindingReader.FirstRow + (rows - 1) * SoulBindingReader.RowStep + 1.4f) * pitch);
         area = Rectangle.Intersect(Rectangle.FromLTRB((int)bounds.Left, (int)bounds.Top, (int)Math.Ceiling(bounds.Right),
@@ -32,6 +33,7 @@ internal static class SoulBindingRenderer
         g.TranslateTransform(-area.X, -area.Y);
         g.ScaleTransform(pitch / 40, pitch / 40);
 
+        if (advice.Target is { } target) Target(g, target);
         float left = Start * 40, right = (Start + Width) * 40, rate = SoulBindingReader.RateBar * 40;
         // The character stands behind the column. Darken it like the game does behind its own left side.
         Fade(g, left - 34, rate - 50, right + 84, (SoulBindingReader.FirstRow + (rows - 1) * SoulBindingReader.RowStep + 1.2f) * 40);
@@ -55,7 +57,7 @@ internal static class SoulBindingRenderer
             var step = advice.Steps[i];
             if (step.State == SoulBindingState.Free) continue;
             float y = (SoulBindingReader.FirstRow + i * SoulBindingReader.RowStep) * 40;
-            bool kept = step.State == SoulBindingState.Kept;
+            bool kept = step.State == SoulBindingState.Kept, later = step.State == SoulBindingState.Later;
             // A planned binding without a row in the game has nothing on the left to mark.
             if (!kept && i < advice.Rows) Strip(g, y, SoulBindingReader.Left * 40, (SoulBindingReader.Right + .4f) * 40, Color.FromArgb(64, 214, 120, 24));
             if (step.Philosopher)
@@ -63,6 +65,7 @@ internal static class SoulBindingRenderer
                 Strip(g, y, left, right + 20, Color.FromArgb(150, 72, 16, 122));
                 Text(g, "Philosopher", 12, Violet, left, right, y - 20);
             }
+            else if (later) Text(g, UiText.F("Slot {0}", step.Slot), 12, ReplaceColor, left, right, y - 20);
             float x = left;
             if (step.Skill > 0 && Icon(step.Skill) is { } icon)
             {
@@ -78,6 +81,13 @@ internal static class SoulBindingRenderer
                 Bar(g, left, right, y + 24.6f, 5.4f, 1, Gold);
                 continue;
             }
+            if (later)
+            {
+                Text(g, UiText.T("mit Ziel-Gear"), 14, Muted, left, right, y, far: true);
+                Text(g, step.Name, 19, Color.FromArgb(200, step.Skill > 0 ? Cyan : Color.White), x, right - 116, y);
+                Bar(g, left, right, y + 24.6f, 5.4f, 0, ReplaceColor);
+                continue;
+            }
             // The arrow leads from the current binding to the planned one.
             Arrow(g, left - 16, y);
             Text(g, Percent(step.Chance), 19, Pale, left, right, y, far: true);
@@ -85,6 +95,73 @@ internal static class SoulBindingRenderer
             Bar(g, left, right, y + 24.6f, 5.4f, (float)(step.Chance ?? 0) / 100, ReplaceColor);
         }
         return surface;
+    }
+
+    // The frame of the shown item in the game, once more for the target: same height, on a ground in the colour of its grade.
+    private static void Target(Graphics g, SoulBindingTarget target)
+    {
+        var (name, bright, dark) = target.Item.Grade switch
+        {
+            "Heroic" => (Color.FromArgb(255, 150, 74), Color.FromArgb(236, 112, 38), Color.FromArgb(96, 32, 12)),
+            "Unique" => (Color.FromArgb(255, 210, 63), Color.FromArgb(214, 158, 28), Color.FromArgb(74, 50, 6)),
+            "Legend" => (Color.FromArgb(107, 177, 245), Color.FromArgb(52, 124, 200), Color.FromArgb(14, 36, 74)),
+            "Rare" => (Color.FromArgb(95, 220, 130), Color.FromArgb(46, 150, 84), Color.FromArgb(12, 50, 28)),
+            "Special" => (Color.FromArgb(103, 232, 249), Color.FromArgb(40, 150, 170), Color.FromArgb(10, 46, 56)),
+            _ => (Color.FromArgb(213, 219, 228), Color.FromArgb(112, 122, 138), Color.FromArgb(38, 43, 52))
+        };
+        const float cx = (Start + Width / 2) * 40, cy = 8.48f * 40, r = 2.52f * 40;
+        Fade(g, cx - 250, 3.6f * 40, cx + 260, 14.1f * 40);
+        // Double arrow from the shown item to the target.
+        for (int i = 0; i < 3; i++)
+        {
+            using var pen = new Pen(Color.FromArgb(90 + i * 80, 120, 214, 244), 4) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            float ax = 13.55f * 40 + i * 17;
+            g.DrawLines(pen, new PointF[] { new(ax, cy - 13), new(ax + 12, cy), new(ax, cy + 13) });
+        }
+        // The blue light around the frame.
+        using (var path = new GraphicsPath())
+        {
+            path.AddEllipse(cx - r - 48, cy - r - 48, 2 * r + 96, 2 * r + 96);
+            using var glow = new PathGradientBrush(path) { CenterPoint = new PointF(cx, cy) };
+            glow.InterpolationColors = new ColorBlend { Colors = [Color.Transparent, Color.FromArgb(150, 24, 128, 190), Color.FromArgb(150, 24, 128, 190)], Positions = [0, .3f, 1] };
+            g.FillPath(glow, path);
+        }
+        using (var thin = new Pen(Color.FromArgb(150, 84, 196, 236), 1.4f)) { g.DrawEllipse(thin, cx - r - 19, cy - r - 19, 2 * r + 38, 2 * r + 38); }
+        using (var dashes = new Pen(Color.FromArgb(120, 84, 196, 236), 4) { DashPattern = [.5f, 3.2f] }) g.DrawEllipse(dashes, cx - r - 25, cy - r - 25, 2 * r + 50, 2 * r + 50);
+        // Gold frame.
+        using (var gold = new LinearGradientBrush(new RectangleF(cx - r - 12, cy - r - 12, 2 * r + 24, 2 * r + 24), Color.FromArgb(243, 226, 176), Color.FromArgb(120, 92, 48), 60f))
+            g.FillEllipse(gold, cx - r - 11, cy - r - 11, 2 * r + 22, 2 * r + 22);
+        using (var line = new Pen(Color.FromArgb(150, 52, 36, 16), 1.6f)) { g.DrawEllipse(line, cx - r - 11, cy - r - 11, 2 * r + 22, 2 * r + 22); g.DrawEllipse(line, cx - r - 4, cy - r - 4, 2 * r + 8, 2 * r + 8); }
+        // Ground in the colour of the grade, brighter at the bottom like in the game.
+        using (var path = new GraphicsPath())
+        {
+            path.AddEllipse(cx - r, cy - r, 2 * r, 2 * r);
+            using var ground = new PathGradientBrush(path) { CenterPoint = new PointF(cx + r * .15f, cy + r * .55f), CenterColor = bright, SurroundColors = [dark] };
+            using var back = new SolidBrush(dark);
+            g.FillPath(back, path); g.FillPath(ground, path);
+            var state = g.Save(); g.SetClip(path);
+            var random = new Random(7);
+            for (int i = 0; i < 34; i++)
+            {
+                float size = 1 + (float)random.NextDouble() * 2.6f;
+                using var spark = new SolidBrush(Color.FromArgb(random.Next(70, 190), (255 + name.R) / 2, (255 + name.G) / 2, (255 + name.B) / 2));
+                g.FillEllipse(spark, cx - r + (float)random.NextDouble() * 2 * r, cy - r * .1f + (float)random.NextDouble() * 1.1f * r, size, size);
+            }
+            if (OverlayAsset.Load(Path.Combine(AppContext.BaseDirectory, "wwwroot"), target.Item.Image) is { } item)
+                using (item) g.DrawImage(item, cx - r * .93f, cy - r * .93f, 1.86f * r, 1.86f * r);
+            g.Restore(state);
+        }
+        Middle(g, $"{target.Level} {target.Item.Name}", 27, name, cx, 4.65f * 40);
+        Middle(g, UiText.T("Ziel-Gear"), 22, Color.White, cx, 13.4f * 40);
+    }
+
+    private static void Middle(Graphics g, string text, float size, Color color, float x, float y)
+    {
+        using var format = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip | StringFormatFlags.MeasureTrailingSpaces };
+        using var font = new Font(TimerStripTypeface.Family, size * .94f, TimerStripTypeface.Style, GraphicsUnit.Pixel);
+        // Long names get smaller instead of leaving the picture.
+        float width = Math.Min((Width + 3) * 40, g.MeasureString(text, font, 1000, format).Width);
+        Text(g, text, size, color, x - width / 2 - 1, x + width / 2 + 1, y);
     }
 
     internal static string Percent(decimal? chance) => chance is { } value ? value.ToString("0.00", UiText.Language == "de"

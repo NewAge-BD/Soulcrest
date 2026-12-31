@@ -1,6 +1,6 @@
 @using static Soulcrest.App.Services.UiText
 
-@* The same switch for the Skill Planner, the Gear tab and the boards: all always show the same mode. *@
+@* The same switch for the Skill Planner, the Gear tab, the Arcana tab and the boards: all always show the same mode. *@
 <div class="sp-mode @(Compact ? "compact" : "")" data-gear-mode="@(Live ? "live" : "target")">
     <button type="button" aria-pressed="@(Live ? "false" : "true")" data-mode-target @onclick="() => Draft.SelectGearMode(false)">
         <b>Target Gear</b>@if (!Compact) { <small>@T(Boards is null ? "Dein Wunsch-Build mit Ziel-Soulbinds und optimalen Arcanas" : "Das Board zu deinem Wunsch-Build")</small> }
@@ -41,6 +41,7 @@
 @code {
     [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
     [Parameter] public bool GearTab { get; set; }
+    [Parameter] public bool ArcanaTab { get; set; }
     /// <summary>Set on the Daevanion boards, where each mode has a board of its own.</summary>
     [Parameter] public DaevanionBoardPlanner? Boards { get; set; }
     /// <summary>Only the two buttons, next to the name of a single board.</summary>
@@ -48,7 +49,9 @@
     private bool Live => Draft.UseLiveGear;
     private string Scope => Boards is { } boards ? !Live ? "Du bearbeitest dein Target-Board. Die Skill-Level kommen aus deinem Target-Plan."
         : boards.HasLiveBoard ? "Eigenes Board für dein Live Gear, mit den Skill-Leveln aus Live Gear. Dein Target-Board bleibt unverändert."
-        : "Startwerte aus deinem Target-Board, mit den Skill-Leveln aus Live Gear. Was du hier änderst, gilt nur für das Live-Board." : (GearTab, Live) switch
+        : "Startwerte aus deinem Target-Board, mit den Skill-Leveln aus Live Gear. Was du hier änderst, gilt nur für das Live-Board."
+        : ArcanaTab ? Live ? "Deine besten eigenen Karten für deine Live-Ziele. Dein Target-Plan bleibt unverändert." : "Du bearbeitest die Arcana deines Target-Plans."
+        : (GearTab, Live) switch
     {
         (true, true) => "Deine Soulbinds sind fest. Stelle einzelne Slots auf automatisch, wenn du sie neu rollen würdest. Dein Target-Plan bleibt unverändert.",
         (true, false) => "Du bearbeitest die Ziel-Soulbinds deines Target-Plans.",

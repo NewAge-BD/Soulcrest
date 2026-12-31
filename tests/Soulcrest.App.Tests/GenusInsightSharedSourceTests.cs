@@ -151,7 +151,7 @@ public sealed class GenusInsightSharedSourceTests
         var lease = fixture.State.ObserveMenu();
         fixture.SelectGamePreset(2);
         var saved = fixture.Exploration.TryGetSavedGenusInsight(profile)!;
-        fixture.Frame(null);
+        fixture.Frame(null); fixture.Frame(null);
         Assert.False(GenusInsightOverlayContent.Available(fixture.State.Snapshot));
         Assert.Equal((byte)2, fixture.Exploration.TryGetSavedGenusInsight(profile)!.ActivePreset);
         lease.Dispose();
@@ -255,6 +255,10 @@ public sealed class GenusInsightSharedSourceTests
         }
         Assert.Empty(visibilityChanges);
 
+        // One missed frame does not close the overlay, a closed menu does.
+        fixture.Frame(null);
+        panel.ApplySettings();
+        Assert.True(panel.Visible);
         fixture.Frame(null);
         panel.ApplySettings();
         Assert.False(panel.Visible);

@@ -70,6 +70,6 @@ public sealed class TopGearCatalog(IReadOnlyDictionary<string, TopGearClass> cla
         int automatic = Math.Min(total, (int)Math.Floor(used.Skills / used.Lines * total + .5));
         var lines = used.Stats.Take(total - automatic).Concat(Enumerable.Repeat("", automatic)).ToList();
         while (lines.Count < total) lines.Add("-");
-        return new(item.Name, lines.Take(item.Slots).ToArray(), extra ? lines[item.Slots] : null);
+        return new(item.Name, lines.Take(item.Slots).ToArray(), extra ? lines[item.Slots] : null, item.Name == gear.Item ? gear.Level : null);
     }
 }

@@ -78,6 +78,37 @@ public sealed class GenusMenuDetectorTests
         Assert.Equal("complete", detector.LastStage);
     }
 
+    [Theory]
+    [InlineData(.9375)] [InlineData(1)] [InlineData(1.0625)] [InlineData(1.125)] [InlineData(1.25)]
+    public void AnyTwoCoveredGlyphsKeepAnOpenMenuButAClosedMenuEndsAtOnce(double uiScale)
+    {
+        foreach (var (width, height) in new[] { (2560, 1440), (3440, 1440) })
+        {
+            using var open = AnchoredMenu("cogni", width, height, 2, uiScale: uiScale);
+            using var closed = new Mat(open.Size(), open.Type(), Scalar.All(4));
+            for (var covered = 1; covered < 5; covered++)
+            {
+                var detector = new GenusMenuDetector();
+                Assert.Equal("cogni", detector.Detect(open)?.Genus);
+                using var frame = open.Clone();
+                foreach (var index in new[] { covered, covered % 4 + 1 })
+                {
+                    var unit = height / 1440d * uiScale;
+                    var center = new OpenCvSharp.Point((int)((335 + Symbols[index].X) * unit), (int)(height / 2d + (65 + Symbols[index].Y) * unit));
+                    Cv2.Circle(frame, center, (int)(50 * unit), Scalar.All(200), -1);
+                }
+                for (var repeat = 0; repeat < 3; repeat++)
+                {
+                    var kept = detector.Detect(frame);
+                    Assert.Equal(("cogni", (byte?)2, uiScale), (kept?.Genus, kept?.ViewedPreset, kept?.UiScale ?? 0));
+                }
+                Assert.Null(new GenusMenuDetector().Detect(frame));
+                Assert.Null(detector.Detect(closed));
+                Assert.Null(detector.Detect(frame));
+            }
+        }
+    }
+
     [Fact]
     public void AnUltrawideGlyphRailWithoutTheWheelStaysUnrecognizedAndNamesTheMissingPart()
     {
@@ -215,20 +246,70 @@ public sealed class GenusMenuObservationTests
         Assert.Equal((byte)2, source.Snapshot.ViewedPreset);
     }
     [Fact]
-    public void StableSelectionRequiresTwoDistinctFreshFramesAndNegativeEvidenceHidesImmediately()
+    public void StableSelectionRequiresTwoDistinctFreshFramesAndOnlyTheSecondMissedFrameHides()
     {
         var now = Stopwatch.GetTimestamp(); var bounds = new Rectangle(0, 0, 1280, 720);
         using var source = new GenusMenuObservationService(() => throw new InvalidOperationException("No capture in tests."), () => bounds, () => now);
         using var lease = source.Acquire(); var revision = source.Revision;
-        Assert.True(source.Observe(new("cogni", .99), bounds, now, 1, 1, revision));
+        Assert.True(source.Observe(new("cogni", .99, 1), bounds, now, 1, 1, revision));
         Assert.True(source.Snapshot.MenuVisible); Assert.Null(source.Snapshot.Genus);
-        Assert.False(source.Observe(new("cogni", .99), bounds, now, 1, 1, revision));
+        Assert.False(source.Observe(new("cogni", .99, 1), bounds, now, 1, 1, revision));
         now += Stopwatch.Frequency / 5;
-        Assert.True(source.Observe(new("cogni", .99), bounds, now, 1, 2, revision));
+        Assert.True(source.Observe(new("cogni", .99, 1), bounds, now, 1, 2, revision));
         Assert.Equal("cogni", source.Snapshot.Genus);
         now += Stopwatch.Frequency / 5;
         Assert.True(source.Observe(null, bounds, now, 1, 3, revision));
+        Assert.Equal("cogni", source.Snapshot.Genus);
+        now += Stopwatch.Frequency / 5;
+        Assert.True(source.Observe(null, bounds, now, 1, 4, revision));
         Assert.False(source.Snapshot.MenuVisible); Assert.Null(source.Snapshot.Genus);
+    }
+
+    [Fact]
+    public void ABrieflyUnreadableSelectionKeepsItsOriginalFrameTimeAndIsCountedForDiagnosis()
+    {
+        var start = Stopwatch.GetTimestamp(); var now = start; var bounds = new Rectangle(0, 0, 1280, 720);
+        using var source = new GenusMenuObservationService(() => null, () => bounds, () => now);
+        using var lease = source.Acquire(); var revision = source.Revision; var frame = 0L;
+        bool Next(GenusMenuDetection? detection) { now += Stopwatch.Frequency / 5; return source.Observe(detection, bounds, now, 1, ++frame, revision); }
+        Next(new("cogni", .99, 2)); Next(new("cogni", .99, 2));
+        var confirmed = source.Snapshot;
+        var changes = 0; source.Changed += () => changes++;
+        Next(new(null, .99, 2)); Next(new("cogni", .99)); Next(null);
+        Assert.Equal(confirmed, source.Snapshot); Assert.Equal(0, changes);
+        Assert.Equal((3L, 0L, (string?)null), (source.Health.Bridged, source.Health.Lost, source.Health.LastLostStage));
+        // Longer gaps are real: the menu stays open, but without a selection.
+        Next(new(null, .99, 2));
+        Assert.True(source.Snapshot.MenuVisible); Assert.Null(source.Snapshot.Genus);
+        Assert.Equal((1L, "category"), (source.Health.Lost, source.Health.LastLostStage));
+        // Another readable category is never bridged.
+        Next(new("cogni", .99, 2)); Next(new("cogni", .99, 2)); Next(new("fera", .99, 2));
+        Assert.Null(source.Snapshot.Genus);
+    }
+
+    [Fact]
+    public void ABridgedMenuExpiresByItsLastObservedFrameAndNamesTheCategoryItReadLast()
+    {
+        var now = Stopwatch.GetTimestamp(); var bounds = new Rectangle(0, 0, 1280, 720);
+        using var source = new GenusMenuObservationService(() => null, () => bounds, () => now);
+        using var lease = source.Acquire(); var revision = source.Revision; var frame = 0L;
+        void Next(GenusMenuDetection? detection, double seconds = .2, long session = 1)
+        { now += (long)(Stopwatch.Frequency * seconds); Assert.True(source.Observe(detection, bounds, now, session, ++frame, revision)); }
+        Next(new("cogni", .99, 2)); Next(new("cogni", .99, 2));
+        var confirmed = source.Snapshot;
+        Next(new(null, .99, 2), .59);
+        now += Stopwatch.Frequency / 2;
+        // 1.09 s after the confirming frame, but only half a second after the last observed one.
+        Assert.Equal(confirmed, source.Snapshot);
+        now += Stopwatch.Frequency / 2;
+        Assert.Null(source.Snapshot.MenuVisible);
+        Next(new("cogni", .99, 2)); Next(new("cogni", .99, 2)); Next(new("fera", .99, 2));
+        Assert.Equal((null, "fera"), (source.Snapshot.Genus, source.Snapshot.ReadGenus));
+        Next(new(null, .99, 2));
+        Assert.Equal((null, "fera"), (source.Snapshot.Genus, source.Snapshot.ReadGenus));
+        // A new capture session never keeps the selection of the former one.
+        Next(new("fera", .99, 2)); Next(new("fera", .99, 2)); Next(null, session: 2);
+        Assert.False(source.Snapshot.MenuVisible); Assert.Null(source.Snapshot.ReadGenus);
     }
 
     [Fact]

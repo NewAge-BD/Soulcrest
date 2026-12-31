@@ -176,6 +176,25 @@ public sealed class DiagnosticContributorCoverageTests
     }
 
     [Fact]
+    public async Task TargetGearDiagnosisCountsChosenPiecesOnly()
+    {
+        var draft = new ArcanaDraft();
+        var contributor = DiagnosticContributors.Create(new ExistingOnlyProvider(draft)).Single(item => item.FeatureIds.Contains("combat-target-gear"));
+        Assert.Equal(DiagnosticStatus.Waiting, contributor.Collect("combat-target-gear").Status);
+        draft.Select("Cleric", null);
+        await draft.Bind("ring1", new("Splendent Ebony Dragon Lord Ring", ["-", "-", "-", "-", "-"]));
+        Assert.Equal(0, contributor.Collect("combat-target-gear").Facts["targetPieces"]);
+        await draft.Bind("guard", new("Ancient Spirit Guard", ["-", "-", "-", "-", "-"], null, 22));
+        var result = contributor.Collect("combat-target-gear");
+        Assert.Equal(DiagnosticStatus.Healthy, result.Status);
+        Assert.Equal((1, 0, 1), (result.Facts["targetPieces"], result.Facts["targetsWithoutValues"], result.Facts["targetsWithStars"]));
+        draft.SetAccessoryGoal("synthetic/15", (310420003, 20), 310440018, 310420003);
+        Assert.Equal(1, contributor.Collect("combat-target-gear").Facts["targetAccessories"]);
+        draft.SetAccessoryGoal("synthetic/15", null, 310420003, 310440018);
+        Assert.Equal(0, contributor.Collect("combat-target-gear").Facts["targetAccessories"]);
+    }
+
+    [Fact]
     public void AbsentSourcesStayUnavailableAndDoNotBecomeHealthyZeroValues()
     {
         var contributors = DiagnosticContributors.Create(new ExistingOnlyProvider());

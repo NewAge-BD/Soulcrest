@@ -2,6 +2,16 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.27.0 – 2026-12-31
+
+- **Neu:** Im Gear-Tab wählst du mit Target Gear für jedes Teil ein anderes Item oder eine höhere Verstärkung. Soulcrest zeigt den Unterschied
+  im Combat Score aus Grundwerten und Verstärkung. Geplante Soulbinds ziehen mit um.
+- **Neu:** Das Soulbind-Overlay zeigt neben dem aktuellen Teil das gewählte Ziel-Item.
+- **Neu:** Der Arcana-Tab hat jetzt auch den Umschalter zwischen Target Gear und Live Gear. Live Gear zeigt die besten Karten aus deinem Bestand.
+- **Verbessert:** Im Genus-Insight-Overlay bleiben deine Favoriten stehen, Treffer bekommen einen goldenen Haken. Gelockte Slots sind
+  matt, und während ein neuer Roll gelesen wird, dreht sich ein Ladering.
+- **Verbessert:** Das Genus-Insight-Overlay erkennt das Menü in allen fünf UI-Größen robuster und soll nicht mehr kurz verschwinden.
+
 ## 0.26.1 – 2026-12-30
 
 - **Neu:** Die Karte der Mittleren Ebene von Reshanta zeigt jetzt 100 Spuren des Gebieters und 9 Drachenwinde.

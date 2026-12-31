@@ -1,0 +1,65 @@
+@using Soulcrest.Core.Combat
+@using Soulcrest.Core.Daevanion
+@using static Soulcrest.App.Combat.CombatScoreCalculatorPresentation
+@using static Soulcrest.App.Services.UiText
+
+@* User request 2026-12-31: the Arcana tab with the owned cards. Targets and result are the ones of the Skill Planner; nothing is calculated here. *@
+@if (Draft.LiveGear is { } gear)
+{
+    var solution = Draft.LiveSolution;
+    @foreach (var kind in Enum.GetValues<DaevanionSkillKind>())
+    {
+        <div class="arc-title">
+            <h3>@T(kind == DaevanionSkillKind.Active ? "Aktive Skills" : "Passive Skills")</h3>
+            @if (kind == DaevanionSkillKind.Active) { <small>@T("Live-Ziel je Skill wie im Skill Planner · „Arcana“ = Level aus deinen Karten unten")</small> }
+        </div>
+        <div class="arc-skills">
+            @foreach (var skill in DaevanionCatalog.Default.Skills.Where(s => s.ClassId == Draft.ClassId && s.Kind == kind))
+            {
+                var id = skill.Id;
+                var name = SkillName(id);
+                var target = Draft.LiveInputs.GetValueOrDefault(id)?.Target;
+                var row = solution?.Levels.GetValueOrDefault(id);
+                int? max = !Draft.LiveChecking && Draft.LiveMaxima.TryGetValue(id, out int limit) ? limit : null;
+                var level = target ?? row?.Total ?? 1;
+                int missing = row is not null && target > row.Total ? target.Value - row.Total : 0;
+                <article @key="id" data-live-arcana-skill="@id" class="@(target is null ? "" : "target")">
+                    <img src="@DaevanionCatalog.Default.GetAsset(skill.ImageAssetId)?.Path" alt="" />
+                    <strong>@name</strong>
+                    <div class="arc-step">
+                        <button type="button" aria-label="@(T("Level senken") + " · " + name)" disabled="@(level <= 1)" @onclick="() => Set(id, level - 1)">−</button>
+                        <input @key="_revision" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="@row?.Total" title="@T("Live-Ziel")"
+                               aria-label="@(T("Live-Ziel") + " · " + name)" value="@target" @onchange="e => Change(id, e.Value?.ToString())" />
+                        <button type="button" aria-label="@(T("Level erhöhen") + " · " + name)" disabled="@(level >= max)" @onclick="() => Set(id, level + 1)">+</button>
+                    </div>
+                    <small>@T("Max.") @(max?.ToString() ?? "…")
+                        <b class="@(row is { Arcana: > 0 } ? "" : "none")" data-live-arcana="@row?.Arcana">Arcana @(row is null ? "…" : row.Arcana > 0 ? "+" + row.Arcana : "0")</b>
+                    </small>
+                    @if (missing > 0) { <small class="arc-gap" data-live-gap="@missing">@F("Mit Live Gear Level {0} · noch {1} bis zum Ziel", row!.Total, missing)</small> }
+                </article>
+            }
+        </div>
+    }
+    @if (solution is not null)
+    {
+        <LiveArcanaCards Plan="solution" Equipment="gear" Draft="Draft" />
+        <ArcanaSetEffects Sets="@(solution.Cards.Values.Select(c => ArcanaSet.For(c.Card).FirstOrDefault(s => s.Id == c.Set)).OfType<ArcanaSet>())" />
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public ArcanaDraft Draft { get; set; } = null!;
+    private int _revision;
+
+    protected override void OnInitialized() => Draft.ShowMaxima();
+
+    private void Change(int id, string? text)
+    {
+        // A refused entry gets a fresh field, so the typed text does not stay.
+        _revision++;
+        if (string.IsNullOrWhiteSpace(text)) Set(id, null);
+        else Set(id, int.TryParse(text, out int level) ? level : -1);
+    }
+
+    private void Set(int id, int? target) => Draft.EditLive(id, (Draft.LiveInputs.GetValueOrDefault(id) ?? new()) with { Target = target });
+}

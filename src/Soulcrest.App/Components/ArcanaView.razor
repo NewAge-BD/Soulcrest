@@ -18,12 +18,23 @@
         </label>
         <label><input type="checkbox" checked="@Draft.OverlayEnabled" @onchange="Draft.ToggleOverlay" /> @T("Beim Öffnen markieren")</label>
         <label><input type="checkbox" checked="@Draft.PanelOverlayEnabled" @onchange="Draft.TogglePanelOverlay" /> @T("Ausrüsten, Aufwerten und Umverteilen")</label>
-        <button disabled="@(Draft.Goals.Count == 0)" @onclick="Reset">@T("Wünsche zurücksetzen")</button>
+        @if (Live)
+        {
+            <button disabled="@(Draft.LiveSolution is null)" @onclick="Draft.ClearLive">@T("Live-Ziele zurücksetzen")</button>
+        }
+        else
+        {
+            <button disabled="@(Draft.Goals.Count == 0)" @onclick="Reset">@T("Wünsche zurücksetzen")</button>
+        }
     </header>
     @if (Draft.StorageError)
     {
         <p role="alert">@T("Arcana-Eingaben können derzeit nicht gespeichert werden.")</p>
     }
+    <GearModeSwitch Draft="Draft" ArcanaTab="true" />
+    @if (Live) { <LiveArcanaView Draft="Draft" /> }
+    else
+    {
     @foreach (var kind in Enum.GetValues<DaevanionSkillKind>())
     {
         <div class="arc-title">
@@ -183,27 +194,8 @@
             </article>
         }
     </div>
-    <div class="arc-title"><h3>@T("Set-Effekte")</h3>@if (Scores is not null) { <small data-set-effects-unrated>@T("Ihr Beitrag zum Combat Score ist nicht belegt und deshalb nicht eingerechnet.")</small> }</div>
-    <div class="arc-sets" aria-live="polite">
-        @foreach (var group in Draft.Plan.Cards.Keys.Select(ShownSet).OfType<ArcanaSet>().GroupBy(set => set.Id)
-            .OrderByDescending(group => group.Count()))
-        {
-            var count = group.Count();
-            <article @key="group.Key" data-arcana-set="@group.Key">
-                <h4>@group.First().Name <em>@(count == 1 ? T("1 Karte") : F("{0} Karten", count))</em></h4>
-                @foreach (var (threshold, effect) in SetEffects[group.Key])
-                {
-                    var unlocked = count >= threshold;
-                    var status = unlocked ? T("Freigeschaltet") : T("Nicht freigeschaltet");
-                    <p class="@(unlocked ? "unlocked" : "locked")" data-threshold="@threshold">
-                        <b aria-label="@F("Ab {0} Karten", threshold) · @status" title="@status">@threshold</b>
-                        <span>@T(effect)</span>
-                        @if (unlocked) { <strong aria-hidden="true">✓</strong> }
-                    </p>
-                }
-            </article>
-        }
-    </div>
+    <ArcanaSetEffects Sets="@(Draft.Plan.Cards.Keys.Select(ShownSet).OfType<ArcanaSet>())" Unrated="@(Scores is not null)" />
+    }
 </section>
 
 @code {
@@ -212,23 +204,10 @@
     /// <summary>Null while the stat values are unknown or the plan is for another class.</summary>
     [CascadingParameter] public CharacterStatScores? Scores { get; set; }
     private ArcanaScores Shown => new(Scores!, Draft, ShowWorn);
+    private bool Live => Draft.UseLiveGear;
     private bool ShowWorn => !Draft.ShowTargetBuild && Draft.HasEquipped;
     private ArcanaSet? ShownSet(ArcanaCard card) => ShowWorn ? Draft.EquippedSet(card) : Draft.SelectedSet(card);
     private static DaevanionCatalog Catalog => DaevanionCatalog.Default;
-    private static readonly Dictionary<string, (int Threshold, string Text)[]> SetEffects = new()
-    {
-        ["vigor"] = [(2, "+60 PvE-Angriff ab 70 % LP"),
-            (4, "+150 PvE-Angriff ab 70 % LP")],
-        ["magic"] = [(2, "Bei höchstens 20 % MP erhältst du 1.500 MP zurück (30 s Abklingzeit)."),
-            (4, "+1.000 PvE-Verteidigung ab 50 % MP")],
-        ["punishment"] = [(2, "+5 % PvE-Schadensresistenz"),
-            (4, "Ab 70 % LP erhältst du +100 PvE-Angriff und +5 % Bossschaden.")],
-        ["protection"] = [(2, "+5 % Wiederherstellung"),
-            (4, "+10 % Statuseffektresistenz. Bei höchstens 30 % LP absorbiert ein Schild 5 s lang bis zu 10.000 Schaden (120 s Abklingzeit).")],
-        ["indomitability"] = [(2, "+5 % PvP-Schadensresistenz"),
-            (4, "+1.000 kritische Trefferresistenz. Bei Betäubung, Niederschlag, Hochschleudern, Griff, Frost oder Furcht erhältst du 5 s lang +50 % PvP-Schadensresistenz (150 s Abklingzeit).")],
-    };
-
     private static readonly string[] Symbols = [
         "M5 3H19Q19 14 12 14Q5 14 5 3ZM12 14V21M7 21H17M6 7H18",
         "M5 3H19Q22 3 21 7H17M5 3Q8 3 7 11L6 17M19 3Q16 3 17 18Q17 21 14 21H5Q2 21 3 17H17M10 8H14M10 12H13",
@@ -247,7 +226,8 @@
         var before = Draft.ClassId;
         Draft.Select(Draft.Selection, DetectedClass);
         if (before != Draft.ClassId) _error = null;
-        if (!_initialized)
+        // The maxima of the target plan are only needed while it is shown.
+        if (!_initialized && !Live)
         {
             _initialized = true;
             Draft.ShowArcanaMaxima();

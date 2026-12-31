@@ -180,7 +180,7 @@ public static class GearPresentation
         var automatic = targets.Select(line => line == "").ToArray();
         for (int i = 0; i < targets.Length; i++)
             if (computed?.ElementAtOrDefault(i) is > 0) targets[i] = computed[i].ToString();
-        return new(targets, automatic) { Open = computed == null && automatic.Contains(true) };
+        return new(targets, automatic) { Open = computed == null && automatic.Contains(true), Gear = gear };
     }
 
     /// <summary>The plan of one piece before it is compared with an item.</summary>
@@ -188,6 +188,8 @@ public static class GearPresentation
     {
         /// <summary>Automatic slots without a calculated plan; only the chosen targets are known.</summary>
         public bool Open { get; init; }
+        /// <summary>The saved choice this plan comes from, with its target item.</summary>
+        public GearBinding? Gear { get; init; }
 
         /// <summary>
         /// The planner does not care which automatic slot holds a skill. A skill that the item already carries

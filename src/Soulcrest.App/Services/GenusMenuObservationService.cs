@@ -8,16 +8,19 @@ using Soulcrest.App.Overlay;
 
 namespace Soulcrest.App.Services;
 
-/// <summary>Original frame time and a local source epoch; no character identity, text or pixels are retained.</summary>
+/// <summary>
+/// Original frame time and a local source epoch; no character identity, text or pixels are retained. ReadGenus is the last category
+/// seen in the open menu, also before it is confirmed; it proves no selection.
+/// </summary>
 public sealed record GenusMenuSnapshot(bool? MenuVisible, string? Genus, long FrameAt, long SourceGeneration, byte? ViewedPreset = null,
-    GenusMenuPlacement? Placement = null);
+    GenusMenuPlacement? Placement = null, string? ReadGenus = null);
 
 /// <summary>Where the game draws its roll list: window in physical pixels, in-game UI scale and whether the list is open.</summary>
 public sealed record GenusMenuPlacement(Rectangle Window, double UiScale, bool RollListShown);
 
 /// <summary>Anonymous counters since start. They stay readable after the menu closed, because a report is saved outside the game.</summary>
 internal sealed record GenusMenuCheckHealth(long Checks, long Found, long GlyphsWithoutWheel, string? LastFoundStage, int Width, int Height,
-    double? UiScale = null);
+    double? UiScale = null, long Bridged = 0, long Lost = 0, string? LastLostStage = null);
 
 internal sealed record GenusMenuCapturedFrame(Mat Image, Rectangle Bounds, long FrameAt, long SessionId, long FrameId);
 
@@ -25,6 +28,8 @@ internal sealed record GenusMenuCapturedFrame(Mat Image, Rectangle Bounds, long 
 public sealed class GenusMenuObservationService : IDisposable
 {
     internal static readonly TimeSpan ObservationLifetime = TimeSpan.FromMilliseconds(900);
+    /// <summary>How long a confirmed selection survives frames in which only its ring or preset frame is unreadable.</summary>
+    internal static readonly TimeSpan SelectionHold = TimeSpan.FromMilliseconds(600);
     private readonly object _gate = new();
     private readonly SemaphoreSlim _runGate = new(1, 1);
     private readonly Func<GenusMenuCapturedFrame?> _capture;
@@ -37,9 +42,9 @@ public sealed class GenusMenuObservationService : IDisposable
     private GenusMenuSnapshot _snapshot = new(null, null, 0, 0);
     private Rectangle? _sourceBounds;
     private long _session, _frame, _lastFrameAt, _revision, _generation, _candidateAt;
-    private string? _candidate;
+    private string? _candidate, _readGenus;
     private byte? _candidatePreset;
-    private int _confirmations, _consumers;
+    private int _confirmations, _consumers, _misses;
     private GenusMenuCheckHealth _health = new(0, 0, 0, null, 0, 0);
     private bool _disposed;
 
@@ -77,7 +82,7 @@ public sealed class GenusMenuObservationService : IDisposable
         {
             lock (_gate) if (_disposed || _consumers == 0) return Unknown();
             var bounds = _bounds();
-            lock (_gate) return !_disposed && _consumers > 0 && bounds == _sourceBounds && Fresh(_snapshot.FrameAt)
+            lock (_gate) return !_disposed && _consumers > 0 && bounds == _sourceBounds && Fresh(_lastFrameAt)
                 ? _snapshot : Unknown();
         }
     }
@@ -143,8 +148,11 @@ public sealed class GenusMenuObservationService : IDisposable
     internal void RecordCheck(bool found, string? stage, System.Drawing.Size window, double? uiScale = null)
     {
         var last = Health;
-        Volatile.Write(ref _health, new(last.Checks + 1, last.Found + (found ? 1 : 0),
-            last.GlyphsWithoutWheel + (stage == "wheel" ? 1 : 0), found ? stage : last.LastFoundStage, window.Width, window.Height, uiScale ?? last.UiScale));
+        Volatile.Write(ref _health, last with
+        {
+            Checks = last.Checks + 1, Found = last.Found + (found ? 1 : 0), GlyphsWithoutWheel = last.GlyphsWithoutWheel + (stage == "wheel" ? 1 : 0),
+            LastFoundStage = found ? stage : last.LastFoundStage, Width = window.Width, Height = window.Height, UiScale = uiScale ?? last.UiScale
+        });
     }
 
     internal bool Observe(GenusMenuDetection? detection, Rectangle bounds, long at, long session, long frame, long expectedRevision)
@@ -160,6 +168,9 @@ public sealed class GenusMenuObservationService : IDisposable
             }
             if (at <= _lastFrameAt || frame > 0 && frame == _frame) return false;
             _lastFrameAt = at; _frame = frame;
+            if (detection is not null) _misses = 0;
+            if (Bridge(detection, at)) { Volatile.Write(ref _health, _health with { Bridged = _health.Bridged + 1 }); return true; }
+            _readGenus = detection is null ? null : detection.Genus ?? _readGenus;
             string? genus = null;
             byte? preset = null;
             if (detection?.Genus is { } selected)
@@ -172,14 +183,32 @@ public sealed class GenusMenuObservationService : IDisposable
             }
             else { _candidate = null; _confirmations = 0; _candidateAt = 0; }
             var next = new GenusMenuSnapshot(detection is not null, genus, at, _generation, preset,
-                detection is { UiScale: > 0 } ? new(bounds, detection.UiScale, detection.RollListShown != false) : null);
+                detection is { UiScale: > 0 } ? new(bounds, detection.UiScale, detection.RollListShown != false) : null, _readGenus);
             changed = _snapshot.MenuVisible != next.MenuVisible || _snapshot.Genus != next.Genus || _snapshot.ViewedPreset != next.ViewedPreset || _snapshot.SourceGeneration != next.SourceGeneration
-                || _snapshot.Placement != next.Placement;
+                || _snapshot.Placement != next.Placement || _snapshot.ReadGenus != next.ReadGenus;
+            if (Confirmed(_snapshot) && (detection?.Genus is null || detection.ViewedPreset is null))
+                Volatile.Write(ref _health, _health with { Lost = _health.Lost + 1,
+                    LastLostStage = detection is null ? "menu" : detection.Genus is null ? "category" : "preset" });
             _snapshot = next;
         }
         if (changed) SafeEvent.Raise(Changed, "Genus-Menü");
         SafeEvent.Raise(FrameObserved, "Frisches Genus-Menübild");
         return true;
+    }
+
+    private static bool Confirmed(GenusMenuSnapshot snapshot) => snapshot is { MenuVisible: true, Genus: not null, ViewedPreset: not null };
+
+    /// <summary>
+    /// One missed frame, or a briefly unreadable selection, keeps the confirmed state with its original frame time, so it never
+    /// gains new authority after a roll. Expiry follows the last observed frame instead, so a bridged menu stays open. A different readable category or preset always replaces it.
+    /// </summary>
+    private bool Bridge(GenusMenuDetection? detection, long at)
+    {
+        if (!Confirmed(_snapshot) || _snapshot.SourceGeneration != _generation || Stopwatch.GetElapsedTime(_snapshot.FrameAt, at) > SelectionHold) return false;
+        if (detection is null) return ++_misses <= 1;
+        return (detection.Genus is null || detection.ViewedPreset is null)
+            && (detection.Genus is null || detection.Genus == _snapshot.Genus)
+            && (detection.ViewedPreset is null || detection.ViewedPreset == _snapshot.ViewedPreset);
     }
 
     private void Expire()
@@ -188,7 +217,7 @@ public sealed class GenusMenuObservationService : IDisposable
         var changed = false;
         lock (_gate)
         {
-            if (_disposed || _snapshot.MenuVisible is null || bounds == _sourceBounds && Fresh(_snapshot.FrameAt)) return;
+            if (_disposed || _snapshot.MenuVisible is null || bounds == _sourceBounds && Fresh(_lastFrameAt)) return;
             _generation++; ResetSource(); _snapshot = Unknown(); changed = true;
         }
         if (changed) SafeEvent.Raise(Changed, "Genus-Menü");
@@ -199,7 +228,7 @@ public sealed class GenusMenuObservationService : IDisposable
         Expire();
     }
     private void ResetSource()
-    { _sourceBounds = null; _session = 0; _frame = 0; _lastFrameAt = 0; _candidate = null; _candidatePreset = null; _confirmations = 0; _candidateAt = 0; }
+    { _sourceBounds = null; _session = 0; _frame = 0; _lastFrameAt = 0; _candidate = null; _readGenus = null; _candidatePreset = null; _confirmations = 0; _candidateAt = 0; _misses = 0; }
     private void Release()
     {
         CancellationTokenSource? run = null;

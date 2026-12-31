@@ -1673,29 +1673,31 @@ public sealed class CombatWorkspaceViewTests
         Assert.DoesNotContain("data-board-manual", await fixture.OpenBoard(snapshot, "ariel"));
     }
 
+    private static string[] Offered(string html) => [.. Regex.Matches(html, "data-picker-item=\"([^\"]+)\"").Select(m => WebUtility.HtmlDecode(m.Groups[1].Value))];
+
     [Fact]
-    public async Task ItemsTheClientDoesNotContainAreOnlyOfferedWhereAPlanStillUsesThem()
+    public async Task ThePickerNeverOffersItemsTheClientDoesNotContain()
     {
         await using var fixture = new Fixture("en");
         fixture.Arcana.Select("Cleric", null);
         var absent = SkillGear.For("Cleric", "cloak").First(i => i.Absent);
         await fixture.Arcana.Submit(SkillBuild.Empty.Bind("cloak", new(absent.Name, [.. Enumerable.Repeat("-", absent.Slots)])));
         await fixture.Render(snapshot: DemoSnapshot());
-        var html = await fixture.Choose("gear");
+        Assert.DoesNotContain("data-gear-picker", await fixture.Choose("gear"));
         foreach (var piece in SkillGear.Active.Concat(SkillGear.Passive))
         {
-            var card = Regex.Match(html, "data-gear-piece=\"" + piece + "\".*?<select.*?</select>", RegexOptions.Singleline).Value;
-            var offered = Regex.Matches(card, "<option[^>]* value=\"([^\"]+)\"").Select(m => WebUtility.HtmlDecode(m.Groups[1].Value)).Order().ToArray();
-            Assert.Equal(SkillGear.For("Cleric", piece).Where(i => !i.Absent || piece == "cloak" && i == absent).Select(i => i.Name).Order(), offered);
-            Assert.Equal(piece == "cloak", card.Contains("not in the current game client"));
+            var html = await fixture.Page.Click($"[data-gear-exchange='{piece}']");
+            Assert.Equal(SkillGear.For("Cleric", piece).Where(i => !i.Absent).Select(i => i.Name).Order(), Offered(html).Order());
+            Assert.DoesNotContain("data-gear-picker", await fixture.Page.Click($"[data-gear-exchange='{piece}']"));
         }
+        // A saved plan keeps such an item.
         Assert.Equal(absent.Name, fixture.Arcana.Build.Gear["cloak"].Item);
     }
 
     [Theory]
-    [InlineData("en", "Top 100 · by use", "{0} characters with the highest Combat Power", "M/d/yyyy")]
-    [InlineData("de", "Top 100 · nach Häufigkeit", "{0} Charaktere dieser Klasse mit der höchsten Combat Power", "dd.MM.yyyy")]
-    public async Task GearOffersTheMostWornItemsFirstAndExplainsTheirOrigin(string language, string group, string players, string date)
+    [InlineData("en", "{0} characters with the highest Combat Power", "M/d/yyyy")]
+    [InlineData("de", "{0} Charaktere dieser Klasse mit der höchsten Combat Power", "dd.MM.yyyy")]
+    public async Task WithoutKnownScoresThePickerListsTheMostWornItemsFirst(string language, string players, string date)
     {
         await using var fixture = new Fixture(language);
         await fixture.Render(snapshot: DemoSnapshot());
@@ -1706,15 +1708,261 @@ public sealed class CombatWorkspaceViewTests
         Assert.Contains(top.Read.ToString(date, System.Globalization.CultureInfo.InvariantCulture), html);
         foreach (var piece in SkillGear.Active.Concat(SkillGear.Passive))
         {
-            var card = Regex.Match(html, "data-gear-piece=\"" + piece + "\".*?<select.*?</select>", RegexOptions.Singleline).Value;
+            html = await fixture.Page.Click($"[data-gear-exchange='{piece}']");
             var worn = TopGearCatalog.Default.Worn("Templar", piece);
-            Assert.StartsWith(group, Regex.Match(card, "<optgroup label=\"([^\"]+)\"").Groups[1].Value);
-            var options = Regex.Matches(card, "<option value=\"([^\"]+)\"[^>]*>(.*?)</option>").Select(m => (m.Groups[1].Value, m.Groups[2].Value)).ToArray();
-            Assert.Equal(worn.Select(i => i.Item.Name), options.Take(worn.Count).Select(o => o.Item1));
-            Assert.All(options.Take(worn.Count), o => Assert.Matches("^(< 1|[0-9]+)% · ", o.Item2));
-            Assert.All(options.Skip(worn.Count), o => Assert.DoesNotContain("% · ", o.Item2));
-            Assert.Equal(options.Length, options.Select(o => o.Item1).Distinct().Count());
+            Assert.Single(Regex.Matches(html, "data-gear-picker="));
+            Assert.Equal(worn.Select(i => i.Item.Name), Offered(html).Take(worn.Count));
+            Assert.Equal(worn.Count, Regex.Matches(html, "Top 100: ").Count);
+            Assert.DoesNotContain("data-picker-change", html);
         }
+    }
+
+    private static CharacterEquipmentItem WornGuard() => new(115030024, ExampleMace().Detail with
+    { EnchantLevel = 17, EquipSlot = 2, ItemLevel = 94, Magicstones = [], SubStats = [new(1, 12), new(128, 60)], SoulAdditionalSubStats = [] });
+    private static CharacterCombatSnapshot GuardSnapshot() => SourceSnapshot() with
+    { Equipment = new(new([.. SourceSnapshot().Equipment.Value!.Items, WornGuard()]), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture") };
+    private static string Card(string html, string piece) => WebUtility.HtmlDecode(Regex.Match(html, "data-gear-piece=\"" + piece + "\".*?</article>", RegexOptions.Singleline).Value);
+    private static async Task Settle(Fixture fixture) { while (fixture.Arcana.Checking) await Task.Delay(10); }
+
+    [Fact]
+    public async Task AChosenTargetReplacesTheWornPieceInTheWholeCard()
+    {
+        await using var fixture = new Fixture("en");
+        var html = await fixture.Render("gear", GuardSnapshot());
+        var total = Total(html, "gear");
+        Assert.Contains("+15 Ebony Dragon Lord Guard", Card(html, "guard")); Assert.DoesNotContain("data-gear-goal", html);
+
+        html = await fixture.Page.Click("[data-gear-exchange='guard']");
+        var scores = SourceScores(GuardSnapshot());
+        // The best exchange first, each compared with the worn guard at its own level.
+        var changes = Regex.Matches(html, "data-picker-change=\"(-?\\d+)\"").Select(m => int.Parse(m.Groups[1].Value)).ToArray();
+        Assert.Equal(changes.OrderDescending(), changes); Assert.All(changes, change => Assert.True(change > 0));
+        Assert.Contains("gp-item heroic", html); Assert.Contains("gp-item unique", html);
+        if (Environment.GetEnvironmentVariable("SOULCREST_TARGET_GEAR_HTML") is { Length: > 0 } picker) File.WriteAllText(picker + ".picker.html", html);
+        Assert.DoesNotContain("Tranquility Guard", Offered(html));
+        Assert.Contains("Tranquility Guard", Offered(await fixture.Page.Click("[data-picker-all]")));
+
+        await fixture.Page.Click("[data-picker-level='full']");
+        await fixture.Page.Click("[data-picker-item='Ancient Spirit Guard']");
+        await Settle(fixture);
+        html = await fixture.Page.Until("data-gear-goal");
+        var card = Card(html, "guard");
+        Assert.DoesNotContain("data-gear-picker", html);
+        if (Environment.GetEnvironmentVariable("SOULCREST_TARGET_GEAR_HTML") is { Length: > 0 } path) File.WriteAllText(path + ".target.html", html);
+        Assert.Contains("+20 Ancient Spirit Guard", card); Assert.Contains("sg-head heroic", card);
+        // The worn guard is gone, its soulbinds moved to the new one.
+        Assert.DoesNotContain("Ebony", card); Assert.Equal(2, Regex.Matches(card, "sg-line\\s+retained").Count); Assert.Contains("Critical Hit", card);
+        Assert.Equal(5, Regex.Matches(card, "class=\"sg-line").Count);
+        var change = GearExchange.Change(scores, WornGuard(), 115020011, 20)!.Value;
+        Assert.Contains($"data-gear-change=\"{Math.Round(change.Value)}\"", card);
+        Assert.NotEqual(total, Total(html, "gear")); Assert.Contains("Target pieces: 1 · +", html);
+        Assert.Equal(("Ancient Spirit Guard", 20), (fixture.Arcana.Build.Gear["guard"].Item, fixture.Arcana.Build.Gear["guard"].Level));
+
+        // Live Gear keeps showing what is worn.
+        Assert.Contains("+15 Ebony Dragon Lord Guard", Card(await fixture.Page.Click("[data-mode-live]"), "guard"));
+        await fixture.Page.Click("[data-mode-target]");
+        await fixture.Page.Click("[data-gear-undo='guard']");
+        await Settle(fixture);
+        while ((html = await fixture.Html()).Contains("data-gear-goal")) await Task.Delay(10);
+        Assert.Contains("+15 Ebony Dragon Lord Guard", Card(html, "guard")); Assert.Equal(total, Total(html, "gear"));
+        Assert.Null(fixture.Arcana.Build.Gear["guard"].Level);
+    }
+
+    [Fact]
+    public async Task EveryPieceOffersItsEnchantLevelsAndKeepsItsSoulbinds()
+    {
+        await using var fixture = new Fixture("en");
+        var html = await fixture.Render("gear", GuardSnapshot());
+        string[] Levels(string page) => [.. Regex.Matches(Regex.Match(Card(page, "guard"), "data-gear-level.*?</select>", RegexOptions.Singleline).Value, "<option value=\"(\\d+)\"").Select(m => m.Groups[1].Value)];
+        // A worn piece cannot lose levels. No list has numbers before it is reached.
+        Assert.Equal(["20", "19", "18", "17"], Levels(html));
+        Assert.DoesNotContain("+15 ◆5 · ", Card(html, "guard"));
+        Assert.Contains("+15 ◆5 · +", Card(await fixture.Page.Focus("[aria-label='Guard · Enhancement']"), "guard"));
+
+        await fixture.Page.Change("[aria-label='Guard · Enhancement']", "20");
+        await Settle(fixture);
+        var card = Card(await fixture.Page.Until("data-gear-goal"), "guard");
+        Assert.Equal(5, Regex.Matches(card, "<i class=\"filled\"").Count);
+        Assert.Contains("Critical Hit", card); Assert.Equal(2, Regex.Matches(card, "sg-line\\s+retained").Count);
+        Assert.Equal(20, fixture.Arcana.Build.Gear["guard"].Level);
+    }
+
+    [Fact]
+    public void ATargetIsReachedOnceTheSameItemIsWornAtItsLevel()
+    {
+        var worn = WornGuard(); var item = SkillGear.Identify(worn.ItemId)!;
+        CharacterEquipmentItem? Target(GearBinding gear, CharacterEquipmentItem? own) => GearExchange.Target("Cleric", "guard", gear, own);
+        var plan = GearExchange.Choose(new("", ["Might", "-", "-", "-", "-"]), item, 19);
+        Assert.Equal(19, Target(plan, worn)!.Detail.EnchantLevel);
+        Assert.Null(Target(plan, worn with { Detail = worn.Detail with { EnchantLevel = 19 } }));
+        // Plans from before this function name an item without wanting it instead of the worn one.
+        Assert.Null(Target(new("Ancient Spirit Guard", ["-", "-", "-", "-", "-"]), worn));
+        Assert.Null(Target(new("Unknown", [], null, 5), worn));
+        Assert.Equal(25, Target(new("Ancient Spirit Guard", [], null, 99), worn)!.Detail.EnchantLevel);
+        // Other edits of the piece keep the wanted level.
+        Assert.Equal(19, GearTargets.SetPhilosopher(plan, "Might").Level); Assert.Equal(19, GearTargets.Clear(plan).Level);
+        Assert.Equal(19, TopGearCatalog.Default.Preset("Cleric", "guard", plan, false)!.Level);
+        Assert.Equal(plan.Level, System.Text.Json.JsonSerializer.Deserialize<GearBinding>(System.Text.Json.JsonSerializer.Serialize(plan))!.Level);
+        Assert.Null(System.Text.Json.JsonSerializer.Deserialize<GearBinding>("{\"Item\":\"\",\"Lines\":[]}")!.Level);
+        // The scores with a target count the new piece and no longer the worn one.
+        var scores = SourceScores(GuardSnapshot()); var target = Target(new("Ancient Spirit Guard", [], null, 20), worn)!;
+        var there = scores.Wearing([(worn, target)]); var back = there.Wearing([(target, worn)]);
+        Assert.Equal(scores.Counted.OrderBy(s => s.Key), back.Counted.Where(s => scores.Counted.ContainsKey(s.Key)).OrderBy(s => s.Key));
+        Assert.NotEqual(scores.Counted.OrderBy(s => s.Key), there.Counted.OrderBy(s => s.Key));
+    }
+
+    [Fact]
+    public void TryingATargetAndGoingBackKeepsEveryPlannedSoulbind()
+    {
+        var worn = SkillGear.For("Cleric", "guard").First(i => !i.Absent && i.Slots == 5);
+        string[] lines = [.. SkillGear.Options("guard").Take(5)];
+        var plan = new GearBinding(worn.Name, lines);
+        // A model without a known number of slots takes none of them, one with four slots all but the last.
+        foreach (var other in new[] { SkillGear.For("Cleric", "guard").First(i => i.Name == "Spiritforged Guard"), SkillGear.For("Cleric", "guard").First(i => !i.Absent && i.Slots == 4) })
+        {
+            var chosen = GearExchange.Choose(plan, other, 5);
+            Assert.Equal(lines.Take(other.Slots), chosen.Lines); Assert.Equal(lines.Skip(other.Slots), chosen.Dropped!);
+            // Another level of the same item changes nothing, and the plan survives a restart.
+            Assert.Equal(chosen.Dropped!, GearExchange.Choose(chosen, other, 6).Dropped!);
+            var saved = System.Text.Json.JsonSerializer.Deserialize<GearBinding>(System.Text.Json.JsonSerializer.Serialize(chosen))!;
+            var back = GearExchange.Undo(saved, worn);
+            Assert.Equal(lines, back.Lines); Assert.Null(back.Dropped); Assert.Null(back.Level); Assert.Equal(worn.Name, back.Item);
+            Assert.Null(GearTargets.Clear(chosen).Dropped);
+        }
+        // What was planned again on the target is not planned twice afterwards.
+        var four = GearExchange.Choose(plan, SkillGear.For("Cleric", "guard").First(i => !i.Absent && i.Slots == 4), 5);
+        var again = GearExchange.Undo(four with { Lines = [lines[4], .. four.Lines.Skip(1)] }, worn);
+        Assert.Equal([lines[4], lines[1], lines[2], lines[3], "-"], again.Lines);
+    }
+
+    [Fact]
+    public async Task TakingOverTheWornSoulbindsKeepsTheTargetItem()
+    {
+        await using var fixture = new Fixture("en");
+        fixture.Arcana.Select("Cleric", null);
+        await fixture.Arcana.Bind("guard", new("Ancient Spirit Guard", ["-", "-", "-", "-", "-"], null, 20));
+        var html = await fixture.Render("gear", GuardSnapshot());
+        Assert.Contains("data-gear-goal", Card(html, "guard"));
+        var worn = WornGuard();
+        var model = SkillGear.Identify(worn.ItemId)!;
+        var target = SkillGear.For("Cleric", "guard").First(i => i.Name == "Ancient Spirit Guard");
+        var adopted = GearExchange.Adopt(fixture.Arcana.Build.Gear["guard"], model, target, worn.Detail);
+        Assert.Equal(("Ancient Spirit Guard", 20), (adopted.Item, adopted.Level));
+        Assert.Equal(GearPresentation.Observed(model, worn.Detail).Lines.Where(l => l != "-"), adopted.Lines.Where(l => l != "-"));
+        await fixture.Arcana.Bind("guard", adopted);
+        Assert.Null(fixture.Arcana.Problem);
+        // Without a target the worn item is planned as before.
+        Assert.Equal((model.Name, (int?)null), (GearExchange.Adopt(new("", []), model, null, worn.Detail).Item, GearExchange.Adopt(new("", []), model, null, worn.Detail).Level));
+    }
+
+    [Fact]
+    public async Task AnOldPlanOfAnEmptySlotIsNoTarget()
+    {
+        var draft = new ArcanaDraft();
+        draft.Select("Cleric", null);
+        await draft.Bind("guard", new("Ancient Spirit Guard", ["-", "-", "-", "-", "-"]));
+        Assert.Empty(GearExchange.Targets(draft, []));
+        await draft.Bind("guard", new("Ancient Spirit Guard", ["-", "-", "-", "-", "-"], null, 20));
+        Assert.Single(GearExchange.Targets(draft, []));
+    }
+
+    [Fact]
+    public void SoulbindsMoveToTheTargetExceptThePhilosopherSlotAndManaStones()
+    {
+        var guard = WornGuard();
+        var worn = guard with { Detail = guard.Detail with { SubStats = [new(1, 12), new(128, 60), new(5, 10), new(3, 9)], SubSkills = [new(17150000, 2), new(17010000, 1)],
+            SoulAdditionalSubStats = [new(193, 90)], SoulAdditionalSubSkills = [new(17090000, 1)], Magicstones = ExampleMace().Detail.Magicstones } };
+        CharacterEquipmentItem Target(string name) => GearExchange.Target("Cleric", "guard", new(name, [], null, 10), worn)!;
+        var larger = Target(SkillGear.For("Cleric", "guard").First(i => !i.Absent && i.Slots >= 6).Name).Detail;
+        Assert.Equal(worn.Detail.SubStats, larger.SubStats); Assert.Equal(worn.Detail.SubSkills, larger.SubSkills);
+        Assert.Empty(larger.SoulAdditionalSubStats); Assert.Empty(larger.SoulAdditionalSubSkills); Assert.Empty(larger.Magicstones);
+        // Fewer slots take over as many as fit, and an unchanged target stays equal so that nothing is calculated again.
+        var small = SkillGear.For("Cleric", "guard").First(i => !i.Absent && i.Slots is > 0 and < 6);
+        var detail = Target(small.Name).Detail;
+        Assert.Equal(small.Slots, detail.SubStats.Length + detail.SubSkills.Length);
+        Assert.Equal(Target(small.Name), Target(small.Name));
+    }
+
+    [Theory]
+    [InlineData(210330053, 20)] // Nuakum Helm +15 with five stars, which a heroic helm at +20 does not have
+    [InlineData(210320011, 21)] // Ancient Spirit Helm, compared with itself
+    public async Task HeroicItemsStayVisibleEvenWhenTheyAreWeakerAtTheSameLevel(int worn, byte level)
+    {
+        await using var fixture = new Fixture("en");
+        var helm = new CharacterEquipmentItem(worn, WornGuard().Detail with { EquipSlot = 3, EnchantLevel = level });
+        var snapshot = SourceSnapshot() with { Equipment = new(new([.. SourceSnapshot().Equipment.Value!.Items, helm]), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture") };
+        await fixture.Render("gear", snapshot);
+        var html = await fixture.Page.Click("[data-gear-exchange='helm']");
+        var heroic = SkillGear.For("Cleric", "helm").Where(i => !i.Absent && i.Grade == "Heroic").Select(i => i.Name).ToArray();
+        Assert.Contains("Ancient Spirit Helm", heroic); Assert.Subset(Offered(html).ToHashSet(), heroic.ToHashSet());
+        Assert.Contains(Regex.Matches(html, "data-picker-change=\"(-?\\d+)\"").Select(m => int.Parse(m.Groups[1].Value)), change => change <= 0);
+        // Weaker items of a lower grade still wait behind the button.
+        Assert.DoesNotContain("Tranquility Helm", Offered(html)); Assert.Contains("data-picker-all", html);
+    }
+
+    private static CharacterEquipmentItem WornExtra(int id, byte slot, byte level) => new(id, WornGuard().Detail with
+    { EquipSlot = slot, EnchantLevel = level, SubStats = slot is 15 or 16 ? [new(128, 40)] : [], SubSkills = [], AdditionalSubStats = [], AdditionalSubSkills = [], SoulAdditionalSubSkills = [] });
+    private static CharacterCombatSnapshot ExtraSnapshot() => SourceSnapshot() with
+    {
+        Equipment = new(new([.. SourceSnapshot().Equipment.Value!.Items, WornGuard(), WornExtra(310440018, 15, 10), WornExtra(310430047, 16, 10), WornExtra(215240001, 17, 5),
+            WornExtra(311040001, 22, 5), WornExtra(310900001, 23, 5), WornExtra(310900001, 24, 4)]), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture")
+    };
+
+    [Fact]
+    public async Task BraceletsBeltAmuletAndRunesCanBeExchangedToo()
+    {
+        await using var fixture = new Fixture("en");
+        var html = await fixture.Render("gear", ExtraSnapshot());
+        var total = Total(html, "gear");
+        foreach (var (slot, names) in new (int, string[])[] { (15, ["Bracelet"]), (16, ["Bracelet"]), (17, ["Noble Belt", "Fighting Spirit Belt"]), (22, ["Revelation Amulet", "Fierce Battle Amulet"]), (23, ["Clash Rune", "Devotion Rune"]), (24, ["Clash Rune", "Devotion Rune"]) })
+        {
+            html = await fixture.Page.Click($"[data-gear-exchange='slot-{slot}']");
+            Assert.Single(Regex.Matches(html, "data-gear-picker="));
+            var offered = Offered(html);
+            Assert.NotEmpty(offered); Assert.All(offered, name => Assert.Contains(names, name.EndsWith));
+            if (slot is not (15 or 16)) Assert.Equal(SkillGear.ForSlot((byte)slot).Count(i => !i.Absent), offered.Length);
+        }
+        if (Environment.GetEnvironmentVariable("SOULCREST_TARGET_GEAR_HTML") is { Length: > 0 } picker)
+            File.WriteAllText(picker + ".extra.html", await fixture.Page.Click("[data-gear-exchange='slot-22']"));
+
+        // The better bracelet takes over the soulbind; the one on the other arm stays.
+        await fixture.Page.Click("[data-gear-exchange='slot-15']");
+        await fixture.Page.Click("[data-picker-level='full']");
+        await fixture.Page.Click("[data-picker-id='310420003']");
+        html = await fixture.Page.Until("data-gear-goal");
+        var card = Card(html, "slot-15");
+        Assert.Contains("+15 Ludra's Bracelet", card); Assert.DoesNotContain("Liberator", card); Assert.Matches("sg-line\\s+retained", card); Assert.Contains("Critical Hit", card);
+        Assert.Contains("Ascension Bracelet", Card(html, "slot-16"));
+        Assert.Contains("Target pieces: 1 · +", html); Assert.NotEqual(total, Total(html, "gear"));
+
+        // Names repeat across grades, so the item number is saved.
+        await fixture.Page.Click("[data-gear-exchange='slot-17']");
+        html = await fixture.Page.Click("[data-picker-id='215230001']");
+        Assert.Contains("data-item-level=\"65\"", Card(html, "slot-17")); Assert.Contains("Target pieces: 2 · +", html);
+        Assert.Equal(2, fixture.Arcana.AccessoryGoals);
+        if (Environment.GetEnvironmentVariable("SOULCREST_TARGET_GEAR_HTML") is { Length: > 0 } path) File.WriteAllText(path + ".extra-target.html", html);
+
+        // The enhancement of a worn piece is a target as well.
+        html = await fixture.Page.Change("[data-gear-level='4']", "10");
+        Assert.Contains("+10 Clash Rune", Card(html, "slot-24")); Assert.Contains("Target pieces: 3 · +", html);
+        foreach (var slot in new[] { 15, 17, 24 }) html = await fixture.Page.Click($"[data-gear-undo='slot-{slot}']");
+        Assert.DoesNotContain("data-gear-goal", html); Assert.Equal(total, Total(html, "gear")); Assert.Equal(0, fixture.Arcana.AccessoryGoals);
+    }
+
+    [Fact]
+    public async Task EqualReportsDoNotRateTheTargetPiecesAgain()
+    {
+        await using var fixture = new Fixture("en");
+        fixture.Arcana.Select("Cleric", null);
+        await fixture.Arcana.Bind("guard", new("Ancient Spirit Guard", ["-", "-", "-", "-", "-"], null, 20));
+        await fixture.Render("gear", ExtraSnapshot());
+        await fixture.Page.Click("[data-gear-exchange='slot-15']");
+        await fixture.Page.Click("[data-picker-id='310420003']");
+        await fixture.Page.Click("[data-gear-exchange='guard']");
+        var before = await fixture.Page.Renders<GearValues>();
+        for (var i = 0; i < 20; i++) fixture.Source.Raise();
+        await Task.Delay(700);
+        Assert.Equal(before, await fixture.Page.Renders<GearValues>());
     }
 
     [Fact]

@@ -10,6 +10,7 @@ public sealed partial class ArcanaDraft
     private CancellationTokenSource? _work;
     private SkillBuild? _pending;
     private bool _showMaxima, _showArcana;
+    private string? _section;
     private readonly Dictionary<int, int> _arcanaMaxima = [];
     public int? ArcanaMaximum(int id) => !Build.Skills.Values.Any(s => s.Target.HasValue)
         ? Plan.Allowed[id][^1] : _arcanaMaxima.TryGetValue(id, out var value) ? value : null;
@@ -75,7 +76,9 @@ public sealed partial class ArcanaDraft
     public void FocusSection(string section)
     {
         if (section != "arcana") _showArcana = false;
-        if (section != "skill-planner") _showMaxima = false;
+        // The Arcana tab shows the live maxima, but never those of the target plan.
+        if (section != "skill-planner" && !(section == "arcana" && UseLiveGear)) _showMaxima = false;
+        _section = section;
     }
 
     public void ShowArcanaMaxima()

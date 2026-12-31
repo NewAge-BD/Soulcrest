@@ -51,6 +51,8 @@ public sealed record GenusInsightSnapshot
     internal IReadOnlySet<GenusInsightFavoriteKey>? OverlayWishes { get; init; }
     internal long OverlaySourceGeneration { get; init; }
     internal bool OverlaySelectionPending { get; init; }
+    /// <summary>Last category read in the open menu, also before it is confirmed.</summary>
+    internal string? ReadGenus { get; init; }
     public static GenusInsightSnapshot Empty { get; } = new();
 }
 

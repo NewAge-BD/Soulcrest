@@ -11,7 +11,7 @@ public sealed partial class ArcanaDraft
     private Summary? _health;
 
     // Last recognition step of the card overlay while the Equip tab was open, without names or images.
-    public sealed record PanelSummary(string Stage, int Reads, int Misses, int Width, int Height, int Rows = 0, int Levels = 0);
+    public sealed record PanelSummary(string Stage, int Reads, int Misses, int Width, int Height, int Rows = 0, int Levels = 0, bool TargetGear = false);
     public PanelSummary? PanelHealth => Volatile.Read(ref _panelHealth);
     private PanelSummary? _panelHealth;
     internal void ReportPanel(string stage, int width, int height, int rows = 0, int levels = 0)
@@ -35,11 +35,40 @@ public sealed partial class ArcanaDraft
         Dictionary<string, Dictionary<string, FreedSlots>>? LiveFreeSlots = null,
         Dictionary<string, Dictionary<string, string>>? LiveSets = null, Dictionary<string, Dictionary<string, string>>? LiveCards = null);
     private Dictionary<string, string[]> _accessoryTargets = [];
-    public string[]? AccessoryTargets(string key) => _accessoryTargets.GetValueOrDefault(key);
+    public string[]? AccessoryTargets(string key) => AccessoryKeys(key).Select(id => _accessoryTargets.GetValueOrDefault(id)).FirstOrDefault(values => values is not null);
+    /// <summary>One model can have several item numbers. Its plan is saved under the first one; the others are only read, because older plans used them.</summary>
+    private static string[] AccessoryKeys(string key) => key.LastIndexOf('/') is >= 0 and var at && int.TryParse(key.AsSpan(at + 1), out int id)
+        && SkillGear.Identify(id) is { Ids.Length: > 1 } model ? [.. model.Ids.Select(other => $"{key[..at]}/{other}")] : [key];
+    private void PlanAccessory(string key, string[] values)
+    {
+        var keys = AccessoryKeys(key);
+        foreach (var other in keys) _accessoryTargets.Remove(other);
+        _accessoryTargets[keys[0]] = values;
+    }
     public void SetAccessoryTargets(string key, string[] values)
     {
         if (values.Where(v => v.Length > 0).GroupBy(v => v).Any(g => g.Count() > 1)) return;
-        _accessoryTargets[key] = values;
+        PlanAccessory(key, values);
+        Save();
+        Changed?.Invoke();
+    }
+    /// <summary>The target item of a slot without skill soulbinds. It lies beside the soulbinds of these pieces, so presets carry it as well.</summary>
+    public (int ItemId, int Level)? AccessoryGoal(string slot) => _accessoryTargets.GetValueOrDefault(slot + GoalKey) is [var id, var level]
+        && int.TryParse(id, out var item) && int.TryParse(level, out var wanted) ? (item, wanted) : null;
+    /// <summary>Counted with every change, because the diagnosis reads it on another thread.</summary>
+    public int AccessoryGoals => Volatile.Read(ref _accessoryGoals);
+    private int _accessoryGoals;
+    private void CountAccessoryGoals() => Volatile.Write(ref _accessoryGoals,
+        _accessoryTargets.Count(row => row.Value.Length > 0 && row.Key.EndsWith(GoalKey, StringComparison.Ordinal)));
+    private const string GoalKey = "/goal";
+
+    /// <summary>Sets or removes a target item. The soulbinds planned for the shown item move to the new one.</summary>
+    public void SetAccessoryGoal(string slot, (int ItemId, int Level)? goal, int shownItem, int nextItem)
+    {
+        if (goal is { } next) _accessoryTargets[slot + GoalKey] = [next.ItemId.ToString(), next.Level.ToString()];
+        else _accessoryTargets.Remove(slot + GoalKey);
+        if (shownItem != nextItem && AccessoryTargets($"{slot}/{shownItem}") is { } planned) PlanAccessory($"{slot}/{nextItem}", [.. planned]);
+        CountAccessoryGoals();
         Save();
         Changed?.Invoke();
     }
@@ -72,6 +101,7 @@ public sealed partial class ArcanaDraft
             if (saved?.Drafts == null) throw new InvalidDataException();
             _builds = saved.Builds ?? [];
             _accessoryTargets = saved.AccessoryTargets ?? [];
+            CountAccessoryGoals();
             if (_builds.Values.Any(b => b?.Skills == null || b.Gear == null ||
                 b.Skills.Values.Any(s => s == null) || b.Gear.Values.Any(g => g?.Lines == null)))
             {
@@ -234,12 +264,12 @@ public sealed partial class ArcanaDraft
 
     public PanelSummary? SoulbindHealth => Volatile.Read(ref _soulbindHealth);
     private PanelSummary? _soulbindHealth;
-    internal void ReportSoulbind(string stage, int width, int height, int rows)
+    internal void ReportSoulbind(string stage, int width, int height, int rows, bool target = false)
     {
         bool shown = stage is "shown" or "empty";
         var last = SoulbindHealth;
         Volatile.Write(ref _soulbindHealth, new(stage, (last?.Reads ?? 0) + (shown ? 1 : 0),
-            (last?.Misses ?? 0) + (shown ? 0 : 1), width, height, rows));
+            (last?.Misses ?? 0) + (shown ? 0 : 1), width, height, rows, TargetGear: target));
     }
 
     /// <summary>The cards show the ideal plan instead of the worn cards. Changes the view only, never a plan.</summary>

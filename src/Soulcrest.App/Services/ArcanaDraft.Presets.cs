@@ -135,6 +135,7 @@ public sealed partial class ArcanaDraft
             _stigma[key] = KnownStigma(preset.ClassId, preset.Stigma);
             foreach (var old in AccessoriesOf(profile).Keys) _accessoryTargets.Remove(old);
             foreach (var (piece, values) in preset.AccessoryTargets) _accessoryTargets[piece] = [.. values];
+            CountAccessoryGoals();
             _activePresets[profile] = preset.Id;
         });
     }

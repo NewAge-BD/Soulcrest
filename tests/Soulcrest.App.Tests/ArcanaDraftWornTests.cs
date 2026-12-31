@@ -142,7 +142,8 @@ public sealed class ArcanaDraftWornTests
                 (await renderer.RenderComponentAsync<ArcanaView>(ParameterView.FromDictionary(new Dictionary<string, object?>
                 { ["Draft"] = draft, ["DetectedClass"] = "Cleric" }))).ToHtmlString()));
             static string Active(string page) => string.Join(",", System.Text.RegularExpressions.Regex.Matches(page, "data-arcana-loadout=\"(\\d)\" data-active=\"true\"").Select(m => m.Groups[1].Value));
-            Assert.Equal(4, System.Text.RegularExpressions.Regex.Count(html, "aria-pressed="));
+            // Two of them switch between Target and Live Gear.
+            Assert.Equal(6, System.Text.RegularExpressions.Regex.Count(html, "aria-pressed="));
             Assert.Equal("1", Active(html));
             // Green with a tick only for the set the target wants.
             Assert.Matches("class=\"arc-set exact\" data-worn-set=\"punishment\"[^>]*>✓ ", html);
@@ -181,7 +182,7 @@ public sealed class ArcanaDraftWornTests
             Assert.DoesNotContain("data-worn-set=", ideal);
             Assert.DoesNotContain("data-arcana-set=\"protection\"", ideal);
             Assert.DoesNotContain("data-missing-skill=", ideal);
-            Assert.Equal(4, System.Text.RegularExpressions.Regex.Count(ideal, "aria-pressed="));
+            Assert.Equal(6, System.Text.RegularExpressions.Regex.Count(ideal, "aria-pressed="));
             Assert.Contains($"data-arcana-match=\"{draft.Match!.Kept}\"", html);
             Assert.InRange(draft.Match.Kept, 21, 23);
             Assert.Contains(title, html);

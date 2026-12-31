@@ -1,0 +1,57 @@
+@using Soulcrest.Core.Combat
+@using Soulcrest.Core.Network
+@using static Soulcrest.App.Services.UiText
+
+@* The enchant level of a piece and, for a target, what it gives in place of the worn one. *@
+@if (GearStats.Default.Steps(Item.ItemId) is { } steps)
+{
+    int level = Math.Min(Item.Detail.EnchantLevel, steps.Enchant + steps.Stars);
+    bool goal = Item != Worn;
+    // The worn piece can only be enhanced further.
+    int lowest = Worn?.ItemId == Item.ItemId ? Math.Min(Worn.Detail.EnchantLevel, level) : 0;
+    <div class="sg-goal">
+        @if (goal) { <b>@T("Ziel-Gear")</b> } else { <small>@T("Verstärkung")</small> }
+        <span class="sg-pick"><select @key="(Revision, Item.ItemId, level)" aria-label="@($"{Label} · {T("Verstärkung")}")" data-gear-level="@level" value="@level.ToString()"
+                @onpointerover="Rate" @onfocus="Rate" @onchange="Set">
+            @for (int step = steps.Enchant + steps.Stars; step >= lowest; step--)
+            {
+                var gain = _changes is { } known && known.Worn == Worn && known.ItemId == Item.ItemId ? known.Changes[step] : null;
+                <option value="@step" class="@GearExchange.Css(gain) @(step == level ? "current" : "")">@GearExchange.LevelText(Item.ItemId, step)@(gain is null ? "" : " · " + CombatScoreShareText.Text(gain, true))</option>
+            }
+        </select>@SoulbindOption.Name(GearExchange.LevelText(Item.ItemId, level))</span>
+        @if (goal)
+        {
+            @if (GearExchange.Change(WornScores, Worn, Item.ItemId, level) is { } change)
+            {
+                <em class="@GearExchange.Css(change)" data-gear-change="@CombatScoreShareText.Machine(change)" title="@T("Unterschied zum getragenen Teil. Nur Grundwerte und Verstärkung. Soulbinds ziehen mit um, Philosopher-Slot und Manasteine sind nicht eingerechnet.")">@CombatScoreShareText.Text(change, true)</em>
+            }
+            <button type="button" class="sg-undo" data-gear-undo="@Piece" aria-label="@T("Zurück zum getragenen Teil")" title="@T("Zurück zum getragenen Teil")" @onclick="Undo">×</button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Piece { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "";
+    /// <summary>The shown piece: the target, otherwise the worn one.</summary>
+    [Parameter, EditorRequired] public CharacterEquipmentItem Item { get; set; } = null!;
+    [Parameter] public CharacterEquipmentItem? Worn { get; set; }
+    /// <summary>Values of the character with the worn gear.</summary>
+    [Parameter] public CharacterStatScores? WornScores { get; set; }
+    [Parameter] public int Revision { get; set; }
+    [Parameter] public EventCallback<int> LevelChanged { get; set; }
+    [Parameter] public EventCallback Undo { get; set; }
+
+    // Up to 26 levels for each of twenty pieces are too many to calculate while drawing, so a list gets its numbers when it is reached.
+    private (CharacterStatScores Scores, CharacterEquipmentItem Worn, int ItemId, CombatScoreShare?[] Changes)? _changes;
+    private void Rate()
+    {
+        if (WornScores is not { } scores || Worn is not { } worn || GearStats.Default.Steps(Item.ItemId) is not { } steps) return;
+        if (_changes is { } known && ReferenceEquals(known.Scores, scores) && known.Worn == worn && known.ItemId == Item.ItemId) return;
+        _changes = (scores, worn, Item.ItemId, [.. Enumerable.Range(0, steps.Enchant + steps.Stars + 1).Select(level => GearExchange.Change(scores, worn, Item.ItemId, level))]);
+    }
+
+    // The level the piece already has is no target.
+    private Task Set(ChangeEventArgs args) => !int.TryParse(args.Value?.ToString(), out int level) ? Task.CompletedTask
+        : Worn is { } worn && worn.ItemId == Item.ItemId && level <= worn.Detail.EnchantLevel ? Undo.InvokeAsync() : LevelChanged.InvokeAsync(level);
+}

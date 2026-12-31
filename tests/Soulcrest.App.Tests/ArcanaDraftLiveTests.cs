@@ -820,6 +820,7 @@ public sealed class ArcanaDraftLiveTests
             {
                 UiText.Language = language;
                 File.WriteAllText($"{path}.{language}.html", await Render(draft));
+                File.WriteAllText($"{path}.arcana.{language}.html", await RenderArcana(draft));
                 draft.SelectGearMode(false);
                 File.WriteAllText($"{path}.target.{language}.html", await Render(draft));
                 draft.SelectGearMode(true);
@@ -827,6 +828,93 @@ public sealed class ArcanaDraftLiveTests
             }
         }
         finally { UiText.Language = before; }
+    }
+
+    [Theory]
+    [InlineData("de", "noch 3 bis zum Ziel")]
+    [InlineData("en", "3 to go")]
+    public async Task TheArcanaTabShowsTheOwnedCardsForTheSameLiveTargets(string language, string gap)
+    {
+        var before = UiText.Language;
+        UiText.Language = language;
+        try
+        {
+            int solved = 0;
+            var draft = new ArcanaDraft
+            {
+                LiveEquipmentOf = (_, _) => Own(0, all: false),
+                LiveBest = (job, inputs, equipment, token) => { Interlocked.Increment(ref solved); return LiveSkillPlanner.Solve(job, inputs, equipment, token); }
+            };
+            draft.FollowCharacter("me", 1, "Cleric");
+            await draft.Edit(Aura, new(20));
+            var target = await RenderArcana(draft);
+            Assert.Contains("data-gear-mode=\"target\"", target); Assert.Contains("data-arcana-skill=", target);
+            Assert.DoesNotContain("data-live-arcana-skill=", target); Assert.DoesNotContain("data-live-cards", target);
+            // The target view alone never starts the live calculation.
+            Assert.Equal(0, solved);
+            var build = draft.Build;
+            draft.SelectGearMode(true);
+            await RenderArcana(draft);
+            await Until(() => draft.LiveComplete);
+            int calculated = solved;
+            var html = await RenderArcana(draft);
+            Assert.Equal(calculated, solved);
+            Assert.Contains("data-gear-mode=\"live\"", html); Assert.Contains("data-live-cards", html); Assert.Contains("data-arcana-set=", html);
+            Assert.DoesNotContain("data-arcana-skill=", html); Assert.DoesNotContain("data-arcana-card=", html);
+            string Tile(string page) => System.Text.RegularExpressions.Regex.Match(page, $"<article[^>]*data-live-arcana-skill=\"{Aura}\".*?</article>", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
+            Assert.Equal(Soulcrest.Core.Daevanion.DaevanionCatalog.Default.Skills.Count(s => s.ClassId == "Cleric"), System.Text.RegularExpressions.Regex.Count(html, "data-live-arcana-skill="));
+            Assert.Contains(gap, Tile(html)); Assert.Contains("value=\"20\"", Tile(html));
+            Assert.Contains($"data-live-arcana=\"{draft.LiveSolution!.Levels[Aura].Arcana}\"", Tile(html));
+            Assert.Equal(draft.LiveSolution.Cards.Values.SelectMany(c => c.Lines).Where(l => l.SkillId == Aura).Sum(l => l.Level), draft.LiveSolution.Levels[Aura].Arcana);
+            // One live plan for both tabs; the target plan stays as it is.
+            // The workspace reports its section again with every update; the live maxima must survive that.
+            draft.FocusSection("arcana");
+            draft.EditLive(Aura, new(12));
+            await Until(() => draft.LiveComplete);
+            Assert.Equal(Soulcrest.Core.Daevanion.DaevanionCatalog.Default.Skills.Count(s => s.ClassId == "Cleric"), draft.LiveMaxima.Count);
+            Assert.Contains("value=\"12\"", Tile(await RenderArcana(draft)));
+            Assert.Equal(build, draft.Build); Assert.Equal(20, draft.Build.For(Aura).Target);
+            draft.SelectGearMode(false);
+            Assert.Contains("data-arcana-skill=", await RenderArcana(draft));
+            await Until(() => !draft.Checking && Soulcrest.Core.Daevanion.DaevanionCatalog.Default.Skills.Where(s => s.ClassId == "Cleric").All(s => draft.ArcanaMaximum(s.Id) is not null));
+            // The Arcana tab needs no maxima of the target plan.
+            Assert.Empty(draft.Maxima);
+        }
+        finally { UiText.Language = before; }
+    }
+
+    [Fact]
+    public async Task ChoosingTheOpenArcanaTabAgainKeepsTheLiveMaxima()
+    {
+        var draft = new ArcanaDraft { LiveEquipmentOf = (_, _) => Own(0, all: false) };
+        draft.FollowCharacter("me", 1, "Cleric");
+        draft.SelectGearMode(true);
+        draft.FocusSection("arcana");
+        await RenderArcana(draft);
+        await Until(() => draft.LiveComplete);
+        draft.FocusSection("arcana");
+        draft.EditLive(Aura, new(12));
+        await Until(() => draft.LiveComplete);
+        Assert.Equal(draft.LiveSolution!.Levels.Count, draft.LiveMaxima.Count);
+    }
+
+    [Fact]
+    public async Task TheArcanaTabSaysWhenNoGearIsKnown()
+    {
+        var draft = new ArcanaDraft { LiveEquipmentOf = (_, _) => null };
+        draft.FollowCharacter("other", 2, "Cleric");
+        draft.SelectGearMode(true);
+        var html = await RenderArcana(draft);
+        Assert.Contains("data-live-missing", html);
+        Assert.DoesNotContain("data-live-arcana-skill=", html); Assert.DoesNotContain("data-arcana-skill=", html);
+    }
+
+    private static async Task<string> RenderArcana(ArcanaDraft draft)
+    {
+        using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        return System.Net.WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<ArcanaView>(
+            ParameterView.FromDictionary(new Dictionary<string, object?> { ["Draft"] = draft, ["DetectedClass"] = "Cleric" }))).ToHtmlString()));
     }
 
     private static async Task<string> Render(ArcanaDraft draft)

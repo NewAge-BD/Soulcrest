@@ -73,6 +73,7 @@ public sealed partial class ArcanaDraft
         else
         {
             StopLive();
+            if (_section == "arcana") _showMaxima = false;
             if (_showMaxima) ShowMaxima();
         }
         Commit();

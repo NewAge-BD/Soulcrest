@@ -2,6 +2,16 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.27.0 – 2026-12-31
+
+- **New:** In the Gear tab, Target Gear lets you pick another item or a higher enhancement for each piece. Soulcrest shows the Combat Score
+  difference from base stats and enhancement. Planned soulbinds move along.
+- **New:** The soulbind overlay shows your chosen target item next to the current piece.
+- **New:** The Arcana tab now has the switch between Target Gear and Live Gear too. Live Gear shows the best cards you own.
+- **Improved:** In the Genus Insight overlay your favorites stay in place and hits get a golden check mark. Locked slots are dimmed,
+  and a loading ring turns while a new roll is being read.
+- **Improved:** The Genus Insight overlay detects the menu more reliably in all five UI sizes and should no longer disappear briefly.
+
 ## 0.26.1 – 2026-12-30
 
 - **New:** The Middle Reshanta map now shows 100 Empyrean Traces and 9 updrafts.

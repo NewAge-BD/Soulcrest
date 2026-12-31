@@ -224,6 +224,55 @@ public sealed class SoulBindingOverlayTests
         Assert.Equal(0, SoulBindingAdvice.Create(Panel(["shoes"], "Block"), "Cleric", [], Fixed(NoPlan), _ => null)!.Planned);
     }
 
+    // User request 2026-12-31: bindings move to the target item, except the one in the Philosopher slot.
+    [Fact]
+    public void ATargetItemKeepsItsAdditionalSlotsAndThePhilosopherSlotForLater()
+    {
+        var gloves = Item(7, 210530092, [new(128, 24), new(317, 21), new(426, 1)], int.Parse(Healing));
+        gloves = gloves with { Detail = gloves.Detail with { SoulAdditionalSubStats = [new(318, 5)] } };
+        var rows = GearPresentation.Rolls(gloves.Detail).Select(r => new SoulBindingRow(r.Target, r.Extra)).ToArray();
+        var model = SkillGear.Identify(210520011)!;
+        Assert.Equal((4, 5), (SkillGear.Identify(gloves.ItemId)!.Slots, model.Slots));
+        string[] wanted = [.. SkillGear.Options("gloves").Except(rows.Select(r => r.Target)!).Take(4)!];
+        var gear = GearExchange.Choose(new("", [wanted[0], rows[1].Target!, wanted[1], wanted[2], wanted[3]], rows[4].Target), model, 22);
+        SoulBindingAdvice Advice(GearBinding plan) => SoulBindingAdvice.Create(new(37.5f, rows, ["gloves"]), "Cleric", [gloves],
+            new Dictionary<string, GearPresentation.PiecePlan> { ["gloves"] = GearPresentation.Targets(plan, null) }, _ => null,
+            target: (piece, worn) => GearExchange.Target("Cleric", piece, plan, worn))!;
+        var advice = Advice(gear);
+        Assert.Equal(("Ancient Spirit Gloves", "+20 ◆2"), (advice.Target!.Item.Name, advice.Target.Level));
+        Assert.Equal([SoulBindingState.Replace, SoulBindingState.Kept, SoulBindingState.Replace, SoulBindingState.Replace, SoulBindingState.Free, SoulBindingState.Later, SoulBindingState.Later], advice.Steps.Select(s => s.State));
+        Assert.Equal((5, false), (advice.Steps[5].Slot, advice.Steps[5].Philosopher)); Assert.Null(advice.Steps[5].Chance);
+        // The violet binding stays behind, so it does not count although the shown item has the planned one.
+        Assert.Equal((rows[4].Target, true), (advice.Steps[6].Target, advice.Steps[6].Philosopher));
+        Assert.Equal((1, 6), (advice.Reached, advice.Planned));
+        // Without a target, and with the same item at a higher level, everything belongs to the shown item.
+        Assert.Null(Advice(gear with { Level = null }).Target);
+        var same = Advice(GearExchange.Choose(gear, SkillGear.Identify(gloves.ItemId)!, 20));
+        Assert.Null(same.Target); Assert.DoesNotContain(same.Steps, s => s.State == SoulBindingState.Later); Assert.Equal(SoulBindingState.Kept, same.Steps[4].State);
+    }
+
+    [Theory]
+    [InlineData(1280, 720)]
+    [InlineData(1920, 1080)]
+    [InlineData(2560, 1440)]
+    [InlineData(3440, 1440)]
+    public void TheTargetItemStandsAboveTheColumnAndLeavesTheShownItemFree(int width, int height)
+    {
+        // The five interface sizes of the game.
+        foreach (var scale in new[] { .9375f, 1, 1.0625f, 1.125f, 1.25f })
+        {
+            float pitch = height / 38.4f * scale;
+            var advice = new SoulBindingAdvice("gloves", [new(SoulBindingState.Kept, "Might"), new(SoulBindingState.Later, "Accuracy", Slot: 5)], 1);
+            using var plain = SoulBindingRenderer.Render(new(width, height), pitch, advice, out var small);
+            using var image = SoulBindingRenderer.Render(new(width, height), pitch, advice with { Target = new(SkillGear.Identify(210520011)!, "+20") }, out var area);
+            Assert.True(new Rectangle(0, 0, width, height).Contains(area)); Assert.True(area.Top < small.Top); Assert.Equal(small.Bottom, area.Bottom);
+            // Orange ground of a heroic item in the frame, nothing over the item of the game on the left.
+            var ground = image.GetPixel((int)(17.6f * pitch) - area.X, (int)(9.2f * pitch) - area.Y);
+            Assert.True(ground.A > 200 && ground.R > ground.G + 40 && ground.G > ground.B, ground.ToString());
+            for (float x = 2; x < 11.5f; x += .5f) Assert.Equal(0, image.GetPixel((int)(x * pitch) - area.X, (int)(8.5f * pitch) - area.Y).A);
+        }
+    }
+
     [Fact]
     public void AccessoriesUseTheirOwnTargets()
     {

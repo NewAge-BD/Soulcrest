@@ -51,6 +51,18 @@ internal static class GenusInsightRollMeter
         _ => Color.FromArgb(122, 126, 132)
     };
 
+    /// <summary>Stands in for the percentage while a new roll is read; <paramref name="turn"/> is one rotation from 0 to 1.</summary>
+    internal static void DrawSpinner(Graphics graphics, PointF center, float radius, float turn)
+    {
+        var circle = new RectangleF(center.X - radius, center.Y - radius, 2 * radius, 2 * radius);
+        using var shadow = new Pen(Color.FromArgb(150, 0, 0, 0), radius * .5f);
+        using var ring = new Pen(Color.FromArgb(170, 90, 98, 108), radius * .26f);
+        using var arc = new Pen(Color.FromArgb(235, 205, 125), radius * .26f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        graphics.DrawEllipse(shadow, circle);
+        graphics.DrawEllipse(ring, circle);
+        graphics.DrawArc(arc, circle, turn * 360 - 90, 110);
+    }
+
     internal static void DrawBar(Graphics graphics, RectangleF track, GenusInsightSlotView slot)
     {
         using var brush = new SolidBrush(Color.FromArgb(150, 0, 0, 0));

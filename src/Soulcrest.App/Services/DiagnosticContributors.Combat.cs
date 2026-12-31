@@ -17,6 +17,7 @@ public static partial class DiagnosticContributors
             { "combat-wings", "Charakter", "Wings", reader => reader.Combat(), "network" },
             { "combat-gear", "Charakter", "Gear", reader => reader.Combat(), "network" },
             { "combat-top-gear", "Charakter", "Top-100-Vorlage für Gear", reader => reader.TopGear(), "combat-gear", "combat-skill-planner" },
+            { "combat-target-gear", "Charakter", "Ziel-Gear", reader => reader.TargetGear(), "combat-gear", "combat-skill-planner" },
             { "combat-pets", "Charakter", "Pet-Effekte", reader => reader.Combat(), "pets" },
             { "combat-genus-favorites", "Charakter", "Genus Insight: Favorit Stats", reader => GenusInsightFavoriteDiagnostics.Capture(reader.Existing<GenusInsightFavoriteService>(), DateTimeOffset.UtcNow), "system" },
             { "combat-genus-insight", "Charakter", "Genus Insight", reader => reader.Genus(), "network", "combat-genus-favorites" },
@@ -123,7 +124,7 @@ public static partial class DiagnosticContributors
                     ("soulbindOverlay", Existing<ArcanaDraft>()?.SoulbindOverlayEnabled), ("soulbindStage", Existing<ArcanaDraft>()?.SoulbindHealth?.Stage),
                     ("soulbindShown", Existing<ArcanaDraft>()?.SoulbindHealth?.Reads), ("soulbindMisses", Existing<ArcanaDraft>()?.SoulbindHealth?.Misses),
                     ("soulbindRows", Existing<ArcanaDraft>()?.SoulbindHealth?.Rows), ("soulbindWidth", Existing<ArcanaDraft>()?.SoulbindHealth?.Width),
-                    ("soulbindHeight", Existing<ArcanaDraft>()?.SoulbindHealth?.Height),
+                    ("soulbindHeight", Existing<ArcanaDraft>()?.SoulbindHealth?.Height), ("soulbindTargetGear", Existing<ArcanaDraft>()?.SoulbindHealth?.TargetGear),
                     ("abnormalStatus", EnumValue(snapshot.Abnormals.Status)), ("abnormalsFresh", snapshot.Abnormals.IsFresh)),
                 "combat-pets" => Domain(snapshot.Pets, ("combatScoreAvailable", ScoreAvailable(character)), ("collectionAvailable", Existing<ProgressService>() is not null)),
                 "combat-titles" => Domain(snapshot.Titles, ("ownedTitles", snapshot.TitleOwnership.Value?.Count),
@@ -142,6 +143,17 @@ public static partial class DiagnosticContributors
             return Result(!snapshot.IsKnown ? DiagnosticStatus.Waiting : snapshot.IsFresh ? DiagnosticStatus.Healthy : DiagnosticStatus.Warning,
                 ("known", snapshot.IsKnown), ("fresh", snapshot.IsFresh), ("skillCount", snapshot.Skills.Count),
                 ("ownProfileBound", snapshot.ProfileId is not null), ("observedAtUtc", snapshot.ObservedAt?.ToUniversalTime()));
+        }
+
+        private DiagnosticResult TargetGear()
+        {
+            if (Existing<ArcanaDraft>() is not { } draft) return Missing();
+            if (draft.ClassId.Length == 0) return Result(DiagnosticStatus.Waiting);
+            var chosen = draft.Build.Gear.Where(gear => gear.Value.Level is not null).ToArray();
+            var unknown = chosen.Count(gear => GearExchange.Target(draft.ClassId, gear.Key, gear.Value, null) is null);
+            return Result(unknown == 0 ? DiagnosticStatus.Healthy : DiagnosticStatus.Warning, ("targetPieces", chosen.Length), ("targetAccessories", draft.AccessoryGoals), ("targetsWithoutValues", unknown),
+                ("targetsWithStars", chosen.Count(gear => GearExchange.Target(draft.ClassId, gear.Key, gear.Value, null) is { } item && item.Detail.EnchantLevel > Soulcrest.Core.Combat.GearStats.Default.Steps(item.ItemId)!.Value.Enchant)),
+                ("liveGear", draft.UseLiveGear), ("checking", draft.Checking), ("problem", draft.Problem is not null));
         }
 
         private DiagnosticResult TopGear()

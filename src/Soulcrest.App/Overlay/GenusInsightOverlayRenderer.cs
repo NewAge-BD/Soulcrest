@@ -15,7 +15,7 @@ internal static class GenusInsightOverlayRenderer
     internal static double NormalizeScale(double scale) => double.IsFinite(scale) ? Math.Clamp(scale, .6, 2) : 1;
 
     internal static Bitmap Render(GenusInsightSnapshot snapshot, OverlayThemeDefinition? theme = null,
-        double scale = 1, string language = "en", LootOverlayIconCache? icons = null)
+        double scale = 1, string language = "en", LootOverlayIconCache? icons = null, float? spinner = null)
     {
         scale = NormalizeScale(scale);
         var image = new Bitmap((int)Math.Round(BaseWidth * scale), (int)Math.Round(BaseHeight * scale), PixelFormat.Format32bppPArgb);
@@ -23,14 +23,14 @@ internal static class GenusInsightOverlayRenderer
         {
             using var graphics = Graphics.FromImage(image);
             graphics.Clear(Color.Transparent);
-            Paint(graphics, new(Point.Empty, image.Size), snapshot, theme, language, icons);
+            Paint(graphics, new(Point.Empty, image.Size), snapshot, theme, language, icons, spinner);
             return image;
         }
         catch { image.Dispose(); throw; }
     }
 
     internal static void Paint(Graphics graphics, Rectangle bounds, GenusInsightSnapshot snapshot,
-        OverlayThemeDefinition? theme = null, string language = "en", LootOverlayIconCache? icons = null)
+        OverlayThemeDefinition? theme = null, string language = "en", LootOverlayIconCache? icons = null, float? spinner = null)
     {
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
         theme ??= OverlayThemeDefinition.Aion2;
@@ -86,7 +86,8 @@ internal static class GenusInsightOverlayRenderer
                 var known = GenusInsightOverlaySpectrum.Confirmed(slot);
                 graphics.DrawLine(separator, 14, y + rowHeight - 1, 326, y + rowHeight - 1);
                 rowBrush.Color = GenusInsightRollMeter.QualityColor(slot);
-                Draw(graphics, GenusInsightRollMeter.QualityText(slot), quality, rowBrush, new(8, y + 3, 56, 24), StringAlignment.Far);
+                if (snapshot.OverlaySelectionPending && spinner is { } turn) GenusInsightRollMeter.DrawSpinner(graphics, new(47, y + 15), 8, turn);
+                else Draw(graphics, GenusInsightRollMeter.QualityText(slot), quality, rowBrush, new(8, y + 3, 56, 24), StringAlignment.Far);
                 if (slot.IsFavorite) Draw(graphics, "★", small, gold, new(40, y + 27, 22, 13), StringAlignment.Far);
                 rowBrush.Color = known ? GenusInsightRollMeter.RankColor(slot.Rank) : theme.Secondary;
                 var label = snapshot.OverlaySelectionPending ? "" : language == "de" ? slot.LabelDe : slot.LabelEn;

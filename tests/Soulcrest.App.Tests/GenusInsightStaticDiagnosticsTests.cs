@@ -91,6 +91,13 @@ public sealed class GenusInsightStaticDiagnosticsTests
     }
 
     [Fact]
+    public void TheReportCountsLockedSlotsOfTheOpenCategoryOnly()
+    {
+        Assert.Equal(2, Project().Facts["lockedSlots"]);
+        Assert.Null(DiagnosticContributors.GenusInsightOverlaySnapshot(true, Runtime, Source, null, At).Facts["lockedSlots"]);
+    }
+
+    [Fact]
     public void DisposedHostIsAnErrorWhileTheFeatureRemainsEnabled()
     {
         var result = Project(runtime: Runtime with { Disposed = true });

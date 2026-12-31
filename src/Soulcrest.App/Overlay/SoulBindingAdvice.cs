@@ -5,10 +5,14 @@ using Soulcrest.Core.Network;
 
 namespace Soulcrest.App.Overlay;
 
-internal enum SoulBindingState { Free, Kept, Replace }
+/// <summary>Later: planned, but only the target item can hold it.</summary>
+internal enum SoulBindingState { Free, Kept, Replace, Later }
+
+/// <summary>The other item a plan aims at (user request 2026-12-31).</summary>
+internal sealed record SoulBindingTarget(SkillGearItem Item, string Level);
 
 /// <param name="Target">Set for a kept or replaced row: pool name of an attribute or a decimal skill ID.</param>
-internal sealed record SoulBindingStep(SoulBindingState State, string Target = "", decimal? Chance = null, bool Philosopher = false)
+internal sealed record SoulBindingStep(SoulBindingState State, string Target = "", decimal? Chance = null, bool Philosopher = false, int Slot = 0)
 {
     internal int Skill => int.TryParse(Target, out int id) ? id : 0;
     internal string Name => Skill > 0 ? CombatScoreCalculatorPresentation.SkillName(Skill) : Target;
@@ -20,13 +24,14 @@ internal sealed record SoulBindingAdvice(string Piece, SoulBindingStep[] Steps, 
 {
     /// <summary>Automatic slots of this piece have no calculated target yet, so more may be planned.</summary>
     internal bool Open { get; init; }
+    internal SoulBindingTarget? Target { get; init; }
     internal int Planned => Steps.Count(step => step.State != SoulBindingState.Free);
     internal int Reached => Steps.Count(step => step.State == SoulBindingState.Kept);
 
     /// <summary>Uses the comparison of the Gear tab, so both always name the same replacement and chance.</summary>
     internal static SoulBindingAdvice? Create(SoulBindingPanel panel, string job, IReadOnlyList<CharacterEquipmentItem> equipped,
         IReadOnlyDictionary<string, GearPresentation.PiecePlan> plan, Func<CharacterEquipmentItem, string[]?> accessory,
-        SoulBindingFreshness? freshness = null)
+        SoulBindingFreshness? freshness = null, Func<string, CharacterEquipmentItem, CharacterEquipmentItem?>? target = null)
     {
         if (panel.Rows.Length == 0) return null;
         var worn = equipped.Where(item => item.Detail.EquipSlot is > 0 and < 41)
@@ -46,6 +51,9 @@ internal sealed record SoulBindingAdvice(string Piece, SoulBindingStep[] Steps, 
 
         var rolls = panel.Rows.Select((row, i) => row.Target == null ? match.Rolls?[i] is { } known ? known with { Extra = row.Extra } : null : Roll(row)).ToArray();
         if (rolls.Contains(null)) return null;
+        // Only another item gets a place of its own; the same one at a higher level keeps its slots.
+        var goal = match.Item is { } own && target?.Invoke(match.Piece, own) is { } wanted && wanted.ItemId != own.ItemId &&
+            SkillGear.Identify(wanted.ItemId) is { } next ? new SoulBindingTarget(next, GearExchange.LevelText(wanted.ItemId, wanted.Detail.EnchantLevel)) : null;
         if (match.Item != null)
         {
             if (!match.Piece.StartsWith("slot-", StringComparison.Ordinal)) return For(match.Piece);
@@ -64,7 +72,7 @@ internal sealed record SoulBindingAdvice(string Piece, SoulBindingStep[] Steps, 
         SoulBindingAdvice? For(string piece)
         {
             var planned = plan.GetValueOrDefault(piece);
-            var advice = Advise(piece, Type(piece), planned?.For(rolls!) ?? [], DaevanionCatalog.Default.Skills.Count(skill =>
+            var advice = Advise(piece, Type(piece), planned?.For([.. rolls.OfType<GearPresentation.Roll>().Where(roll => goal == null || !roll.Extra)]) ?? [], DaevanionCatalog.Default.Skills.Count(skill =>
                 skill.ClassId == job && skill.Kind == DaevanionSkillKind.Active == Active(Type(piece)))) with { Open = planned?.Open == true };
             // Nothing is known yet, which is not the same as nothing planned.
             return advice is { Open: true, Planned: 0 } ? null : advice;
@@ -72,6 +80,9 @@ internal sealed record SoulBindingAdvice(string Piece, SoulBindingStep[] Steps, 
 
         SoulBindingAdvice Advise(string piece, string type, string[] targets, int skills, bool philosopher = true)
         {
+            // The game moves the soulbinds to the target item except the one in the Philosopher slot, so that one is rolled there.
+            var last = philosopher && goal != null ? targets.LastOrDefault() : null;
+            if (last != null) targets = [.. targets[..^1], "-"];
             var lines = GearPresentation.CompareRolls(type, targets, rolls!, skills, philosopher ? targets.Length - 1 : null);
             SoulBindingStep Step(GearPresentation.Line line)
             {
@@ -89,7 +100,13 @@ internal sealed record SoulBindingAdvice(string Piece, SoulBindingStep[] Steps, 
             int free = philosopher && match.Item != null && SkillGear.Identify(match.Item.ItemId) is { } model
                 ? Math.Max(0, model.Slots - rolls.Count(roll => !roll!.Extra)) : int.MaxValue;
             var later = lines.Where(line => line.Missing && line.Current == null).Select(Step).ToArray();
-            return new(piece, [.. steps, .. later.Where(step => !step.Philosopher).Take(free), .. later.Where(step => step.Philosopher)], rolls.Length);
+            var normal = later.Where(step => !step.Philosopher).ToArray();
+            int used = rolls.Count(roll => !roll!.Extra);
+            // What does not fit on the shown item waits for the additional slots of the target.
+            var waiting = goal == null || !philosopher ? [] : normal.Skip(free).Take(Math.Max(0, goal.Item.Slots - used - free))
+                .Select((step, i) => step with { State = SoulBindingState.Later, Chance = null, Slot = used + free + i + 1 });
+            SoulBindingStep[] violet = last is null or "" or "-" ? [.. later.Where(step => step.Philosopher)] : [new(SoulBindingState.Later, last, Philosopher: true)];
+            return new(piece, [.. steps, .. normal.Take(free), .. waiting, .. violet], rolls.Length) { Target = goal };
         }
     }
 

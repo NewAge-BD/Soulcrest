@@ -26,7 +26,7 @@ public sealed partial class ArcanaDraft
         {
             var worn = equipped.FirstOrDefault(item => GearPresentation.Piece(item.Detail.EquipSlot) == piece);
             var gear = GearPresentation.Binding(this, piece, worn);
-            bool philosopher = GearTargets.PhilosopherActive(gear, GearPresentation.HasPhilosopher(worn));
+            bool philosopher = GearTargets.PhilosopherActive(gear, GearPresentation.HasPhilosopher(GearExchange.Target(ClassId, piece, gear, worn) ?? worn));
             if (TopGearCatalog.Default.Preset(ClassId, piece, gear, philosopher) is { } preset) next = next.Bind(piece, preset);
         }
         return next == Editing ? Task.CompletedTask : Submit(next, accepted: () => _topGearRevision = Revision);

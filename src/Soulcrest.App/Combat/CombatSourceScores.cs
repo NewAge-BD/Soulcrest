@@ -59,6 +59,15 @@ public static class CombatSourceScores
     public static CombatScoreShare? Roll(this CharacterStatScores scores, GearPresentation.Roll roll) => roll.Skill > 0
         ? CombatSkillShares.Last(roll.Skill, scores.SkillLevel(roll.Skill), roll.Raw) : scores.Removing(Stats([new(roll.Stat, roll.Raw)]));
 
+    /// <summary>Everything a piece gives except skill levels; null when its fixed values are not known.</summary>
+    private static IEnumerable<(string StatId, decimal Raw)>? PieceStats(CharacterEquipmentItem item) => GearStats.Default.Fixed(item) is not { } known ? null :
+        [.. known.Select(stat => (stat.Key, (decimal)stat.Value)), .. Stats([.. item.Detail.SubStats, .. item.Detail.AdditionalSubStats, .. item.Detail.SoulAdditionalSubStats]), .. StoneStats(item.Detail.Magicstones)];
+
+    /// <summary>The scores with target pieces in place of the worn ones, so that a target is rated as if it was worn. Unknown pieces change nothing.</summary>
+    public static CharacterStatScores Wearing(this CharacterStatScores scores, IEnumerable<(CharacterEquipmentItem? Worn, CharacterEquipmentItem Target)> targets) =>
+        scores.Wearing(targets.SelectMany(row => (row.Worn is null ? [] : PieceStats(row.Worn)) is { } old && PieceStats(row.Target) is { } next
+            ? next.Concat(old.Select(stat => (stat.StatId, -stat.Raw))) : []));
+
     /// <summary>Whole pieces together. Null when one of them is not known, so a sum never looks complete without its largest part.</summary>
     public static CombatScoreShare? Gear(this CharacterStatScores scores, params IReadOnlyCollection<CharacterEquipmentItem> items)
     {
@@ -66,11 +75,9 @@ public static class CombatSourceScores
         var levels = new Dictionary<int, int>();
         foreach (var item in items)
         {
-            if (GearStats.Default.Fixed(item) is not { } known) return null;
+            if (PieceStats(item) is not { } known) return null;
             var detail = item.Detail;
-            stats.AddRange(known.Select(stat => (stat.Key, (decimal)stat.Value)));
-            stats.AddRange(Stats([.. detail.SubStats, .. detail.AdditionalSubStats, .. detail.SoulAdditionalSubStats]));
-            stats.AddRange(StoneStats(detail.Magicstones));
+            stats.AddRange(known);
             foreach (var bonus in detail.SubSkills.Concat(detail.AdditionalSubSkills).Concat(detail.SoulAdditionalSubSkills))
                 levels[bonus.SkillId] = levels.GetValueOrDefault(bonus.SkillId) + bonus.Level;
         }

@@ -16,13 +16,14 @@ public static class GearTargets
     {
         if (target is "" or "-") return binding with { Philosopher = target };
         var previous = binding.Philosopher ?? "-";
-        return new(binding.Item, binding.Lines.Select(line => line == target ? previous : line).ToArray(), target);
+        return binding with { Lines = binding.Lines.Select(line => line == target ? previous : line).ToArray(), Philosopher = target };
     }
 
     /// <summary>Removes all targets. The worn item then decides again about the Philosopher slot, unless it was switched off.</summary>
     public static GearBinding Clear(GearBinding binding) => binding with
     {
         Lines = Enumerable.Repeat("-", binding.Lines.Length).ToArray(),
-        Philosopher = binding.Philosopher == "-" ? "-" : null
+        Philosopher = binding.Philosopher == "-" ? "-" : null,
+        Dropped = null
     };
 }

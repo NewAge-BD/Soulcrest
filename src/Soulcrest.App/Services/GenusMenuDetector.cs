@@ -11,7 +11,8 @@ public sealed record GenusMenuDetection(string? Genus, double MatchScore, byte? 
 public sealed class GenusMenuDetector
 {
     private sealed record Pattern(double Scale, Mat[] Symbols);
-    private static readonly double[] Scales = [.5, .48, .46, .52, .44, .54, .42, .56, .4, .58, .625, .6, .38, .36, .33, .65, .3, .7, .25, .8, 1];
+    // The game's five UI sizes at 720 lines first, then steps between them for smaller windows.
+    private static readonly double[] Scales = [.5, .46875, .53125, .5625, .625, .48, .46, .52, .44, .54, .42, .56, .4, .58, .6, .38, .36, .33, .65, .3, .7, .25, .8, 1];
     private static readonly Point2d[] Symbols = [new(94, -343), new(31, -172), new(0, 0), new(31, 172), new(94, 344)];
     private static readonly Point2d[] Wheel = [new(823, -362), new(657, -268), new(560, -104), new(560, 88),
         new(657, 250), new(823, 348), new(1011, 348), new(1175, 250), new(1270, 88)];
@@ -23,7 +24,11 @@ public sealed class GenusMenuDetector
     // The game offers five UI sizes. Measured on the user's merchant, pet and genus images.
     internal static IReadOnlyList<double> UiScales { get; } = [.9375, 1, 1.0625, 1.125, 1.25];
     private double _lastScale = .5;
-    private long _lastBroadSearch;
+    private long _lastBroadSearch, _lastFound;
+    private Tracked? _tracked;
+
+    /// <summary>Layout of the last fully proven menu, so that a covered or animated part does not end the recognition.</summary>
+    private sealed record Tracked(Pattern Pattern, Point2d[] Centers, Point2d Wheel, Point2d FirstPreset, double Scale, OpenCvSharp.Size Image);
 
     /// <summary>Anonymous result of the last frame for diagnosis: "image", "glyphs", "wheel", "category", "preset" or "complete".</summary>
     internal string? LastStage { get; private set; }
@@ -41,15 +46,68 @@ public sealed class GenusMenuDetector
         using var search = new Mat(gray, new Rect(0, 0, Math.Max(1, (int)(gray.Width * .4)), gray.Height));
         var preferred = Patterns.Value.FirstOrDefault(pattern => pattern.Scale == _lastScale);
         if (preferred is not null && Find(image, gray, search, preferred) is { } current) return current;
-        if (_lastBroadSearch != 0 && Stopwatch.GetElapsedTime(_lastBroadSearch) < TimeSpan.FromSeconds(2)) return null;
+        var stage = LastStage;
+        if (ReadTracked(image, gray) is { } kept) return kept;
+        LastStage = stage;
+        // A menu that was open a moment ago is searched again at once; otherwise the wide search stays rare.
+        var recent = _lastFound != 0 && Stopwatch.GetElapsedTime(_lastFound) < TimeSpan.FromSeconds(1);
+        if (!recent && _lastBroadSearch != 0 && Stopwatch.GetElapsedTime(_lastBroadSearch) < TimeSpan.FromSeconds(2)) return null;
         _lastBroadSearch = Stopwatch.GetTimestamp();
+        // The first pattern above the limit can be a neighbour that fails again on the next frame; take the best one.
+        (GenusMenuDetection Detection, Pattern Pattern, Tracked? Layout, string? Stage)? best = null;
         foreach (var pattern in Patterns.Value)
         {
             if (pattern == preferred || Find(image, gray, search, pattern) is not { } found) continue;
-            _lastScale = pattern.Scale;
-            return found;
+            if (best is null || found.MatchScore > best.Value.Detection.MatchScore) best = (found, pattern, _tracked, LastStage);
+            if (found.MatchScore >= .93) break;
         }
-        return null;
+        if (best is not { } chosen) { _tracked = null; return null; }
+        _lastScale = chosen.Pattern.Scale; _tracked = chosen.Layout; LastStage = chosen.Stage;
+        return chosen.Detection;
+    }
+
+    /// <summary>
+    /// Three of the five glyphs at their proven places, together with the preset frame or half of the wheel, still prove the
+    /// open menu. A tooltip or highlight over one glyph therefore keeps it, while a closed menu loses all of them at once.
+    /// </summary>
+    private GenusMenuDetection? ReadTracked(Mat image, Mat gray)
+    {
+        if (_tracked is not { } last || last.Image != image.Size()) return null;
+        var matches = Enumerable.Range(0, 5).Select(index =>
+        {
+            var symbol = last.Pattern.Symbols[index];
+            return Match(gray, symbol, last.Centers[index], 3)?.Score ?? 0;
+        }).Where(score => score >= .70).ToArray();
+        if (matches.Length < 3) return null;
+        var preset = SelectedPreset(image, last.FirstPreset, last.Scale);
+        if (preset is null && WheelScores(image, last.Wheel, last.Scale).Count(value => value >= .50) < 5) return null;
+        return Describe(image, gray, last, matches.Min(), preset);
+    }
+
+    private static (double Score, Point2d Center)? Match(Mat gray, Mat symbol, Point2d center, int tolerance)
+    {
+        var x = (int)Math.Round(center.X - symbol.Width / 2d);
+        var y = (int)Math.Round(center.Y - symbol.Height / 2d);
+        var left = Math.Max(0, x - tolerance); var top = Math.Max(0, y - tolerance);
+        var right = Math.Min(gray.Width, x + symbol.Width + tolerance);
+        var bottom = Math.Min(gray.Height, y + symbol.Height + tolerance);
+        if (right - left < symbol.Width || bottom - top < symbol.Height) return null;
+        using var area = new Mat(gray, new Rect(left, top, right - left, bottom - top));
+        using var confirmation = new Mat();
+        Cv2.MatchTemplate(area, symbol, confirmation, TemplateMatchModes.CCoeffNormed);
+        Cv2.MinMaxLoc(confirmation, out _, out var value, out _, out OpenCvSharp.Point position);
+        return double.IsFinite(value) ? (value, new(left + position.X + symbol.Width / 2d, top + position.Y + symbol.Height / 2d)) : null;
+    }
+
+    private GenusMenuDetection Describe(Mat image, Mat gray, Tracked layout, double match, byte? preset)
+    {
+        var rings = layout.Centers.Select(center => CircleScore(image, center, layout.Pattern.Scale, selected: true)).ToArray();
+        var ranking = Enumerable.Range(0, 5).OrderByDescending(index => rings[index]).ToArray();
+        var selected = rings[ranking[0]] >= .55 && rings[ranking[0]] - rings[ranking[1]] >= .30 ? Genera[ranking[0]] : null;
+        LastStage = selected is null ? "category" : preset is null ? "preset" : "complete";
+        _tracked = layout;
+        _lastFound = Stopwatch.GetTimestamp();
+        return new(selected, match, preset, UiScale(layout.Scale * 1440 / image.Height), RollListShown(gray, layout.Scale));
     }
 
     private static Mat Prepare(Mat frame)
@@ -80,41 +138,29 @@ public sealed class GenusMenuDetector
             var matched = true;
             for (var index = 0; index < 5; index++)
             {
-                var symbol = pattern.Symbols[index];
-                var x = (int)Math.Round(origin.X + Symbols[index].X * pattern.Scale - symbol.Width / 2d);
-                var y = (int)Math.Round(origin.Y + Symbols[index].Y * pattern.Scale - symbol.Height / 2d);
                 // Wide enough for a UI scale between two patterns: 3 % of the rail's half height.
                 var tolerance = Math.Max(2, (int)Math.Round(12 * pattern.Scale));
-                var left = Math.Max(0, x - tolerance); var top = Math.Max(0, y - tolerance);
-                var right = Math.Min(gray.Width, x + symbol.Width + tolerance);
-                var bottom = Math.Min(gray.Height, y + symbol.Height + tolerance);
-                if (right - left < symbol.Width || bottom - top < symbol.Height) { matched = false; break; }
-                using var area = new Mat(gray, new Rect(left, top, right - left, bottom - top));
-                using var confirmation = new Mat();
-                Cv2.MatchTemplate(area, symbol, confirmation, TemplateMatchModes.CCoeffNormed);
-                Cv2.MinMaxLoc(confirmation, out _, out var value, out _, out OpenCvSharp.Point position);
-                if (!double.IsFinite(value) || value < .78) { matched = false; break; }
-                minimumMatch = Math.Min(minimumMatch, value);
-                centers[index] = new(left + position.X + symbol.Width / 2d, top + position.Y + symbol.Height / 2d);
+                var expected = new Point2d(origin.X + Symbols[index].X * pattern.Scale, origin.Y + Symbols[index].Y * pattern.Scale);
+                if (Match(gray, pattern.Symbols[index], expected, tolerance) is not { Score: >= .78 } match) { matched = false; break; }
+                minimumMatch = Math.Min(minimumMatch, match.Score);
+                centers[index] = match.Center;
             }
             if (matched)
             {
-                var layout = ReadLayout(image, origin, new(origin.X + FirstPreset * pattern.Scale, origin.Y - PresetsAbove * pattern.Scale),
-                    pattern.Scale, minimumMatch);
+                var nearPreset = new Point2d(origin.X + FirstPreset * pattern.Scale, origin.Y - PresetsAbove * pattern.Scale);
+                var layout = ReadLayout(image, origin, nearPreset, pattern.Scale, minimumMatch);
+                var place = new Tracked(pattern, centers, origin, nearPreset, pattern.Scale, image.Size());
                 // The far anchors need the real UI scale, not that of the nearest glyph pattern.
                 var scale = (centers[4].Y - centers[0].Y) / (Symbols[4].Y - Symbols[0].Y);
                 var firstPreset = new Point2d(image.Width - PresetsFromRight * scale, PresetsFromTop * scale);
                 var wheel = new Point2d(centers[2].X + (firstPreset.X - centers[2].X - FirstPreset * scale) / 2, centers[2].Y);
                 if (ReadLayout(image, wheel, firstPreset, scale, minimumMatch) is { } anchored
-                    && (layout is null || anchored.Wheel > layout.Value.Wheel)) layout = anchored;
-                if (layout is { } read)
+                    && (layout is null || anchored.Wheel > layout.Value.Wheel))
                 {
-                    var rings = centers.Select(center => CircleScore(image, center, pattern.Scale, selected: true)).ToArray();
-                    var ranking = Enumerable.Range(0, 5).OrderByDescending(index => rings[index]).ToArray();
-                    var selected = rings[ranking[0]] >= .55 && rings[ranking[0]] - rings[ranking[1]] >= .30 ? Genera[ranking[0]] : null;
-                    LastStage = selected is null ? "category" : read.Preset is null ? "preset" : "complete";
-                    return new(selected, minimumMatch, read.Preset, UiScale(scale * 1440 / image.Height), RollListShown(gray, scale));
+                    layout = anchored;
+                    place = place with { Wheel = wheel, FirstPreset = firstPreset };
                 }
+                if (layout is { } read) return Describe(image, gray, place with { Scale = scale }, minimumMatch, read.Preset);
                 LastStage = "wheel";
             }
             var excludeLeft = Math.Max(0, at.X - anchor.Width); var excludeTop = Math.Max(0, at.Y - anchor.Height);
@@ -154,14 +200,16 @@ public sealed class GenusMenuDetector
 
     private static (double Wheel, byte? Preset)? ReadLayout(Mat image, Point2d wheel, Point2d firstPreset, double scale, double minimumMatch)
     {
-        var scores = Wheel.Select(offset => CircleScore(image,
-            new(wheel.X + offset.X * scale, wheel.Y + offset.Y * scale), scale, selected: false)).ToArray();
+        var scores = WheelScores(image, wheel, scale);
         var preset = SelectedPreset(image, firstPreset, scale);
         // Unanalyzed slots have dimmer outlines. Accept them only with stronger glyphs
         // and an independently recognized preset border.
         return scores.Count(value => value >= .65) >= 7
             || minimumMatch >= .90 && preset is not null && scores.Count(value => value >= .50) >= 7 ? (scores.Sum(), preset) : null;
     }
+
+    private static double[] WheelScores(Mat image, Point2d wheel, double scale) => Wheel.Select(offset => CircleScore(image,
+        new(wheel.X + offset.X * scale, wheel.Y + offset.Y * scale), scale, selected: false)).ToArray();
 
     private static byte? SelectedPreset(Mat image, Point2d first, double scale)
     {

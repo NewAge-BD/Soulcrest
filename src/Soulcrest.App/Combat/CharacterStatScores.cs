@@ -100,6 +100,12 @@ public sealed class CharacterStatScores
         return Shift(start, amounts, 1) is { } with ? Formula.Difference(start.Item1, with.Stats) : null;
     }
 
+    /// <summary>
+    /// The same character with other pieces worn. Skill levels stay as they are, because the plan decides about the skills of new pieces.
+    /// </summary>
+    public CharacterStatScores Wearing(IEnumerable<(string StatId, decimal Raw)> net) =>
+        Shift((_stats, _levels), net, 1) is { } next ? new(next.Stats, next.Levels, _sources, _openRests) : this;
+
     /// <summary>What the worn bonuses give once the net difference to other ones is applied; always the sum of the worn share and the difference.</summary>
     public CombatScoreShare? Exchanged(IEnumerable<(string StatId, decimal Raw)> worn, IEnumerable<(string StatId, decimal Raw)> net)
     {

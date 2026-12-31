@@ -38,6 +38,35 @@ public sealed class ArcanaDraftPresetTests
     }
 
     [Fact]
+    public async Task TheItemNumbersOfOneBraceletShareOnePlan()
+    {
+        var draft = new ArcanaDraft();
+        draft.SetAccessoryTargets("me/15/310440018", ["Might"]);
+        draft.SetAccessoryGoal("me/15", (310420003, 20), 310440018, 310420003);
+        // The game may give the other number of the same model.
+        Assert.Equal(["Might"], draft.AccessoryTargets("me/15/310420014")!);
+        draft.SetAccessoryTargets("me/15/310420014", ["Precision"]);
+        Assert.Equal(["Precision"], draft.AccessoryTargets("me/15/310420003")!);
+        Assert.Null(draft.AccessoryTargets("me/16/310420014"));
+        Assert.Equal(1, draft.AccessoryGoals);
+
+        // Plans saved before under the second number stay readable.
+        using var folder = new ArcanaDraftTests.TempFolder();
+        var path = Path.Combine(folder.FullName, "planner.json");
+        var old = new ArcanaDraft(path);
+        old.FollowCharacter("me", 1, "Cleric");
+        await Plan(old, 1);
+        old.SetAccessoryTargets("me/15/310420014", ["Might"]);
+        old.SetAccessoryGoal("me/16", (310420003, 20), 1, 1);
+        var text = File.ReadAllText(path);
+        Assert.Contains("me/15/310420003", text);
+        File.WriteAllText(path, text.Replace("me/15/310420003", "me/15/310420014"));
+        var restored = new ArcanaDraft(path);
+        Assert.Equal(["Might"], restored.AccessoryTargets("me/15/310420003")!);
+        Assert.Equal(1, restored.AccessoryGoals);
+    }
+
+    [Fact]
     public async Task PresetsRestoreTheCompletePlanAndBelongToOneCharacter()
     {
         using var folder = new ArcanaDraftTests.TempFolder();
@@ -47,11 +76,14 @@ public sealed class ArcanaDraftPresetTests
         await Plan(draft, 4);
         draft.SelectSet(ArcanaCard.Bell, "punishment");
         draft.SetAccessoryTargets("profile-a/9/1", ["Might"]);
+        // The target bracelet belongs to the plan and takes over the planned soulbinds.
+        draft.SetAccessoryGoal("profile-a/15", (310420003, 20), 1, 1);
         Assert.True(draft.AddPreset(" PvE "));
         Assert.False(draft.PresetChanged);
         await Plan(draft, 1);
         draft.SelectSet(ArcanaCard.Bell, "magic");
         draft.SetAccessoryTargets("profile-a/9/1", ["Precision"]);
+        draft.SetAccessoryGoal("profile-a/15", null, 1, 1);
         Assert.True(draft.PresetChanged);
         Assert.False(draft.AddPreset("pve"));
         Assert.True(draft.AddPreset("PvP"));
@@ -64,6 +96,10 @@ public sealed class ArcanaDraftPresetTests
         Assert.Equal(4, restored.Build.For(Skill).Arcana);
         Assert.Equal("punishment", restored.SelectedSet(ArcanaCard.Bell).Id);
         Assert.Equal(["Might"], restored.AccessoryTargets("profile-a/9/1")!);
+        Assert.Equal((310420003, 20), restored.AccessoryGoal("profile-a/15"));
+        restored.SetAccessoryGoal("profile-a/9", (2, 5), 1, 2);
+        Assert.Equal(["Might"], restored.AccessoryTargets("profile-a/9/2")!);
+        await restored.LoadPreset(restored.Presets[0].Id);
         Assert.False(restored.PresetChanged);
 
         restored.FollowCharacter("profile-b", 2, "Cleric");

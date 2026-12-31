@@ -50,7 +50,7 @@ public sealed class GenusInsightStateServiceTests
         var open = f.State.Snapshot;
         Assert.Equal((byte)3, open.Preset); Assert.Equal(16m, FirstAttack(open));
         Assert.NotNull(open.ViewedBoard);
-        f.Frame(null);
+        f.Frame(null); f.Frame(null);
         var closed = f.State.Snapshot;
         Assert.False(closed.MenuVisible); Assert.Null(closed.ViewedBoard);
         Assert.Equal(open.Preset, closed.Preset); Assert.Equal(Values(open), Values(closed));

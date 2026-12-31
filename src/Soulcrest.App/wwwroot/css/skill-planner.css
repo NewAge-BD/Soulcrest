@@ -243,3 +243,51 @@
 .sg-top { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin:12px 0 4px; }
 .sg-top small { flex:1 1 420px; }
 .sg-top strong { color:#5fe07a; font-size:13px; }
+/* Target gear: exchange button, enchant level and item picker (user request 2026-12-31). */
+.arc .sg-head .sg-exchange { position:absolute; right:66px; top:8px; z-index:1; display:grid; width:26px; height:26px; min-width:0; min-height:0; padding:4px; border:1px solid #ffffff66; border-radius:7px; background:#0c1018b3; color:#fff; }
+.arc .sg-head .sg-exchange:is(:hover,:focus-visible) { border-color:#40e0d0; color:#40e0d0; }
+.arc .sg-head .sg-exchange[aria-expanded=true] { background:#40e0d0; border-color:#40e0d0; color:#06201d; }
+.sg-exchange svg { width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+.sg-head:has(.sg-exchange) strong { padding-right:86px; }
+.sg-grid .sg-card.goal { border-color:#40e0d0; box-shadow:0 0 0 1px #40e0d0; }
+.sg-goal { display:flex; align-items:center; gap:8px; min-height:30px; margin-bottom:6px; font-size:12.5px; }
+.sg-goal>b { padding:2px 8px; border-radius:9px; background:#40e0d024; color:#40e0d0; font-size:11.5px; white-space:nowrap; }
+.sg-goal>small { color:#bbcadc; }
+.sg-goal .sg-pick { width:88px; flex:none; }
+.sg-goal .sg-pick .sg-name { font-weight:700; }
+.sg-goal em { margin-left:auto; }
+:is(.sg-goal,.gp) em { font-style:normal; font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; color:#e2e8ef; }
+:is(.sg-goal,.gp) em.gain { color:#7df29a; }
+:is(.sg-goal,.gp) em.loss { color:#ffb1b1; }
+.arc :is(.sg-undo,.gp-close) { display:grid; place-items:center; width:24px; height:24px; min-width:0; min-height:0; padding:0; border-color:transparent; background:transparent; color:#c3cbd8; font-size:17px; line-height:1; }
+.arc :is(.sg-undo,.gp-close):is(:hover,:focus-visible) { color:#fff; border-color:#ffffff55; }
+.sg-goal>b + .sg-pick + .sg-undo { margin-left:auto; }
+.sg-grid { position:relative; }
+.sg-card.picking .sg-head { anchor-name:--gear-exchange; }
+.gp { position:absolute; z-index:20; top:0; top:calc(anchor(--gear-exchange bottom) + 4px); left:0; right:0; box-sizing:border-box; padding:12px; border:1px solid #40e0d088; border-radius:9px; background:#161c27; color:#eef2f8; box-shadow:0 18px 50px #000c; }
+.gp header { display:flex; align-items:center; gap:12px; font-size:15px; }
+.gp header span { font-size:12px; color:#aebacb; }
+.gp header .gp-close { margin-left:auto; }
+.gp-bar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:8px 0 10px; font-size:12px; color:#aebacb; }
+.arc .gp-bar button { min-height:26px; padding:3px 11px; border:1px solid #ffffff26; border-radius:13px; background:transparent; color:#d9e1ec; font-size:12px; }
+.arc .gp-bar button[aria-pressed=true] { border-color:#40e0d0; background:#40e0d01a; color:#40e0d0; }
+.arc .gp-bar input { width:170px; height:28px; min-height:0; margin:0 0 0 auto; padding:2px 9px; font-size:12px; }
+.gp-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:6px; max-height:min(52vh,520px); padding:2px; overflow-y:auto; }
+.gp-item.unique { --grade:#f5cf45; --ground:#6b4a0a; }
+.gp-item.heroic { --grade:#ff9a4d; --ground:#7a2f12; }
+.gp-item.legend { --grade:#6bb1f5; --ground:#1d4470; }
+.gp-item.rare { --grade:#5fdc82; --ground:#1c5230; }
+.gp-item.common { --grade:#d5dbe4; --ground:#434b58; }
+.gp-item.special { --grade:#67e8f9; --ground:#17505c; }
+.arc .gp-item { display:flex; align-items:center; gap:8px; min-width:0; min-height:0; padding:5px 9px 5px 6px; border:1px solid color-mix(in srgb,var(--grade) 45%,transparent); border-left:3px solid var(--grade); border-radius:6px; background:linear-gradient(100deg,var(--ground),#1a202c 75%); color:#eef2f8; text-align:left; }
+.arc .gp-item:is(:hover,:focus-visible) { border-color:var(--grade); filter:brightness(1.15); }
+.arc .gp-item[aria-pressed=true] { outline:2px solid #40e0d0; outline-offset:-1px; }
+.arc .gp-item img { width:32px; height:32px; flex:none; object-fit:contain; }
+.gp-item span { flex:1; min-width:0; }
+.gp-item :is(b,small) { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gp-item b { color:var(--grade); font-size:12.5px; }
+.gp-item small { color:#c3cbd8; font-size:11px; }
+.gp-item em { font-size:12.5px; }
+.gp footer { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; margin-top:8px; font-size:12px; color:#aebacb; }
+.arc .gp footer button { min-height:0; padding:3px 0; border:0; background:transparent; color:#40e0d0; font-size:12px; }
+.gp footer small { margin-left:auto; }

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Soulcrest.App.Capture;
+using Soulcrest.App.Combat;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
@@ -103,11 +104,13 @@ internal sealed class SoulBindingOverlayForm : OverlayForm, IOverlayWindow
             var profile = owner is null ? null : _profile(owner);
             var plan = await _draft.SoulbindTargetsFor(profile, job);
             if (IsDisposed || !Allowed() || !ReferenceEquals(_previous, frame)) return;
+            CharacterEquipmentItem? Target(string piece, CharacterEquipmentItem worn) => plan!.GetValueOrDefault(piece)?.Gear is { } gear
+                ? GearExchange.Target(job, piece, gear, worn) : GearExchange.Target(_draft.AccessoryGoal($"{profile}/{worn.Detail.EquipSlot}"), worn);
             var advice = plan == null ? null : SoulBindingAdvice.Create(frame.Panel, job,
                 string.IsNullOrEmpty(profile) ? [] : _gear(profile, job), plan,
-                item => _draft.AccessoryTargets($"{profile}/{item.Detail.EquipSlot}/{item.ItemId}"), _freshness);
+                item => _draft.AccessoryTargets($"{profile}/{item.Detail.EquipSlot}/{(Target("", item) ?? item).ItemId}"), _freshness, Target);
             _draft.ReportSoulbind(plan == null ? "plan" : advice == null ? "item" : advice.Planned == 0 ? "empty" : "shown",
-                frame.Game.Width, frame.Game.Height, frame.Panel.Rows.Length);
+                frame.Game.Width, frame.Game.Height, frame.Panel.Rows.Length, advice?.Target != null);
             if (advice == null)
             {
                 if (rolling) return;
@@ -117,7 +120,7 @@ internal sealed class SoulBindingOverlayForm : OverlayForm, IOverlayWindow
             }
             _settled = (frame, Stopwatch.GetTimestamp());
             bool recordings = _settings.Current.OverlaysInRecordings;
-            if (Visible && _shown is { } shown && shown.Advice.Piece == advice.Piece && shown.Advice.Open == advice.Open && shown.Advice.Steps.SequenceEqual(advice.Steps) &&
+            if (Visible && _shown is { } shown && shown.Advice.Piece == advice.Piece && shown.Advice.Open == advice.Open && shown.Advice.Target == advice.Target && shown.Advice.Steps.SequenceEqual(advice.Steps) &&
                 Math.Abs(shown.Pitch - frame.Panel.Pitch) <= .02f * shown.Pitch && shown.Language == UiText.Language && shown.Recordings == recordings) return;
             using var image = SoulBindingRenderer.Render(frame.Game.Size, frame.Panel.Pitch, advice, out var area);
             area.Offset(frame.Game.Location);

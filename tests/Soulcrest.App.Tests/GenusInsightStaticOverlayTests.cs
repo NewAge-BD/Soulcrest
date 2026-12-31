@@ -234,6 +234,32 @@ public sealed class GenusInsightStaticOverlayTests
         Assert.Empty(visibilityChanges);
     });
 
+    [Fact]
+    public Task LoadingRingsTurnOnlyWhileANewRollIsReadAndStopAfterAShortTime() => RunSta(() =>
+    {
+        using var fixture = new Fixture();
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        using var panel = fixture.Panel(clock: () => now);
+        panel.Start();
+        Assert.True(panel.Visible); Assert.False(panel.SpinnerRunning);
+        var live = fixture.Snapshot;
+        fixture.Snapshot = live with { OverlaySelectionPending = true, ViewedBoard = null };
+        panel.ApplySettings();
+        Assert.True(panel.Visible); Assert.True(panel.SpinnerRunning);
+        now += (long)(GenusInsightOverlayForm.SpinnerLimit.TotalSeconds * System.Diagnostics.Stopwatch.Frequency);
+        panel.ApplySettings();
+        Assert.True(panel.Visible); Assert.False(panel.SpinnerRunning);
+        fixture.Snapshot = live;
+        panel.ApplySettings();
+        Assert.True(panel.Visible); Assert.False(panel.SpinnerRunning);
+        fixture.Snapshot = live with { OverlaySelectionPending = true, ViewedBoard = null };
+        panel.ApplySettings();
+        Assert.True(panel.SpinnerRunning);
+        fixture.Snapshot = live with { MenuVisible = false };
+        panel.ApplySettings();
+        Assert.False(panel.Visible); Assert.False(panel.SpinnerRunning);
+    });
+
     private static GenusInsightSnapshot NextRoll(GenusInsightSnapshot snapshot) => snapshot with
     {
         Sequence = snapshot.Sequence + 1,
@@ -381,11 +407,11 @@ public sealed class GenusInsightStaticOverlayTests
             Settings.Current.GenusInsightOverlayX = Settings.Current.GenusInsightOverlayY = -30000;
             Settings.Current.GenusInsightOverlayScale = 1;
         }
-        public GenusInsightOverlayForm Panel(Func<GenusInsightSnapshot>? read = null) => new(read ?? (() => Snapshot), () =>
+        public GenusInsightOverlayForm Panel(Func<GenusInsightSnapshot>? read = null, Func<long>? clock = null) => new(read ?? (() => Snapshot), () =>
         {
             Acquired++;
             return new Lease(() => Released++);
-        }, Settings);
+        }, Settings, clock);
         public void Dispose()
         {
             if (_backup is null) File.Delete(AppPaths.SettingsFile);

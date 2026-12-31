@@ -121,7 +121,7 @@ public sealed class GenusInsightStateService : IDisposable
         }
         return result with { MenuVisible = menu.MenuVisible, SelectedGenus = menu.Genus,
             ViewedPreset = menu.ViewedPreset, ViewedBoard = viewed, MenuSourceGeneration = menu.SourceGeneration, MenuPlacement = menu.Placement,
-            OverlayWishes = favorites };
+            OverlayWishes = favorites, ReadGenus = menu.ReadGenus };
     }
     public IDisposable ObserveMenu() => _menu.Acquire();
     private void FreshMenuFrame()

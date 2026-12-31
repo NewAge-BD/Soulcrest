@@ -1,0 +1,44 @@
+@using Soulcrest.Core.Combat
+@using static Soulcrest.App.Services.UiText
+
+<div class="arc-title"><h3>@T("Set-Effekte")</h3>@if (Unrated) { <small data-set-effects-unrated>@T("Ihr Beitrag zum Combat Score ist nicht belegt und deshalb nicht eingerechnet.")</small> }</div>
+<div class="arc-sets" aria-live="polite">
+    @foreach (var group in Sets.GroupBy(set => set.Id)
+        .OrderByDescending(group => group.Count()))
+    {
+        var count = group.Count();
+        <article @key="group.Key" data-arcana-set="@group.Key">
+            <h4>@group.First().Name <em>@(count == 1 ? T("1 Karte") : F("{0} Karten", count))</em></h4>
+            @foreach (var (threshold, effect) in SetEffects[group.Key])
+            {
+                var unlocked = count >= threshold;
+                var status = unlocked ? T("Freigeschaltet") : T("Nicht freigeschaltet");
+                <p class="@(unlocked ? "unlocked" : "locked")" data-threshold="@threshold">
+                    <b aria-label="@F("Ab {0} Karten", threshold) · @status" title="@status">@threshold</b>
+                    <span>@T(effect)</span>
+                    @if (unlocked) { <strong aria-hidden="true">✓</strong> }
+                </p>
+            }
+        </article>
+    }
+</div>
+
+@code {
+    /// <summary>The set of every shown card, once per card.</summary>
+    [Parameter, EditorRequired] public IEnumerable<ArcanaSet> Sets { get; set; } = [];
+    /// <summary>Combat scores are shown on the page, and these effects are not part of them.</summary>
+    [Parameter] public bool Unrated { get; set; }
+    private static readonly Dictionary<string, (int Threshold, string Text)[]> SetEffects = new()
+    {
+        ["vigor"] = [(2, "+60 PvE-Angriff ab 70 % LP"),
+            (4, "+150 PvE-Angriff ab 70 % LP")],
+        ["magic"] = [(2, "Bei höchstens 20 % MP erhältst du 1.500 MP zurück (30 s Abklingzeit)."),
+            (4, "+1.000 PvE-Verteidigung ab 50 % MP")],
+        ["punishment"] = [(2, "+5 % PvE-Schadensresistenz"),
+            (4, "Ab 70 % LP erhältst du +100 PvE-Angriff und +5 % Bossschaden.")],
+        ["protection"] = [(2, "+5 % Wiederherstellung"),
+            (4, "+10 % Statuseffektresistenz. Bei höchstens 30 % LP absorbiert ein Schild 5 s lang bis zu 10.000 Schaden (120 s Abklingzeit).")],
+        ["indomitability"] = [(2, "+5 % PvP-Schadensresistenz"),
+            (4, "+1.000 kritische Trefferresistenz. Bei Betäubung, Niederschlag, Hochschleudern, Griff, Frost oder Furcht erhältst du 5 s lang +50 % PvP-Schadensresistenz (150 s Abklingzeit).")],
+    };
+}
