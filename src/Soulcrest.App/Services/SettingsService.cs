@@ -59,6 +59,9 @@ public sealed class SettingsService
         () => Current.LootTrackerSmallSessionItemThreshold, value => Current.LootTrackerSmallSessionItemThreshold = value,
         LootTrackerSessionSize.NormalizeItemThreshold(threshold));
 
+    public void SetLootTab(LootTabFilter filter) => SetOption(
+        () => Current.LootTab, value => Current.LootTab = value, LootTabFilter.Normalize(filter));
+
     /// <summary>Cleanup must not observe a candidate value before its settings transaction commits or rolls back.</summary>
     public long GetLootTrackerSmallSessionItemThreshold()
     {

@@ -54,6 +54,7 @@ public sealed class NetworkGenusSourceTests
         var current = f.Network.CombatSnapshot.Pets;
         Assert.True(current.IsFresh); Assert.Equal("own-pet-genus-roll-update", current.Source);
         Assert.Equal((byte)42, Assert.Single(current.Value!.GenusBoards).Key);
+        Assert.Null(before.LastGenusRoll); Assert.Equal(((byte)2, (byte)2), current.Value.LastGenusRoll);
         Assert.Equal((ushort)591, current.Value.GenusBoards[42].Panels[2][0].StatType);
         Assert.Equal((ushort)193, before.GenusBoards[42].Panels[2][0].StatType);
         Assert.Null(current.Value.SelectedGenusPanel);

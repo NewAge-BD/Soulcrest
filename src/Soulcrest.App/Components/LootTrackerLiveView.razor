@@ -3,8 +3,10 @@
 @inject ExchangeLootValuationService Market
 @inject ExchangeMarketAutoSelectionService AutomaticMarket
 @inject ExplorationService Exploration
+@inject SettingsService Settings
 
-<LootTrackerSimpleView Snapshot="_snapshot" SourceStatus="@Unified.Status" SourceStatusIsError="Unified.StatusIsError">
+<LootTrackerSimpleView Snapshot="_snapshot" Market="_market" Filter="_filter" FilterChanged="SaveFilter" FilterError="@_filterError"
+                       SourceStatus="@Unified.Status" SourceStatusIsError="Unified.StatusIsError">
     <SettingsContent>
         <LootTrackerSettingsPanel>
             <MarketContent>
@@ -19,13 +21,30 @@
 @code {
     private bool _disposed;
     private LootTrackerSnapshot _snapshot = LootTrackerSnapshot.Empty;
+    private IReadOnlyDictionary<string, LootSessionMarketValue>? _market;
+    private LootTabFilter _filter = new();
+    private string? _filterError;
     protected override void OnInitialized()
     {
         Unified.Changed += Refresh;
         Market.Changed += Refresh;
         AutomaticMarket.Changed += Refresh;
         Exploration.Changed += Refresh;
+        Settings.Changed += Refresh;
+        Read();
+    }
+    private void Read()
+    {
         _snapshot = Unified.Snapshot;
+        _market = Market.GetSessionValues(_snapshot.Sessions);
+        _filter = Settings.Current.LootTab;
+    }
+    private async Task SaveFilter(LootTabFilter filter)
+    {
+        try { await Task.Run(() => Settings.SetLootTab(filter)); _filterError = null; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { _filterError = "Einstellung konnte nicht gespeichert werden."; }
+        if (!_disposed) Read();
     }
     private async Task LoadMarketServers()
     {
@@ -38,9 +57,9 @@
         _ = InvokeAsync(() =>
         {
             if (_disposed) return;
-            _snapshot = Unified.Snapshot;
+            Read();
             StateHasChanged();
         });
     }
-    public void Dispose() { _disposed = true; Unified.Changed -= Refresh; Market.Changed -= Refresh; AutomaticMarket.Changed -= Refresh; Exploration.Changed -= Refresh; }
+    public void Dispose() { _disposed = true; Unified.Changed -= Refresh; Market.Changed -= Refresh; AutomaticMarket.Changed -= Refresh; Exploration.Changed -= Refresh; Settings.Changed -= Refresh; }
 }

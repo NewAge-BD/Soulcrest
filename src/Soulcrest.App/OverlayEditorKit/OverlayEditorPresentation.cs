@@ -87,10 +87,10 @@ internal static class OverlayEditorPresentation
             foreach (var kind in new[] { "market-kina", "market-kina-hour" })
             {
                 var metric = metrics[kind];
-                var incomplete = historicalMarket ? matchingMarket!.UnvaluedRows > 0 : partialMarket;
                 metrics[kind] = metric with
                 {
-                    Value = metric.Value == "—" ? "—" : (historicalMarket ? "≈ " : "") + metric.Value + (incomplete ? " + ?" : ""),
+                    // User decision 2027-01-01: no "+ ?" in overlays. The loot tab names the missing items and the reasons.
+                    Value = metric.Value == "—" || !historicalMarket ? metric.Value : "≈ " + metric.Value,
                     HistoricalAge = historicalMarket && metric.Value != "—" ? historicalAge : null,
                     Tone = OverlayMetricTone.Muted, IsWarning = false,
                 };

@@ -69,7 +69,11 @@ reichen 4 Erkennungen pro Sekunde (100–160 ms je Bild).
 ## Bedienung (Tab „Karte“, Kasten oben links)
 
 1. Karte im Spiel öffnen (Minimap oder Karte, die dem Spieler folgt).
-2. **Kartenbereich markieren**: Rahmen nur um den Kartenausschnitt ziehen, ohne Rahmen und Knöpfe.
+2. Der **Kartenbereich** kommt je Charakter aus den Spieleinstellungen (`GameHudService`). Passt er nicht, zieht man mit
+   **Kartenbereich markieren** einen Rahmen nur um den Kartenausschnitt, ohne Rahmen und Knöpfe. Das gilt für diesen Charakter.
+   Reihenfolge: eigene Markierung, Position aus dem Spiel, zuletzt gespeicherte Position, gemeinsamer Bereich älterer Versionen.
+   „Spieleinstellungen aktualisieren“ liest Position und UI-Größe neu. Berechnet wird nur für Fenster ab 16:9 mit 1080 bis 2160 Zeilen
+   ohne Titelleiste. Startet das Spiel nach Soulcrest, holt der Welteintritt oder der Start des Trackings die Position nach.
 3. **Spieler verfolgen**. Das Vorschaubild zeigt ein rotes Kreuz. Liegt es nicht auf der
    Spielfigur, klickt man im Vorschaubild auf die Figur (Anker wird gespeichert).
 4. „Karte folgt dem Spieler“ verschiebt die Ansicht und wechselt bei Bedarf die Karte. „Zum
@@ -346,8 +350,17 @@ Erkennungstakt, Optical Flow, Projektion und Renderer bleiben unverändert.
 
 ## PvE-Laufspur und temporäre Sessionroute (2026-10-26)
 
-Eine aktive bestätigte Open-World-PvE-Session bezieht dieselbe Recorder-Lease wie
-Lifeskill. Die gespeicherte manuelle Karten-/Trackingwahl wird nicht verändert.
+Seit 01.01.2027 startet oder hält keine Aufzeichnung mehr das Minimap-Tracking, weder
+Loot noch Lifeskill oder Abyss (Nutzerentscheidung). Die frühere Recorder-Lease ist
+entfernt. Allein der Schalter entscheidet: Fadenkreuz auf der Minimap, Start und Stopp
+im Karten-Tab oder der Start einer eigenen Route über die Spitzhacke. Aus bleibt aus,
+auch nach Einstellungs-, Charakter- und Gebietswechsel, Ladebildschirm und Neustart.
+
+Läuft das Tracking ohnehin, liest die Session über `TryGetRecorderPositionSnapshot` mit,
+etwa für Sammelstellen und den Ortsnamen. Ohne Tracking bleiben Positionen leer; Loot
+zählt unverändert. Die Laufspur wird nicht mehr angezeigt, gespeicherte Sessions
+bleiben lesbar.
+
 Frische gültige Minimap-Positionen werden maximal einmal je Sekunde und bei Loot
 übernommen. Map-, World-/Own-Bindungsgeneration und Erkennungslücken trennen die
 Strecke. Nachlauf nach dem letzten Loot ist nur vorläufig; Abschluss und Recovery

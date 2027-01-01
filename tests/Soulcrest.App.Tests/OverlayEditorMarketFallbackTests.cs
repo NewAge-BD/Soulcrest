@@ -93,8 +93,8 @@ public sealed class OverlayEditorMarketFallbackTests
         Assert.Equal(Now.AddMinutes(-5), result.AverageWindowEnd);
         var view = OverlayEditorPresentation.Project(new(session, true, new(null, null, null, 0), null, false, Now),
             result, null, Now, TimeZoneInfo.Utc, language);
-        Assert.Equal("69 + ?", view.Metrics["market-kina"].Value);
-        Assert.Equal("138 + ?", view.Metrics["market-kina-hour"].Value);
+        Assert.Equal("69", view.Metrics["market-kina"].Value);
+        Assert.Equal("138", view.Metrics["market-kina-hour"].Value);
         var tooltip = view.Metrics["market-kina"].Tooltip!;
         Assert.Contains(current, tooltip); Assert.Contains(average, tooltip);
         Assert.Contains("2026-11-10 11:55:00 UTC", tooltip);
@@ -147,7 +147,7 @@ public sealed class OverlayEditorMarketFallbackTests
             result, null, Now, TimeZoneInfo.Utc, language);
         Assert.Contains(replaced, view.Metrics["market-kina"].Tooltip!);
         Assert.Contains(uncounted, view.Metrics["market-kina"].Tooltip!);
-        Assert.EndsWith(" + ?", view.Metrics["market-kina"].Value);
+        Assert.DoesNotContain("?", view.Metrics["market-kina"].Value); // user decision 2027-01-01
     }
 
     [Theory]
@@ -216,7 +216,7 @@ public sealed class OverlayEditorMarketFallbackTests
         var view = OverlayEditorPresentation.Project(new(session, true, new(null, null, null, 0), null, false, Now),
             result, null, Now, TimeZoneInfo.Utc, "en");
         Assert.False(result.Uses24HourAverage);
-        Assert.Equal("17 + ?", view.Metrics["market-kina"].Value);
+        Assert.Equal("17", view.Metrics["market-kina"].Value);
         Assert.DoesNotContain("99,999", view.Metrics["market-kina"].Tooltip!);
         Assert.DoesNotContain("Historical", view.Metrics["market-kina"].Tooltip!);
         Assert.Contains("24h fallback rows: 0", view.Metrics["market-kina"].Tooltip!);

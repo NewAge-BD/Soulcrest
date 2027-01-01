@@ -3,7 +3,8 @@ using Soulcrest.Core.Network;
 
 namespace Soulcrest.App.Services;
 
-internal readonly record struct GenusPresetSelectionResult(byte? Preset, bool MenuQualified);
+/// <summary>RollConfirmed is set only by the evaluation that saw a new roll: false when the selection has to be read again first.</summary>
+internal readonly record struct GenusPresetSelectionResult(byte? Preset, bool MenuQualified, bool? RollConfirmed = null);
 
 /// <summary>Session-local selection. User confirmed 2026-11-09: clicking a game preset immediately applies it.</summary>
 internal sealed class GenusActivePresetSelection(Func<long>? clock = null)
@@ -41,14 +42,20 @@ internal sealed class GenusActivePresetSelection(Func<long>? clock = null)
                 // During a lease/capture gap a game click can change the active preset without a network acknowledgement.
                 _menuGeneration = menu.SourceGeneration; _observed = null; _networkValid = false; _barrier = _clock();
             }
+            bool? rollConfirmed = null;
             if (character.Pets.Source == "own-pet-genus-roll-update" && character.Pets.Sequence != _rollSequence)
             {
-                _rollSequence = character.Pets.Sequence; _observed = null; _networkValid = false; _barrier = _clock();
+                _rollSequence = character.Pets.Sequence;
+                // The reply names the board and preset it changed. While the open menu shows exactly these, the new values belong to it
+                // and need no new picture (user order 2027-01-01). Anything else waits for one, as before.
+                rollConfirmed = MenuQualified(menu) && character.Pets.Value?.LastGenusRoll is { } rolled
+                    && GenusInsightProjection.Genus(rolled.CreatureType) == menu.Genus && rolled.Panel == menu.ViewedPreset;
+                if (rollConfirmed == false) { _observed = null; _networkValid = false; _barrier = _clock(); }
             }
             var qualified = MenuQualified(menu);
             if (qualified) _observed = menu.ViewedPreset;
             return new(_observed ?? (_networkValid && character.Pets.Value?.SelectedGenusPanel is >= 1 and <= CharacterGenusMessage.MaximumPreset
-                ? character.Pets.Value.SelectedGenusPanel : null), qualified);
+                ? character.Pets.Value.SelectedGenusPanel : null), qualified, rollConfirmed);
         }
     }
     internal bool NeedsFreshMenu(GenusMenuSnapshot menu)

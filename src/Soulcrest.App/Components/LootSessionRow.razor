@@ -1,0 +1,105 @@
+@* One line of the session list; its items, their values and the reasons for "+ ?" are built only while it is open. *@
+<li data-session="@Session.Id" class="@(Session.Status == LootTrackerSessionStatus.Live ? "live" : "")">
+    <button type="button" class="loot-simple-row" aria-expanded="@(Open ? "true" : "false")" @onclick="() => OnToggle.InvokeAsync(Session.Id)">
+        <span class="loot-simple-name"><strong>@(LootTrackerPresentation.SessionName(Session) ?? UiText.T("Unbenannte Session"))</strong><span>@Details(Session)</span></span>
+        <time datetime="@Session.StartedAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture)">@Session.StartedAt.ToLocalTime().ToString("g", LootTrackerSimpleView.Culture)</time>
+        <span class="loot-row-duration">@Duration(Session.Elapsed)</span>
+        <span class="loot-simple-strip">
+            @foreach (var item in Row.Items.Take(LootTrackerSimpleView.StripLimit)) { <LootItemTile @key="item.Id" Item="item" Compact="true" /> }
+            @if (Row.Items.Length > LootTrackerSimpleView.StripLimit) { <span class="loot-strip-more">+@LootTrackerSimpleView.Number(Row.Items.Length - LootTrackerSimpleView.StripLimit)</span> }
+        </span>
+        <span class="loot-simple-items"><b>@LootTrackerSimpleView.Number(Row.ItemCount)</b> <span>@UiText.T("Items")</span></span>
+        <span class="loot-row-unbound" data-session-unbound-hour><LootKina Value="@PerHour(Row.UnboundKina)" Incomplete="Row.Gaps.Length > 0" Label="@UiText.T("Ungebundene Kina pro Stunde")" Title="@UnboundHint" /></span>
+        <span class="loot-row-bound" data-session-bound-hour><LootKina Value="@PerHour(Session.KinaBound)" Bound="true" Label="@UiText.T("Gebundene Kina pro Stunde")" /></span>
+        <span class="loot-simple-chevron" aria-hidden="true"></span>
+    </button>
+    @if (Open)
+    {
+        <div class="loot-simple-detail">
+            <dl>
+                <div data-detail="unbound"><dt>@UiText.T("Ungebundene Kina")</dt><dd><LootKina Value="Row.UnboundKina" Incomplete="Row.Gaps.Length > 0" /></dd>
+                    @if (Row.MarketKina is { } market) { <small>@UiText.F("davon Market-Kina {0} (geschätzt)", LootTrackerSimpleView.Number(market))</small> }</div>
+                <div data-detail="bound"><dt>@UiText.T("Gebundene Kina")</dt><dd><LootKina Value="Session.KinaBound" Bound="true" /></dd></div>
+                <div data-detail="unbound-hour"><dt>@UiText.T("Ungebundene Kina pro Stunde")</dt><dd><LootKina Value="@PerHour(Row.UnboundKina)" Incomplete="Row.Gaps.Length > 0" /></dd></div>
+                <div data-detail="bound-hour"><dt>@UiText.T("Gebundene Kina pro Stunde")</dt><dd><LootKina Value="@PerHour(Session.KinaBound)" Bound="true" /></dd></div>
+                <div data-detail="items-hour"><dt>@UiText.T("Items pro Stunde")</dt><dd>@(PerHour(Row.ItemCount) is { } rate ? rate.ToString("N0", LootTrackerSimpleView.Culture) : "—")</dd></div>
+            </dl>
+            @if (Row.Gaps.Length > 0)
+            {
+                <section class="loot-gaps" data-session-gaps>
+                    <h4>@(Row.UnboundKina is null ? UiText.T("Warum der Wert fehlt") : UiText.T("Warum „+ ?“"))</h4>
+                    <p>@UiText.T("Diese Drops haben keinen bekannten Wert und sind nicht eingerechnet. Dein Gewinn kann also höher sein.")</p>
+                    @foreach (var reason in Row.Gaps.GroupBy(gap => gap.Reason).OrderByDescending(group => group.Key))
+                    {
+                        <div data-gap="@reason.Key"><strong>@UiText.T(Reason(reason.Key))</strong>
+                            <ul>@foreach (var gap in reason) { <li @key="gap.Item.Id"><LootItemTile Item="@(gap.Item with { Quantity = gap.MissingQuantity })" Compact="true" /><ItemName DropKey="@gap.Item.Id" Text="@LootItemTile.NameOf(gap.Item)" /></li> }</ul></div>
+                    }
+                </section>
+            }
+            @if (Row.Items.Length > 0)
+            {
+                <div class="loot-tiles">@foreach (var item in Row.Items) { <LootItemTile @key="item.Id" Item="item" ShowValue="Row.Market is not null" Market="Row.Market?.Items.GetValueOrDefault(item.Id)" /> }</div>
+                @if (Row.Market is { NewestPriceAt: { } newest, OldestPriceAt: { } oldest })
+                {
+                    <p class="loot-price-note">@UiText.T("Werte geschätzt nach dem Angebot beim Drop, abzüglich Gebühren.") @(oldest == newest ? UiText.F("Preisstand: {0}", At(newest)) : UiText.F("Preisstand: {0} bis {1}", At(oldest), At(newest))) · <a href="https://aion2.exchange" target="_blank" rel="noreferrer">aion2.exchange</a></p>
+                }
+            }
+            else
+            {
+                <p>@UiText.T(Session.Loot.IsDefaultOrEmpty ? "Für diese Session sind keine Items gespeichert." : "Alle Items dieser Session sind durch die Gear-Schalter ausgeblendet.")</p>
+            }
+        </div>
+    }
+</li>
+
+@code {
+    [Parameter, EditorRequired] public LootTabSession Row { get; set; } = null!;
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<string> OnToggle { get; set; }
+
+    private (LootTabSession Row, bool Open, string Language)? _shown;
+    private bool _changed;
+    private LootTrackerSession Session => Row.Session;
+
+    /// <summary>The running session updates its clock all the time; the finished ones below it stay as they are.</summary>
+    protected override void OnParametersSet()
+    {
+        if (_shown is { } shown && ReferenceEquals(shown.Row, Row) && shown.Open == Open && shown.Language == UiText.Language) return;
+        // The first render does not ask ShouldRender; marking it would only draw everything a second time.
+        _changed = _shown is not null;
+        _shown = (Row, Open, UiText.Language);
+    }
+    protected override bool ShouldRender()
+    {
+        // While minimized the base keeps the change for later, so it must stay marked.
+        if (!_changed || !base.ShouldRender()) return false;
+        _changed = false;
+        return true;
+    }
+
+    private double? PerHour(long? amount) => LootTrackerPresentation.PerHour(amount, Session.Elapsed);
+    private string? UnboundHint => Row.Gaps.Length > 0 ? UiText.T("Für einige Items fehlt ein Wert. Aufgeklappt steht, für welche und warum.")
+        : Row.MarketKina is { } market ? UiText.F("davon Market-Kina {0} (geschätzt)", LootTrackerSimpleView.Number(market)) : null;
+    private static string At(DateTimeOffset at) => at.ToLocalTime().ToString("g", LootTrackerSimpleView.Culture);
+    internal static string Reason(LootValueGap gap) => gap switch
+    {
+        LootValueGap.Unverified => "Auffällig hoher Preis, der sich nicht mit dem üblichen Preis der letzten 30 Tage prüfen ließ (RMT-Filter):",
+        LootValueGap.NoOffer => "Beim Drop war kein Angebot auf aion2.exchange bekannt:",
+        LootValueGap.TradeUnknown => "Kein Angebot bekannt und unklar, ob das Item verkäuflich ist:",
+        LootValueGap.NoServer => "Beim Drop war kein Marktserver zugeordnet:",
+        LootValueGap.Pending => "Der Preis wird noch abgefragt:",
+        _ => "Zum Drop wurde kein Marktpreis gespeichert, etwa bei älteren Sessions:"
+    };
+    private static string Duration(TimeSpan elapsed) => elapsed < TimeSpan.Zero ? "—"
+        : elapsed.TotalHours >= 1 ? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:00}:{elapsed.Seconds:00}" : $"{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+    private static string Details(LootTrackerSession session)
+    {
+        var kind = UiText.T(session.Kind switch
+        {
+            LootTrackerSessionKind.Abyss => "Abyss", LootTrackerSessionKind.Dungeon => "Dungeon-Run",
+            LootTrackerSessionKind.Lifeskill => "Lifeskill-Route", LootTrackerSessionKind.Mixed => "Gemischt", _ => "Open-World-PvE"
+        });
+        var state = session.Status != LootTrackerSessionStatus.Live ? null : UiText.T(session.IsPaused ? "Pausiert" : "Laufend");
+        return string.Join(" · ", new[] { state, kind, LootTrackerPresentation.CharacterName(session) }.Where(text => !string.IsNullOrWhiteSpace(text)));
+    }
+}

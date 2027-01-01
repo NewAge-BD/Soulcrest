@@ -25,6 +25,7 @@
     <Content Include="..\fixtures\pet-window\*.png" Link="fixtures\pet-window\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\fixtures\daevanion\*.png" Link="fixtures\daevanion\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\fixtures\genus-menu\*.png" Link="fixtures\genus-menu\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\fixtures\ui-size\*.png" Link="fixtures\ui-size\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\fixtures\esc-menu\*.png" Link="fixtures\esc-menu\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\fixtures\map-tracking\*.png" Link="fixtures\map-tracking\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

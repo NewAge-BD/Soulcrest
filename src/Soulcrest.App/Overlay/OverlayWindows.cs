@@ -73,10 +73,15 @@ internal sealed class OverlayWindows : IDisposable
                 window.SetSuppressed(IsSuppressed(entry.Id, settings, context));
     }
 
-    // The map overlay follows the map itself and therefore has no context rules of its own.
-    private static bool IsSuppressed(string id, AppSettings settings, OverlayContext context) => id == "map"
-        ? context.VisualObservationSuspended || context.TrackingRunning && context.EscMenuOpen
-        : OverlayVisibilityPolicy.IsSuppressed(settings, id, context);
+    // The map overlay follows the map itself and therefore has no context rules of its own. The buttons belong to the
+    // minimap: they go when it is covered, but stay while the tracking still searches, or nobody could switch it off.
+    private static bool IsSuppressed(string id, AppSettings settings, OverlayContext context) => id switch
+    {
+        "map" => context.VisualObservationSuspended || context.TrackingRunning && context.EscMenuOpen,
+        "minimap-buttons" => context.VisualObservationSuspended || context.NetworkInInstance == true
+            || context.TrackingRunning && (context.EscMenuOpen || context.WorldMapOpen || context.FullWindowOpen),
+        _ => OverlayVisibilityPolicy.IsSuppressed(settings, id, context),
+    };
 
     public void SetForegroundSuppressed(bool suppressed)
     {

@@ -17,6 +17,8 @@ public sealed record LootTrackerItemTotals(long Items, int Sessions, int Unknown
 public sealed record LootTrackerKinaTotals(long? Unbound, long? Bound, int Unknown)
 {
     public long? Total => LootTrackerPresentation.AddKnown(Unbound, Bound);
+    /// <summary>The estimated market share already contained in Unbound.</summary>
+    public long? Market { get; init; }
 }
 
 /// <summary>

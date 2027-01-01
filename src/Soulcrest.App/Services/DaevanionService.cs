@@ -23,6 +23,8 @@ public sealed class DaevanionService : IDisposable
     private readonly NetworkLootService _network;
     private readonly SettingsService _settings;
     private readonly GameCaptureService _capture;
+    private readonly GameHudService? _hud;
+    private readonly GameMenuSearch? _search;
     private readonly Func<Rectangle?> _gameBounds;
     private readonly Func<Rectangle?> _presentationGameBounds;
     private readonly object _publicationGate = new();
@@ -40,12 +42,13 @@ public sealed class DaevanionService : IDisposable
     private DaevanionRecognitionHealth _recognitionDiagnostics = new(0, 0, 0, 0, 0, null, 0);
     private int _disposed;
 
-    public DaevanionService(NetworkLootService network, SettingsService settings, GameCaptureService capture)
-        : this(network, settings, capture, null) { }
+    public DaevanionService(NetworkLootService network, SettingsService settings, GameCaptureService capture, GameHudService? hud = null, GameMenuWatch? menus = null)
+        : this(network, settings, capture, gameBounds: null, menus: menus) => _hud = hud;
 
     internal DaevanionService(NetworkLootService network, SettingsService settings, GameCaptureService capture,
-        Func<Rectangle?>? gameBounds, Func<Rectangle?>? presentationGameBounds = null)
+        Func<Rectangle?>? gameBounds, Func<Rectangle?>? presentationGameBounds = null, GameMenuWatch? menus = null)
     {
+        _search = menus is null ? null : new(menus);
         _network = network; _settings = settings; _capture = capture;
         _preferences = ReadPreferences();
         _gameBounds = gameBounds ?? (() => _settings.Current.OverlayShowMode == "always"
@@ -138,7 +141,7 @@ public sealed class DaevanionService : IDisposable
         }
     }
 
-    private void Observe(long revision)
+    internal void Observe(long revision)
     {
         var context = _network.OwnCharacterSnapshot;
         var bounds = _gameBounds();
@@ -151,6 +154,14 @@ public sealed class DaevanionService : IDisposable
             return;
         }
         var key = LayoutIdentity(revision, context, language);
+        var uiScale = _hud?.UiScaleFor(bounds.Value.Size);
+        if (_stability.ConfirmedFrameAt == 0 && _search is { } search)
+        {
+            var allowed = search.Allowed(bounds.Value, out var menu);
+            // A covered board is followed for a few seconds, a closed one is not.
+            if (menu.SurelyClosed) _stability.Reset();
+            if (!allowed && !_stability.HasHypothesis) { Publish(null, "Daevanion-Board nicht erkannt.", revision); return; }
+        }
         var scale = CaptureScale(bounds.Value.Size);
         using var image = _capture.TryGrabGameWindowOnly(bounds.Value, scale);
         var at = GameCaptureService.GrabbedFrameAt;
@@ -164,9 +175,13 @@ public sealed class DaevanionService : IDisposable
         // allowing a noisy global fit to move it. A preferred layout is never capture evidence.
         if (!_patterns.TryGetValue(context.Identity.ClassId, out var patterns))
         { _stability.Reset(); Publish(null, "Warte auf Klassenerkennung.", revision); return; }
-        var found = DaevanionBoardLocator.Find(image, patterns, preferred, out var metrics);
+        var found = DaevanionBoardLocator.Find(image, patterns, preferred, uiScale, out var metrics);
         RecordRecognition(metrics, found is not null, !DaevanionLayoutStability.Fresh(at));
-        if (found is not null) found = ScaleDetection(found, 1 / scale);
+        if (found is not null)
+        {
+            _search?.Found();
+            found = ScaleDetection(found, 1 / scale);
+        }
         if (!_stability.Update(key, bounds.Value, at, found))
         { Publish(null, found is null ? "Daevanion-Board nicht erkannt." : "Daevanion-Board wird erkannt …", revision); return; }
         var board = BoardOf(context.Identity.ClassId, found!.Family);

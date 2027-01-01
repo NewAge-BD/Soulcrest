@@ -21,6 +21,27 @@ public sealed class WorldMapFlowTests
         Assert.InRange(ty, (Steps - 1) * Dy - 3, (Steps - 1) * Dy + 3);
     }
 
+    // User pictures 2027-01-01: the list ends at 387 units, the buttons start 95 units before the right edge.
+    [Theory]
+    [InlineData(2560, 1440)]
+    [InlineData(1920, 1080)]
+    [InlineData(3440, 1440)]
+    public void TheSeedAreaIsClearOfThePanelsAtEveryUiSize(int width, int height)
+    {
+        foreach (var size in new[] { .9375, 1, 1.0625, 1.125, 1.25 })
+        {
+            var unit = height / 1440d * size;
+            foreach (var area in new[] { MapFlow.WorldMapArea(width, height, size), MapFlow.WorldMapArea(width, height) })
+            {
+                Assert.True(area.Left > 387 * unit, $"list at {size}");
+                Assert.True(area.Right < width - 95 * unit, $"buttons at {size}");
+                Assert.True(area.Top > 125 * unit, $"tabs at {size}");
+                Assert.Equal(height, area.Bottom);
+                Assert.True(area.Width > width * .7);
+            }
+        }
+    }
+
     private static (double Tx, double Ty) Drag()
     {
         var file = Path.Combine(AppContext.BaseDirectory, "fixtures", "map-tracking", "live-2026-10-03-worldmap-drift-screen.png");

@@ -16,6 +16,8 @@ internal sealed class SoulBindingOverlayForm : OverlayForm, IOverlayWindow
     private readonly SettingsService _settings;
     private readonly Func<OwnCharacterContext, string?> _profile;
     private readonly Func<string, string, CharacterEquipmentItem[]> _gear;
+    private readonly Func<Size, double?> _uiScale;
+    private readonly GameMenuWatch _menus;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 600 };
     private readonly SoulBindingReader _reader = new();
     private sealed record Frame(Rectangle Game, SoulBindingPanel Panel, long At);
@@ -26,9 +28,10 @@ internal sealed class SoulBindingOverlayForm : OverlayForm, IOverlayWindow
     private bool _busy, _suppressed, _placing;
 
     internal SoulBindingOverlayForm(GameCaptureService capture, NetworkLootService network, ArcanaDraft draft, SettingsService settings,
-        Func<OwnCharacterContext, string?> profile, Func<string, string, CharacterEquipmentItem[]> gear)
+        Func<OwnCharacterContext, string?> profile, Func<string, string, CharacterEquipmentItem[]> gear, Func<Size, double?> uiScale,
+        GameMenuWatch menus)
     {
-        (_capture, _network, _draft, _settings, _profile, _gear) = (capture, network, draft, settings, profile, gear);
+        (_capture, _network, _draft, _settings, _profile, _gear, _uiScale, _menus) = (capture, network, draft, settings, profile, gear, uiScale, menus);
         AutoScaleMode = AutoScaleMode.None;
         _timer.Tick += Tick;
     }
@@ -48,18 +51,20 @@ internal sealed class SoulBindingOverlayForm : OverlayForm, IOverlayWindow
     private async Task<Frame?> DetectAsync(string job, bool tracking)
     {
         if (MonitorCapture.ForegroundGameWindowBounds() is not { Width: >= 640, Height: >= 400 } bounds) return null;
+        var pitch = ArcanaPanelReader.PitchFor(bounds.Height, _uiScale(bounds.Size));
         if (!tracking)
         {
-            var header = SoulBindingReader.Header(bounds.Size);
+            if (_menus.Look(bounds).SurelyClosed) return null;
+            var header = SoulBindingReader.Header(bounds.Size, pitch);
             header.Offset(bounds.Location);
             using var strip = _capture.TryGrabGameWindowOnly(header);
-            if (strip == null || !GameCaptureService.GrabbedGameWindowOnly || !SoulBindingReader.HasTab(strip)) return null;
+            if (strip == null || !GameCaptureService.GrabbedGameWindowOnly || !SoulBindingReader.HasTab(strip, pitch)) return null;
         }
         using var frame = _capture.TryGrabGameWindowOnly(bounds);
         long at = GameCaptureService.GrabbedFrameAt;
         if (frame == null || !GameCaptureService.GrabbedGameWindowOnly || !DaevanionLayoutStability.Fresh(at) ||
             frame.Width != bounds.Width || frame.Height != bounds.Height) return null;
-        var panel = await _reader.ReadAsync(frame, job);
+        var panel = await _reader.ReadAsync(frame, job, pitch);
         if (panel == null && _reader.Stage != "tab") _draft.ReportSoulbind(_reader.Stage, frame.Width, frame.Height, 0);
         return panel == null ? null : new(bounds, panel, at);
     }

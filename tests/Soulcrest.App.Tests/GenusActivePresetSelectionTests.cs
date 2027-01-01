@@ -33,6 +33,37 @@ public sealed class GenusActivePresetSelectionTests
         Assert.Equal((byte)3, selection.Resolve(rolled, true, new(true, "cogni", 300, 2, 3)));
     }
 
+    [Fact]
+    public void ARollForTheShownCategoryAndPresetKeepsTheSelectionAndEverythingElseWaitsForAPicture()
+    {
+        long clock = 100;
+        var selection = new GenusActivePresetSelection(() => clock);
+        var character = Character();
+        selection.Resolve(character, true, new(null, null, 0, 1));
+        clock = 200;
+        var menu = new GenusMenuSnapshot(true, "cogni", 200, 1, 3);
+        Assert.Equal(new((byte)3, true, null), selection.Evaluate(character, true, menu));
+        // Forty quick rolls of the shown board never need a newer picture.
+        for (var roll = 2; roll < 42; roll++)
+        {
+            clock += 10;
+            Assert.Equal(new((byte)3, true, true), selection.Evaluate(Rolled(roll, (2, 3)), true, menu));
+            Assert.Equal(new((byte)3, true, null), selection.Evaluate(Rolled(roll, (2, 3)), true, menu));
+        }
+        // Another category, another preset or a roll without its board: the old picture proves nothing any more.
+        foreach (var other in new (byte, byte)?[] { (3, 3), (2, 1), null, (9, 3) })
+        {
+            clock += 10; var sequence = clock * 100;
+            Assert.Equal(new(null, false, false), selection.Evaluate(Rolled(sequence, other), true, menu));
+            Assert.Equal(new(null, false, false), selection.Evaluate(Rolled(sequence + 1, (2, 3)), true, menu));
+            clock += 10; menu = menu with { FrameAt = clock };
+            Assert.Equal(new((byte)3, true, null), selection.Evaluate(Rolled(sequence + 1, (2, 3)), true, menu));
+        }
+
+        CharacterCombatSnapshot Rolled(long sequence, (byte, byte)? board) => character with { Pets = character.Pets with { Source = "own-pet-genus-roll-update",
+            Sequence = sequence, Value = character.Pets.Value! with { SelectedGenusPanel = null, LastGenusRoll = board } } };
+    }
+
     [Theory]
     [InlineData("profile")]
     [InlineData("generation")]

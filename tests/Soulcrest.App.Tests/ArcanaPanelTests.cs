@@ -112,6 +112,50 @@ public sealed class ArcanaPanelTests
     }
 
     [Theory]
+    [InlineData(.9375)]
+    [InlineData(1)]
+    [InlineData(1.0625)]
+    [InlineData(1.125)]
+    [InlineData(1.25)]
+    public async Task AKnownUiSizeReadsEveryViewWithoutMeasuringIt(double uiScale)
+    {
+        int[] card = [14010000, 14780000, 14080000, 14090000], tooltip = [14750000, 14790000, 14730000, 14710000];
+        float p = ArcanaPanelReader.PitchFor(1440, uiScale)!.Value;
+        using var frame = Screen(2560, 1440, p);
+        Art(frame, ArcanaCard.Chalice, 1280 - .6f * p, 12 * p, p);
+        Rows(frame, 1280 - 6.13f * p, 24.36f * p, p, card, 80);
+        Art(frame, ArcanaCard.Bell, 24.01f * p, 7.05f * p, .366f * p);
+        Rows(frame, 17.05f * p, 12.48f * p, p, tooltip, 80);
+        var panels = await new ArcanaPanelReader().ReadAsync(frame, "Ranger", p);
+        Assert.Equal(2, panels.Length);
+        Assert.Equal(card, panels[0].Skills);
+        Assert.Equal(tooltip, panels[1].Skills);
+        Assert.All(panels, panel => Assert.Equal(p, panel.Pitch));
+        // Another size does not fit this picture and reports nothing instead of guessing.
+        foreach (var other in new[] { .9375, 1, 1.0625, 1.125, 1.25 }.Where(size => size != uiScale))
+            Assert.Empty(await new ArcanaPanelReader().ReadAsync(frame, "Ranger", ArcanaPanelReader.PitchFor(1440, other)));
+
+        using var equip = Screen(2560, 1440, p);
+        Art(equip, ArcanaCard.Chalice, 1280 - .6f * p, 12 * p, p);
+        Rows(equip, 2560 - 11.88f * p, 12.69f * p, p, card, 80);
+        Assert.Equal(card, Assert.Single(await new ArcanaPanelReader().ReadAsync(equip, "Ranger", p)).Skills);
+    }
+
+    [Fact]
+    public async Task TheLargestUiSizeIsReadFromAUserPicture()
+    {
+        using var frame = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "ui-size", "arcana-equip-larger.png"));
+        Assert.True(MapWindowEmblem.Shows(frame, 1.25));
+        float? p = ArcanaPanelReader.PitchFor(frame.Height, 1.25);
+        Assert.Equal(50, p);
+        var measured = Assert.Single(await new ArcanaPanelReader().ReadAsync(frame, "Cleric"));
+        var known = Assert.Single(await new ArcanaPanelReader().ReadAsync(frame, "Cleric", p));
+        Assert.Equal((ArcanaCard.Chalice, 50f), (known.Card, known.Pitch));
+        Assert.Equal(measured.Skills, known.Skills);
+        Assert.Equal([2, 4, 1, 2], known.Levels);
+    }
+
+    [Theory]
     [InlineData(1600, 900, 23.44f)]
     [InlineData(1920, 1080, 28.125f)]
     [InlineData(2000, 1125, 29.3f)]
@@ -143,8 +187,13 @@ public sealed class ArcanaPanelTests
         {
             using var frame = Screen(width, height, height / scale, tab);
             var header = ArcanaPanelReader.Header(new(width, height));
-            using var strip = new Mat(frame, new Rect(header.X, header.Y, header.Width, header.Height));
-            Assert.Equal(expected, ArcanaPanelReader.ActiveTab(strip).ToString());
+            using (var strip = new Mat(frame, new Rect(header.X, header.Y, header.Width, header.Height)))
+                Assert.Equal(expected, ArcanaPanelReader.ActiveTab(strip).ToString());
+            // The known size needs a lower strip and finds the same tab.
+            var low = ArcanaPanelReader.Header(new(width, height), height / scale);
+            Assert.True(low.Height < header.Height);
+            using var known = new Mat(frame, new Rect(low.X, low.Y, low.Width, low.Height));
+            Assert.Equal(expected, ArcanaPanelReader.ActiveTab(known, height / scale).ToString());
         }
     }
 

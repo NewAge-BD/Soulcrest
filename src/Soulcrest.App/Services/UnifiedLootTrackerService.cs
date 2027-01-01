@@ -17,7 +17,6 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
     private readonly Func<OwnCharacterContext, LootTrackerCharacterSnapshot?> _bind;
     private readonly Func<WorldContextSnapshot> _world;
     private readonly Func<RecorderPositionSnapshot?> _position;
-    private readonly Func<IDisposable>? _acquire;
     private readonly Func<string, string> _mapName;
     private readonly Func<int, string> _itemName;
     private readonly LifeskillGatherPointResolver _resolver;
@@ -53,7 +52,6 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
     private string? _gatheringWarning;
     private long _startStamp, _lastActivityStamp, _lastActivityElapsedTicks, _lastPresenceSave, _pausedElapsedTicks;
     private string? _suppressedAbyssProfile, _announcedSession;
-    private IDisposable? _lease;
     private int _disposed, _overflow, _fatal;
     private LootRecordingFaultSnapshot? _recordingFault;
 
@@ -65,7 +63,7 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
         : this(settings, farm, kina, gathering, abyss, exploration.TryGetBoundCharacter, () => world.Snapshot,
             new(Path.Combine(AppPaths.DataDirectory, "loot-tracker", "unified-sessions")), TimeProvider.System,
             () => tracking.TryGetRecorderPositionSnapshot(out var value) ? value : null,
-            tracking.AcquireRecorderTracking, id => progress.Maps.FirstOrDefault(map => map.Id == id)?.Label ?? id,
+            id => progress.Maps.FirstOrDefault(map => map.Id == id)?.Label ?? id,
             id => LifeskillItemNameCatalog.Default.Name(id), CreateResolver(progress), legacyHistory, combat,
             new(Path.Combine(AppPaths.DataDirectory, "loot-tracker", "daily-monster-kina.json")), deleteLegacy, readLegacyHistory,
             locationName: CreateLocationResolver(settings, progress))
@@ -75,8 +73,7 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
         INetworkGatheringSource gathering, INetworkAbyssSource abyss,
         Func<OwnCharacterContext, LootTrackerCharacterSnapshot?> bind, Func<WorldContextSnapshot> world,
         UnifiedLootSessionStore store, TimeProvider time, Func<RecorderPositionSnapshot?>? position = null,
-        Func<IDisposable>? acquireRecorder = null, Func<string, string>? mapName = null,
-        Func<int, string>? itemName = null, LifeskillGatherPointResolver? pointResolver = null,
+        Func<string, string>? mapName = null, Func<int, string>? itemName = null, LifeskillGatherPointResolver? pointResolver = null,
         IEnumerable<LootTrackerSession>? legacyHistory = null, INetworkAbyssCombatSource? combat = null,
         DailyMonsterKinaStore? dailyStore = null, Func<LootTrackerSession, bool>? deleteLegacy = null,
         Func<UnifiedLootLegacyRead>? readLegacyHistory = null,
@@ -84,7 +81,7 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
     {
         _settings = settings; _farm = farm; _kina = kina; _gathering = gathering; _abyss = abyss;
         _combat = combat ?? farm as INetworkAbyssCombatSource; _bind = bind; _world = world; _store = store; _time = time;
-        _position = position ?? (() => null); _acquire = acquireRecorder; _mapName = mapName ?? (id => id);
+        _position = position ?? (() => null); _mapName = mapName ?? (id => id);
         _itemName = itemName ?? (id => LifeskillItemNameCatalog.Default.Name(id));
         _resolver = pointResolver ?? new(new ResourceNodeCatalog([]), _ => null, _ => null);
         _dailyStore = dailyStore ?? new(Path.Combine(AppPaths.DataDirectory, "loot-tracker", "daily-monster-kina.json"));
@@ -197,7 +194,6 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
         {
             try { Finish(LootTrackerSessionStatus.Interrupted); }
             catch (Exception error) when (StorageFailure(error)) { Stop(error, LootRecordingFaultStage.Shutdown); }
-            _lease?.Dispose(); _lease = null;
             await SweepSmallSessionsAsync().ConfigureAwait(false);
             Publish();
         }
@@ -420,8 +416,6 @@ public sealed partial class UnifiedLootTrackerService : IDisposable, IAsyncDispo
                 || _settings.Current.AbyssTrackingEnabled && _abyss.Running);
         var overlayCandidate = _available && _active is not null && ReferenceEquals(own, _own)
             && (_active.Kind == LootTrackerSessionKind.Abyss) == IsAbyss(world);
-        if (_available && QualifiedWorld(world, own, now)) _lease ??= _acquire?.Invoke();
-        else { _lease?.Dispose(); _lease = null; }
         var sessions = _history.ToImmutableArray();
         if (_active is { } active) sessions = sessions.Insert(0, active with { Elapsed = Elapsed(_time.GetTimestamp()) });
         Volatile.Write(ref _snapshot, new(sessions, now));

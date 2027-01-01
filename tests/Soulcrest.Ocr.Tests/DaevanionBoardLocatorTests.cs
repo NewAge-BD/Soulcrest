@@ -34,6 +34,49 @@ public sealed class DaevanionBoardLocatorTests
         Assert.Equal(DaevanionNodeAppearance.Inactive, Assert.Single(result.Nodes, n => n.Row == 5 && n.Column == 4).Appearance);
     }
 
+    [Fact]
+    public void AKnownUiSizeSearchesOnlyAroundTheBoardAndKeepsWindowCoordinates()
+    {
+        // 13 rows; Nezekan, Vaizel (11) and Ariel (15) share the same centre.
+        using var image = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "ui-size", "daevanion-triniel-medium.png"));
+        var area = DaevanionBoardLocator.BoardArea(image.Size(), 1.0625)!.Value;
+        Assert.True(area.Width * area.Height < image.Width * image.Height / 2);
+        var expected = Assert.IsType<DaevanionBoardDetection>(DaevanionBoardLocator.Find(image, Patterns));
+        var found = Assert.IsType<DaevanionBoardDetection>(DaevanionBoardLocator.Find(image, Patterns, null, 1.0625, out _));
+        Assert.Equal("triniel", found.Family);
+        Assert.InRange(found.Origin.X, expected.Origin.X - .01, expected.Origin.X + .01);
+        Assert.InRange(found.Origin.Y, expected.Origin.Y - .01, expected.Origin.Y + .01);
+        Assert.Equal(expected.Nodes.Select(n => (n.Row, n.Column, n.Bounds, n.Appearance)), found.Nodes.Select(n => (n.Row, n.Column, n.Bounds, n.Appearance)));
+        // The next frame is checked against the same place in the window.
+        var next = Assert.IsType<DaevanionBoardDetection>(DaevanionBoardLocator.Find(image, Patterns, found, 1.0625, out var metrics));
+        Assert.Equal(DaevanionRecognitionPath.PreferredRaster, metrics.Path);
+        Assert.Equal(found.Nodes.Count, next.Nodes.Count);
+        Assert.InRange(next.Origin.X, found.Origin.X - .01, found.Origin.X + .01);
+    }
+
+    [Theory]
+    [InlineData(.9375)]
+    [InlineData(1)]
+    [InlineData(1.0625)]
+    [InlineData(1.125)]
+    [InlineData(1.25)]
+    public void TheSearchAreaHoldsTheLargestBoardAtEveryUiSize(double uiScale)
+    {
+        foreach (var size in new[] { new Size(2560, 1440), new Size(1920, 1080), new Size(3840, 2160) })
+        {
+            var unit = size.Height / 1440d * uiScale;
+            var area = DaevanionBoardLocator.BoardArea(size, uiScale)!.Value;
+            // Ariel has 15 rows: node centres from 188.5 units below the top to 62.8 above the bottom, nodes up to .88 spacings wide.
+            var spacing = (size.Height - 251.3 * unit) / 14;
+            var (x, y, half) = (size.Width / 2d - 256.4 * unit, size.Height / 2d + 64 * unit, 7.44 * spacing);
+            Assert.True(area.Left < x - half && area.Right > x + half && area.Top < y - half && area.Bottom > y + half);
+            Assert.True(area.Left >= 0 && area.Right <= size.Width && area.Bottom <= size.Height);
+        }
+        // Not measured: wider windows and an unknown size are searched completely.
+        Assert.Null(DaevanionBoardLocator.BoardArea(new(3440, 1440), uiScale));
+        Assert.Null(DaevanionBoardLocator.BoardArea(new(2560, 1440), null));
+    }
+
     [Theory]
     [InlineData(.65, 45, 25, 1.0)]
     [InlineData(.75, 35, 40, 1.0)]

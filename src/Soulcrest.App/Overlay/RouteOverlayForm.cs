@@ -122,8 +122,12 @@ public sealed partial class RouteOverlayForm : OverlayForm, IContextOverlayWindo
     // Countdown ticks repaint the labels without invalidating the map candidates or distance strings.
     private void BossTimersChanged()
     {
-        if (_settings.Current.BossRushEnabled && _targets.BossNavigationTargets.Count > 0) Schedule();
+        if (BossTimersVisible(_settings.Current.BossRushEnabled, _tracking.Placement?.MapId, _targets.BossNavigationTargets)) Schedule();
     }
+
+    /// <summary>Targets of other areas exist as well; their seconds are no reason to paint this map again.</summary>
+    internal static bool BossTimersVisible(bool enabled, string? mapId, IReadOnlyList<MapTarget> targets) =>
+        enabled && mapId is not null && targets.Any(target => target.MapId == mapId);
 
     private Frame? ComposeLatest()
     {
@@ -307,7 +311,8 @@ public sealed partial class RouteOverlayForm : OverlayForm, IContextOverlayWindo
         {
             var color = target.Color is { } explicitColor ? ColorTranslator.FromHtml(explicitColor)
                 : index < 0 ? theme.IsLegacy ? Color.White : theme.Primary : ColorTranslator.FromHtml(MapTargetsService.ColorOf(target, index));
-            var dashed = target.BossFaded || target.MonsterBranch;
+            // Due but not confirmed: dashed like the preview, yet fully visible (user order 2027-01-01).
+            var dashed = target.BossFaded || target.MonsterBranch || target.BossDue;
             if (target.BossFaded) color = Color.FromArgb(105, color);
             if (target.Completed) color = Color.FromArgb(71, color);
             // User request 2026-10-20: faded minimap markers need no filled backing.
@@ -334,20 +339,7 @@ public sealed partial class RouteOverlayForm : OverlayForm, IContextOverlayWindo
 
     internal static IReadOnlyDictionary<int, string> BossCounters(string map, IReadOnlyList<BossRushEntry> rows) =>
         rows.Where(row => row.Place.Map == map).GroupBy(row => row.Place.Boss.SpawnId)
-            .ToDictionary(group => group.Key, group => BossCounter(group.First()));
-
-    internal static string BossCounter(BossRushEntry row)
-    {
-        if (row.Spawned)
-        {
-            var status = UiText.T(row.Cached ? "Unbestätigt" : "Gespawnt");
-            if (row.SpawnElapsed is not { } elapsed || elapsed < TimeSpan.Zero) return status;
-            var seconds = (long)Math.Floor(elapsed.TotalSeconds);
-            return $"{status} · {seconds / 60:00}:{seconds % 60:00}";
-        }
-        var counter = row.Remaining > TimeSpan.Zero ? BossRushService.Countdown(row.Remaining) : UiText.T("Warte auf Bestätigung");
-        return row.Cached ? $"{UiText.T("Unbestätigt")} · {counter}" : counter;
-    }
+            .ToDictionary(group => group.Key, group => group.First().Counter);
 
     internal static string BossLabel(MapTarget target, IReadOnlyDictionary<int, string>? bossCounters) =>
         target.IsBossNavigation && target.BossSpawnId is { } spawnId && bossCounters?.GetValueOrDefault(spawnId) is { } counter
@@ -651,9 +643,13 @@ public sealed partial class RouteOverlayForm : OverlayForm, IContextOverlayWindo
         return (sprite, centre);
     }
 
+    // Faded dashes keep a faint edge; a dashed line in full colour needs the normal one on bright ground.
+    private static Color OutlineColor(Color color, bool dashed) =>
+        Color.FromArgb(dashed && color.A < 255 ? Math.Min(50, (int)color.A) : Math.Min(170, (int)color.A), 0, 0, 0);
+
     private static void DrawTargetRing(Graphics graphics, PointF target, RectangleF area, string name, Color color, bool dashed, Bitmap? icon, OverlayThemeDefinition theme, bool drawBackground)
     {
-        using var outline = new Pen(Color.FromArgb(Math.Min(dashed ? 50 : 170, (int)color.A), 0, 0, 0), 7) { DashStyle = dashed ? DashStyle.Dash : DashStyle.Solid };
+        using var outline = new Pen(OutlineColor(color, dashed), 7) { DashStyle = dashed ? DashStyle.Dash : DashStyle.Solid };
         using var ring = new Pen(color, 3) { DashStyle = dashed ? DashStyle.Dash : DashStyle.Solid };
         graphics.DrawEllipse(outline, target.X - RingRadius, target.Y - RingRadius, 2 * RingRadius, 2 * RingRadius);
         graphics.DrawEllipse(ring, target.X - RingRadius, target.Y - RingRadius, 2 * RingRadius, 2 * RingRadius);
@@ -721,7 +717,7 @@ public sealed partial class RouteOverlayForm : OverlayForm, IContextOverlayWindo
             if (length > gap)
                 segment = (segment.Start, new PointF(segment.End.X - dx * gap / length, segment.End.Y - dy * gap / length), true);
         }
-        using var outline = new Pen(Color.FromArgb(Math.Min(dashed ? 50 : 170, (int)color.A), 0, 0, 0), 7) { DashStyle = dashed ? DashStyle.Dash : DashStyle.Solid, StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var outline = new Pen(OutlineColor(color, dashed), 7) { DashStyle = dashed ? DashStyle.Dash : DashStyle.Solid, StartCap = LineCap.Round, EndCap = LineCap.Round };
         using var line = new Pen(color, 3.5f) { DashStyle = dashed ? DashStyle.Dash : DashStyle.Solid, StartCap = LineCap.Round, EndCap = LineCap.Round };
         graphics.DrawLine(outline, segment.Start, segment.End);
         graphics.DrawLine(line, segment.Start, segment.End);

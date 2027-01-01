@@ -63,13 +63,15 @@ public sealed partial class MapTrackingService : IDisposable
     private readonly ProgressService progress;
     private readonly GameCaptureService capture;
     private readonly WorldContextService? _worldContext;
+    private readonly GameHudService? _hud;
+    private bool _hadRegion;
     private WorldContextSnapshot? _appliedWorldContext;
     private volatile bool _appliedNetworkEnabled;
     private long _appliedNetworkRevision;
     private long? _lastOwnBindingGeneration;
 
     public MapTrackingService(SettingsService settings, ProgressService progress, GameCaptureService capture,
-        WorldContextService? worldContext = null)
+        WorldContextService? worldContext = null, GameHudService? hud = null)
     {
         this.settings = settings;
         this.progress = progress;
@@ -79,8 +81,11 @@ public sealed partial class MapTrackingService : IDisposable
         _appliedNetworkEnabled = settings.Current.LootTrackingEnabled;
         _appliedNetworkRevision = settings.NetworkTrackingRevision;
         _lastOwnBindingGeneration = _appliedWorldContext?.BindingGeneration;
-        _manualTrackingRequested = settings.Current.MapTrackingActive;
         settings.Changed += SettingsChanged;
+        _hud = hud;
+        _hadRegion = Region is not null;
+        if (Region is { } known) Status = RegionStatus(known);
+        if (hud is not null) hud.Changed += MinimapPlaceChanged;
         if (worldContext is not null)
         {
             worldContext.Changed += WorldContextChanged;
@@ -207,7 +212,6 @@ public sealed partial class MapTrackingService : IDisposable
 
     private void SettingsChanged()
     {
-        if (Volatile.Read(ref _recorderTrackingRequests) > 0 && !Running) EnsureTrackingStarted();
         if (_appliedNetworkEnabled == settings.Current.LootTrackingEnabled
             && Interlocked.Read(ref _appliedNetworkRevision) == settings.NetworkTrackingRevision) return;
         lock (_flowGate)
@@ -321,6 +325,20 @@ public sealed partial class MapTrackingService : IDisposable
     private readonly EscMenuDetector _escMenu = new();
     internal volatile bool _escMenuOpen;
     public bool EscMenuOpen => _escMenuOpen;
+
+    private volatile bool _fullWindowOpen;
+    /// <summary>A full window of the game (inventory, skills, world map …) covered the minimap in the last checked picture.</summary>
+    public bool FullWindowOpen => _fullWindowOpen;
+
+    private void ObserveFullWindow(bool open, long contextGeneration)
+    {
+        lock (_flowGate)
+        {
+            if (_fullWindowOpen == open || !IsCurrentMapContext(contextGeneration)) return;
+            _fullWindowOpen = open;
+        }
+        SafeEvent.Raise(Changed, "Spielfenster");
+    }
 
     internal void UpdateEscMenuContext(bool open, long? contextGeneration = null)
     {
@@ -440,7 +458,9 @@ public sealed partial class MapTrackingService : IDisposable
     }
 
     public bool Running { get; internal set; }
-    public string Status { get; internal set; } = "Kartenbereich markieren, dann Tracking starten.";
+    private const string NoRegionStatus = "Kartenbereich markieren, dann Tracking starten.";
+    private static string RegionStatus(Rectangle region) => $"Kartenbereich: {region.Width} × {region.Height} px.";
+    public string Status { get; internal set; } = NoRegionStatus;
     public bool StatusIsError { get; private set; }
     public PlayerPosition? Position { get; internal set; }
 
@@ -539,7 +559,36 @@ public sealed partial class MapTrackingService : IDisposable
     /// <summary>Last captured map area as JPEG data URL (for setting the player anchor).</summary>
     public string? PreviewDataUrl { get; private set; }
 
-    public Rectangle? Region => settings.Current.MapRegion;
+    /// <summary>Minimap area of the current character (<see cref="GameHudService"/>), marked or read from the game's settings.</summary>
+    public Rectangle? Region => _hud is null ? settings.Current.MapRegion : _hud.Minimap.Area;
+
+    /// <summary>UI size and minimap place read from the game; null only in tests without them.</summary>
+    internal GameHudService? Hud => _hud;
+
+    // Another character, a new window or a newly marked area: nothing seen in the old area may be published any more.
+    private void MinimapPlaceChanged()
+    {
+        lock (_flowGate)
+        {
+            InvalidateMapContext();
+            Found = false;
+            Placement = null;
+            _flowBroken = true;
+        }
+        lock (_gate)
+        {
+            foreach (var locator in _coarse.Values.Concat(_fine.Values))
+                locator.Reset();
+        }
+        var available = Region is not null;
+        var first = available && !_hadRegion;
+        _hadRegion = available;
+        // Tracking is on by default and only waited for a minimap area; the game's settings can now supply it.
+        if (first && !Running && settings.Current.MapTrackingActive) StartTrackingLoop();
+        else if (!Running && Region is { } region) Status = RegionStatus(region);
+        SafeEvent.Raise(Changed, "Minimap-Position");
+        PlacementMoved?.Invoke();
+    }
 
     public void SelectRegion()
     {
@@ -559,14 +608,13 @@ public sealed partial class MapTrackingService : IDisposable
         {
             if (RegionSelectorForm.Select("Rahmen um die Karte im Spiel ziehen (Minimap oder geöffnete Karte, nur der Kartenausschnitt)") is { } region)
             {
-                settings.Update(s => s.MapRegion = region);
-                DetectedMap = null;
-                lock (_gate)
+                if (_hud is not null) _hud.Mark(region);
+                else
                 {
-                    foreach (var locator in _coarse.Values.Concat(_fine.Values))
-                        locator.Reset();
+                    settings.Update(s => s.MapRegion = region);
+                    MinimapPlaceChanged();
                 }
-                SetStatus($"Kartenbereich: {region.Width} × {region.Height} px.");
+                SetStatus(RegionStatus(region));
             }
         }
         finally
@@ -582,7 +630,8 @@ public sealed partial class MapTrackingService : IDisposable
     /// <summary>Sets where the player marker sits in the marked area (fractions of width and height).</summary>
     public void SetAnchor(double fx, double fy)
     {
-        settings.Update(s =>
+        if (_hud is not null) _hud.SetAnchor(fx, fy);
+        else settings.Update(s =>
         {
             s.PlayerAnchorX = Math.Clamp(fx, 0, 1);
             s.PlayerAnchorY = Math.Clamp(fy, 0, 1);
@@ -590,48 +639,77 @@ public sealed partial class MapTrackingService : IDisposable
         Changed?.Invoke();
     }
 
+    private readonly object _trackingGate = new();
+    private readonly List<Task> _trackingLoops = [];
+    private bool _trackingDisposed;
+
+    // Tests replace only the shared loop, never game capture. Production always uses LoopAsync.
+    internal Func<CancellationToken, Task>? TrackingLoopForTests { get; set; }
+    internal Func<bool>? TrackingPrerequisitesForTests { get; set; }
+
+    /// <summary>Switches the tracking on, for this run and the next ones.</summary>
     public void Start()
     {
-        if (TrackingPrerequisitesForTests?.Invoke() != true && Region is null)
+        // The game may have started after Soulcrest; its window then supplies the area.
+        _hud?.UpdateWindow();
+        if (MissingPrerequisite() is { } missing)
         {
-            SetStatus("Zuerst den Kartenbereich markieren.", error: true);
-            return;
-        }
-        if (TrackingPrerequisitesForTests?.Invoke() != true && progress.MapDataDirectory is null)
-        {
-            SetStatus("Kein Kartendatenpaket gefunden.", error: true);
+            SetStatus(missing, error: true);
             return;
         }
         if (!settings.Current.MapTrackingActive)
             settings.Update(s => s.MapTrackingActive = true);
-        lock (_trackingDemandGate) _manualTrackingRequested = true;
-        EnsureTrackingStarted();
+        StartTrackingLoop();
     }
 
+    private string? MissingPrerequisite() => TrackingPrerequisitesForTests?.Invoke() == true ? null
+        : Region is null ? "Zuerst den Kartenbereich markieren."
+        : progress.MapDataDirectory is null ? "Kein Kartendatenpaket gefunden." : null;
+
+    /// <summary>Runs the one shared loop, but only while the player has the tracking switched on.</summary>
+    private void StartTrackingLoop()
+    {
+        string? missing;
+        lock (_trackingGate)
+        {
+            if (_trackingDisposed || Running || !settings.Current.MapTrackingActive) return;
+            missing = MissingPrerequisite();
+            if (missing is null)
+            {
+                InvalidateMapContext();
+                Running = true;
+                if (TrackingLoopForTests is null && OpenCvThreads > 0) Cv2.SetNumThreads(OpenCvThreads);
+                _cancel = new CancellationTokenSource();
+                var token = _cancel.Token;
+                var loop = TrackingLoopForTests;
+                _loop = Task.Run(() => loop is null ? LoopAsync(token) : loop(token), token);
+                _trackingLoops.RemoveAll(task => task.IsCompleted);
+                _trackingLoops.Add(_loop);
+            }
+        }
+        SetStatus(missing ?? "Tracking läuft – Karte wird gesucht …", error: missing is not null);
+    }
+
+    /// <summary>
+    /// Switches the tracking off, whatever else is running (user decision 2027-01-01): no loop and no picture of the
+    /// minimap until <see cref="Start"/>. Recordings go on without positions.
+    /// </summary>
     public void Stop()
     {
-        bool stopped;
-        lock (_trackingDemandGate)
+        // Saved first: a start by the app itself at the same moment then finds the switch off.
+        try
         {
-            _manualTrackingRequested = false;
-            stopped = _recorderTrackingRequests == 0;
-            if (stopped) StopTrackingLoop();
+            if (settings.Current.MapTrackingActive)
+                settings.Update(s => s.MapTrackingActive = false);
         }
-        if (settings.Current.MapTrackingActive)
-            settings.Update(s => s.MapTrackingActive = false);
-        if (stopped) SetStatus("Tracking gestoppt.");
+        finally { lock (_trackingGate) StopTrackingLoop(); }
+        SetStatus("Tracking gestoppt.");
     }
 
     /// <summary>Stops without forgetting that tracking was on (app closing): it resumes on the next start.</summary>
     public void Shutdown()
     {
-        lock (_trackingDemandGate)
-        {
-            _manualTrackingRequested = false;
-            _recorderTrackingRequests = 0;
-            _recorderLeaseGeneration++;
-            StopTrackingLoop();
-        }
+        lock (_trackingGate) StopTrackingLoop();
         SetStatus("Tracking gestoppt.");
     }
 
@@ -642,6 +720,7 @@ public sealed partial class MapTrackingService : IDisposable
         InvalidateMapContext();
         Running = false;
         _escMenuOpen = false;
+        _fullWindowOpen = false;
         Paused = false;
         _inInstance = false;
         _lostSince = 0;
@@ -675,6 +754,9 @@ public sealed partial class MapTrackingService : IDisposable
         await wake.WaitAsync(token);
     }
 
+    // The minimap area follows the game window (resolution, monitor). Only its bounds are compared.
+    private static readonly TimeSpan WindowCheckInterval = TimeSpan.FromSeconds(5);
+
     private async Task LoopAsync(CancellationToken token)
     {
         await _runGate.WaitAsync(token);
@@ -696,6 +778,7 @@ public sealed partial class MapTrackingService : IDisposable
             var preparedGeneration = -1L;
             var lastSubmit = 0L;
             var lastEmblemCheck = 0L;
+            var lastWindowCheck = 0L;
             double motion = 0;      // flow movement since the last detection (frame pixels)
             var flowLost = true;    // the flow could not follow since the last detection
             var stillRuns = 0;      // detections in a row without movement
@@ -738,6 +821,11 @@ public sealed partial class MapTrackingService : IDisposable
                     }
                 }
                 if (!UsesVisualFallback && Paused) Resume(null);
+                if (_hud is not null && Stopwatch.GetElapsedTime(lastWindowCheck) >= WindowCheckInterval)
+                {
+                    lastWindowCheck = Stopwatch.GetTimestamp();
+                    _hud.UpdateWindow();
+                }
                 if (Region is not { } region)
                 {
                     await Task.Delay(IntervalMs, token);
@@ -841,7 +929,7 @@ public sealed partial class MapTrackingService : IDisposable
                     if (!IsCurrentVisualContext(contextGeneration)) { frame.Dispose(); continue; }
                     Cv2.CvtColor(frame, gray, ColorConversionCodes.BGR2GRAY);
                     // World map: points only on the map, its standing panels held the overlay still.
-                    flow.SeedArea = worldMap ? MapFlow.WorldMapArea(gray.Width, gray.Height) : null;
+                    flow.SeedArea = worldMap ? MapFlow.WorldMapArea(gray.Width, gray.Height, _hud?.UiScaleFor(area.Size)) : null;
                     var step = flow.Step(gray);
                     _cost.AddFlow(Stopwatch.GetElapsedTime(flowStarted), step is null, worldMap);
                     if (frameAt != 0)
@@ -872,7 +960,7 @@ public sealed partial class MapTrackingService : IDisposable
                     var screen = _worldScreen;
                     using var corner = GrabCurrent(MapWindowEmblem.CornerOf(screen), 1, contextGeneration);
                     if (corner is not null && AcceptLastCapture())
-                        ObserveWorldMapEmblem(MapWindowEmblem.ShowsInCorner(corner, screen.Height), contextGeneration);
+                        ObserveWorldMapEmblem(MapWindowEmblem.ShowsInCorner(corner, screen.Height, _hud?.UiScaleFor(screen.Size)), contextGeneration);
                 }
 
                 // Flow moves only the visual overlay. It cannot establish that the minimap is still
@@ -1014,7 +1102,8 @@ public sealed partial class MapTrackingService : IDisposable
             SetStatus("Kartenbereich liegt außerhalb der Aufnahme – Position bleibt unverändert.");
             return;
         }
-        var escMenuOpen = _escMenu.Detect(fullFrame);
+        var uiScale = _hud?.UiScaleFor(screen.Size);
+        var escMenuOpen = _escMenu.Detect(fullFrame, uiScale);
         UpdateEscMenuContext(escMenuOpen, generation);
         ObserveOverlayMenu(escMenuOpen, generation, captureFrame);
         if (escMenuOpen)
@@ -1034,7 +1123,8 @@ public sealed partial class MapTrackingService : IDisposable
             StepWorldMap(region, maps, small, token, generation, captureFrame);
             return;
         }
-        var header = MapWindowEmblem.Shows(fullFrame);
+        var header = MapWindowEmblem.Shows(fullFrame, uiScale);
+        ObserveFullWindow(header, generation);
         var searchStarted = Stopwatch.GetTimestamp();
         if (Mode == MapTrackingMode.NetworkMap)
         {
@@ -1100,7 +1190,9 @@ public sealed partial class MapTrackingService : IDisposable
         string? searchMap = null, long? frameStarted = null, CaptureFrame? captureFrame = null)
     {
         if (!IsCurrentMapContext(contextGeneration)) return;
-        var anchor = new Point2d(region.Width * settings.Current.PlayerAnchorX, region.Height * settings.Current.PlayerAnchorY);
+        var place = _hud?.Minimap;
+        var anchor = new Point2d(region.Width * (place?.AnchorX ?? settings.Current.PlayerAnchorX),
+            region.Height * (place?.AnchorY ?? settings.Current.PlayerAnchorY));
 
         // Recently found maps first: after a look at the full-screen map of another zone the player is
         // usually back on the previous map (live log 2026-10-03: Verteron map opened, back in Altgard).
@@ -1693,8 +1785,9 @@ public sealed partial class MapTrackingService : IDisposable
 
     public void Dispose()
     {
-        lock (_trackingDemandGate) _trackingDisposed = true;
+        lock (_trackingGate) _trackingDisposed = true;
         settings.Changed -= SettingsChanged;
+        if (_hud is not null) _hud.Changed -= MinimapPlaceChanged;
         if (_worldContext is not null) _worldContext.Changed -= WorldContextChanged;
         Shutdown();
         _cancel?.Cancel();
@@ -1703,7 +1796,7 @@ public sealed partial class MapTrackingService : IDisposable
         // crashed the app on close (0xc0000005, live 2026-10-03). If they do not end in time, the native
         // memory is left to the exiting process instead.
         Task[] trackingLoops;
-        lock (_trackingDemandGate) trackingLoops = _trackingLoops.ToArray();
+        lock (_trackingGate) trackingLoops = _trackingLoops.ToArray();
         var running = trackingLoops.Concat(new[] { _loop, _detecting, _preparing }.OfType<Task>()).Distinct().ToArray();
         if (!WaitUntilFinished(running)) return;
         // Snapshot after detection stopped: it may have enqueued work during shutdown.

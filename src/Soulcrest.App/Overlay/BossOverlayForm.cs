@@ -184,7 +184,7 @@ public sealed class BossOverlayForm : InteractiveOverlayForm
                 if (next.Remaining > TimeSpan.Zero)
                     g.DrawString(BossRushService.Countdown(next.Remaining), timer, red, new RectangleF(78, y + 45, 286, 32), format);
                 else
-                    g.DrawString(UiText.T("Spawn unbestätigt"), body, amber, new RectangleF(80, y + 52, 294, 22), format);
+                    g.DrawString(next.Overdue is null ? UiText.T("Spawn unbestätigt") : next.Counter, body, amber, new RectangleF(80, y + 52, 294, 22), format);
                 y += HeroStride;
 
                 for (var i = 1; i < rows.Count; i++)
@@ -194,7 +194,7 @@ public sealed class BossOverlayForm : InteractiveOverlayForm
                     g.DrawString((i + 1).ToString(), small, dim, new RectangleF(17, y + 12, 17, 17), right);
                     DrawIcon(row.Place.Boss, 42, y + 5, 30);
                     g.DrawString(row.Place.Boss.Name(language), body, white, new RectangleF(82, y + 10, 198, 21), format);
-                    g.DrawString(row.Remaining > TimeSpan.Zero ? BossRushService.Countdown(row.Remaining) : UiText.T("Unbestätigt"),
+                    g.DrawString(row.Remaining > TimeSpan.Zero ? BossRushService.Countdown(row.Remaining) : row.Overdue is null ? UiText.T("Unbestätigt") : row.Counter,
                         rowTimer, row.Remaining > TimeSpan.Zero ? red : amber, new RectangleF(281, y + 10, 95, 21), right);
                     y += RowStride;
                 }
@@ -364,7 +364,7 @@ public sealed class BossOverlayForm : InteractiveOverlayForm
                 if (row.Remaining > TimeSpan.Zero)
                     graphics.DrawString(BossRushService.Countdown(row.Remaining), countdown, warning,
                         new RectangleF(267, y + 12, PanelWidth - 282, 26), right);
-                else graphics.DrawString(UiText.T("Unbestätigt"), small, amber,
+                else graphics.DrawString(row.Overdue is null ? UiText.T("Unbestätigt") : row.Counter, small, amber,
                     new RectangleF(267, y + 18, PanelWidth - 282, 19), right);
                 if (index + 1 < rows.Count) graphics.DrawLine(edge, 57, y + layout.RowHeight - 1, PanelWidth - 14, y + layout.RowHeight - 1);
                 y += layout.RowHeight;

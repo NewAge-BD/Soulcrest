@@ -50,6 +50,46 @@ public sealed class LootTrackerLiveViewTests
         await Export(rendered, language);
     }
 
+    [Fact]
+    public async Task SwitchesAndMinimumLengthAreSavedAndTheDiagnosisReadsThem()
+    {
+        await using var fixture = new Fixture("de");
+        await fixture.Ready();
+        await using var renderer = new ViewRenderer(fixture.Services, fixture.Services.GetRequiredService<ILoggerFactory>());
+        var view = await renderer.RenderAsync<LootTrackerLiveView>();
+        await view.Change("[data-gear='rare']", false);
+        fixture.Settings.SetLootTab(fixture.Settings.Current.LootTab with { MinimumMinutes = 15 });
+        Assert.Equal(new() { RareGear = false, MinimumMinutes = 15 }, new SettingsService().Current.LootTab);
+        UiText.Language = "de"; // reading the settings again also applies their saved language
+
+        var facts = DiagnosticContributors.Create(fixture.Services).Single(row => row.FeatureIds.Contains("loot-statistics")).Collect("loot-statistics").Facts;
+        Assert.Equal(false, facts["greenGearCounted"]); Assert.Equal(true, facts["blueGearCounted"]); Assert.Equal(15, facts["minimumLengthMinutes"]);
+        Assert.Equal(0, fixture.Client.Requests);
+    }
+
+    [Fact]
+    public async Task AFailedSaveIsShownAndKeepsCountingTheGear()
+    {
+        await using var fixture = new Fixture("de");
+        await fixture.Ready();
+        await using var renderer = new ViewRenderer(fixture.Services, fixture.Services.GetRequiredService<ILoggerFactory>());
+        var view = await renderer.RenderAsync<LootTrackerLiveView>();
+        File.Delete(AppPaths.SettingsFile); Directory.CreateDirectory(AppPaths.SettingsFile);
+        try { Assert.Contains("Einstellung konnte nicht gespeichert werden.", await view.Change("[data-gear='legend']", false)); }
+        finally { Directory.Delete(AppPaths.SettingsFile); }
+        Assert.True(fixture.Settings.Current.LootTab.LegendGear);
+        Assert.DoesNotContain("Einstellung konnte nicht gespeichert werden.", await view.Change("[data-gear='legend']", false));
+        Assert.False(fixture.Settings.Current.LootTab.LegendGear);
+    }
+
+    [Fact]
+    public async Task AClosedTabReceivesNoFurtherUpdates()
+    {
+        await using var fixture = new Fixture("de");
+        await fixture.Ready();
+        Assert.True(await ViewRenderer.ReleasesAsync<LootTrackerLiveView>(fixture.Services));
+    }
+
     private static async Task Export(string html, string language)
     {
         if (Environment.GetEnvironmentVariable("SOULCREST_AUTO_MARKET_PREVIEW") is not { Length: > 0 } output) return;
@@ -70,6 +110,7 @@ public sealed class LootTrackerLiveViewTests
         private readonly ServiceProvider _provider;
         private readonly HtmlRenderer _renderer;
         private readonly AbyssProgressService _abyss;
+        internal IServiceProvider Services => _provider;
         internal SettingsService Settings { get; } = new();
         internal InertSource Source { get; } = new();
         internal NoNetworkClient Client { get; } = new();
@@ -98,7 +139,6 @@ public sealed class LootTrackerLiveViewTests
                 null, null, null, null, null, null, 0, null, "synthetic");
             Unified = new(Settings, Source, Source, Source, Source, _ => null, World,
                 new(Path.Combine(_root, "sessions")), clock,
-                acquireRecorder: () => throw new InvalidOperationException("Rendering cannot acquire tracking."),
                 dailyStore: new(Path.Combine(_root, "daily.json")));
             _abyss = new(Settings, Source, _ => null, World, new(Path.Combine(_root, "abyss.json")), clock);
             var cache = new ExchangeMarketCache(clock);

@@ -109,6 +109,7 @@ public sealed class GenusInsightStateService : IDisposable
         var ownCurrent = character.IsFresh && character.Generation > 0 && !string.IsNullOrWhiteSpace(character.ProfileId)
             && (_shared is null || result.IsCurrent);
         selection = _preset.Evaluate(character, ownCurrent, menu);
+        if (selection.RollConfirmed is { } confirmed) _menu.ObserveRoll(confirmed);
         if (result.IsCurrent && selection.Preset != character.Pets.Value!.SelectedGenusPanel)
             result = GenusInsightProjection.Create(character with { Pets = character.Pets with
                 { Value = character.Pets.Value with { SelectedGenusPanel = selection.Preset } } }, favorites);
@@ -282,5 +283,5 @@ public static class GenusInsightProjection
             AppliedEffectsStatus = complete ? CombatKnowledgeStatus.Complete : applied.Count > 0 ? CombatKnowledgeStatus.Partial : CombatKnowledgeStatus.Unknown
         };
     }
-    private static string? Genus(byte type) => type switch { 2 => "cogni", 3 => "fera", 4 => "natura", 5 => "varian", 6 => "special", _ => null };
+    internal static string? Genus(byte type) => type switch { 2 => "cogni", 3 => "fera", 4 => "natura", 5 => "varian", 6 => "special", _ => null };
 }

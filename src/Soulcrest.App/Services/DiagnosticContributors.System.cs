@@ -54,7 +54,18 @@ public static partial class DiagnosticContributors
             { "updates", "App/Grundlagen", "Updates", reader => reader.Updates(), "system" },
             { "network", "App/Grundlagen", "Netzwerk-Tracking", reader => reader.Network(), "system" },
             { "capture", "App/Grundlagen", "Bildaufnahme", reader => reader.Capture(), "system" },
+            { "game-windows", "App/Grundlagen", "Erkennung offener Spielfenster", reader => reader.GameWindows(), "capture", "minimap-layout" },
         };
+
+        private DiagnosticResult GameWindows()
+        {
+            if (Existing<GameMenuWatch>() is not { } menus) return Missing();
+            var health = menus.Health;
+            return Result(health.Open is null ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy,
+                ("looks", health.Looks), ("answersShared", health.Shared), ("looksWithoutPicture", health.WithoutPicture),
+                ("windowOpen", health.Open), ("uiSizeKnown", health.SizeKnown),
+                ("lastMilliseconds", health.LastMilliseconds), ("maximumMilliseconds", health.MaximumMilliseconds));
+        }
 
         private DiagnosticResult AppThemes()
         {

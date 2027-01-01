@@ -53,13 +53,16 @@ public sealed class MapFlow : IDisposable
     /// the right. Those stand still while the map is dragged, and their text has the strongest corners, so
     /// the fit used to follow them and measured no movement at all (user report 2026-10-07: the overlay
     /// trailed behind; probe on the world-map screenshot: 0 px instead of 66 px).
+    /// The panels keep their size in UI units (user pictures 2027-01-01): the list ends at 387, the buttons start 95
+    /// before the right edge. Fixed shares of the window left the list's stars inside at the largest UI size.
+    /// Without a known size the largest one is assumed, which is clear of the panels at every size.
     /// </summary>
-    public static Rect WorldMapArea(int width, int height)
+    public static Rect WorldMapArea(int width, int height, double? uiScale = null)
     {
-        var left = (int)(width * 0.18);
-        var top = (int)(height * 0.10);
-        var right = (int)(width * 0.94);
-        return new Rect(left, top, right - left, height - top);
+        var unit = height / 1440.0 * (uiScale ?? 1.25);
+        var left = (int)Math.Ceiling(410 * unit);
+        var top = (int)Math.Ceiling(135 * unit);
+        return new Rect(left, top, width - (int)Math.Ceiling(110 * unit) - left, height - top);
     }
 
     public void Reset()

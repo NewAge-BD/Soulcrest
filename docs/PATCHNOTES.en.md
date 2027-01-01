@@ -2,6 +2,24 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.29.0 – 2027-01-01
+
+- **New:** Three buttons on the in-game minimap: player tracking on and off, Boss Rush on and off, and your own routes. You can hide them in
+  the options.
+- **New:** Soulcrest takes the minimap position and UI size from the game settings, separately for each character. You only need to select the
+  minimap by hand if that does not fit. After changes in the game, click “Refresh Game Settings”.
+- **New:** The Loot tab has a clearer session list with a filter for the minimum length. You can exclude blue, green and common gear drops
+  one by one.
+- **Improved:** In the Loot tab, Market Kina now counts as unbound Kina. Bound and unbound Kina per hour are shown separately. If a value is
+  missing, the session names the item and the reason.
+- **Improved:** Boss Rush uses clear colors: red is still to come, yellow is due, green has spawned. Countdowns keep running after loading
+  screens and restarts and are separate for each server and region.
+- **Improved:** The Genus Insight overlay shows new rolls at once. Overlays for game menus read much less of the picture during normal play.
+- **Fixed:** Player tracking that was switched off kept running in the open world and the Abyss while a loot session was active. Now it stays
+  off. Loot still counts, only without positions.
+- **Fixed:** After a restart, elapsed boss timers counted endlessly in minutes and hid the next fixed spawn time.
+- **Changed:** The overlays no longer show “+ ?” for Market Kina. You find the details in the Loot tab.
+
 ## 0.28.1 – 2027-01-01
 
 - **Fixed:** The comparison of Genus Insight presets was sometimes far off and could even recommend the worse preset. It is now based on new

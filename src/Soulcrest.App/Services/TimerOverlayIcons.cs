@@ -3,7 +3,7 @@ namespace Soulcrest.App.Services;
 /// <summary>Timer artwork from shipped assets or the existing offline map package; never a remote URL.</summary>
 public static class TimerOverlayIcons
 {
-    private const string MapPrefix = "map:";
+    internal const string MapPrefix = "map:";
 
     public static string ForBoss(string? iconPath) => RelativePath(iconPath) is { } relative ? MapPrefix + relative : "boss";
 

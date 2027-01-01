@@ -8,8 +8,9 @@ public sealed record GenusMenuDetection(string? Genus, double MatchScore, byte? 
     double UiScale = 0, bool? RollListShown = null);
 
 /// <summary>Five native glyphs, their menu geometry, nine wheel gems and one selected outer ring. No text or game input.</summary>
-public sealed class GenusMenuDetector
+public sealed class GenusMenuDetector(Func<long>? timestamp = null)
 {
+    private readonly Func<long> _timestamp = timestamp ?? Stopwatch.GetTimestamp;
     private sealed record Pattern(double Scale, Mat[] Symbols);
     // The game's five UI sizes at 720 lines first, then steps between them for smaller windows.
     private static readonly double[] Scales = [.5, .46875, .53125, .5625, .625, .48, .46, .52, .44, .54, .42, .56, .4, .58, .6, .38, .36, .33, .65, .3, .7, .25, .8, 1];
@@ -33,7 +34,8 @@ public sealed class GenusMenuDetector
     /// <summary>Anonymous result of the last frame for diagnosis: "image", "glyphs", "wheel", "category", "preset" or "complete".</summary>
     internal string? LastStage { get; private set; }
 
-    public GenusMenuDetection? Detect(Mat frame)
+    /// <param name="uiScale">Known UI size of the game: then exactly one glyph size is compared and nothing is searched.</param>
+    public GenusMenuDetection? Detect(Mat frame, double? uiScale = null)
     {
         LastStage = "image";
         if (frame.Empty() || frame.Width < 320 || frame.Height < 200 || frame.Channels() is not (1 or 3 or 4)) return null;
@@ -44,15 +46,19 @@ public sealed class GenusMenuDetector
         // Match broad glyph structure across subpixel UI resampling; the colored ring/wheel proof stays unblurred.
         Cv2.GaussianBlur(gray, gray, new OpenCvSharp.Size(3, 3), .6);
         using var search = new Mat(gray, new Rect(0, 0, Math.Max(1, (int)(gray.Width * .4)), gray.Height));
+        if (uiScale is { } size) _lastScale = Scales.MinBy(scale => Math.Abs(scale - size * image.Height / 1440));
         var preferred = Patterns.Value.FirstOrDefault(pattern => pattern.Scale == _lastScale);
         if (preferred is not null && Find(image, gray, search, preferred) is { } current) return current;
         var stage = LastStage;
         if (ReadTracked(image, gray) is { } kept) return kept;
         LastStage = stage;
+        // The remembered menu is gone. Forget it before any early return, or a later covered picture would count as open again.
+        _tracked = null;
+        if (uiScale is not null) return null;
         // A menu that was open a moment ago is searched again at once; otherwise the wide search stays rare.
-        var recent = _lastFound != 0 && Stopwatch.GetElapsedTime(_lastFound) < TimeSpan.FromSeconds(1);
-        if (!recent && _lastBroadSearch != 0 && Stopwatch.GetElapsedTime(_lastBroadSearch) < TimeSpan.FromSeconds(2)) return null;
-        _lastBroadSearch = Stopwatch.GetTimestamp();
+        var recent = _lastFound != 0 && Stopwatch.GetElapsedTime(_lastFound, _timestamp()) < TimeSpan.FromSeconds(1);
+        if (!recent && _lastBroadSearch != 0 && Stopwatch.GetElapsedTime(_lastBroadSearch, _timestamp()) < TimeSpan.FromSeconds(2)) return null;
+        _lastBroadSearch = _timestamp();
         // The first pattern above the limit can be a neighbour that fails again on the next frame; take the best one.
         (GenusMenuDetection Detection, Pattern Pattern, Tracked? Layout, string? Stage)? best = null;
         foreach (var pattern in Patterns.Value)
@@ -61,7 +67,7 @@ public sealed class GenusMenuDetector
             if (best is null || found.MatchScore > best.Value.Detection.MatchScore) best = (found, pattern, _tracked, LastStage);
             if (found.MatchScore >= .93) break;
         }
-        if (best is not { } chosen) { _tracked = null; return null; }
+        if (best is not { } chosen) return null;
         _lastScale = chosen.Pattern.Scale; _tracked = chosen.Layout; LastStage = chosen.Stage;
         return chosen.Detection;
     }
@@ -106,7 +112,7 @@ public sealed class GenusMenuDetector
         var selected = rings[ranking[0]] >= .55 && rings[ranking[0]] - rings[ranking[1]] >= .30 ? Genera[ranking[0]] : null;
         LastStage = selected is null ? "category" : preset is null ? "preset" : "complete";
         _tracked = layout;
-        _lastFound = Stopwatch.GetTimestamp();
+        _lastFound = _timestamp();
         return new(selected, match, preset, UiScale(layout.Scale * 1440 / image.Height), RollListShown(gray, layout.Scale));
     }
 

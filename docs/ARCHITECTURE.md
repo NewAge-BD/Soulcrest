@@ -469,7 +469,8 @@ unter einer Session-ID und einer monotonen Sessionuhr. Die bisherigen Farm- und
 Lifeskill-Sessionwriter sowie die alte Abyss-Sessionengine sind entfernt.
 `AbyssProgressService` pflegt ausschließlich den unabhängigen absoluten Punktecache
 und dessen Rangfortschritt. Er abonniert keine Einkommensereignisse, kennt keine
-Sessionjournale oder Routen und erwirbt keine Recorder-Lease. Der Rankadapter
+Sessionjournale oder Routen. Keine Aufzeichnung startet oder hält das Minimap-Tracking
+(seit 01.01.2027, `MAP_TRACKING.md`). Der Rankadapter
 `AbyssRankOverlaySource` projiziert Punktecache, aktuelle gemeinsame Session und
 flüchtigen Killfeed; die Loot-Widgets lesen dieselbe Session über `OverlayEditorPresentation`.
 

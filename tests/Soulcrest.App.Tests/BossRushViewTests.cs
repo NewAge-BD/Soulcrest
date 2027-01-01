@@ -141,7 +141,7 @@ public sealed class BossRushViewTests
             Assert.DoesNotContain("checked", Element(mapMarkup, "input", "boss-rush-only-unique-gear"));
             Assert.DoesNotContain("checked", Element(mapMarkup, "input", "boss-rush-only-alert-bosses"));
             var mapHtml = System.Net.WebUtility.HtmlDecode(mapMarkup);
-            Assert.Contains(language == "de" ? "Gespawnte Bosse älter als 1 Min. anzeigen" : "Show Bosses Spawned older than 1 min", mapHtml);
+            Assert.Contains(language == "de" ? "Gespawnte und fällige Bosse älter als 1 Min. anzeigen" : "Show spawned and due bosses older than 1 min", mapHtml);
             Assert.Contains(language == "de" ? "Nur Bosse mit eigener Unique-Ausrüstung anzeigen" : "Show only unique Gear Bosses", mapHtml);
             Assert.Contains(language == "de" ? "Nur Bosse mit eingerichtetem Alert anzeigen" : "Show only Alert Bosses", mapHtml);
             Assert.Contains(language == "de" ? "Boss-Rush-Tab öffnen" : "Open Boss Rush tab", mapHtml);
@@ -234,7 +234,9 @@ public sealed class BossRushViewTests
             Assert.NotNull(rush.View.Boss);
             Assert.True(rush.View.Cached);
             Assert.NotEmpty(targets.BossNavigationTargets);
-            Assert.All(targets.BossNavigationTargets, target => { Assert.True(target.BossProvisional); Assert.True(target.BossFaded); Assert.Equal("#4ade80", target.Color); });
+            // Both countdowns ended while disconnected: due, never green without the server's word.
+            Assert.All(targets.BossNavigationTargets, target => { Assert.Equal("due", target.BossRole); Assert.False(target.BossFaded); Assert.Equal("#f5b041", target.Color); });
+            Assert.Matches("boss-dashboard-stat upcoming[\\s\\S]*?<dd>0</dd>", await bossRoot.Markup());
             Assert.Empty(rush.Alerts);
             var cachedMarkup = System.Net.WebUtility.HtmlDecode(await (await renderer.RenderAsync<Soulcrest.App.Components.BossRushView>()).Markup());
             Assert.Contains(language == "de" ? "Gespeicherter Stand" : "Saved schedule", cachedMarkup);
@@ -274,6 +276,7 @@ public sealed class BossRushViewTests
             Assert.Equal(entry.Remaining.TotalSeconds, actual.GetProperty("remaining").GetDouble());
             Assert.Equal(entry.Age.TotalSeconds, actual.GetProperty("age").GetDouble());
             Assert.Equal(entry.Cached, actual.GetProperty("cached").GetBoolean());
+            Assert.Equal(entry.Overdue?.TotalSeconds, actual.GetProperty("overdue") is { ValueKind: JsonValueKind.Number } overdue ? overdue.GetDouble() : null);
         }
     }
 

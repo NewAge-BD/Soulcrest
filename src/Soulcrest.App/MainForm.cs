@@ -125,8 +125,11 @@ public sealed class MainForm : Form
         services.AddSingleton<AchievementTrackerService>();
         services.AddSingleton<TrackerService>();
         services.AddSingleton<ExplorationService>();
+        services.AddSingleton<GameHudService>();
+        services.AddSingleton<GameMenuWatch>();
         services.AddSingleton<MapTrackingService>();
         services.AddSingleton<MapTargetsService>();
+        services.AddSingleton<MinimapButtonsService>();
         services.AddSingleton(_ => new UnifiedLootLegacyHistory(Path.Combine(AppPaths.DataDirectory, "loot-tracker")));
         services.AddSingleton(sp => new UnifiedLootTrackerService(sp.GetRequiredService<SettingsService>(),
             sp.GetRequiredService<Network.INetworkFarmSource>(), sp.GetRequiredService<Network.INetworkKinaSource>(),
@@ -211,15 +214,17 @@ public sealed class MainForm : Form
         _map = _services.GetRequiredService<MapTrackingService>();
         _gameCapture = _services.GetRequiredService<Capture.GameCaptureService>();
         var progress = _services.GetRequiredService<ProgressService>();
-        var merchantOverlay = new MerchantOverlayForm(_services.GetRequiredService<MerchantService>(), _settings, _gameCapture);
+        var hud = _services.GetRequiredService<GameHudService>();
+        var menus = _services.GetRequiredService<GameMenuWatch>();
+        var merchantOverlay = new MerchantOverlayForm(_services.GetRequiredService<MerchantService>(), _settings, _gameCapture, hud.UiScaleFor, menus);
         var arcanaOverlay = new ArcanaOverlayForm(_gameCapture, _services.GetRequiredService<Network.NetworkLootService>(),
             _services.GetRequiredService<ArcanaDraft>(), _settings,
-            own => _services.GetRequiredService<ExplorationService>().TryGetBoundCharacter(own)?.ProfileId);
+            own => _services.GetRequiredService<ExplorationService>().TryGetBoundCharacter(own)?.ProfileId, hud.UiScaleFor, menus);
         var soulBindingOverlay = new SoulBindingOverlayForm(_gameCapture, _services.GetRequiredService<Network.NetworkLootService>(),
             _services.GetRequiredService<ArcanaDraft>(), _settings,
             own => _services.GetRequiredService<ExplorationService>().TryGetBoundCharacter(own)?.ProfileId,
             (profile, job) => _services.GetRequiredService<ExplorationService>().SavedGear(profile) is { Items: { } items } gear
-                && gear.ClassId == job ? items : []);
+                && gear.ClassId == job ? items : [], hud.UiScaleFor, menus);
         _services.GetRequiredService<DaevanionBoardMemory>();
         _services.GetRequiredService<DaevanionNodeScoreService>(); // Records measured nodes; no view shows them.
         _services.GetRequiredService<DaevanionDistributionService>().FollowLive(_services.GetRequiredService<DaevanionBoardPlanner>());
@@ -317,6 +322,7 @@ public sealed class MainForm : Form
             _settings,
             _services.GetRequiredService<ProgressService>(),
             _services.GetRequiredService<BossRushService>());
+        var minimapButtons = new MinimapButtonsForm(_services.GetRequiredService<MinimapButtonsService>(), _settings, hud, menus, progress.MapDataDirectory);
         _overlays = new OverlayWindows(
             OverlayWindow.Of("loot", petOverlay, () => { if (_settings.Current.OverlayEnabled) petOverlay.Show(); }),
             OverlayWindow.Of("achievements", achievementOverlay),
@@ -327,6 +333,7 @@ public sealed class MainForm : Form
             OverlayWindow.Of("notifications", alertNotifications),
             OverlayWindow.Of("event-timeline", eventTimelineOverlay),
             OverlayWindow.Of("map", routeOverlay), // shown by itself while the map is tracked and targets are marked
+            OverlayWindow.Of("minimap-buttons", minimapButtons, minimapButtons.Start),
             OverlayWindow.Of("merchant", merchantOverlay, merchantOverlay.Start),
             OverlayWindow.Of("arcana", arcanaOverlay, arcanaOverlay.Start),
             OverlayWindow.Of("soul-binding", soulBindingOverlay, soulBindingOverlay.Start),
@@ -475,7 +482,7 @@ public sealed class MainForm : Form
         _editorLive.Start();
         _editorLive.SetPlacementActive(_placement.Active);
         _tracker.StartIfEnabled();
-        if (_settings.Current.MapTrackingActive && _settings.Current.MapRegion is not null)
+        if (_settings.Current.MapTrackingActive && _map.Region is not null)
             _map.Start();
     }
 
@@ -511,7 +518,7 @@ public sealed class MainForm : Form
         var mode = EffectiveFeaturePolicy.TrackingMode(networkEnabled, source);
         var context = new OverlayContext(_map.Running, _map.Found, _map.WorldMapOpen, _map.EscMenuOpen,
             networkInInstance ?? (!networkEnabled && _map.InInstance), networkInInstance)
-            { VisualObservationSuspended = mode == MapTrackingMode.NetworkSuspended };
+            { VisualObservationSuspended = mode == MapTrackingMode.NetworkSuspended, FullWindowOpen = _map.FullWindowOpen };
         _lootContextSuppressed = OverlayVisibilityPolicy.IsSuppressed(_settings.Current, "loot", context);
         _overlays.ApplyContext(_settings.Current, context);
         UpdateEditorLiveContext();

@@ -16,12 +16,13 @@ public sealed class BossNavigationRenderingTests
 
     private static MapTarget Target(int id, double x, double y, string role, string? after = null, bool cached = false) =>
         new($"boss:1:{id}", "map", x, y, "Boss " + id, "Boss Rush Mode", null, After: after,
-            Color: cached || role == "spawned" ? "#4ade80" : "#ef4444", BossSpawnId: id, BossRole: role, BossProvisional: cached);
+            Color: role switch { "spawned" => "#4ade80", "due" => "#f5b041", _ => "#ef4444" }, BossSpawnId: id, BossRole: role, BossProvisional: cached);
 
-    private static BossRushEntry Row(int id, bool spawned = false, int seconds = 60, bool cached = false, string map = "map", double? spawnElapsed = null) =>
+    private static BossRushEntry Row(int id, bool spawned = false, int seconds = 60, bool cached = false, string map = "map", double? spawnElapsed = null, double? overdue = null) =>
         new(new(1, map, new(id, id, "Boss " + id, null, 250, 100)), spawned,
             TimeSpan.FromSeconds(seconds), TimeSpan.Zero, cached,
-            SpawnElapsed: spawnElapsed is { } elapsed ? TimeSpan.FromSeconds(elapsed) : null);
+            SpawnElapsed: spawnElapsed is { } elapsed ? TimeSpan.FromSeconds(elapsed) : null,
+            Overdue: overdue is { } late ? TimeSpan.FromSeconds(late) : null);
 
     [Theory]
     [InlineData(false)]
@@ -62,13 +63,20 @@ public sealed class BossNavigationRenderingTests
         Assert.Contains(In(new(270, 110, 140, 24), image), pixel => pixel.A > 0);
     }
 
-    [Theory]
-    [InlineData("spawned")]
-    [InlineData("next")]
-    [InlineData("preview")]
-    public void EveryProvisionalRoleUsesFadedMarkerOpacity(string role)
+    [Fact]
+    public void SecondsOfAnotherAreaDoNotRepaintTheShownMap()
     {
-        var target = Target(1, 250, 100, role, cached: true);
+        MapTarget[] targets = [Target(1, 120, 60, "next") with { MapId = "other" }];
+        Assert.False(RouteOverlayForm.BossTimersVisible(true, "map", targets));
+        Assert.False(RouteOverlayForm.BossTimersVisible(true, null, targets));
+        Assert.True(RouteOverlayForm.BossTimersVisible(true, "other", targets));
+        Assert.False(RouteOverlayForm.BossTimersVisible(false, "other", targets));
+    }
+
+    [Fact]
+    public void ASavedSpawnUsesFadedMarkerOpacity()
+    {
+        var target = Target(1, 250, 100, "spawned", cached: true);
         using var image = RouteOverlayForm.Draw(Placement(), [(target, -2)]);
         Assert.Contains(In(new(140, 155, 10, 10), image), pixel => pixel.A is >= 104 and <= 106 && pixel.G > pixel.R);
         // The black A50 outline under the A105 ring raises composited pixel alpha to 134.
@@ -79,21 +87,37 @@ public sealed class BossNavigationRenderingTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADueBossIsDrawnDashedInFullAmberWithAGapWhereTheNextOneIsSolid(bool world)
+    {
+        using var due = RouteOverlayForm.Draw(Placement(world), [(Target(1, 250, 100, "due"), -2)]);
+        using var next = RouteOverlayForm.Draw(Placement(world), [(Target(1, 250, 100, "next"), -2)]);
+        var (dueLine, nextLine) = (AlongLine(due), AlongLine(next));
+        Assert.Contains(dueLine, pixel => pixel.A == 255 && pixel.R > 200 && pixel.G is > 140 and < 200 && pixel.B < 100);
+        Assert.Contains(dueLine, pixel => pixel.A == 0);
+        Assert.DoesNotContain(nextLine, pixel => pixel.A == 0);
+
+        // From the player (40, 220) to the ring, without its first and last pixels.
+        static Color[] AlongLine(Bitmap image) => [.. Enumerable.Range(20, 60).Select(step => image.GetPixel(40 + step * 210 / 100, 220 - step * 120 / 100))];
+    }
+
+    [Theory]
     [InlineData("de", true, 0, false, "Gespawnt")]
     [InlineData("en", true, 0, false, "Spawned")]
     [InlineData("de", false, 61, false, "00:01:01")]
     [InlineData("en", false, 0, false, "Waiting for confirmation")]
     [InlineData("de", false, 0, false, "Warte auf Bestätigung")]
-    [InlineData("de", true, 0, true, "Unbestätigt")]
-    [InlineData("en", false, 61, true, "Unconfirmed · 00:01:01")]
-    [InlineData("de", false, 0, true, "Unbestätigt · Warte auf Bestätigung")]
-    public void CountersPreserveConfirmedAndProvisionalStates(string language, bool spawned, int seconds, bool cached, string expected)
+    [InlineData("de", true, 0, true, "Gespawnt")]
+    [InlineData("en", false, 61, true, "00:01:01")]
+    [InlineData("de", false, 0, true, "Warte auf Bestätigung")]
+    public void CountersTellSpawnedFromUpcomingWithoutDoubtingASavedCountdown(string language, bool spawned, int seconds, bool cached, string expected)
     {
         var previous = UiText.Language;
         try
         {
             UiText.Language = language;
-            Assert.Equal(expected, RouteOverlayForm.BossCounter(Row(1, spawned, seconds, cached)));
+            Assert.Equal(expected, Row(1, spawned, seconds, cached).Counter);
         }
         finally { UiText.Language = previous; }
     }
@@ -105,12 +129,12 @@ public sealed class BossNavigationRenderingTests
     [InlineData("de", 59.999, false, "Gespawnt · 00:59")]
     [InlineData("de", 60, false, "Gespawnt · 01:00")]
     [InlineData("de", 125, false, "Gespawnt · 02:05")]
-    [InlineData("en", 3600, false, "Spawned · 60:00")]
-    [InlineData("de", 25.999, true, "Unbestätigt · 00:25")]
-    [InlineData("en", 60, true, "Unconfirmed · 01:00")]
-    [InlineData("de", 3600, true, "Unbestätigt · 60:00")]
+    [InlineData("en", 3600, false, "Spawned · 1:00:00")]
+    [InlineData("de", 25.999, true, "Gespawnt · 00:25")]
+    [InlineData("en", 60, true, "Spawned · 01:00")]
+    [InlineData("de", 3600, true, "Gespawnt · 1:00:00")]
     [InlineData("de", -1, false, "Gespawnt")]
-    [InlineData("en", -1, true, "Unconfirmed")]
+    [InlineData("en", -1, true, "Spawned")]
     public void SpawnedCountersShowElapsedServerTimeWithFlooredSeconds(string language, double elapsedSeconds, bool cached, string expected)
     {
         var previous = UiText.Language;
@@ -119,7 +143,28 @@ public sealed class BossNavigationRenderingTests
             UiText.Language = language;
             var row = Row(1, spawned: true, seconds: 0, cached: cached, spawnElapsed: elapsedSeconds)
                 with { Age = TimeSpan.FromMinutes(9) };
-            Assert.Equal(expected, RouteOverlayForm.BossCounter(row));
+            Assert.Equal(expected, row.Counter);
+        }
+        finally { UiText.Language = previous; }
+    }
+
+    [Theory]
+    [InlineData("de", 0, "Fällig · 00:00")]
+    [InlineData("de", 24.9, "Fällig · 00:24")]
+    [InlineData("en", 24.9, "Due · 00:24")]
+    [InlineData("en", 3599.9, "Due · 59:59")]
+    [InlineData("en", 3725, "Due · 1:02:05")]
+    [InlineData("de", 9403, "Fällig · 2:36:43")]
+    [InlineData("de", 1107192, "Fällig · 12 T. 19:33:12")]
+    [InlineData("en", 1107192, "Due · 12d 19:33:12")]
+    public void DueCountersCountUpFromTheAnnouncedSpawn(string language, double overdue, string expected)
+    {
+        var previous = UiText.Language;
+        try
+        {
+            UiText.Language = language;
+            Assert.Equal(expected, Row(1, seconds: 0, overdue: overdue).Counter);
+            Assert.Equal(expected, Row(1, seconds: 0, cached: true, overdue: overdue).Counter);
         }
         finally { UiText.Language = previous; }
     }
@@ -177,23 +222,35 @@ public sealed class BossNavigationRenderingTests
             Render("worldmap", 1000, 660, .34, 3400, 2300, world: true, cached: false);
             Render("minimap", 620, 420, .23, 3400, 2500, world: false, cached: false);
             Render("worldmap-cached", 1000, 660, .34, 3400, 2300, world: true, cached: true);
+            UiText.Language = "en"; // one boss on its way from red through amber to green, the next ones behind it
+            Render("state-next", 620, 420, .23, 3400, 2500, world: false, cached: true, [-252, -697, -1210]);
+            Render("state-due", 620, 420, .23, 3400, 2500, world: false, cached: true, [24, -421, -934]);
+            Render("state-spawned", 620, 420, .23, 3400, 2500, world: false, cached: false, [31, -414, -927], confirmed: 1);
         }
         finally { UiText.Language = previous; }
 
-        void Render(string name, int width, int height, double scale, double cropX, double cropY, bool world, bool cached)
+        void Render(string name, int width, int height, double scale, double cropX, double cropY, bool world, bool cached,
+            int[]? seconds = null, int confirmed = 0) // seconds since the spawn time, negative before it
         {
-            const double playerX = 4700, playerY = 4050;
+            var (playerX, playerY) = seconds is null ? (4700d, 4050d) : (3878d, 3543d); // no line crosses a label
+            if (seconds is null) (seconds, confirmed) = ([20, 45, -107, -312], 2);
             var fix = new MapFix(scale, 0, -cropX * scale, 0, scale, -cropY * scale, 100, 100, .3, false);
             var placement = new MapPlacement("altgard", fix, 1, new Rectangle(0, 0, width, height),
                 new((playerX - cropX) * scale, (playerY - cropY) * scale), WorldMap: world, PlayerWorld: new(playerX, playerY));
-            var rows = places.Select((place, index) => new BossRushEntry(new(1110, "altgard", place), index < 2,
-                TimeSpan.FromSeconds(index < 2 ? 0 : index == 2 ? 107 : 312), TimeSpan.FromMinutes(cached ? 9 : 0), cached,
-                SpawnElapsed: index < 2 ? TimeSpan.FromSeconds(index == 0 ? 20 : 45) : null)).ToArray();
-            var targets = rows.Select((row, index) => (Target: new MapTarget($"boss:1110:{row.Place.Boss.SpawnId}", "altgard",
-                row.Place.Boss.X!.Value, row.Place.Boss.Y!.Value, row.Place.Boss.Name("de"), "Boss Rush Mode", null,
-                After: index == 3 ? $"boss:1110:{places[2].SpawnId}" : null,
-                Color: cached || index < 2 ? "#4ade80" : "#ef4444", BossSpawnId: row.Place.Boss.SpawnId,
-                BossRole: index < 2 ? "spawned" : index == 2 ? "next" : "preview", BossProvisional: cached), Index: -2 - index)).ToArray();
+            var rows = places.Zip(seconds, (place, since) => (place, since)).Select((item, index) => new BossRushEntry(new(1110, "altgard", item.place),
+                index < confirmed, TimeSpan.FromSeconds(Math.Max(0, -item.since)), TimeSpan.FromMinutes(cached ? 9 : 0), cached,
+                SpawnElapsed: index < confirmed ? TimeSpan.FromSeconds(item.since) : null,
+                Overdue: index >= confirmed && item.since >= 0 ? TimeSpan.FromSeconds(item.since) : null)).ToArray();
+            var next = seconds.Count(since => since >= 0);
+            var targets = rows.Select((row, index) =>
+            {
+                var role = row.Spawned ? "spawned" : row.Overdue is not null ? "due" : index == next ? "next" : "preview";
+                return (Target: new MapTarget($"boss:1110:{row.Place.Boss.SpawnId}", "altgard",
+                    row.Place.Boss.X!.Value, row.Place.Boss.Y!.Value, row.Place.Boss.Name(UiText.Language), "Boss Rush Mode", null,
+                    After: role == "preview" ? $"boss:1110:{places[index - 1].SpawnId}" : null,
+                    Color: role switch { "spawned" => "#4ade80", "due" => "#f5b041", _ => "#ef4444" }, BossSpawnId: row.Place.Boss.SpawnId,
+                    BossRole: role, BossProvisional: cached && row.Spawned), Index: -2 - index);
+            }).ToArray();
             using var layer = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Resolve(OverlayThemeDefinition.DefaultId), placement, targets,
                 bossCounters: RouteOverlayForm.BossCounters("altgard", rows));
             using var image = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
@@ -209,7 +266,7 @@ public sealed class BossNavigationRenderingTests
                 using var terrain = Image.FromStream(stream);
                 var start = placement.WorldToScreen(x * 2048, y * 2048);
                 var end = placement.WorldToScreen((x + 1) * 2048, (y + 1) * 2048);
-                graphics.DrawImage(terrain, new RectangleF(start.X, start.Y, end.X - start.X, end.Y - start.Y));
+                graphics.DrawImage(terrain, new RectangleF(start.X - .5f, start.Y - .5f, end.X - start.X + 1, end.Y - start.Y + 1)); // no seams
             }
             graphics.DrawImageUnscaled(layer, 0, 0);
             var player = placement.PlayerOnScreen!.Value;

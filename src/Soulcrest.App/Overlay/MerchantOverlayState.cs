@@ -19,6 +19,8 @@ internal sealed class MerchantLayoutStability
     // User report 2026-10-16: render the confirmed geometry, not each frame's subpixel fit.
     public IReadOnlyList<MerchantCardAnchor> StableAnchors => _ready ? _anchorReference : [];
     public long ConfirmedFrameAt => _ready ? _frameAt : 0;
+    /// <summary>A layout was read once and waits for its second picture, or is already confirmed.</summary>
+    internal bool HasCandidate => _reference is not null;
 
     /// <summary>A prior valid frame is only a search hypothesis; the locator must verify every current edge.</summary>
     public IReadOnlyList<MerchantCardAnchor> GetCandidateAnchors(object snapshotIdentity, Rectangle bounds, long frameAt)

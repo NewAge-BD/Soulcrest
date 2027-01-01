@@ -10,7 +10,7 @@
     var view = BossRush.View;
     var schedule = BossRush.NavigationSchedule.ToArray();
     var spawned = schedule.Where(r => r.Spawned).ToArray();
-    var upcoming = schedule.Where(r => !r.Spawned).ToArray();
+    var upcoming = schedule.Where(r => !r.Spawned && r.Remaining > TimeSpan.Zero).ToArray();
     var currentMap = Progress.Maps.FirstOrDefault(m => m.Id == view.MapId);
 }
 
@@ -42,7 +42,7 @@
                             @if (Icon(boss) is { } icon) { <img class="boss-portrait" src="@icon" alt="" /> }
                             else { <span class="boss-portrait boss-icon-fallback" aria-hidden="true">◆</span> }
                             <div class="boss-target-copy">
-                                <span class="boss-panel-kicker">@UiText.T(view.Spawned ? "Aktuelles Ziel" : "Nächster Spawn")</span>
+                                <span class="boss-panel-kicker">@UiText.T(view.Spawned ? "Aktuelles Ziel" : view.Overdue is null ? "Nächster Spawn" : "Timer abgelaufen")</span>
                                 <h3>@boss.Name(Settings.Current.NameLanguage)</h3>
                                 <div class="boss-target-state"><span class="boss-status-dot @(view.Spawned && !view.Cached ? "" : "preview")" aria-hidden="true"></span><span>@(view.Cached && view.Spawned ? UiText.T("Zuletzt als gespawnt gemeldet") : !view.Spawned && view.Remaining > TimeSpan.Zero ? UiText.T("Geplant") : Status(view.Spawned, view.Remaining))</span></div>
                                 @if (currentMap is not null) { <span class="boss-map-label">@UiText.T(currentMap.Label)</span> }
@@ -50,6 +50,10 @@
                             @if (!view.Spawned && view.Remaining > TimeSpan.Zero)
                             {
                                 <div class="boss-target-time" aria-label="@Status(false, view.Remaining)"><span>@UiText.T("Nächster Spawn")</span><strong>@BossRushService.Countdown(view.Remaining)</strong></div>
+                            }
+                            else if (!view.Spawned && view.Overdue is { } overdue)
+                            {
+                                <div class="boss-target-time overdue"><span>@UiText.T("Fällig seit")</span><strong>@BossRushService.Elapsed(overdue)</strong></div>
                             }
                         </div>
                         <div class="boss-command-footer">

@@ -46,6 +46,29 @@ public sealed class OverlayEditorLivePolicyTests
     }
 
     [Theory]
+    [InlineData(OverlayEditorDefaults.OpenWorld, OverlayTriggerArea.OpenWorld)]
+    [InlineData(OverlayEditorDefaults.Abyss, OverlayTriggerArea.Abyss)]
+    public void TheLootWindowsStayVisibleWhilePlayerTrackingIsSwitchedOff(string preset, OverlayTriggerArea area)
+    {
+        using var capture = new Soulcrest.App.Capture.GameCaptureService();
+        using var tracking = new MapTrackingService(new(), new ProgressService(), capture);
+        Assert.False(tracking.Running);
+        var settings = OverlayEditorDefaults.CreateSettings(preset) with { Enabled = true };
+        var frame = new OverlaySnapshot { TrackingAvailable = true, SessionActive = true };
+        var context = Context with { Area = area, Visual = tracking.OverlayVisualContext };
+        Assert.True(OverlayEditorLivePolicy.IsVisible(settings, frame, context));
+        Assert.Equal(OverlayLiveFailedGates.None, OverlayEditorLiveDiagnostics.Inputs(settings, frame, context, true).FailedGates);
+        // Running without a fresh picture remains unknown, and the other conditions still apply.
+        Assert.False(OverlayEditorLivePolicy.IsVisible(settings, frame, context with { Visual = new() }));
+        Assert.False(OverlayEditorLivePolicy.IsVisible(settings, frame, context with { Area = OverlayTriggerArea.Instances }));
+        Assert.False(OverlayEditorLivePolicy.IsVisible(settings, frame with { SessionActive = false }, context));
+        // Nothing is claimed about the screen: a window that needs the world map stays hidden.
+        var onMap = settings with { TriggerRules = settings.TriggerRules! with { WorldMap = OverlayTriggerRequirement.Required } };
+        Assert.False(OverlayEditorLivePolicy.IsVisible(onMap, frame, context));
+        Assert.Equal(OverlayLiveFailedGates.WorldMapRule, OverlayEditorLiveDiagnostics.Inputs(onMap, frame, context, false).FailedGates);
+    }
+
+    [Theory]
     [InlineData(WorldContextStatus.Confirmed, WorldContextKind.Instance, "Abyss", OverlayTriggerArea.Abyss)]
     [InlineData(WorldContextStatus.Confirmed, WorldContextKind.Instance, "Dungeon", OverlayTriggerArea.Instances)]
     [InlineData(WorldContextStatus.Confirmed, WorldContextKind.OpenWorld, null, OverlayTriggerArea.OpenWorld)]

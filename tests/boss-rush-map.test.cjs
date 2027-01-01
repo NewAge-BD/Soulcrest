@@ -55,7 +55,7 @@ function fixture({ bosses = [], markers = [] } = {}) {
 function target(spawnId, bossRole = 'spawned', values = {}) {
     return { id: `boss:1110:${spawnId}`, bossSpawnId: spawnId, bossRole, map: 'altgard',
         x: 160 * spawnId, y: 320 * spawnId, name: `Boss ${spawnId}`,
-        color: bossRole === 'spawned' ? '#4ade80' : '#ef4444', ...values };
+        color: { spawned: '#4ade80', due: '#f5b041' }[bossRole] || '#ef4444', ...values };
 }
 const spawnedTimer = (spawnId, spawnElapsed = 0, values = {}) => ({ spawnId, spawnElapsed, remaining: 0, age: 0, spawned: true, cached: false, ...values });
 const pins = f => f.drawn.filter(x => x.kind === 'marker' && x.options.icon.className.includes('boss-rush-marker'));
@@ -126,44 +126,82 @@ test('missing chronological boss position breaks that leg instead of falling bac
     assert.deepEqual(Array.from(lines(f)[1].position[1]), [-80, 40]);
 });
 
-test('cached pins are faded green and preserve an explicitly unconfirmed countdown in both languages', () => {
+test('a saved countdown stays a plain red target, only a saved spawn is faded', () => {
     const f = fixture();
     f.api.player([-3, 2]);
-    f.api.setTargets(JSON.stringify([
-        target(1, 'spawned', { bossProvisional: true }),
-        target(2, 'next', { bossProvisional: true, color: '#4ade80' })
-    ]));
+    f.api.setTargets(JSON.stringify([target(1, 'spawned', { bossProvisional: true }), target(2, 'next')]));
     f.send([
         { spawnId: 1, spawnElapsed: 10, remaining: 0, age: 10, spawned: true, cached: true },
         { spawnId: 2, remaining: 61, age: 10, spawned: false, cached: true }
     ]);
     const [alive, upcoming] = pins(f);
-    assert.match(alive.tooltip, /Unconfirmed/);
-    assert.doesNotMatch(alive.tooltip, />Spawned</);
-    assert.match(upcoming.tooltip, /Unconfirmed · 01:01/);
-    assert(pins(f).every(pin => pin.options.opacity < 0.5 && pin.options.icon.html.includes('#4ade80')));
-    assert(lines(f).every(line => line.options.color === '#4ade80' && line.options.opacity < 0.5));
+    assert.match(alive.tooltip, /Spawned · 00:10/);
+    assert(alive.options.opacity < 0.5);
+    assert.equal(upcoming.options.opacity, 1);
+    assert.match(upcoming.options.icon.html, /#ef4444/);
+    assert.match(upcoming.tooltip, />01:01</);
+    assert.match(upcoming.tooltip, /title="Saved · unconfirmed · Last update 10 s"/);
+    assert.deepEqual(lines(f).map(line => line.options.color), ['#4ade80', '#ef4444']);
+    assert.equal(lines(f)[1].options.dashArray, null);
     f.advance(1);
-    assert.match(upcoming.tooltip, /Unconfirmed · 01:00/);
+    assert.match(upcoming.tooltip, />01:00</);
     assert.equal(pins(f)[1], upcoming);
     assert.equal(upcoming.bound, 1);
-    f.api.language('de');
-    assert.match(upcoming.tooltip, /Unbestätigt · 01:00/);
-    f.advance(60);
-    assert.match(pins(f).find(pin => pin.options.icon.className.includes('boss-role-next')).tooltip, /Unbestätigt · Warte auf Bestätigung/);
-    assert.doesNotMatch(pins(f).find(pin => pin.options.icon.className.includes('boss-role-next')).tooltip, />Gespawnt</);
 });
 
-test('first upcoming pin keeps a live countdown at zero without turning into a spawned marker', () => {
+test('first upcoming pin counts on as due at zero and never turns green by itself', () => {
     const f = fixture();
     f.api.setTargets(JSON.stringify([target(1, 'next')]));
     f.send([{ spawnId: 1, remaining: 1, age: 0, spawned: false, cached: false }]);
     const pin = pins(f)[0];
     assert.match(pin.tooltip, />00:01</);
     f.advance(1);
-    assert.match(pin.tooltip, /Awaiting confirmation/);
-    assert.doesNotMatch(pin.tooltip, />Spawned</);
+    assert.match(pin.tooltip, />Due · 00:00</);
+    f.api.language('de');
+    assert.match(pin.tooltip, />Fällig · 00:00</);
+    assert.doesNotMatch(pin.tooltip, />Gespawnt/);
     assert.match(pin.options.icon.html, /#ef4444/);
+});
+
+test('a due boss is a dashed amber line in full strength beside the next red one and leaves after its minute', () => {
+    const f = fixture();
+    f.api.player([-3, 2]);
+    f.api.setTargets(JSON.stringify([target(1, 'due'), target(2, 'next'), target(3, 'preview', { after: 'boss:1110:2' })]));
+    const rows = [{ spawnId: 1, remaining: 0, overdue: 24.5, age: 9, spawned: false, cached: true },
+        { spawnId: 2, remaining: 600, age: 9, spawned: false, cached: true }];
+    f.send(rows);
+    const [due, next, preview] = lines(f);
+    assert.deepEqual([due.options.color, next.options.color, preview.options.color], ['#f5b041', '#ef4444', '#ef4444']);
+    assert.deepEqual([due, next].map(line => Array.from(line.position[0])), [[-3, 2], [-3, 2]]);
+    assert.deepEqual([due.options.dashArray, next.options.dashArray, preview.options.dashArray], ['10 8', null, '10 8']);
+    assert(due.options.opacity > 0.9 && preview.options.opacity < 0.5);
+    const pin = pins(f)[0], clears = f.clears();
+    assert.equal(pin.options.opacity, 1);
+    assert.match(pin.tooltip, />Due · 00:24</);
+    assert.match(pin.tooltipOptions.className, /boss-role-due/);
+    f.advance(35.5);
+    assert.equal(pins(f)[0], pin);
+    assert.match(pin.tooltip, />Due · 01:00</);
+    assert.equal(f.clears(), clears); // counting alone never rebuilds the scene
+    f.advance(0.001);
+    assert.equal(pins(f).length, 2);
+    assert.equal(lines(f).length, 2);
+    assert.equal(f.clears(), clears + 1);
+    f.send([{ ...rows[0], overdue: 7200 }, rows[1]], true);
+    assert.equal(pins(f).length, 3);
+    assert.match(pins(f)[0].tooltip, />Due · 2:00:00</);
+});
+
+test('a due target waits for its timer but not for the next update of its overdue time', () => {
+    const f = fixture();
+    f.api.player([-3, 2]);
+    f.api.setTargets(JSON.stringify([target(1, 'due')]));
+    assert.equal(pins(f).length, 0);
+    f.send([{ spawnId: 1, remaining: 1, age: 0, spawned: false, cached: false }]);
+    f.advance(1);
+    assert.equal(pins(f).length, 1);
+    f.send([{ spawnId: 1, remaining: 0, spawnElapsed: 2, age: 0, spawned: true, cached: false }]);
+    assert.equal(pins(f).length, 0); // confirmed: the service replaces it with the green target
 });
 
 test('timer label moves from category marker to pin and back without duplicate labels', () => {
@@ -300,18 +338,18 @@ test('spawn lifetime counts upwards independently of list age and expires only a
     assert.equal(f.clears(), clears + 1); // old category statuses keep ticking without scene rebuilds
 });
 
-test('cached recent spawns have an unconfirmed lifetime and expire without confirming death', () => {
+test('saved recent spawns keep their lifetime and expire without confirming death', () => {
     const f = fixture({ bosses: [{ spawnId: 1, x: 160, y: 320 }], markers: [[0, 160, 320]] });
     f.api.player([0, 0]);
     f.api.setTargets(JSON.stringify([target(1, 'spawned', { bossProvisional: true })]));
     f.send([spawnedTimer(1, 59.25, { age: 0, cached: true })]);
-    assert.match(pins(f)[0].tooltip, /Unconfirmed · 00:59/);
+    assert.match(pins(f)[0].tooltip, /Spawned · 00:59/);
     f.advance(0.75);
-    assert.match(pins(f)[0].tooltip, /Unconfirmed · 01:00/);
+    assert.match(pins(f)[0].tooltip, /Spawned · 01:00/);
     f.advance(0.001);
     assert.equal(pins(f).length, 0);
     assert.equal(lines(f).length, 0);
-    assert.match(f.refs[0].tooltip, /Unconfirmed · 01:00/);
+    assert.match(f.refs[0].tooltip, /◷ Spawned · 01:00/);
     assert.doesNotMatch(f.refs[0].tooltip, /Awaiting confirmation|Dead|Despawned/);
 });
 
@@ -326,12 +364,12 @@ test('show-older preference restores known older spawned pins and keeps long upw
     f.send(rows, true);
     assert.equal(pins(f).length, 3);
     assert.equal(lines(f).length, 3);
-    assert.match(pins(f)[0].tooltip, /Spawned · 62:05/);
-    assert.match(pins(f)[1].tooltip, /Unconfirmed · 1440:01/);
+    assert.match(pins(f)[0].tooltip, /Spawned · 1:02:05/);
+    assert.match(pins(f)[1].tooltip, /Spawned · 1d 00:00:01/);
     const pin = pins(f)[0], clears = f.clears();
     f.advance(1);
     assert.equal(pins(f)[0], pin);
-    assert.match(pin.tooltip, /Spawned · 62:06/);
+    assert.match(pin.tooltip, /Spawned · 1:02:06/);
     assert.equal(f.clears(), clears);
     f.send(rows, false);
     assert.equal(pins(f).length, 1);

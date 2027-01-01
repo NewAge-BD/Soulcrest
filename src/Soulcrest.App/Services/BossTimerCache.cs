@@ -4,8 +4,10 @@ using Soulcrest.Core.Network;
 namespace Soulcrest.App.Services;
 
 /// <summary>
-/// Last observed boss lists, without transient connection data. The protocol does not expose a verified
-/// server or channel identity, so restored lists are always provisional until another full list arrives.
+/// Last observed boss lists per game server and map, without transient connection data. The server number comes
+/// from the own character; lists seen while it is unknown are kept as server 0, count together with those of the last
+/// confirmed server and move to the one confirmed next (<see cref="Select"/>).
+/// The protocol exposes no channel, so a restored list never confirms a spawn.
 /// </summary>
 public sealed class BossTimerCache(string path, TimeProvider? time = null)
 {
@@ -14,6 +16,48 @@ public sealed class BossTimerCache(string path, TimeProvider? time = null)
     private readonly string _path = Path.GetFullPath(path);
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private CacheDocument? _document;
+    private const int Unassigned = 0;
+
+    /// <summary>The server whose lists <see cref="Load"/> and <see cref="LoadAll"/> return; 0 = not identified yet.</summary>
+    public int Server { get { lock (_gate) return Read().Server; } }
+
+    /// <summary>
+    /// Makes the lists of the confirmed server current. Lists seen before the server was known move to it: the character
+    /// that saw them is the one just confirmed, unless it was switched in between. The newest list per map wins.
+    /// </summary>
+    public void Select(int server)
+    {
+        if (server <= 0) return;
+        lock (_gate)
+        {
+            var current = Read();
+            if (current.Server == server && current.Others?.ContainsKey(Unassigned) != true) return;
+            var next = SwitchTo(current, server);
+            if (next.Others?.ContainsKey(Unassigned) == true)
+            {
+                next.Maps = Known(next).ToDictionary(record => record.MapId);
+                next.Others.Remove(Unassigned);
+                next.LatestMap = next.Maps.MaxBy(pair => pair.Value.ObservedAtUtc).Key;
+            }
+            // Current even when saving fails: another server's lists must never stand in for this one's.
+            _document = next;
+            // A server without any list has nothing to save yet; the file keeps the previous one as current.
+            if (next.Maps.Count > 0) Store(next);
+        }
+    }
+
+    /// <summary>Lists of the current server and the unassigned ones, the newest per map.</summary>
+    private static IEnumerable<CacheRecord> Known(CacheDocument document) =>
+        document.Maps.Values.Concat(document.Others?.GetValueOrDefault(Unassigned)?.Maps.Values ?? Enumerable.Empty<CacheRecord>())
+            .GroupBy(record => record.MapId).Select(maps => maps.MaxBy(record => record.ObservedAtUtc)!);
+
+    private static CacheDocument SwitchTo(CacheDocument document, int server)
+    {
+        var others = new Dictionary<int, CacheServer>(document.Others ?? []);
+        if (document.Maps.Count > 0) others[document.Server] = new() { LatestMap = document.LatestMap, Maps = document.Maps };
+        others.Remove(server, out var found);
+        return new() { Server = server, LatestMap = found?.LatestMap ?? 0, Maps = new(found?.Maps ?? []), Others = others };
+    }
 
     /// <summary>Restores the last selected map, extrapolating its saved server-time anchor by wall time.</summary>
     public BossRushSnapshot? Load()
@@ -21,7 +65,10 @@ public sealed class BossTimerCache(string path, TimeProvider? time = null)
         lock (_gate)
         {
             var document = Read();
-            return document.Maps.TryGetValue(document.LatestMap, out var saved) ? Restore(saved, _time.GetUtcNow()) : null;
+            var unassigned = document.Others?.GetValueOrDefault(Unassigned);
+            var saved = new[] { document.Maps.GetValueOrDefault(document.LatestMap), unassigned?.Maps.GetValueOrDefault(unassigned.LatestMap) }
+                .OfType<CacheRecord>().MaxBy(record => record.ObservedAtUtc);
+            return saved is null ? null : Restore(saved, _time.GetUtcNow());
         }
     }
 
@@ -31,7 +78,7 @@ public sealed class BossTimerCache(string path, TimeProvider? time = null)
         lock (_gate)
         {
             var now = _time.GetUtcNow();
-            return Read().Maps.OrderBy(pair => pair.Key).Select(pair => Restore(pair.Value, now))
+            return Known(Read()).OrderBy(record => record.MapId).Select(record => Restore(record, now))
                 .OfType<BossRushSnapshot>().ToArray();
         }
     }
@@ -49,38 +96,58 @@ public sealed class BossTimerCache(string path, TimeProvider? time = null)
     }
 
     /// <summary>Writes the first list, a changed list, or a changed map selection; identical refreshes do not write.</summary>
-    public bool Save(BossRushSnapshot snapshot)
+    /// <param name="server">The confirmed server, 0 while it is unknown; without a value the current one.
+    /// An unknown server never replaces the last confirmed one or its lists.</param>
+    public bool Save(BossRushSnapshot snapshot, int? server = null)
     {
         if (snapshot.Cached || !ValidSnapshot(snapshot)) return false;
         lock (_gate)
         {
             var current = Read();
+            // Beside a confirmed server with lists the unassigned ones have their own place. Without any the file has
+            // no confirmed server yet.
+            var beside = server == Unassigned && current.Server != Unassigned && current.Maps.Count > 0;
+            if (!beside && server is { } own && own != current.Server) current = SwitchTo(current, own);
+            var target = beside ? current.Others?.GetValueOrDefault(Unassigned) ?? new() : new() { LatestMap = current.LatestMap, Maps = current.Maps };
             var bosses = snapshot.Bosses.OrderBy(b => b.SpawnId).ToArray();
-            if (current.LatestMap == snapshot.MapId && current.Maps.TryGetValue(snapshot.MapId, out var previous)
+            if (target.LatestMap == snapshot.MapId && target.Maps.TryGetValue(snapshot.MapId, out var previous)
                 && previous.Bosses.OrderBy(b => b.SpawnId).SequenceEqual(bosses)) return false;
             var now = _time.GetUtcNow();
             var observed = now - snapshot.Age;
             if (!ValidTime(now.ToUnixTimeMilliseconds()) || !ValidTime(observed.ToUnixTimeMilliseconds())) return false;
-            var next = new CacheDocument { LatestMap = snapshot.MapId, Maps = new(current.Maps) };
-            next.Maps[snapshot.MapId] = new CacheRecord
+            var maps = new Dictionary<int, CacheRecord>(target.Maps)
             {
-                MapId = snapshot.MapId,
-                Bosses = bosses,
-                ServerUnixMs = snapshot.ServerUnixMs,
-                SavedAtUtc = now,
-                ObservedAtUtc = observed
+                [snapshot.MapId] = new()
+                {
+                    MapId = snapshot.MapId,
+                    Bosses = bosses,
+                    ServerUnixMs = snapshot.ServerUnixMs,
+                    SavedAtUtc = now,
+                    ObservedAtUtc = observed
+                }
             };
-            try
-            {
-                JsonFile.Save(_path, next);
-                _document = next;
-                return true;
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                LogFile.Error("Boss timer cache save", error);
-                return false;
-            }
+            return Store(beside
+                ? new()
+                {
+                    Server = current.Server, LatestMap = current.LatestMap, Maps = current.Maps,
+                    Others = new(current.Others ?? []) { [Unassigned] = new() { LatestMap = snapshot.MapId, Maps = maps } }
+                }
+                : new() { Server = current.Server, LatestMap = snapshot.MapId, Maps = maps, Others = current.Others });
+        }
+    }
+
+    private bool Store(CacheDocument next)
+    {
+        try
+        {
+            JsonFile.Save(_path, next);
+            _document = next;
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            LogFile.Error("Boss timer cache save", error);
+            return false;
         }
     }
 
@@ -93,9 +160,9 @@ public sealed class BossTimerCache(string path, TimeProvider? time = null)
             {
                 using var stream = File.OpenRead(_path);
                 var document = JsonSerializer.Deserialize<CacheDocument>(stream);
-                if (document is null || document.Version != 1 || document.Maps is null
-                    || document.Maps.Count is < 1 or > 128 || !document.Maps.ContainsKey(document.LatestMap)
-                    || document.Maps.Any(pair => !ValidRecord(pair.Key, pair.Value)))
+                if (document is null || document.Version != 1 || document.Server < 0 || !ValidMaps(document.LatestMap, document.Maps)
+                    || document.Others is { } others && (others.Count > 128 || others.ContainsKey(document.Server)
+                        || others.Any(pair => pair.Key < 0 || pair.Value is null || !ValidMaps(pair.Value.LatestMap, pair.Value.Maps))))
                     throw new InvalidDataException("Invalid boss timer cache.");
                 return _document = document;
             }
@@ -111,6 +178,9 @@ public sealed class BossTimerCache(string path, TimeProvider? time = null)
     private static bool ValidSnapshot(BossRushSnapshot snapshot) => snapshot.MapId > 0
         && ValidBosses(snapshot.Bosses) && ValidTime(snapshot.ServerUnixMs)
         && snapshot.Age >= TimeSpan.Zero && snapshot.Age <= MaximumAge;
+
+    private static bool ValidMaps(int latest, Dictionary<int, CacheRecord>? maps) => maps is { Count: >= 1 and <= 128 }
+        && maps.ContainsKey(latest) && maps.All(pair => ValidRecord(pair.Key, pair.Value));
 
     private static bool ValidRecord(int map, CacheRecord? record) => record is not null
         && map > 0 && map == record.MapId && ValidBosses(record.Bosses) && ValidTime(record.ServerUnixMs)
@@ -128,6 +198,16 @@ public sealed class BossTimerCache(string path, TimeProvider? time = null)
     {
         public CacheDocument() { }
         public int Version { get; set; } = 1;
+        /// <summary>Files of earlier versions have no server; their lists go to the next confirmed one.</summary>
+        public int Server { get; set; }
+        public int LatestMap { get; set; }
+        public Dictionary<int, CacheRecord> Maps { get; set; } = [];
+        public Dictionary<int, CacheServer>? Others { get; set; }
+    }
+
+    private sealed class CacheServer
+    {
+        public CacheServer() { }
         public int LatestMap { get; set; }
         public Dictionary<int, CacheRecord> Maps { get; set; } = [];
     }

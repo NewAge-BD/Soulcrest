@@ -13,6 +13,10 @@ public sealed partial class ExchangeMarketCache
     /// <summary>A due median stays usable while its renewal is pending or the provider is unreachable.</summary>
     public static readonly TimeSpan ReferenceMaximumAge = TimeSpan.FromDays(30);
 
+    private long _referenceVersion;
+    /// <summary>Changes with every new reference price, so saved sessions look again only then.</summary>
+    public long ReferenceVersion { get { lock (_gate) return _referenceVersion; } }
+
     /// <summary>Also returns a due median and a known lack of history; null only means no usable lookup.</summary>
     public ExchangeMarketReferencePrice? GetReferencePrice(int serverId, int itemId)
     {
@@ -59,6 +63,7 @@ public sealed partial class ExchangeMarketCache
                 foreach (var key in _references.Where(pair => !ReferenceIsUsable(pair.Value, now)).Select(pair => pair.Key).ToArray())
                     _references.Remove(key);
                 _references[(serverId, itemId)] = price;
+                _referenceVersion++;
                 ResetFailure();
             }
             Save();

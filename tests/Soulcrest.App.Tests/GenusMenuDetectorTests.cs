@@ -109,6 +109,49 @@ public sealed class GenusMenuDetectorTests
         }
     }
 
+    [Theory] // A slow computer once kept the closed menu: the wide search was not due again and the old layout survived.
+    [InlineData(.9375, .2)] [InlineData(1.0625, .2)] [InlineData(1.25, .2)]
+    [InlineData(.9375, 1.5)] [InlineData(1, 1.5)] [InlineData(1.0625, 1.5)] [InlineData(1.125, 1.5)] [InlineData(1.25, 1.5)]
+    [InlineData(.9375, 3)] [InlineData(1.0625, 3)] [InlineData(1.25, 3)]
+    public void AClosedMenuEndsNoMatterHowMuchTimePassedSinceTheLastFrame(double uiScale, double seconds)
+    {
+        var now = Stopwatch.GetTimestamp();
+        using var open = AnchoredMenu("cogni", 2560, 1440, 2, uiScale: uiScale);
+        using var closed = new Mat(open.Size(), open.Type(), Scalar.All(4));
+        using var covered = open.Clone();
+        foreach (var index in new[] { 1, 2 })
+            Cv2.Circle(covered, new OpenCvSharp.Point((int)((335 + Symbols[index].X) * uiScale), (int)(720 + (65 + Symbols[index].Y) * uiScale)), (int)(50 * uiScale), Scalar.All(200), -1);
+        var detector = new GenusMenuDetector(() => now);
+        Assert.Equal("cogni", detector.Detect(open)?.Genus);
+        Assert.Equal("cogni", detector.Detect(covered)?.Genus); // still proven by the remembered layout
+        now += (long)(Stopwatch.Frequency * seconds);
+        Assert.Null(detector.Detect(closed));
+        Assert.Null(detector.Detect(covered));
+        now += Stopwatch.Frequency * 3;
+        Assert.Equal("cogni", detector.Detect(open)?.Genus); // opening it again is found as before
+    }
+
+    [Theory]
+    [InlineData(.9375, "very-small")] [InlineData(1, "small")] [InlineData(1.0625, "medium")] [InlineData(1.125, "large")] [InlineData(1.25, "very-large")]
+    public void AKnownUiSizeIsReadWithoutAnySearch(double uiScale, string picture)
+    {
+        using var user = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "genus-menu", $"en-2026-12-25-uiscale-{picture}.png"));
+        Assert.False(user.Empty());
+        var searched = new GenusMenuDetector().Detect(user);
+        var known = new GenusMenuDetector().Detect(user, uiScale);
+        Assert.NotNull(known);
+        Assert.Equal((searched!.Genus, searched.ViewedPreset, uiScale, searched.RollListShown), (known.Genus, known.ViewedPreset, known.UiScale, known.RollListShown));
+        foreach (var (width, height) in new[] { (1920, 1080), (2560, 1440), (3440, 1440), (3840, 2160) })
+        {
+            using var open = AnchoredMenu("fera", width, height, 3, uiScale: uiScale);
+            using var closed = new Mat(open.Size(), open.Type(), Scalar.All(4));
+            var detector = new GenusMenuDetector();
+            Assert.Equal(("fera", (byte?)3, uiScale), (detector.Detect(open, uiScale)?.Genus, detector.Detect(open, uiScale)?.ViewedPreset, detector.Detect(open, uiScale)?.UiScale ?? 0));
+            Assert.Null(detector.Detect(closed, uiScale));
+            Assert.Null(new GenusMenuDetector().Detect(open, uiScale == 1.25 ? .9375 : 1.25)); // no hidden search for other sizes
+        }
+    }
+
     [Fact]
     public void AnUltrawideGlyphRailWithoutTheWheelStaysUnrecognizedAndNamesTheMissingPart()
     {
@@ -162,7 +205,7 @@ public sealed class GenusMenuDetectorTests
         }
     }
 
-    private static Mat AnchoredMenu(string selected, int width, int height, byte preset, bool wheel = true, double uiScale = 1)
+    internal static Mat AnchoredMenu(string selected, int width, int height, byte preset, bool wheel = true, double uiScale = 1)
     {
         // Drawn at 1440 lines, where one native unit is one pixel, then resized like a real window.
         var units = (int)Math.Round(width * 1440d / height);
@@ -271,15 +314,16 @@ public sealed class GenusMenuObservationTests
         var start = Stopwatch.GetTimestamp(); var now = start; var bounds = new Rectangle(0, 0, 1280, 720);
         using var source = new GenusMenuObservationService(() => null, () => bounds, () => now);
         using var lease = source.Acquire(); var revision = source.Revision; var frame = 0L;
-        bool Next(GenusMenuDetection? detection) { now += Stopwatch.Frequency / 5; return source.Observe(detection, bounds, now, 1, ++frame, revision); }
+        bool Next(GenusMenuDetection? detection, double seconds = .2) { now += (long)(Stopwatch.Frequency * seconds); return source.Observe(detection, bounds, now, 1, ++frame, revision); }
         Next(new("cogni", .99, 2)); Next(new("cogni", .99, 2));
         var confirmed = source.Snapshot;
         var changes = 0; source.Changed += () => changes++;
-        Next(new(null, .99, 2)); Next(new("cogni", .99)); Next(null);
+        // A steady menu is looked at after half a second, a doubtful one after 0.2 s.
+        Next(new(null, .99, 2), .5); Next(new("cogni", .99)); Next(null);
         Assert.Equal(confirmed, source.Snapshot); Assert.Equal(0, changes);
         Assert.Equal((3L, 0L, (string?)null), (source.Health.Bridged, source.Health.Lost, source.Health.LastLostStage));
         // Longer gaps are real: the menu stays open, but without a selection.
-        Next(new(null, .99, 2));
+        Next(new(null, .99, 2), .4);
         Assert.True(source.Snapshot.MenuVisible); Assert.Null(source.Snapshot.Genus);
         Assert.Equal((1L, "category"), (source.Health.Lost, source.Health.LastLostStage));
         // Another readable category is never bridged.
@@ -297,11 +341,11 @@ public sealed class GenusMenuObservationTests
         { now += (long)(Stopwatch.Frequency * seconds); Assert.True(source.Observe(detection, bounds, now, session, ++frame, revision)); }
         Next(new("cogni", .99, 2)); Next(new("cogni", .99, 2));
         var confirmed = source.Snapshot;
-        Next(new(null, .99, 2), .59);
+        Next(new(null, .99, 2), .9);
         now += Stopwatch.Frequency / 2;
-        // 1.09 s after the confirming frame, but only half a second after the last observed one.
+        // 1.4 s after the confirming frame, but only half a second after the last observed one.
         Assert.Equal(confirmed, source.Snapshot);
-        now += Stopwatch.Frequency / 2;
+        now += Stopwatch.Frequency;
         Assert.Null(source.Snapshot.MenuVisible);
         Next(new("cogni", .99, 2)); Next(new("cogni", .99, 2)); Next(new("fera", .99, 2));
         Assert.Equal((null, "fera"), (source.Snapshot.Genus, source.Snapshot.ReadGenus));
@@ -327,7 +371,7 @@ public sealed class GenusMenuObservationTests
         Assert.Null(source.Snapshot.Genus); Assert.True(source.Snapshot.SourceGeneration > generation);
         now += Stopwatch.Frequency / 5; source.Observe(new("fera", .99), bounds.Value, now, 2, 4, revision);
         Assert.Equal("fera", source.Snapshot.Genus);
-        now += Stopwatch.Frequency;
+        now += Stopwatch.Frequency * 2;
         Assert.Null(source.Snapshot.MenuVisible); Assert.Null(source.Snapshot.Genus);
         bounds = null;
         Assert.Null(source.Snapshot.MenuVisible);

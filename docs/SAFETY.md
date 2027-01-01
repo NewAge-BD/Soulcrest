@@ -48,6 +48,19 @@ eine Bildschirmaufnahme- plus Overlay-Software.
 - bisheriger Kartenanbieter abrufen, scrapen oder deren Token nachbauen (siehe `MAP_DATA.md`).
 
 
+## Ausnahme: Einstellungsdatei des Spiels (Nutzerentscheidung 2027-01-01)
+
+Soulcrest darf genau eine lokale Datei des Spiels lesen: `DeviceSetting_V2.dat` mit den HUD-Einstellungen. Daraus kommen nur
+die UI-Größe und die Minimap-Position je Charakter; alle anderen Werte werden übersprungen. Steam legt sie unter
+`%LOCALAPPDATA%\AION2\Saved_Steam` ab, der Purple Launcher unter `Saved_Global`. Gibt es beide, gilt die zuletzt geschriebene.
+
+- Nur **lesend** und ohne das Spiel zu sperren. Die Datei wird nie geändert, kopiert oder weitergegeben.
+- Gelesen wird einmal beim Start von Soulcrest und auf den Knopf „Spieleinstellungen aktualisieren“, nie dazwischen.
+- Gespeichert wird nur die berechnete Minimap-Position im Charakterprofil. Charakterkennungen und Dateiinhalt stehen nicht in
+  Diagnosen.
+- Fehlt die Datei oder ist ihr Format unbekannt, markiert der Nutzer die Minimap wie bisher von Hand.
+- **Keine weiteren Spieldateien**, auch nicht aus den Nachbarordnern. Andere Dateien können Anmeldedaten enthalten.
+
 ## Ausnahme: passiver Netzwerk-Mitschnitt (Nutzerentscheidungen 2026-10-03/12)
 
 Der Nutzer hat entschieden, dass das Loot-Tracking den eigenen Spielverkehr als Alternative zur OCR
@@ -82,8 +95,10 @@ auswerten darf. Dafür gilt:
   Boss-Spawn-IDs, Status und Zeitstempel (`0191`) sowie die Serverzeit (`0036`). Optionale
   Zusatzblöcke werden übersprungen; es werden keine Spielerpositionen ausgewertet. Keine
   zusätzlichen Anfragen an das Spiel, keine zweite Erfassung, keine Entschlüsselung.
-  Auf Nutzerwunsch bleibt die letzte Bossliste lokal in `cache/boss-timers.json` erhalten;
-  keine IPs/Verbindungsdaten. Nach Loads/Neustart ist sie bis zur frischen Liste vorläufig.
+  Auf Nutzerwunsch bleibt die letzte Bossliste je Gebiet lokal in `cache/boss-timers.json` erhalten, seit dem
+  01.01.2027 getrennt nach der Servernummer des eigenen Charakters. Gespeichert wird nur diese Nummer, keine
+  Charakterkennung, keine IPs/Verbindungsdaten. Nach Loads/Neustart laufen die Countdowns weiter; einen Spawn bestätigt
+  nur eine Meldung des Servers.
 - **Lifeskill-Sammelbeute (Nutzerauftrag 2026-10-25):** Dieselbe Quelle zählt nur
   vollständige Primärbeute mit passendem eigenen Actor-/Targetbeleg in derselben
   frischen Charakter-/Transportgeneration. Fremde Actorbelege werden verworfen,

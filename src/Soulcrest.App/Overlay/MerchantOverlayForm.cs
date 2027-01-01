@@ -17,6 +17,8 @@ public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
     private readonly MerchantService _merchant;
     private readonly SettingsService _settings;
     private readonly GameCaptureService _capture;
+    private readonly Func<Size, double?> _uiScale;
+    private readonly GameMenuSearch? _search;
     private readonly CancellationTokenSource _stop = new();
     private readonly System.Windows.Forms.Timer _visibility = new() { Interval = 100 };
     private Task? _worker;
@@ -37,11 +39,14 @@ public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
     private sealed record Picture(MerchantSnapshot Snapshot, Rectangle GameBounds, long FrameAt,
         IReadOnlyList<Badge> Badges);
 
-    public MerchantOverlayForm(MerchantService merchant, SettingsService settings, GameCaptureService capture)
+    public MerchantOverlayForm(MerchantService merchant, SettingsService settings, GameCaptureService capture, Func<Size, double?>? uiScale = null,
+        GameMenuWatch? menus = null)
     {
         _merchant = merchant;
         _settings = settings;
         _capture = capture;
+        _uiScale = uiScale ?? (_ => null);
+        _search = menus is null ? null : new(menus);
         _visibility.Tick += (_, _) => CheckVisibility();
     }
 
@@ -99,6 +104,7 @@ public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
         {
             Picture? picture = null;
             var retainPicture = false;
+            GameMenuLook? menu = null;
             try
             {
                 var snapshot = _merchant.Snapshot;
@@ -109,6 +115,12 @@ public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
                     stability.Reset();
                     Health.Observe(!_settings.Current.MerchantOverlayEnabled ? "disabled" : snapshot is null ? "no-offers"
                         : snapshot.Offers.Count != 10 ? "offer-count" : "not-foreground", 0);
+                }
+                else if (!stability.HasCandidate && _search?.Allowed(bounds.Value, out menu) == false)
+                {
+                    // The offers stay known long after the shop was closed. Normal play then costs one small corner.
+                    stability.Reset();
+                    Health.Observe("layout-missing", menu!.FrameAt);
                 }
                 else
                 {
@@ -138,13 +150,14 @@ public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
                                 (int)Math.Round(anchor.PriceBounds.Y * scale), (int)Math.Round(anchor.PriceBounds.Width * scale),
                                 (int)Math.Round(anchor.PriceBounds.Height * scale)), Scale = anchor.Scale * scale
                         }).ToArray();
-                        var detected = MerchantCardLocator.Find(image, preferred);
+                        var detected = MerchantCardLocator.Find(image, preferred, _uiScale(bounds.Value.Size));
                         var anchors = detected.Select(anchor => anchor with
                         {
                             PriceBounds = new OpenCvSharp.Rect((int)Math.Round(anchor.PriceBounds.X / scale),
                                 (int)Math.Round(anchor.PriceBounds.Y / scale), (int)Math.Round(anchor.PriceBounds.Width / scale),
                                 (int)Math.Round(anchor.PriceBounds.Height / scale)), Scale = anchor.Scale / scale
                         }).ToArray();
+                        if (anchors.Length == 10) _search?.Found();
                         var ready = stability.Update(snapshot, bounds.Value, frameAt, anchors);
                         Health.Observe(anchors.Length != 10 ? "layout-missing" : !ready ? "confirming-layout" : "layout-ready", frameAt);
                         if (ready && ReferenceEquals(snapshot, _merchant.Snapshot)

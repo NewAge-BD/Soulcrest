@@ -49,25 +49,37 @@ internal sealed class ArcanaPanelReader
     internal const int LineHeight = 96;
     internal const int LineWidth = 1000;
 
-    internal static Rectangle Header(System.Drawing.Size game) =>
-        new(game.Width / 4, 0, game.Width * 3 / 8, game.Height / 6);
+    // The glow under the active tab, in rows from the top. Measured at three UI sizes: 3.12 to 3.39.
+    private const float GlowTop = 3.05f, GlowBottom = 3.45f;
+
+    /// <summary>
+    /// Row height of the Arcana and enhancement menus with a known UI size, otherwise it is measured in the picture.
+    /// User pictures 2027-01-01 at three sizes: within 0.4 % (docs/UI_SCALE.md).
+    /// </summary>
+    internal static float? PitchFor(int height, double? uiScale) => uiScale is { } size ? (float)(40 * size * height / 1440) : null;
+
+    internal static Rectangle Header(System.Drawing.Size game, float? pitch = null) =>
+        new(game.Width / 4, 0, game.Width * 3 / 8, HeaderHeight(game, pitch));
+
+    internal static int HeaderHeight(System.Drawing.Size game, float? pitch) =>
+        pitch is { } p ? Math.Min(game.Height, (int)(GlowBottom * p) + 1) : game.Height / 6;
 
     // Probe only the top strip while idle. The active tab has a pale blue glow under its
     // label, with the other tabs dark. The tabs stand 5.96 rows apart around the centre.
-    internal static ArcanaTab ActiveTab(Mat strip)
+    internal static ArcanaTab ActiveTab(Mat strip, float? pitch = null)
     {
         if (strip.Empty() || strip.Type() != MatType.CV_8UC3) return ArcanaTab.None;
         int centre = strip.Width * 2 / 3;
-        return HasTab(strip, centre, -5.2f, true) ? ArcanaTab.Equip
-            : HasTab(strip, centre, .76f, false) ? ArcanaTab.Extract : ArcanaTab.None;
+        return HasTab(strip, centre, -5.2f, true, pitch) ? ArcanaTab.Equip
+            : HasTab(strip, centre, .76f, false, pitch) ? ArcanaTab.Extract : ArcanaTab.None;
     }
 
-    internal static bool HasTab(Mat strip, int centre, float left, bool modal)
+    internal static bool HasTab(Mat strip, int centre, float left, bool modal, float? known = null)
     {
         int height = strip.Height, width = strip.Width;
-        for (int y = height / 3; y < height; y++)
+        for (int y = known is { } p ? (int)(GlowTop * p) : height / 3; y < height; y++)
         {
-            float pitch = y / 3.27f;
+            float pitch = known ?? y / 3.27f;
             int count = 0, dim = 0;
             for (int dx = 0; dx <= 16; dx++)
             {
@@ -88,29 +100,29 @@ internal sealed class ArcanaPanelReader
     // The enhancement view can show two cards: the one being enhanced and the tooltip of a
     // card selected in the inventory. All other views show exactly one. The Extract tab
     // only has that tooltip, at the same place beside the list.
-    internal async Task<ArcanaPanel[]> ReadAsync(Mat frame, string job)
+    internal async Task<ArcanaPanel[]> ReadAsync(Mat frame, string job, float? pitch = null)
     {
         Stage = "frame";
         if (frame.Empty() || frame.Type() != MatType.CV_8UC3 || frame.Height < 400) return [];
-        var header = Header(new(frame.Width, frame.Height));
+        var header = Header(new(frame.Width, frame.Height), pitch);
         ArcanaTab tab;
         using (var strip = new Mat(frame, new Rect(header.X, header.Y, header.Width, header.Height)))
         {
             Stage = "tab";
-            tab = ActiveTab(strip);
+            tab = ActiveTab(strip, pitch);
             if (tab == ArcanaTab.None) return [];
         }
         Stage = "rows";
         if (tab == ArcanaTab.Extract)
-            return await ReadViewAsync(frame, job, View.Inventory) is { } material ? [material] : [];
-        if (await ReadViewAsync(frame, job, View.Equip) is { } equip) return [equip];
-        var enhanced = await ReadViewAsync(frame, job, View.Enhance);
-        if (enhanced == null && await ReadViewAsync(frame, job, View.Redistribute) is { } popup) return [popup];
-        var inventory = await ReadViewAsync(frame, job, View.Inventory, enhanced?.Pitch);
+            return await ReadViewAsync(frame, job, View.Inventory, pitch) is { } material ? [material] : [];
+        if (await ReadViewAsync(frame, job, View.Equip, pitch) is { } equip) return [equip];
+        var enhanced = await ReadViewAsync(frame, job, View.Enhance, pitch);
+        if (enhanced == null && await ReadViewAsync(frame, job, View.Redistribute, pitch) is { } popup) return [popup];
+        var inventory = await ReadViewAsync(frame, job, View.Inventory, pitch, enhanced?.Pitch);
         return new[] { enhanced, inventory }.OfType<ArcanaPanel>().ToArray();
     }
 
-    private async Task<ArcanaPanel?> ReadViewAsync(Mat frame, string job, View view, float? known = null)
+    private async Task<ArcanaPanel?> ReadViewAsync(Mat frame, string job, View view, float? exact, float? known = null)
     {
         int width = frame.Width, height = frame.Height;
         bool popup = view == View.Redistribute;
@@ -179,9 +191,14 @@ internal sealed class ArcanaPanelReader
 
         IEnumerable<float> Pitches(int x, int bx, int by)
         {
-            if (view == View.Equip) yield return (width - x) / 11.88f;
-            else if (view == View.Enhance) yield return (width / 2f - x) / 6.13f;
-            else if (popup) yield return (width / 2f - x) / 7.48f;
+            float? column = view == View.Equip ? (width - x) / 11.88f : view == View.Enhance ? (width / 2f - x) / 6.13f
+                : popup ? (width / 2f - x) / 7.48f : null;
+            if (exact is { } sure)
+            {
+                // The UI size gives the row height. The icon must still stand where this view has its column.
+                if (column is not { } measured || Math.Abs(measured - sure) <= .03f * sure) yield return sure;
+            }
+            else if (column is { } measured) yield return measured;
             else
             {
                 // The tooltip opens beside the list and shares the scale of the enhanced card.

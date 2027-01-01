@@ -2,6 +2,24 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.29.0 – 2027-01-01
+
+- **Neu:** Drei Knöpfe auf der Minimap im Spiel: Player-Tracking an und aus, Boss Rush an und aus, und deine eigenen Routen. In den Optionen
+  lassen sie sich ausblenden.
+- **Neu:** Soulcrest übernimmt Minimap-Position und UI-Größe aus den Einstellungen des Spiels, für jeden Charakter einzeln. Von Hand markieren
+  musst du die Minimap nur noch, wenn das nicht passt. Nach Änderungen im Spiel klickst du auf „Spieleinstellungen aktualisieren“.
+- **Neu:** Der Loot-Tab hat eine übersichtlichere Sessionliste mit Filter für die Mindestlänge. Blaue, grüne und gewöhnliche Gear-Drops kannst
+  du einzeln aus der Wertung nehmen.
+- **Verbessert:** Im Loot-Tab zählt Market-Kina jetzt zu den ungebundenen Kina. Gebundene und ungebundene Kina pro Stunde stehen getrennt.
+  Fehlt ein Wert, nennt die Session das Item und den Grund.
+- **Verbessert:** Boss Rush zeigt klare Farben: Rot kommt noch, Gelb ist fällig, Grün ist gespawnt. Countdowns laufen nach Ladebildschirmen und
+  Neustarts weiter und sind je Server und Gebiet getrennt.
+- **Verbessert:** Das Genus-Insight-Overlay zeigt neue Rolls sofort. Overlays für Spielmenüs lesen im normalen Spiel viel weniger vom Bild.
+- **Behoben:** Ausgeschaltetes Player-Tracking lief in offener Welt und Abyss weiter, wenn eine Loot-Session lief. Jetzt bleibt es aus. Loot
+  zählt weiter, nur ohne Positionen.
+- **Behoben:** Abgelaufene Bosszeiten zählten nach einem Neustart endlos in Minuten und verdeckten den nächsten festen Termin.
+- **Geändert:** Die Overlays zeigen bei Market-Kina kein „+ ?“ mehr. Details stehen im Loot-Tab.
+
 ## 0.28.1 – 2027-01-01
 
 - **Behoben:** Der Vergleich von Genus-Insight-Presets lag teils weit daneben und konnte sogar das schlechtere Preset empfehlen. Er beruht jetzt

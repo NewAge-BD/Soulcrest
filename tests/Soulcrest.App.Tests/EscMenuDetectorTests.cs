@@ -37,6 +37,49 @@ public sealed class EscMenuDetectorTests
         using var frame = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "fixtures", folder, file));
         Assert.False(frame.Empty());
         Assert.False(EscMenuDetector.Shows(frame));
+        foreach (var size in GenusMenuDetector.UiScales) Assert.False(new EscMenuDetector().Detect(frame, size));
+    }
+
+    [Theory] // The user's picture shows UI size 1 at 1440 lines; every other size and window height follows from it.
+    [InlineData(1920, 1080)] [InlineData(2560, 1440)] [InlineData(3440, 1440)] [InlineData(3840, 2160)]
+    public void EveryGameUiSizeIsFoundWithTheKnownSizeAndByTheSearch(int width, int height)
+    {
+        using var source = Menu();
+        foreach (var size in GenusMenuDetector.UiScales)
+        {
+            using var full = Window(source, width, height, size);
+            Assert.True(new EscMenuDetector().Detect(full, size), $"known {size}");
+            Assert.True(new EscMenuDetector().Detect(full), $"search {size}");
+            // Without player tracking only this cut-out is read, at half size.
+            var area = EscMenuDetector.AreaOf(new(0, 0, width, height));
+            using var rows = new Mat(full, new Rect(area.X, area.Y, area.Width, area.Height));
+            using var half = new Mat();
+            Cv2.Resize(rows, half, new OpenCvSharp.Size(), .5, .5, InterpolationFlags.Area);
+            Assert.True(new EscMenuDetector().DetectInArea(half, height, size), $"cut-out {size}");
+        }
+    }
+
+    [Fact]
+    public void AKnownSizeComparesOnlyItselfAndFollowsARefresh()
+    {
+        using var source = Menu();
+        using var full = Window(source, 2560, 1440, 1);
+        var detector = new EscMenuDetector();
+        for (var i = 0; i < 3; i++) Assert.False(detector.Detect(full, 1.25)); // no hidden search for other sizes
+        Assert.True(detector.Detect(full, 1));
+    }
+
+    private static Mat Window(Mat menu, int width, int height, double uiScale)
+    {
+        var scale = uiScale * height / 1440;
+        using var resized = new Mat();
+        Cv2.Resize(menu, resized, new OpenCvSharp.Size(), scale, scale, scale < 1 ? InterpolationFlags.Area : InterpolationFlags.Linear);
+        var full = new Mat(height, width, MatType.CV_8UC3, Scalar.All(70));
+        var visible = Math.Min(height, resized.Height);
+        using var target = new Mat(full, new Rect(width - resized.Width, 0, resized.Width, visible));
+        using var part = new Mat(resized, new Rect(0, 0, resized.Width, visible));
+        part.CopyTo(target);
+        return full;
     }
 
     [Fact]

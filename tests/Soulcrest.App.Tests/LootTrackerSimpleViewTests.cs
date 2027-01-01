@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
@@ -50,7 +51,7 @@ public sealed class LootTrackerSimpleViewTests
     [InlineData("de")] [InlineData("en")]
     public async Task ExportPreview(string language)
     {
-        var html = await Render(language, ExampleSnapshot(), "Loot-Session läuft.", open: 1);
+        var html = await Render(language, ExampleSnapshot(), "Loot-Session läuft.", open: 1, market: ExampleMarket());
         Assert.Contains("class=\"live\"", html);
         Assert.DoesNotContain("loot-tile-unknown", html);
         if (Environment.GetEnvironmentVariable("SOULCREST_LOOT_SIMPLE_PREVIEW") is not { Length: > 0 } output) return;
@@ -70,8 +71,9 @@ public sealed class LootTrackerSimpleViewTests
             Session(2, 1) with { KinaUnbound = 500 }, Session(3, 1)], Now));
         Assert.Contains("data-testid=\"loot-total-kina\">" + total + "<", html);
         Assert.Contains(note, Regex.Replace(html, "<[^>]+>", ""));
-        Assert.Equal([language == "de" ? "1.200" : "1,200", "500", "—"],
-            Regex.Matches(html, "data-session-kina[^>]*>([^<]+)<").Select(match => match.Groups[1].Value));
+        // Twelve minutes each: both kinds have their own rate and are never mixed.
+        Assert.Equal([language == "de" ? "5.000" : "5,000", language == "de" ? "2.500" : "2,500", "—"], Rates(html, "unbound"));
+        Assert.Equal([language == "de" ? "1.000" : "1,000", "—", "—"], Rates(html, "bound"));
         Assert.Contains("data-testid=\"loot-total-kina\">—<", await Render(language, new([Session(3, 1)], Now)));
     }
 
@@ -95,8 +97,81 @@ public sealed class LootTrackerSimpleViewTests
         var session = Session(1, 60) with { KinaUnbound = 1000, Loot = [Item(630670003, 60)] };
         var html = await Render("de", new([session, Session(2, 5)], Now), open: 1);
         var detail = Regex.Match(html, "loot-simple-detail\">(.*?)</li>", RegexOptions.Singleline).Groups[1].Value;
-        Assert.Contains("<dd>5.000</dd>", detail); Assert.Contains("<dd>300</dd>", detail); Assert.Contains("Azpha", detail);
+        Assert.Contains("<b>5.000</b>", detail); Assert.Contains("<dd>300</dd>", detail); Assert.Contains("Azpha", detail);
         Assert.Contains("Für diese Session sind keine Items gespeichert.", await Render("de", new([Session(2, 5)], Now), open: 2));
+    }
+
+    /// <summary>User decisions 2027-01-01: Market-Kina is unbound Kina, each kind shows its own icon, and opened items show their value.</summary>
+    [Fact]
+    public async Task MarketKinaCountsAsUnboundAndAnOpenedSessionNamesEveryItemWithoutAValue()
+    {
+        var session = Session(1, 66) with { KinaUnbound = 1_000, KinaBound = 200,
+            Loot = [Item(LootTabSessionsTests.Material, 3), Item(LootTabSessionsTests.UniqueGear, 2), Item(LootTabSessionsTests.GreenGear, 1), Item(LootTabSessionsTests.BoundItem, 60)] };
+        var html = await Render("de", new([session], Now), open: 1, market: Market(session.Id,
+            (LootTabSessionsTests.Material, new(5_000, 1, LootValueGap.NoOffer)), (LootTabSessionsTests.UniqueGear, new(null, 2, LootValueGap.Unverified)),
+            (LootTabSessionsTests.GreenGear, new(400, 0, LootValueGap.None))));
+        Assert.Contains("data-testid=\"loot-total-kina\">6.600<", html);
+        Assert.Contains("Ungebunden enthält 5.400 Market-Kina (geschätzt)", html); Assert.Contains("davon Market-Kina 5.400 (geschätzt)", html);
+        Assert.Equal(["32.000"], Rates(html, "unbound"));
+        var row = Regex.Match(html, "<button[^>]*loot-simple-row.*?</button>", RegexOptions.Singleline).Value;
+        Assert.Equal(["loot-icons/" + Icon(930100031), "loot-icons/" + Icon(930100001)],
+            Regex.Matches(row, "loot-kina-icon\".*?src=\"([^\"]+)\"", RegexOptions.Singleline).Select(match => match.Groups[1].Value));
+        Assert.Single(Regex.Matches(row, Regex.Escape("+ ?")));
+
+        var gaps = Regex.Match(html, "data-session-gaps>(.*?)</section>", RegexOptions.Singleline).Groups[1].Value;
+        var reasons = gaps.Split("data-gap=")[1..];
+        Assert.Equal(2, reasons.Length);
+        Assert.StartsWith("\"Unverified\"", reasons[0]); Assert.Contains("RMT-Filter", reasons[0]); Assert.Contains("Dolch des Schwarzen Drachenkönigs × 2", reasons[0]);
+        Assert.StartsWith("\"NoOffer\"", reasons[1]); Assert.Contains("Veredelungsstein × 1", reasons[1]); Assert.DoesNotContain("Azpha", gaps);
+
+        var tiles = html[html.IndexOf("</section>", html.IndexOf("data-session-gaps", StringComparison.Ordinal), StringComparison.Ordinal)..];
+        string Value(int item) => Regex.Replace(Regex.Match(tiles, $"data-loot-id=\"Item:{item}\".*?data-item-value>(.*?)<(?:i|/span></span>)", RegexOptions.Singleline).Groups[1].Value, "<[^>]+>|\\s", "");
+        Assert.Equal("5.000+?", Value(LootTabSessionsTests.Material)); Assert.Equal("400", Value(LootTabSessionsTests.GreenGear));
+        Assert.StartsWith("Wertunbekannt", Value(LootTabSessionsTests.UniqueGear)); Assert.StartsWith("OhneMarktwert", Value(LootTabSessionsTests.BoundItem));
+    }
+
+    [Fact]
+    public async Task ASessionWithoutAnyKnownValueShowsADashAndStillExplainsIt()
+    {
+        var session = Session(1, 1) with { Loot = [Item(LootTabSessionsTests.Material, 1)] };
+        var html = await Render("de", new([session], Now), open: 1, market: Market(session.Id, (LootTabSessionsTests.Material, new(null, 1, LootValueGap.NotRecorded))));
+        Assert.Equal(["—"], Rates(html, "unbound"));
+        Assert.DoesNotContain("+ ?", html); Assert.Contains("Warum der Wert fehlt", html); Assert.Contains("data-gap=\"NotRecorded\"", html);
+    }
+
+    [Fact]
+    public async Task TheGearSwitchesAndTheMinimumLengthAskForTheirSetting()
+    {
+        await using var page = await Page.Open(new([Session(1, 9) with { Elapsed = TimeSpan.FromMinutes(4),
+            Loot = [Item(LootTabSessionsTests.GreenGear, 2), Item(LootTabSessionsTests.BlueGear, 3), Item(LootTabSessionsTests.CommonGear, 4)] }, Session(2, 1)], Now));
+        Assert.Contains("data-testid=\"loot-total-items\">10<", await page.View.Html());
+        Assert.Contains("data-testid=\"loot-total-items\">8<", await page.View.Change("[data-gear='rare']", false));
+        Assert.Contains("data-testid=\"loot-total-items\">5<", await page.View.Change("[data-gear='legend']", false));
+        Assert.Contains("data-testid=\"loot-total-items\">1<", await page.View.Change("[data-gear='common']", false));
+        Assert.Contains("durch die Gear-Schalter ausgeblendet", await page.View.Click("[data-session='session-1'] .loot-simple-row"));
+
+        var html = await page.View.Click("[data-length='5']");
+        Assert.DoesNotContain("data-session=\"session-1\"", html); Assert.Contains("data-session=\"session-2\"", html);
+        Assert.Contains("data-testid=\"loot-listed\">1 von 2<", html);
+        Assert.Contains("aus 2 gespeicherten Sessions", html); // the totals keep the hidden one
+        Assert.Contains("Keine Session dauert mindestens 13 Minuten.", await page.View.Change("#loot-minimum-length", "13"));
+        Assert.Contains("data-session=\"session-1\"", await page.View.Click("[data-length='0']"));
+        Assert.Equal(new() { LegendGear = false, RareGear = false, CommonGear = false }, page.Filter);
+    }
+
+    [Fact]
+    public async Task AClockUpdateOfTheRunningSessionDrawsNoOtherRowAndNoItemAgain()
+    {
+        var live = Session(1, 3) with { Status = LootTrackerSessionStatus.Live, Loot = [Item(LootTabSessionsTests.Material, 3)] };
+        var finished = Session(2, 5) with { Loot = [Item(LootTabSessionsTests.GreenGear, 5)] };
+        await using var page = await Page.Open(new([live, finished], Now));
+        var (rows, tiles) = (await page.View.Renders<LootSessionRow>(), await page.View.Renders<LootItemTile>());
+        await page.View.Set((nameof(LootTrackerSimpleView.Snapshot), new LootTrackerSnapshot([live with { Elapsed = TimeSpan.FromMinutes(13) }, finished], Now.AddMinutes(1))));
+        Assert.Contains("13:00", await page.View.Html());
+        Assert.Equal(rows + 1, await page.View.Renders<LootSessionRow>());
+        Assert.Equal(tiles, await page.View.Renders<LootItemTile>());
+        await page.View.Set((nameof(LootTrackerSimpleView.SourceStatus), "Loot-Session läuft."));
+        Assert.Equal(rows + 1, await page.View.Renders<LootSessionRow>());
     }
 
     [Fact]
@@ -137,6 +212,43 @@ public sealed class LootTrackerSimpleViewTests
             Assert.Contains("value=\"750\"", html);
         }
         finally { Directory.Delete(AppPaths.SettingsFile); }
+    }
+
+    /// <summary>The tab with a parent that keeps the filter, like the live view does.</summary>
+    private sealed class Page : IAsyncDisposable
+    {
+        private readonly string _language = UiText.Language;
+        private ServiceProvider _provider = null!;
+        private ViewRenderer _renderer = null!;
+        internal RenderedView View = null!;
+        internal LootTabFilter Filter = new();
+        internal static async Task<Page> Open(LootTrackerSnapshot snapshot)
+        {
+            var page = new Page();
+            UiText.Language = "de";
+            page._provider = new ServiceCollection().AddLogging().BuildServiceProvider();
+            page._renderer = new(page._provider, page._provider.GetRequiredService<ILoggerFactory>());
+            page.View = await page._renderer.RenderAsync<Parent>((nameof(Parent.Snapshot), snapshot), (nameof(Parent.Saved), (Action<LootTabFilter>)(filter => page.Filter = filter)));
+            return page;
+        }
+        public async ValueTask DisposeAsync() { await _renderer.CloseAsync(); await _provider.DisposeAsync(); UiText.Language = _language; }
+    }
+
+    private sealed class Parent : ComponentBase
+    {
+        private LootTabFilter _filter = new();
+        [Parameter] public LootTrackerSnapshot Snapshot { get; set; } = LootTrackerSnapshot.Empty;
+        [Parameter] public string? SourceStatus { get; set; }
+        [Parameter] public Action<LootTabFilter>? Saved { get; set; }
+        protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<LootTrackerSimpleView>(0);
+            builder.AddComponentParameter(1, nameof(LootTrackerSimpleView.Snapshot), Snapshot);
+            builder.AddComponentParameter(2, nameof(LootTrackerSimpleView.Filter), _filter);
+            builder.AddComponentParameter(3, nameof(LootTrackerSimpleView.SourceStatus), SourceStatus);
+            builder.AddComponentParameter(4, nameof(LootTrackerSimpleView.FilterChanged), EventCallback.Factory.Create<LootTabFilter>(this, filter => { _filter = filter; Saved?.Invoke(filter); }));
+            builder.CloseComponent();
+        }
     }
 
     private sealed class Panel : IAsyncDisposable
@@ -184,12 +296,33 @@ public sealed class LootTrackerSimpleViewTests
             return Session(i * 5 + 1, loot.Sum(row => row.Quantity)) with { Loot = [.. loot] };
         }).Select((session, i) => session with
         {
-            KinaUnbound = i % 4 == 1 ? null : 1_264_300 - i * 97_450 + i % 3 * 310_000, KinaBound = i % 4 == 1 ? 184_220 + i * 9_000 : i % 3 == 0 ? 42_800 : null,
+            KinaUnbound = i % 4 == 1 ? 184_220 + i * 9_000 : null, KinaBound = i % 4 == 1 ? null : 1_264_300 - i * 97_450 + i % 3 * 310_000,
             Location = places[i % places.Length], Kind = i % 4 == 1 ? LootTrackerSessionKind.Abyss : LootTrackerSessionKind.Mixed,
             Status = i == 0 ? LootTrackerSessionStatus.Live : LootTrackerSessionStatus.Completed, Elapsed = TimeSpan.FromMinutes(74 - i * 7)
         }).ToArray();
         return new([.. sessions], Now);
     }
+
+    /// <summary>Invented prices for the example sessions; some drops have none, as in real sessions.</summary>
+    internal static IReadOnlyDictionary<string, LootSessionMarketValue> ExampleMarket() => ExampleSnapshot().Sessions.ToDictionary(session => session.Id, session =>
+        new LootSessionMarketValue(session.Loot.Select(row => (row.Id, Value: (row.Id, session.StartedAt.Hour % 2) switch
+        {
+            ("Item:110330020", 1) => new LootItemMarketValue(null, row.Quantity, LootValueGap.Unverified),
+            ("Item:110330020", _) => new(61_600 * row.Quantity, 0, LootValueGap.None),
+            ("Item:210730039", 1) => new(null, row.Quantity, LootValueGap.NoOffer),
+            ("Item:210730039", _) => new(88_000 * row.Quantity, 0, LootValueGap.None),
+            ("Item:510116011", _) => new(616 * row.Quantity, 0, LootValueGap.None),
+            ("Item:511490001", _) => new(1_320 * row.Quantity, 0, LootValueGap.None),
+            ("Item:110240015", _) => new(17_160 * row.Quantity, 0, LootValueGap.None),
+            ("Item:210550013", _) => new(4_224 * row.Quantity, 0, LootValueGap.None),
+            _ => null
+        })).Where(row => row.Value is not null).ToImmutableDictionary(row => row.Id, row => row.Value!), session.StartedAt, session.StartedAt + session.Elapsed));
+
+    private static Dictionary<string, LootSessionMarketValue> Market(string session, params (int Item, LootItemMarketValue Value)[] items) =>
+        new() { [session] = new(items.ToImmutableDictionary(row => "Item:" + row.Item, row => row.Value), Now, Now) };
+    private static string Icon(int item) => MonsterLootIconCatalog.Default.ItemAsset(item)!.Split('/')[^1];
+    private static IEnumerable<string> Rates(string html, string kind) =>
+        Regex.Matches(html, $"data-session-{kind}-hour.*?<b>([^<]+)</b>", RegexOptions.Singleline).Select(match => match.Groups[1].Value);
 
     private static LootTrackerLoot Item(int id, long quantity) =>
         new("Item:" + id, "saved name", LootTrackerLootKind.Item, quantity);
@@ -200,7 +333,8 @@ public sealed class LootTrackerSimpleViewTests
         StartedAt = Now.AddHours(-hoursAgo), Elapsed = TimeSpan.FromMinutes(12), ItemCount = items, Location = "Altgard"
     };
 
-    private static async Task<string> Render(string language, LootTrackerSnapshot snapshot, string? status = null, int? open = null)
+    private static async Task<string> Render(string language, LootTrackerSnapshot snapshot, string? status = null, int? open = null,
+        IReadOnlyDictionary<string, LootSessionMarketValue>? market = null)
     {
         var before = UiText.Language;
         try
@@ -210,7 +344,7 @@ public sealed class LootTrackerSimpleViewTests
             await using var provider = new ServiceCollection().AddLogging().AddSingleton(settings).BuildServiceProvider();
             await using var renderer = new ViewRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
             var view = await renderer.RenderAsync<LootTrackerSimpleView>((nameof(LootTrackerSimpleView.Snapshot), snapshot),
-                (nameof(LootTrackerSimpleView.SourceStatus), status), (nameof(LootTrackerSimpleView.SettingsContent),
+                (nameof(LootTrackerSimpleView.SourceStatus), status), (nameof(LootTrackerSimpleView.Market), market), (nameof(LootTrackerSimpleView.SettingsContent),
                     (RenderFragment)(builder => { builder.OpenComponent<LootTrackerSettingsPanel>(0); builder.CloseComponent(); })));
             return open is { } hours ? await view.Click($"[data-session='session-{hours}'] .loot-simple-row") : await view.Html();
         }

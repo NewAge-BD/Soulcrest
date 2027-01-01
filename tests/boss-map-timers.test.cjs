@@ -43,12 +43,21 @@ test('captured timer joins exact spawn and boss point, persists without marker r
     assert.equal(f.refs[0].options.permanent, true);
 });
 
-test('zero countdown awaits server confirmation; confirmed spawns persist until invalidation', () => {
+test('zero countdown counts up as due until the server confirms; confirmed spawns persist until invalidation', () => {
     const f = fixture();
     f.send([{ spawnId: 101, remaining: 1, age: 0, spawned: false, cached: false }]);
     f.advance(1);
-    assert.match(f.refs[0].content, /Awaiting confirmation/);
-    assert.doesNotMatch(f.refs[0].content, />Spawned</);
+    assert.match(f.refs[0].content, /class="waiting"[^>]*>Due · 00:00</);
+    f.advance(24);
+    assert.match(f.refs[0].content, />Due · 00:24</);
+    f.send([{ spawnId: 101, remaining: 0, overdue: 61.5, age: 0, spawned: false, cached: true }]);
+    assert.match(f.refs[0].content, /class="provisional"[^>]*>◷ Due · 01:01</);
+    // A later start: minutes alone would read "156:43".
+    f.send([{ spawnId: 101, remaining: 0, overdue: 9403, age: 0, spawned: false, cached: true }]);
+    assert.match(f.refs[0].content, />◷ Due · 2:36:43</);
+    f.send([{ spawnId: 101, remaining: 0, overdue: 1107192, age: 0, spawned: false, cached: true }]);
+    assert.match(f.refs[0].content, />◷ Due · 12d 19:33:12</);
+    assert.doesNotMatch(f.refs[0].content, /Spawned/);
     f.send([{ spawnId: 101, remaining: 0, age: 0, spawned: true, cached: false }]);
     assert.match(f.refs[0].content, />Spawned</);
     f.advance(120);
@@ -57,7 +66,7 @@ test('zero countdown awaits server confirmation; confirmed spawns persist until 
     f.api.language('de');
     assert.match(f.refs[0].content, />Gespawnt</);
     f.send([{ spawnId: 101, remaining: 0, age: 0, spawned: true, cached: true }]);
-    assert.match(f.refs[0].content, /Unbestätigt/);
+    assert.match(f.refs[0].content, /class="provisional" title="Gespeichert · unbestätigt[^>]*>◷ Gespawnt</);
 });
 
 test('an old captured schedule keeps counting down until the stream is invalidated', () => {
@@ -136,7 +145,7 @@ test('normal catalogue symbols retain server spawn status with lifetime counters
     f.api.language('de');
     assert.match(f.refs[0].content, />Gespawnt · 01:02</);
     f.send([{ spawnId: 101, spawnElapsed: 62, remaining: 0, age: 10, spawned: true, cached: true }]);
-    assert.match(f.refs[0].content, /Unbestätigt · 01:02/);
+    assert.match(f.refs[0].content, />◷ Gespawnt · 01:02</);
 });
 
 test('spawn lifetime is never synthesized from list age or a future countdown', () => {

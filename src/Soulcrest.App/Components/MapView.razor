@@ -246,7 +246,7 @@
                 </label>
                 <InfoTip>@UiText.T("Boss Rush schaltet Wegführung und Spawn-Overlay gemeinsam. Aktivierte Boss-Alerts bleiben unabhängig davon eingeschaltet.")</InfoTip>
             </div>
-            <label class="check" for="boss-rush-show-older-spawns"><input id="boss-rush-show-older-spawns" type="checkbox" checked="@Settings.Current.BossRushShowOlderSpawns" @onchange="ToggleOlderBossSpawns" /> @UiText.T("Gespawnte Bosse älter als 1 Min. anzeigen")</label>
+            <label class="check" for="boss-rush-show-older-spawns"><input id="boss-rush-show-older-spawns" type="checkbox" checked="@Settings.Current.BossRushShowOlderSpawns" @onchange="ToggleOlderBossSpawns" /> @UiText.T("Gespawnte und fällige Bosse älter als 1 Min. anzeigen")</label>
             <label class="check" for="boss-rush-only-unique-gear"><input id="boss-rush-only-unique-gear" type="checkbox" checked="@Settings.Current.BossRushOnlyUniqueGearBosses" @onchange="ToggleOnlyUniqueGearBosses" /> @UiText.T("Nur Bosse mit eigener Unique-Ausrüstung anzeigen")</label>
             <label class="check" for="boss-rush-only-alert-bosses"><input id="boss-rush-only-alert-bosses" type="checkbox" checked="@Settings.Current.BossRushOnlyAlertBosses" @onchange="ToggleOnlyAlertBosses" /> @UiText.T("Nur Bosse mit eingerichtetem Alert anzeigen")</label>
             <button type="button" class="btn small" @onclick="@(() => Ui.Navigate("bossrush"))">@UiText.T("Boss-Rush-Tab öffnen")</button>
@@ -660,7 +660,8 @@
     {
         var rows = _bossRush?.Schedule.Where(row => row.Place.Map == _mapId).Select(row => new {
             spawnId = row.Place.Boss.SpawnId, spawned = row.Spawned, remaining = row.Remaining.TotalSeconds,
-            age = row.Age.TotalSeconds, cached = row.Cached, calendar = row.Calendar, spawnElapsed = row.SpawnElapsed?.TotalSeconds
+            age = row.Age.TotalSeconds, cached = row.Cached, calendar = row.Calendar, spawnElapsed = row.SpawnElapsed?.TotalSeconds,
+            overdue = row.Overdue?.TotalSeconds
         }).ToArray();
         await JS.InvokeVoidAsync("soulcrestMap.setBossTimers", _mapId, JsonSerializer.Serialize(rows ?? []), Settings.Current.BossRushShowOlderSpawns);
     }

@@ -8,6 +8,8 @@ public readonly record struct OverlayContext(bool TrackingRunning, bool MinimapF
 {
     // No observation is different from an observed missing minimap or open menu.
     public bool VisualObservationSuspended { get; init; }
+    /// <summary>A full window of the game covers the minimap.</summary>
+    public bool FullWindowOpen { get; init; }
 }
 
 /// <summary>Independent, overlapping context permissions for each freely placed HUD.</summary>

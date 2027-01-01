@@ -43,7 +43,8 @@ public sealed class AppThemePreviewTests
             await Export("pets", await fixture.Render<PetsView>());
             await Export("loot", await fixture.Render<LootTrackerSimpleView>(new()
             {
-                [nameof(LootTrackerSimpleView.Snapshot)] = LootTrackerSimpleViewTests.ExampleSnapshot()
+                [nameof(LootTrackerSimpleView.Snapshot)] = LootTrackerSimpleViewTests.ExampleSnapshot(),
+                [nameof(LootTrackerSimpleView.Market)] = LootTrackerSimpleViewTests.ExampleMarket()
             }));
             await Export("overlay-editor", await fixture.Render<OriginalKitOverlayEditor>(new()
             {

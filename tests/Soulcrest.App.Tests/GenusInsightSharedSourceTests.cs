@@ -275,6 +275,42 @@ public sealed class GenusInsightSharedSourceTests
         }
     });
 
+    [Fact]
+    public Task QuickRollsShowTheirValuesAtOnceWithoutAnyNewPicture() => RunSta(() =>
+    {
+        using var fixture = new Fixture();
+        var pets = FullPets();
+        fixture.Shared.Publish(pets);
+        var profile = fixture.Login(101, 7);
+        using var panel = new GenusInsightOverlayForm(fixture.State, fixture.Settings);
+        panel.Start(); panel.ApplySettings();
+        fixture.SelectGamePreset(2);
+        panel.ApplySettings();
+        Assert.True(panel.RuntimeAvailable);
+        var cogni = pets.GenusBoards[2];
+        void Roll(byte preset, byte source, (byte, byte)? board) => fixture.Shared.Publish(pets with { LastGenusRoll = board, GenusBoards = pets.GenusBoards.SetItem(2,
+            cogni with { Panels = cogni.Panels.SetItem(preset, cogni.Panels[preset].SetItem(0, cogni.Panels[source][0])) }) }, source: "own-pet-genus-roll-update");
+        for (var roll = 0; roll < 20; roll++)
+        {
+            var source = (byte)(roll % 2 == 0 ? 1 : 3);
+            Roll(2, source, (2, 2));
+            var shown = fixture.State.NativeOverlaySnapshot;
+            Assert.False(shown.OverlaySelectionPending);
+            Assert.Equal((decimal)cogni.Panels[source][0].Value, shown.ViewedBoard!.Slots[0].Value);
+            panel.ApplySettings();
+            Assert.True(panel.RuntimeAvailable); Assert.False(panel.SpinnerRunning);
+        }
+        Assert.Equal((20L, 0L), (fixture.Menu.Health.RollsAtOnce, fixture.Menu.Health.RollsAfterPicture));
+        Assert.Equal((byte)2, fixture.Exploration.TryGetSavedGenusInsight(profile)!.ActivePreset);
+        // The user changed the preset before the next picture: its values wait, the old preset is not shown as current.
+        Roll(3, 1, (2, 3));
+        var pending = fixture.State.NativeOverlaySnapshot;
+        Assert.True(pending.OverlaySelectionPending); Assert.Null(pending.ViewedBoard);
+        Assert.Equal((20L, 1L), (fixture.Menu.Health.RollsAtOnce, fixture.Menu.Health.RollsAfterPicture));
+        fixture.SelectGamePreset(3);
+        Assert.Equal((decimal)cogni.Panels[1][0].Value, fixture.State.NativeOverlaySnapshot.ViewedBoard!.Slots[0].Value);
+    });
+
     private static IEnumerable<(byte Board, byte Preset, byte Slot, ushort Stat, long Value)> RawValues(
         ImmutableDictionary<byte, CharacterGenusBoard> boards) => boards.OrderBy(row => row.Key).SelectMany(board =>
         board.Value.Panels.OrderBy(row => row.Key).SelectMany(panel => panel.Value.OrderBy(row => row.Slot)

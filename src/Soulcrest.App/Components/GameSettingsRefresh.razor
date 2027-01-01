@@ -1,0 +1,44 @@
+@* Reads minimap places and UI size again from the game's settings file (user request 2027-01-01). *@
+<div class="row">
+    <button type="button" class="btn" disabled="@_busy" @onclick="Refresh">@(_busy ? UiText.T("Wird gelesen …") : UiText.T("Spieleinstellungen aktualisieren"))</button>
+    @if (Hud.UiSizeStep is { } step && SizeName(step) is { } size)
+    {
+        <span class="sv-chip @(_result == true ? "ok flash" : "")">@(_result == true ? UiText.T("✓ gelesen · ") : "")@UiText.F("UI-Größe: {0}", size)</span>
+    }
+    else
+    {
+        <span class="sv-chip warn">@UiText.T("UI-Größe unbekannt")</span>
+    }
+</div>
+@if (_result == false)
+{
+    <div class="status error">@UiText.T("Die Einstellungsdatei von Aion 2 wurde nicht gefunden oder ist nicht lesbar. Die bisherigen Werte bleiben.")</div>
+}
+@if (Hud.MinimapHidden)
+{
+    <div class="status error">@UiText.T("Die Minimap ist bei diesem Charakter im Spiel ausgeblendet. Ohne sie findet das Tracking deine Position nicht.")</div>
+}
+<p class="sv-hint">@UiText.T("Soulcrest liest Minimap-Position und UI-Größe beim Start aus dem Spiel. Hast du sie danach im Spiel geändert, klicke hier.")</p>
+
+@code {
+    [Parameter, EditorRequired] public GameHudService Hud { get; set; } = null!;
+    private bool _busy;
+    private bool? _result;
+
+    // Names as in the game's own option.
+    internal static string? SizeName(int step) => step switch
+    {
+        -2 => UiText.T("Sehr klein"), -1 => UiText.T("Klein"), 0 => UiText.T("Mittel"), 1 => UiText.T("Groß"), 2 => UiText.T("Sehr groß"), _ => null,
+    };
+
+    private async Task Refresh()
+    {
+        (_busy, _result) = (true, null);
+        try { _result = await Task.Run(Hud.Refresh); }
+        finally { _busy = false; }
+        StateHasChanged();
+        if (_result != true) return;
+        await Task.Delay(2500);
+        _result = null;
+    }
+}

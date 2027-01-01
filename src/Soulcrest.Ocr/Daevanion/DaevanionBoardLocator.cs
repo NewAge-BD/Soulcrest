@@ -62,6 +62,35 @@ public static class DaevanionBoardLocator
     public static DaevanionBoardDetection? Find(Mat image, IReadOnlyList<DaevanionBoardPattern> patterns,
         DaevanionBoardDetection? preferred = null) => Find(image, patterns, preferred, out _);
 
+    /// <summary>
+    /// With a known UI size (docs/UI_SCALE.md) only the square around the board is searched. Every board is centred on the
+    /// same point, measured at three UI sizes on Ariel and on the Vaizel video; its node spacing differs and is still measured.
+    /// </summary>
+    public static DaevanionBoardDetection? Find(Mat image, IReadOnlyList<DaevanionBoardPattern> patterns,
+        DaevanionBoardDetection? preferred, double? uiScale, out DaevanionRecognitionMetrics metrics)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        if (BoardArea(image.Size(), uiScale) is not { } area) return Find(image, patterns, preferred, out metrics);
+        using var board = new Mat(image, area);
+        var found = Find(board, patterns, preferred is null ? null : Move(preferred, -area.X, -area.Y), out metrics);
+        return found is null ? null : Move(found, area.X, area.Y);
+    }
+
+    // Wider windows than 16:9 are not measured and keep the search in the whole picture.
+    internal static Rect? BoardArea(Size image, double? uiScale)
+    {
+        if (uiScale is not { } size || image.Width > image.Height * 1.8 || image.Width < image.Height * 1.7) return null;
+        var unit = image.Height / 1440d * size;
+        var (x, y, half) = (image.Width / 2d - 256.4 * unit, image.Height / 2d + 64 * unit, image.Height / 2d - 64 * unit);
+        return Rect.FromLTRB((int)(x - half), (int)(y - half), (int)(x + half), image.Height);
+    }
+
+    private static DaevanionBoardDetection Move(DaevanionBoardDetection board, int x, int y) => board with
+    {
+        Origin = new(board.Origin.X + x, board.Origin.Y + y),
+        Nodes = board.Nodes.Select(node => node with { Bounds = node.Bounds + new Point(x, y) }).ToArray()
+    };
+
     public static DaevanionBoardDetection? Find(Mat image, IReadOnlyList<DaevanionBoardPattern> patterns,
         DaevanionBoardDetection? preferred, out DaevanionRecognitionMetrics metrics)
     {

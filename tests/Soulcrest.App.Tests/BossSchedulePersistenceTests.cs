@@ -17,7 +17,7 @@ namespace Soulcrest.App.Tests;
 public sealed class BossSchedulePersistenceTests
 {
     [Fact]
-    public async Task SwitchingMapsRetainsOtherCountdownsAndWarnsWithoutChangingCurrentMapNavigation()
+    public async Task SwitchingMapsRetainsOtherCountdownsTheirWarningsAndTheirNavigation()
     {
         await using var fixture = new Fixture();
         fixture.Settings.Current.BossRushEnabled = fixture.Settings.Current.BossAlertsEnabled = true;
@@ -29,7 +29,8 @@ public sealed class BossSchedulePersistenceTests
         Assert.True(first["1110:111001"].Cached);
         Assert.False(first["1010:101001"].Cached);
         Assert.Equal("verteron", fixture.Bosses.View.MapId);
-        Assert.Equal("verteron", Assert.Single(fixture.Targets.BossNavigationTargets).MapId);
+        Assert.Equal(new[] { ("verteron", "next", "#ef4444"), ("altgard", "next", "#ef4444") },
+            fixture.Targets.BossNavigationTargets.Select(target => (target.MapId, target.BossRole!, target.Color!)));
         Assert.Equal("verteron", Assert.Single(fixture.Bosses.OverlaySpawns).Place.Map);
         using var alerts = fixture.CreateAlerts();
         fixture.Clock.Advance(TimeSpan.FromSeconds(250));
@@ -47,6 +48,7 @@ public sealed class BossSchedulePersistenceTests
         fixture.Refresh();
         Assert.All(fixture.Bosses.Schedule, row => { Assert.False(row.Spawned); Assert.Equal(TimeSpan.Zero, row.Remaining); });
         Assert.Empty(fixture.Bosses.Alerts);
+        Assert.Equal(("verteron", "due"), (Assert.Single(fixture.Targets.BossNavigationTargets).MapId, fixture.Targets.BossNavigationTargets[0].BossRole));
     }
 
     [Fact]
@@ -76,6 +78,42 @@ public sealed class BossSchedulePersistenceTests
         Assert.Equal(2, alerts.TimerOverlayRows.Count);
         Assert.DoesNotContain(alerts.NotificationRows, row => row.Key.StartsWith("boss:", StringComparison.Ordinal));
         Assert.Equal(bytes, File.ReadAllBytes(fixture.CachePath));
+    }
+
+    [Theory] // User report 2027-01-01: times must have run on correctly when Soulcrest starts again later.
+    [InlineData("de", "Fällig · 2:36:43", "Timer abgelaufen", "Fällig seit")]
+    [InlineData("en", "Due · 2:36:43", "Timer elapsed", "Due for")]
+    public async Task ALaterStartCountsEverySavedTimeOnFromItsAbsoluteTimestamp(string language, string due, string title, string since)
+    {
+        await using var fixture = new Fixture();
+        fixture.Settings.Current.UiLanguage = language;
+        fixture.Settings.Current.BossRushEnabled = true;
+        var start = fixture.UnixNow;
+        // The server clock is 2.3 s behind the computer; only the server's own times count.
+        fixture.Bosses.OnMessage("fixture", [0, 0x36, .. BitConverter.GetBytes(start - 2300)]);
+        fixture.Bosses.OnMessage("fixture", ListMessage(1110, [new(111001, false, start - 2300 + 770_000), new(111003, false, start - 2300 + 10_635_000)]));
+        using (var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(fixture.CachePath)))
+        {
+            var record = saved.RootElement.GetProperty("Maps").GetProperty("1110");
+            Assert.Equal(start - 2300 + 770_000, record.GetProperty("Bosses")[0].GetProperty("SpawnUnixMs").GetInt64());
+            Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(start), record.GetProperty("SavedAtUtc").GetDateTimeOffset());
+        }
+        // The computer is off for 2 h 49 min 33 s.
+        fixture.Clock.Advance(TimeSpan.FromSeconds(10_173));
+        fixture.Restart(); fixture.Refresh();
+        var rows = fixture.Bosses.Schedule.ToDictionary(row => row.Place.Boss.SpawnId);
+        Assert.Equal(due, rows[111001].Counter);
+        var facts = DiagnosticContributors.Create(new OneService(fixture.Bosses)).Single(item => item.FeatureIds.Contains("boss-rush")).Collect("boss-rush").Facts;
+        Assert.Equal((1, 1), ((int)facts["dueUnconfirmed"]!, (int)facts["expiredTimers"]!));
+        Assert.Equal("00:07:42", rows[111003].Counter);
+        Assert.Equal((111003, TimeSpan.FromSeconds(462)), (fixture.Bosses.View.Boss!.SpawnId, fixture.Bosses.View.Remaining));
+        Assert.Equal((111003, "next"), (Assert.Single(fixture.Targets.BossNavigationTargets).BossSpawnId, fixture.Targets.BossNavigationTargets[0].BossRole));
+        // Later still nothing is coming any more: an elapsed timer is not called the next spawn.
+        fixture.Clock.Advance(TimeSpan.FromHours(2));
+        fixture.Restart(); fixture.Refresh();
+        Assert.All(fixture.Bosses.Schedule, row => Assert.NotNull(row.Overdue));
+        var markup = System.Net.WebUtility.HtmlDecode(await fixture.RenderBossRush());
+        Assert.Contains(title, markup); Assert.Contains(since, markup); Assert.Contains(">4:36:43<", markup);
     }
 
     [Fact]
@@ -118,7 +156,7 @@ public sealed class BossSchedulePersistenceTests
         Assert.True(only.Cached);
         Assert.Null(fixture.Bosses.View.Boss);
         Assert.Empty(fixture.Bosses.OverlaySpawns);
-        Assert.Empty(fixture.Targets.BossNavigationTargets);
+        Assert.Equal("verteron", Assert.Single(fixture.Targets.BossNavigationTargets).MapId); // the other area keeps its own
         Assert.Empty(fixture.Bosses.Alerts);
         Assert.Equal(bytes, File.ReadAllBytes(fixture.CachePath));
     }
@@ -230,7 +268,8 @@ public sealed class BossSchedulePersistenceTests
         Assert.Matches("boss-dashboard-stat upcoming[\\s\\S]*?<dd>1</dd>", html);
         Assert.Contains("Synthetic boss one", html); // Historic map remains available in the shared timer list.
         Assert.Contains("Synthetic boss two", html);
-        Assert.Equal("verteron", Assert.Single(fixture.Targets.BossNavigationTargets).MapId);
+        Assert.Equal(new[] { ("verteron", "next"), ("altgard", "spawned") },
+            fixture.Targets.BossNavigationTargets.Select(target => (target.MapId, target.BossRole!)));
     }
 
     [Fact]
@@ -254,31 +293,205 @@ public sealed class BossSchedulePersistenceTests
     }
 
     [Fact]
-    public async Task NavigationFollowsOnlyTheCurrentMapAndTimerRefreshesDoNotPublishGeometryChanges()
+    public async Task OnlyAStateChangePublishesNavigationAndEveryAreaKeepsItsOwnTargets()
     {
         await using var fixture = new Fixture();
         fixture.Settings.Current.BossRushEnabled = true;
-        fixture.Observe(1110, new BossSpawn(111003, true, fixture.UnixNow - 1000), new(111001, false, fixture.UnixNow + 1000));
+        fixture.Observe(1110, new BossSpawn(111003, true, fixture.UnixNow - 1000), new(111001, false, fixture.UnixNow + 2000),
+            new BossSpawn(111004, false, fixture.UnixNow + 600000));
         var snapshot = fixture.Targets.BossNavigationTargets;
-        Assert.Equal(2, snapshot.Count);
+        Assert.Equal(new[] { "spawned", "next", "preview" }, snapshot.Select(target => target.BossRole));
         var changes = 0;
         fixture.Targets.Changed += () => changes++;
-        fixture.Clock.Advance(TimeSpan.FromSeconds(2));
+        fixture.Clock.Advance(TimeSpan.FromSeconds(1));
         fixture.Refresh();
         Assert.Equal(0, changes);
         Assert.Same(snapshot, fixture.Targets.BossNavigationTargets);
-        Assert.Equal(TimeSpan.Zero, fixture.Bosses.Schedule.Single(row => row.Place.Boss.SpawnId == 111001).Remaining);
-        Assert.Equal("next", snapshot.Single(target => target.BossSpawnId == 111001).BossRole);
-        fixture.Observe(1010, new BossSpawn(101001, false, fixture.UnixNow + 60000));
-        Assert.Equal("verteron", Assert.Single(fixture.Targets.BossNavigationTargets).MapId);
-        Assert.Equal(3, fixture.Bosses.Schedule.Count); // Historic map timers remain in the list, not navigation.
+
+        fixture.Clock.Advance(TimeSpan.FromSeconds(2));
+        fixture.Refresh(); // announced a second ago, not confirmed: amber, and the next boss takes over as the red one
         Assert.Equal(1, changes);
-        fixture.Network.Stop();
-        Assert.True(Assert.Single(fixture.Targets.BossNavigationTargets).BossProvisional);
+        Assert.Equal(new int?[] { 111003, 111001, 111004 }, fixture.Targets.BossNavigationTargets.Select(target => target.BossSpawnId));
+        Assert.Equal(new[] { "spawned", "due", "next" }, fixture.Targets.BossNavigationTargets.Select(target => target.BossRole));
+        var due = fixture.Bosses.Schedule.Single(row => row.Place.Boss.SpawnId == 111001);
+        Assert.Equal((false, TimeSpan.Zero, TimeSpan.FromSeconds(1)), (due.Spawned, due.Remaining, due.Overdue));
+
+        fixture.Observe(1010, new BossSpawn(101001, false, fixture.UnixNow + 60000));
         Assert.Equal(2, changes);
+        Assert.Equal(3, fixture.Targets.BossNavigationTargets.Count(target => target.MapId == "altgard"));
+        Assert.Equal("next", Assert.Single(fixture.Targets.BossNavigationTargets, target => target.MapId == "verteron").BossRole);
+
+        fixture.Network.Stop(); // saved now: countdowns look the same, only the confirmed spawn fades on both maps
+        Assert.Equal(2, changes);
+        Assert.Equal(111003, Assert.Single(fixture.Targets.BossNavigationTargets, target => target.BossProvisional).BossSpawnId);
         fixture.Clock.Advance(TimeSpan.FromSeconds(1));
         fixture.Refresh();
         Assert.Equal(2, changes);
+    }
+
+    [Fact]
+    public async Task ALoadingScreenKeepsEveryCountdownInItsColourAndPlace()
+    {
+        await using var fixture = new Fixture();
+        fixture.Settings.Current.BossRushEnabled = true;
+        fixture.Enter(server: 7, map: 1110);
+        fixture.Observe(1110, new BossSpawn(111001, false, fixture.UnixNow + 300000), new(111003, false, fixture.UnixNow + 600000));
+        var before = fixture.Targets.BossNavigationTargets;
+        Assert.Equal(new[] { ("next", "#ef4444"), ("preview", "#ef4444") }, before.Select(target => (target.BossRole!, target.Color!)));
+        var changes = 0;
+        fixture.Targets.Changed += () => changes++;
+
+        fixture.Clock.Advance(TimeSpan.FromSeconds(30));
+        fixture.Enter(server: 7, map: 1010);
+        fixture.Refresh();
+
+        Assert.True(fixture.Bosses.Schedule[0].Cached);
+        Assert.Equal(0, changes);
+        Assert.Same(before, fixture.Targets.BossNavigationTargets);
+        Assert.Equal(TimeSpan.FromSeconds(270), fixture.Bosses.Schedule[0].Remaining);
+    }
+
+    [Fact]
+    public async Task ABossDueForMoreThanAMinuteIsNeitherNextNorInThePanelUnlessOlderOnesAreShown()
+    {
+        await using var fixture = new Fixture();
+        fixture.Settings.Current.BossRushEnabled = true;
+        fixture.Observe(1110, new BossSpawn(111001, false, fixture.UnixNow + 1000), new(111003, false, fixture.UnixNow + 600000));
+        fixture.Clock.Advance(TimeSpan.FromSeconds(61));
+        fixture.Refresh();
+        Assert.Equal(111001, fixture.Bosses.View.Boss!.SpawnId);
+        Assert.Equal(new[] { 111001, 111003 }, fixture.Bosses.OverlaySpawns.Select(row => row.Place.Boss.SpawnId));
+        Assert.Equal("due", fixture.Targets.BossNavigationTargets[0].BossRole);
+
+        fixture.Clock.Advance(TimeSpan.FromMilliseconds(1));
+        fixture.Refresh();
+        Assert.Equal(111003, fixture.Bosses.View.Boss!.SpawnId);
+        Assert.Equal(111003, Assert.Single(fixture.Bosses.OverlaySpawns).Place.Boss.SpawnId);
+        Assert.Equal("next", Assert.Single(fixture.Targets.BossNavigationTargets).BossRole);
+
+        fixture.Settings.Update(settings => settings.BossRushShowOlderSpawns = true);
+        Assert.Equal(new[] { "due", "next" }, fixture.Targets.BossNavigationTargets.Select(target => target.BossRole));
+    }
+
+    [Fact]
+    public async Task LookingAtAnotherAreaDoesNotReplaceTheAreaThePlayerIsIn()
+    {
+        await using var fixture = new Fixture();
+        fixture.Settings.Current.BossRushEnabled = true;
+        fixture.Enter(server: 7, map: 1110);
+        fixture.Observe(1110, new BossSpawn(111001, false, fixture.UnixNow + 300000));
+        fixture.Observe(1010, new BossSpawn(101001, false, fixture.UnixNow + 60000));
+        Assert.Equal(("altgard", 111001), (fixture.Bosses.View.MapId, fixture.Bosses.View.Boss!.SpawnId));
+        Assert.Equal(111001, Assert.Single(fixture.Bosses.OverlaySpawns).Place.Boss.SpawnId);
+
+        fixture.Enter(server: 7, map: 1010);
+        Assert.Equal(("verteron", 101001), (fixture.Bosses.View.MapId, fixture.Bosses.View.Boss!.SpawnId));
+    }
+
+    [Fact]
+    public async Task EveryServerKeepsItsOwnCountdownsAcrossCharacterChangesAndRestarts()
+    {
+        await using var fixture = new Fixture();
+        fixture.Settings.Current.BossRushEnabled = fixture.Settings.Current.BossAlertsEnabled = true;
+        fixture.Settings.Current.BossAlertIds = ["1110:111001", "1110:111003"];
+        fixture.Enter(server: 7, map: 1110);
+        fixture.Observe(1110, new BossSpawn(111001, false, fixture.UnixNow + 30000));
+        Assert.Equal("1110:111001", Assert.Single(fixture.Bosses.Alerts).Key);
+
+        fixture.Enter(server: 8, map: 1110, character: 2);
+        Assert.Empty(fixture.Bosses.Schedule);
+        Assert.Empty(fixture.Targets.BossNavigationTargets);
+        Assert.Empty(fixture.Bosses.Alerts);
+        fixture.Observe(1110, new BossSpawn(111003, false, fixture.UnixNow + 600000));
+        Assert.Equal(111003, Assert.Single(fixture.Targets.BossNavigationTargets).BossSpawnId);
+
+        fixture.Clock.Advance(TimeSpan.FromSeconds(10));
+        fixture.Enter(server: 7, map: 1110);
+        Assert.Equal((111001, TimeSpan.FromSeconds(20)), (Assert.Single(fixture.Bosses.Schedule).Place.Boss.SpawnId, fixture.Bosses.Schedule[0].Remaining));
+
+        fixture.Restart();
+        fixture.Refresh();
+        Assert.Equal(111001, Assert.Single(fixture.Targets.BossNavigationTargets).BossSpawnId);
+        fixture.Enter(server: 8, map: 1110, character: 2);
+        Assert.Equal((111003, TimeSpan.FromSeconds(590)), (Assert.Single(fixture.Bosses.Schedule).Place.Boss.SpawnId, fixture.Bosses.Schedule[0].Remaining));
+    }
+
+    [Fact]
+    public async Task AListReceivedBeforeTheCharacterIsKnownBelongsToTheServerConfirmedNext()
+    {
+        await using var fixture = new Fixture();
+        fixture.Settings.Current.BossRushEnabled = true;
+        fixture.Enter(server: 8, map: 1110);
+        fixture.Observe(1110, new BossSpawn(111004, false, fixture.UnixNow + 900000));
+        fixture.Restart();
+        fixture.Network.Stop(); // as after a start in the middle of the game: no own character yet
+        Assert.Null(fixture.Network.OwnCharacterSnapshot);
+        fixture.Observe(1110, new BossSpawn(111001, false, fixture.UnixNow + 300000));
+        Assert.Equal(111001, Assert.Single(fixture.Bosses.Schedule).Place.Boss.SpawnId);
+
+        fixture.Enter(server: 7, map: 1110);
+
+        var row = Assert.Single(fixture.Bosses.Schedule);
+        Assert.Equal((111001, TimeSpan.FromSeconds(300)), (row.Place.Boss.SpawnId, row.Remaining));
+        fixture.Enter(server: 8, map: 1110, character: 2);
+        Assert.Equal(111004, Assert.Single(fixture.Bosses.Schedule).Place.Boss.SpawnId);
+    }
+
+    [Fact]
+    public async Task AListSeenAfterTheRecordingWasRestartedDoesNotOverwriteThePreviousServer()
+    {
+        await using var fixture = new Fixture();
+        fixture.Settings.Current.BossRushEnabled = true;
+        fixture.Enter(server: 7, map: 1110);
+        fixture.Observe(1110, new BossSpawn(111001, false, fixture.UnixNow + 300000));
+        fixture.Network.Stop(); // then a character of server 8 is already in the world when the recording starts again
+        Assert.Null(fixture.Network.OwnCharacterSnapshot);
+        fixture.Observe(1110, new BossSpawn(111003, false, fixture.UnixNow + 600000));
+        Assert.Equal(111003, Assert.Single(fixture.Bosses.Schedule).Place.Boss.SpawnId); // usable at once
+
+        fixture.Enter(server: 8, map: 1110, character: 2);
+        Assert.Equal(111003, Assert.Single(fixture.Bosses.Schedule).Place.Boss.SpawnId);
+        fixture.Enter(server: 7, map: 1110);
+        Assert.Equal(111001, Assert.Single(fixture.Bosses.Schedule).Place.Boss.SpawnId);
+    }
+
+    /// <summary>
+    /// User question 2027-01-01: bosses of the other side's area during a visit to another server. Which number the game
+    /// reports there is not proven; both cases must track the visited area and keep the own timers, also after a restart.
+    /// </summary>
+    [Theory]
+    [InlineData(7)]
+    [InlineData(21)]
+    public async Task AVisitToAnotherServerTracksItsAreaAndKeepsTheOwnTimers(int reportedServer)
+    {
+        await using var fixture = new Fixture();
+        fixture.Settings.Current.BossRushEnabled = fixture.Settings.Current.BossAlertsEnabled = true;
+        fixture.Settings.Current.BossAlertIds = ["1010:101001"];
+        fixture.Enter(server: 7, map: 1110);
+        fixture.Observe(1110, new BossSpawn(111001, false, fixture.UnixNow + 3600000));
+
+        fixture.Enter(reportedServer, map: 1010);
+        fixture.Observe(1010, new BossSpawn(101001, false, fixture.UnixNow + 30000));
+        Visited(30);
+        Assert.Equal("1010:101001", Assert.Single(fixture.Bosses.Alerts).Key);
+
+        fixture.Restart();
+        fixture.Clock.Advance(TimeSpan.FromSeconds(10));
+        fixture.Enter(reportedServer, map: 1010);
+        Visited(20);
+
+        fixture.Enter(server: 7, map: 1110);
+        Assert.Equal(("altgard", 111001), (fixture.Bosses.View.MapId, fixture.Bosses.View.Boss!.SpawnId));
+        fixture.Restart();
+        fixture.Enter(server: 7, map: 1110);
+        Assert.Equal(TimeSpan.FromSeconds(3590), fixture.Bosses.Schedule.Single(row => row.Place.MapId == 1110).Remaining);
+
+        void Visited(int seconds)
+        {
+            Assert.Equal(("verteron", 101001), (fixture.Bosses.View.MapId, fixture.Bosses.View.Boss!.SpawnId));
+            Assert.Equal(TimeSpan.FromSeconds(seconds), fixture.Bosses.Schedule.Single(row => row.Place.MapId == 1010).Remaining);
+            Assert.Equal("next", fixture.Targets.BossNavigationTargets.Single(target => target.MapId == "verteron").BossRole);
+        }
     }
 
     [Theory]
@@ -614,6 +827,11 @@ public sealed class BossSchedulePersistenceTests
         await File.WriteAllTextAsync(Path.Combine(output, "boss-persistence-" + language + ".html"), "<!doctype html><html><head><meta charset=\"utf-8\">" + styles + "</head><body>" + html + "</body></html>");
     }
 
+    private sealed class OneService(object service) : IServiceProvider
+    {
+        public object? GetService(Type type) => type.IsInstanceOfType(service) ? service : null;
+    }
+
     private static byte[] ListMessage(int mapId, params BossSpawn[] bosses)
     {
         List<byte> message = [1, 0x91, 0, 0, .. BitConverter.GetBytes(mapId)];
@@ -701,6 +919,13 @@ public sealed class BossSchedulePersistenceTests
         public void Restart() { Bosses.Dispose(); Bosses = CreateBosses(); }
         public void Refresh() => Settings.Update(_ => { });
         public AlertsService CreateAlerts(bool persistent = false) => new(Path.Combine(_folder, persistent ? "alerts.json" : Guid.NewGuid().ToString("N") + "-alerts.json"), Clock, runTimer: false, bosses: Bosses, settings: Settings);
+        /// <summary>The own character after a loading screen; resets the live lists like the game does.</summary>
+        public void Enter(int server, int map, long character = 1)
+        {
+            Network.ObserveIdentity("own", new OwnCharacterIdentity(character, server, 300, "Synthetic " + character), Clock.GetUtcNow(), map);
+            Refresh();
+        }
+
         public void Observe(int mapId, params BossSpawn[] bosses)
         {
             Bosses.OnMessage("fixture", [0, 0x36, .. BitConverter.GetBytes(UnixNow)]);

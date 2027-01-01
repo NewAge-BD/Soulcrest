@@ -162,9 +162,10 @@ public static class OverlayEditorLiveDiagnostics
             if (rules.Areas.Count != 0 && (context.Area is not { } area || !Enum.IsDefined(area) || !rules.Areas.Contains(area))) failed |= OverlayLiveFailedGates.Area;
             if (!Matches(rules.Foreground, context.GameForeground)) failed |= OverlayLiveFailedGates.ForegroundRule;
             if (!Matches(rules.SessionActive, session)) failed |= OverlayLiveFailedGates.SessionRule;
-            if (!Matches(rules.WorldMap, context.Visual.WorldMap)) failed |= OverlayLiveFailedGates.WorldMapRule;
-            if (!Matches(rules.EscMenu, context.Visual.EscMenu)) failed |= OverlayLiveFailedGates.EscMenuRule;
-            if (!Matches(rules.MinimapMissing, context.Visual.MinimapMissing)) failed |= OverlayLiveFailedGates.MinimapRule;
+            var applied = OverlayEditorLivePolicy.AppliedRules(settings, context.Visual)!;
+            if (!Matches(applied.WorldMap, context.Visual.WorldMap)) failed |= OverlayLiveFailedGates.WorldMapRule;
+            if (!Matches(applied.EscMenu, context.Visual.EscMenu)) failed |= OverlayLiveFailedGates.EscMenuRule;
+            if (!Matches(applied.MinimapMissing, context.Visual.MinimapMissing)) failed |= OverlayLiveFailedGates.MinimapRule;
         }
         var areas = valid && rules is not null ? rules.Areas.Aggregate(0, (mask, area) => mask | (1 << (int)area)) : 0;
         return new(settings.Enabled, settings.Widgets.Count,

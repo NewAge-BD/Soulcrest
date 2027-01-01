@@ -230,6 +230,17 @@ public sealed unsafe class MonitorCapture : IDisposable, IGameWindowBoundsSource
         return result.Width > 0 && result.Height > 0 ? result : null;
     }
 
+    /// <summary>The game runs in a window with a title bar, which the bounds and every captured picture include.</summary>
+    internal static bool GameWindowHasTitleBar() => FindGameWindow() is not 0 and var window && !IsIconic(window) && HasTitleBar(window);
+
+    /// <summary>The client area starts below the frame's top edge; a borderless window has both at the same height.</summary>
+    internal static bool HasTitleBar(nint window)
+    {
+        NativeRect rect;
+        NativePoint origin = new(0, 0);
+        return DwmGetWindowAttribute(window, 9, &rect, sizeof(NativeRect)) >= 0 && ClientToScreen(window, &origin) && origin.Y - rect.Top > 4;
+    }
+
     private static readonly GameWindowFinder GameWindow = new(SearchGameWindow, IsCurrentGameWindow);
 
     /// <summary>Process searches for the game window since the start (diagnosis).</summary>
@@ -776,6 +787,10 @@ public sealed unsafe class MonitorCapture : IDisposable, IGameWindowBoundsSource
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsIconic(nint window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ClientToScreen(nint window, NativePoint* point);
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(nint window, uint* processId);

@@ -1,5 +1,15 @@
 <div class="loot-page loot-simple">
     <div class="loot-simple-shell">
+        <fieldset class="loot-gear-bar" data-loot-gear>
+            <legend class="visually-hidden">@UiText.T("Gear-Drops werten")</legend>
+            <strong aria-hidden="true">@UiText.T("Gear-Drops werten")</strong>
+            <label class="switch" style="@Style(LootItemRarity.Legend)"><input type="checkbox" role="switch" data-gear="legend" @bind:get="Filter.LegendGear" @bind:set="value => Save(Filter with { LegendGear = value })" /><span class="switch-track" aria-hidden="true"></span><span>@UiText.T("Blau")</span></label>
+            <label class="switch" style="@Style(LootItemRarity.Rare)"><input type="checkbox" role="switch" data-gear="rare" @bind:get="Filter.RareGear" @bind:set="value => Save(Filter with { RareGear = value })" /><span class="switch-track" aria-hidden="true"></span><span>@UiText.T("Grün")</span></label>
+            <label class="switch" style="@Style(LootItemRarity.Common)"><input type="checkbox" role="switch" data-gear="common" @bind:get="Filter.CommonGear" @bind:set="value => Save(Filter with { CommonGear = value })" /><span class="switch-track" aria-hidden="true"></span><span>@UiText.T("Common")</span></label>
+            <small>@UiText.T("Ausgeschaltetes Gear zählt auf dieser Seite nicht mit. Gespeichert bleibt alles.")</small>
+        </fieldset>
+        @if (FilterError is not null) { <p class="loot-simple-status error" role="alert">@UiText.T(FilterError)</p> }
+
         <div class="loot-simple-totals" aria-busy="@(!Loaded)">
             <section class="loot-simple-total" aria-labelledby="loot-simple-title">
                 <h2 id="loot-simple-title">@UiText.T("Gefarmte Items insgesamt")</h2>
@@ -25,10 +35,11 @@
 
             <section class="loot-simple-total" aria-labelledby="loot-simple-kina">
                 <h2 id="loot-simple-kina">@UiText.T("Gewonnene Kina insgesamt")</h2>
-                <strong class="loot-simple-kina">@KinaIcon<span data-testid="loot-total-kina">@Number(_kina.Total)</span></strong>
+                <strong data-testid="loot-total-kina">@Number(_kina.Total)</strong>
                 @if (Loaded)
                 {
-                    <p>@UiText.T("Ungebunden") <b>@Number(_kina.Unbound)</b> · @UiText.T("Gebunden") <b>@Number(_kina.Bound)</b>@if (_kina.Unknown > 0) { <span> · @UiText.F("{0} ohne bekannte Kina", Number(_kina.Unknown))</span> }</p>
+                    <p>@UiText.T("Ungebunden") <LootKina Value="_kina.Unbound" /> · @UiText.T("Gebunden") <LootKina Value="_kina.Bound" Bound="true" />@if (_kina.Unknown > 0) { <span> · @UiText.F("{0} ohne bekannte Kina", Number(_kina.Unknown))</span> }</p>
+                    @if (_kina.Market is { } market) { <p data-testid="loot-total-market">@UiText.F("Ungebunden enthält {0} Market-Kina (geschätzt)", Number(market))</p> }
                 }
                 @if (_chart.Length > 1)
                 {
@@ -63,57 +74,40 @@
         }
 
         <section aria-labelledby="loot-simple-sessions">
-            <h3 id="loot-simple-sessions">@UiText.T("Letzte Sessions")</h3>
-            @if (_sessions.Length > 0)
-            {
-                <ol class="loot-simple-list">
-                    @foreach (var session in _sessions.Take(_shown))
-                    {
-                        var open = _open.Contains(session.Id);
-                        var loot = LootTrackerPresentation.OrderedItems(session.Loot);
-                        <li @key="session.Id" data-session="@session.Id" class="@(session.Status == LootTrackerSessionStatus.Live ? "live" : "")">
-                            <button type="button" class="loot-simple-row" aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(session.Id)">
-                                <span class="loot-simple-name">
-                                    <strong>@(LootTrackerPresentation.SessionName(session) ?? UiText.T("Unbenannte Session"))</strong>
-                                    <span>@Details(session)</span>
-                                    <span><time datetime="@session.StartedAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture)">@session.StartedAt.ToLocalTime().ToString("g", Culture)</time> · @Duration(session.Elapsed)</span>
-                                </span>
-                                <span class="loot-simple-strip">
-                                    @foreach (var item in loot.Take(StripLimit)) { <LootItemTile @key="item.Id" Item="item" Compact="true" /> }
-                                    @if (loot.Length > StripLimit) { <span class="loot-strip-more">+@Number(loot.Length - StripLimit)</span> }
-                                </span>
-                                <span class="loot-simple-amounts">
-                                    <span class="loot-simple-items"><b>@Number(session.ItemCount)</b> @UiText.T("Items")</span>
-                                    <span class="loot-simple-kina" title="@KinaHint(session)">@KinaIcon<b data-session-kina>@Number(LootTrackerPresentation.KnownKina(session))</b><span class="visually-hidden">Kina</span></span>
-                                </span>
-                                <span class="loot-simple-chevron" aria-hidden="true"></span>
-                            </button>
-                            @if (open)
-                            {
-                                <div class="loot-simple-detail">
-                                    <dl>
-                                        <div><dt>@UiText.T("Ungebundene Kina")</dt><dd>@Number(session.KinaUnbound)</dd></div>
-                                        <div><dt>@UiText.T("Gebundene Kina")</dt><dd>@Number(session.KinaBound)</dd></div>
-                                        <div><dt>@UiText.T("Kina pro Stunde")</dt><dd>@Rate(LootTrackerPresentation.KnownKina(session), session.Elapsed)</dd></div>
-                                        <div><dt>@UiText.T("Items pro Stunde")</dt><dd>@Rate(session.ItemCount, session.Elapsed)</dd></div>
-                                    </dl>
-                                    @if (loot.Length > 0)
-                                    {
-                                        <div class="loot-tiles">@foreach (var item in loot) { <LootItemTile @key="item.Id" Item="item" /> }</div>
-                                    }
-                                    else
-                                    {
-                                        <p>@UiText.T("Für diese Session sind keine Items gespeichert.")</p>
-                                    }
-                                </div>
-                            }
-                        </li>
-                    }
-                </ol>
-                @if (_sessions.Length > _shown)
+            <div class="loot-list-head">
+                <h3 id="loot-simple-sessions">@UiText.T("Letzte Sessions")@if (_listed.Length < _tab.Sessions.Length) { <small data-testid="loot-listed">@UiText.F("{0} von {1}", Number(_listed.Length), Number(_tab.Sessions.Length))</small> }</h3>
+                @if (_tab.Sessions.Length > 0)
                 {
-                    <button type="button" class="loot-simple-more" @onclick="ShowMore">@UiText.F("Weitere Sessions anzeigen ({0})", Number(_sessions.Length - _shown))</button>
+                    <div class="loot-length" role="group" aria-label="@UiText.T("Mindestlänge")">
+                        <span>@UiText.T("Mindestlänge")</span>
+                        <span class="loot-length-choices">
+                            @foreach (var minutes in Lengths)
+                            {
+                                <button type="button" data-length="@minutes" aria-pressed="@(Filter.MinimumMinutes == minutes ? "true" : "false")" @onclick="() => Save(Filter with { MinimumMinutes = minutes })">@(minutes == 0 ? UiText.T("Alle") : UiText.F("{0} Min.", minutes))</button>
+                            }
+                        </span>
+                        <label><input id="loot-minimum-length" type="number" min="0" max="@LootTabFilter.MaximumMinutes" step="1" @bind:get="Filter.MinimumMinutes" @bind:set="value => Save(Filter with { MinimumMinutes = value })" /> @UiText.T("Min.")</label>
+                    </div>
                 }
+            </div>
+            @if (_listed.Length > 0)
+            {
+                <div class="loot-simple-sessions">
+                    <div class="loot-simple-columns" aria-hidden="true">
+                        <span>@UiText.T("Session")</span><span>@UiText.T("Start")</span><span>@UiText.T("Dauer")</span><span>@UiText.T("Beute")</span><span>@UiText.T("Items")</span><span>@UiText.T("Ungebunden/h")</span><span>@UiText.T("Gebunden/h")</span>
+                    </div>
+                    <ol class="loot-simple-list">
+                        @foreach (var row in _listed.Take(_shown)) { <LootSessionRow @key="row.Session.Id" Row="row" Open="_open.Contains(row.Session.Id)" OnToggle="Toggle" /> }
+                    </ol>
+                </div>
+                @if (_listed.Length > _shown)
+                {
+                    <button type="button" class="loot-simple-more" @onclick="ShowMore">@UiText.F("Weitere Sessions anzeigen ({0})", Number(_listed.Length - _shown))</button>
+                }
+            }
+            else if (_tab.Sessions.Length > 0)
+            {
+                <p class="loot-simple-empty">@UiText.F("Keine Session dauert mindestens {0} Minuten.", Number(Filter.MinimumMinutes))</p>
             }
             else if (Loaded)
             {
@@ -128,10 +122,15 @@
 @code {
     internal const int PageSize = 20;
     internal const int ItemLimit = 24;
-    internal const int StripLimit = 6;
-    private const int KinaItemId = 930100031;
+    internal const int StripLimit = 8;
+    private static readonly int[] Lengths = [0, 1, 5, 15, 30];
     /// <summary>An empty snapshot without a time means the saved history is still being read, not zero items.</summary>
     [Parameter] public LootTrackerSnapshot Snapshot { get; set; } = LootTrackerSnapshot.Empty;
+    /// <summary>Market values by session ID; null or a missing session shows no values at all.</summary>
+    [Parameter] public IReadOnlyDictionary<string, LootSessionMarketValue>? Market { get; set; }
+    [Parameter] public LootTabFilter Filter { get; set; } = new();
+    [Parameter] public EventCallback<LootTabFilter> FilterChanged { get; set; }
+    [Parameter] public string? FilterError { get; set; }
     [Parameter] public string? SourceStatus { get; set; }
     [Parameter] public bool SourceStatusIsError { get; set; }
     [Parameter] public RenderFragment? SettingsContent { get; set; }
@@ -139,28 +138,30 @@
     private sealed record RarityRow(LootItemRarity Rarity, decimal Quantity);
     private sealed record KinaBar(double Percent, bool Live, string Title);
     private readonly HashSet<string> _open = [];
-    private LootTrackerSnapshot? _read;
-    private LootTrackerSession[] _sessions = [];
+    private readonly LootTabSessions _tab = new();
+    private (LootTrackerSnapshot Snapshot, IReadOnlyDictionary<string, LootSessionMarketValue>? Market, LootTabFilter Filter, string Language)? _read;
+    private LootTabSession[] _listed = [];
     private LootTrackerLoot[] _items = [];
     private RarityRow[] _rarities = [];
     private KinaBar[] _chart = [];
-    private LootTrackerItemTotals _totals = new(0, 0, 0);
-    private LootTrackerKinaTotals _kina = new(null, null, 0);
     private int _shown = PageSize;
     private bool _allItems;
+    private LootTrackerItemTotals _totals => _tab.ItemTotals;
+    private LootTrackerKinaTotals _kina => _tab.KinaTotals;
     private bool Loaded => Snapshot.At is not null;
     internal static System.Globalization.CultureInfo Culture => System.Globalization.CultureInfo.GetCultureInfo(UiText.Language == "de" ? "de-DE" : "en-US");
 
     protected override void OnParametersSet()
     {
         // Prices and status refresh far more often than the sessions themselves.
-        if (!ReferenceEquals(_read, Snapshot))
+        if (_read is { } read && ReferenceEquals(read.Snapshot, Snapshot) && ReferenceEquals(read.Market, Market)
+            && read.Filter == Filter && read.Language == UiText.Language) return;
+        _read = (Snapshot, Market, Filter, UiText.Language);
+        _tab.Read(Snapshot, Market, Filter);
+        _listed = [.. _tab.Sessions.Where(row => Filter.Lists(row.Session))];
+        if (!ReferenceEquals(_items, _tab.Items))
         {
-            _read = Snapshot;
-            _sessions = Snapshot.Sessions.IsDefaultOrEmpty ? [] : [.. Snapshot.Sessions.OrderByDescending(row => row.StartedAt)];
-            _totals = LootTrackerPresentation.ItemTotals(_sessions);
-            _kina = LootTrackerPresentation.KinaTotals(_sessions);
-            _items = LootTrackerPresentation.OrderedItems(_sessions.Where(session => !session.Loot.IsDefaultOrEmpty).SelectMany(session => session.Loot));
+            _items = _tab.Items;
             _rarities = [.. _items.GroupBy(item => MonsterLootItemCatalog.Default.DropRarity(item.Id))
                 .Select(group => new RarityRow(group.Key, group.Sum(item => (decimal)item.Quantity))).OrderByDescending(row => row.Rarity)];
         }
@@ -169,27 +170,22 @@
 
     private KinaBar[] Chart()
     {
-        var known = _sessions.Where(session => LootTrackerPresentation.KnownKina(session) is not null).Take(PageSize).Reverse().ToArray();
-        var top = known.Length == 0 ? 0 : known.Max(session => LootTrackerPresentation.KnownKina(session)!.Value);
-        return top <= 0 ? [] : [.. known.Select(session =>
-        {
-            var kina = LootTrackerPresentation.KnownKina(session)!.Value;
-            return new KinaBar(100d * kina / top, session.Status == LootTrackerSessionStatus.Live,
-                (LootTrackerPresentation.SessionName(session) ?? UiText.T("Unbenannte Session")) + " · "
-                + session.StartedAt.ToLocalTime().ToString("g", Culture) + " · " + Number(kina) + " Kina");
-        })];
+        var known = _tab.Sessions.Where(row => row.Kina is not null).Take(PageSize).Reverse().ToArray();
+        var top = known.Length == 0 ? 0 : known.Max(row => row.Kina!.Value);
+        return top <= 0 ? [] : [.. known.Select(row => new KinaBar(100d * row.Kina!.Value / top, row.Session.Status == LootTrackerSessionStatus.Live,
+            (LootTrackerPresentation.SessionName(row.Session) ?? UiText.T("Unbenannte Session")) + " · "
+            + row.Session.StartedAt.ToLocalTime().ToString("g", Culture) + " · " + Number(row.Kina) + " Kina"))];
     }
 
+    private Task Save(LootTabFilter filter) => FilterChanged.InvokeAsync(LootTabFilter.Normalize(filter));
     protected void ShowMore() => _shown += PageSize;
     protected void ToggleItems() => _allItems = !_allItems;
     protected void Toggle(string id) { if (!_open.Remove(id)) _open.Add(id); }
 
-    private static RenderFragment KinaIcon => @<span class="loot-kina-icon" aria-hidden="true">@if (MonsterLootIconCatalog.Default.ItemAsset(KinaItemId) is { } path) { <img src="@path" alt="" /> }</span>;
-    private static string Number(decimal? value) => value is >= 0 ? value.Value.ToString("N0", Culture) : "—";
+    internal static string Number(decimal? value) => value is >= 0 ? value.Value.ToString("N0", Culture) : "—";
     /// <summary>At most four digits; larger amounts are cut, never rounded up.</summary>
     internal static string Short(long value) => value < 10_000 ? value.ToString(Culture)
         : value < 1_000_000 ? value / 1_000 + "K" : value < 1_000_000_000 ? value / 1_000_000 + "M" : value / 1_000_000_000 + "B";
-    private static string Rate(long? amount, TimeSpan elapsed) => LootTrackerPresentation.PerHour(amount, elapsed) is { } rate ? rate.ToString("N0", Culture) : "—";
     private static string Style(LootItemRarity rarity, string? more = null) =>
         "--grade:" + (ItemNamePresentation.ForGrade(rarity).CssColor ?? "var(--muted)") + (more is null ? "" : ";" + more);
     private static string RarityLabel(LootItemRarity rarity) => rarity switch
@@ -198,24 +194,4 @@
         LootItemRarity.Unique => "Einzigartig", LootItemRarity.Epic => "Episch", LootItemRarity.Mythic => "Mythic",
         LootItemRarity.Special => "Spezial", _ => "Seltenheit unbekannt"
     };
-    /// <summary>One known kind alone is named, so it does not pass for the complete income.</summary>
-    private static string? KinaHint(LootTrackerSession session) => (session.KinaBound, session.KinaUnbound) switch
-    {
-        (null, null) => null,
-        (null, _) => UiText.T("Nur bestätigte ungebundene Kina"),
-        (_, null) => UiText.T("Nur bestätigte gebundene Kina"),
-        _ => UiText.T("Gebundene und ungebundene Kina zusammen")
-    };
-    private static string Duration(TimeSpan elapsed) => elapsed < TimeSpan.Zero ? "—"
-        : elapsed.TotalHours >= 1 ? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:00}:{elapsed.Seconds:00}" : $"{elapsed.Minutes:00}:{elapsed.Seconds:00}";
-    private static string Details(LootTrackerSession session)
-    {
-        var kind = UiText.T(session.Kind switch
-        {
-            LootTrackerSessionKind.Abyss => "Abyss", LootTrackerSessionKind.Dungeon => "Dungeon-Run",
-            LootTrackerSessionKind.Lifeskill => "Lifeskill-Route", LootTrackerSessionKind.Mixed => "Gemischt", _ => "Open-World-PvE"
-        });
-        var state = session.Status != LootTrackerSessionStatus.Live ? null : UiText.T(session.IsPaused ? "Pausiert" : "Laufend");
-        return string.Join(" · ", new[] { state, kind, LootTrackerPresentation.CharacterName(session) }.Where(text => !string.IsNullOrWhiteSpace(text)));
-    }
 }

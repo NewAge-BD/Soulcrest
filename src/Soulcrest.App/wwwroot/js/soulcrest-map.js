@@ -379,9 +379,27 @@ window.soulcrestMap = (() => {
             ? seconds + Math.max(0, (now - timer.received) / 1000) : null;
     }
 
+    // Time since the announced spawn while the server has not confirmed it. Between two updates of the
+    // service an elapsed countdown simply counts on from its own zero.
+    function bossOverdue(timer, now) {
+        if (!timer || timer.row.spawned || timer.row.calendar) return null;
+        const since = Math.max(0, (now - timer.received) / 1000), { overdue, remaining } = timer.row;
+        return Number.isFinite(overdue) && overdue >= 0 ? overdue + since : since >= remaining ? since - remaining : null;
+    }
+
+    // 00:24, 2:23:42 or 12 d 19:33:12, like BossRushService.Elapsed.
+    function bossElapsed(seconds) {
+        const two = value => String(value).padStart(2, '0'), all = Math.floor(seconds);
+        const days = Math.floor(all / 86400), hours = Math.floor(all / 3600) % 24, rest = `${two(Math.floor(all / 60) % 60)}:${two(all % 60)}`;
+        return days ? `${days}${ui(' T.', 'd')} ${two(hours)}:${rest}` : hours ? `${hours}:${rest}` : rest;
+    }
+
+    const bossTimed = t => isBossNavigation(t) && (t.bossRole === 'spawned' || t.bossRole === 'due');
+
     function bossSpawnHidden(target, now) {
-        if (!isBossNavigation(target) || target.bossRole !== 'spawned') return false;
-        const elapsed = bossSpawnElapsed(bossTimerRows.get(target.bossSpawnId), now);
+        if (!bossTimed(target)) return false;
+        const timer = bossTimerRows.get(target.bossSpawnId);
+        const elapsed = target.bossRole === 'due' ? bossOverdue(timer, now) : bossSpawnElapsed(timer, now);
         return elapsed === null || !bossShowOlderSpawns && elapsed > 60;
     }
 
@@ -389,9 +407,8 @@ window.soulcrestMap = (() => {
     // normal category symbols and their server-confirmed spawn state remain available afterwards.
     function bossNavigationVisibilityChanged(now) {
         if (!current || !targetScene || targetScene.layer !== targetLayer) return false;
-        const wanted = new Set(targets.filter(t => t.map === current.id && isBossNavigation(t)
-            && t.bossRole === 'spawned' && !bossSpawnHidden(t, now)).map(t => t.id));
-        const drawn = targetScene.entries.filter(entry => isBossNavigation(entry.t) && entry.t.bossRole === 'spawned');
+        const wanted = new Set(targets.filter(t => t.map === current.id && bossTimed(t) && !bossSpawnHidden(t, now)).map(t => t.id));
+        const drawn = targetScene.entries.filter(entry => bossTimed(entry.t));
         return wanted.size !== drawn.length || drawn.some(entry => !wanted.has(entry.t.id));
     }
 
@@ -443,23 +460,21 @@ window.soulcrestMap = (() => {
             const row = timer?.row;
             const elapsed = timer ? Math.max(0, (now - timer.received) / 1000) : 0;
             const age = row ? Math.max(0, row.age + elapsed) : 0;
-            const provisional = navigation?.target.bossProvisional || !!row && !row.calendar && row.cached;
+            const saved = !!row && !row.calendar && row.cached;
+            // A saved countdown runs on unchanged, so the navigation shows it plainly (user order 2027-01-01).
+            const provisional = navigation ? !!navigation.target.bossProvisional : saved;
             const spawned = row ? !row.calendar && row.spawned : navigation?.target.bossRole === 'spawned';
             const remaining = row ? Math.max(0, Math.ceil(row.remaining - elapsed)) : 0;
             const countdown = `${Math.floor(remaining / 3600) ? Math.floor(remaining / 3600) + ':' : ''}${String(Math.floor(remaining / 60) % 60).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
-            const waiting = ui('Warte auf Bestätigung', 'Awaiting confirmation');
-            const unconfirmed = ui('Unbestätigt', 'Unconfirmed');
-            const spawnElapsed = bossSpawnElapsed(timer, now);
-            const lifetime = spawnElapsed === null ? '' : ' · ' + `${String(Math.floor(spawnElapsed / 60)).padStart(2, '0')}:${String(Math.floor(spawnElapsed) % 60).padStart(2, '0')}`;
-            const text = navigation && provisional ? unconfirmed + (spawned ? lifetime : row ? ' · ' + (remaining > 0 ? countdown : waiting) : '')
-                : spawned ? (provisional ? unconfirmed : ui('Gespawnt', 'Spawned')) + lifetime
+            const clock = seconds => seconds === null ? '' : ` · ${bossElapsed(seconds)}`;
+            const text = spawned ? ui('Gespawnt', 'Spawned') + clock(bossSpawnElapsed(timer, now))
                 : !row ? ui('Warte auf Boss-Timer', 'Waiting for boss timer')
-                : remaining > 0 ? countdown : waiting;
-            const status = provisional ? ui('Gespeichert · unbestätigt', 'Saved · unconfirmed') : ui('Erfasst im Spiel', 'Captured in game');
+                : remaining > 0 ? countdown : ui('Fällig', 'Due') + clock(bossOverdue(timer, now));
+            const status = saved ? ui('Gespeichert · unbestätigt', 'Saved · unconfirmed') : ui('Erfasst im Spiel', 'Captured in game');
             const title = row?.calendar ? ui('Spielkalender · Europe/Berlin', 'Game calendar · Europe/Berlin')
                 : !row ? ui('Warte auf Boss-Timer', 'Waiting for boss timer')
                 : `${status} · ${ui('Letzter Stand vor', 'Last update')} ${Math.floor(age)} s`;
-            const state = provisional ? 'provisional' : spawned ? 'spawned' : remaining === 0 ? 'waiting' : '';
+            const state = provisional ? 'provisional' : spawned ? 'spawned' : row && remaining === 0 ? 'waiting' : '';
             const counter = `<span class="${state}" title="${esc(title)}">${provisional ? '◷ ' : ''}${esc(text)}</span>`;
             layer.setTooltipContent(navigation
                 ? `<span class="boss-navigation-name">${esc(navigation.target.name)}</span>${counter}` : counter);
@@ -846,7 +861,7 @@ window.soulcrestMap = (() => {
     }
 
     const spawnRingRadius = () => Math.round(15 * iconScale()) + 7;
-    const isBossNavigation = t => Number.isSafeInteger(t.bossSpawnId) && ['spawned', 'next', 'preview'].includes(t.bossRole);
+    const isBossNavigation = t => Number.isSafeInteger(t.bossSpawnId) && ['spawned', 'due', 'next', 'preview'].includes(t.bossRole);
     const bossFaded = t => !!t.bossProvisional || t.bossRole === 'preview';
 
     // Shared with right-click pet marking: quest hints use the very same spawn symbol.
@@ -920,7 +935,7 @@ window.soulcrestMap = (() => {
             const pet = (t.group || t.kind || '').startsWith('Pets');
             const radius = pet ? Math.round(15 * iconScale()) + 10 : 11;
             const preview = boss && bossFaded(t);
-            const dashed = preview || t.monsterBranch;
+            const dashed = preview || t.monsterBranch || boss && t.bossRole === 'due';
             const opacity = t.completed ? 0.28 : 1;
             if (boss) {
                 const layer = L.marker(ll, { pane: 'targets', zIndexOffset: 2500, interactive: false, keyboard: false,

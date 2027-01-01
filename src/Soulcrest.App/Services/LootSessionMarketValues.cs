@@ -1,0 +1,131 @@
+using System.Collections.Immutable;
+
+namespace Soulcrest.App.Services;
+
+/// <summary>Why a tradeable drop has no value. For several drops of one item the last applicable reason is named.</summary>
+public enum LootValueGap { None, Pending, NotRecorded, NoServer, TradeUnknown, NoOffer, Unverified }
+
+/// <summary>Net market estimate of one item in one session; a gap says that some of its drops are not included.</summary>
+public sealed record LootItemMarketValue(long? NetKina, long MissingQuantity, LootValueGap Gap);
+
+/// <summary>Only items that can be sold have a row; bound items, currencies and Common gear have none.</summary>
+public sealed record LootSessionMarketValue(ImmutableDictionary<string, LootItemMarketValue> Items,
+    DateTimeOffset? OldestPriceAt, DateTimeOffset? NewestPriceAt)
+{
+    /// <summary>Whether another 30-day reference price could change these values.</summary>
+    internal bool DependsOnEvidence { get; init; }
+}
+
+/// <summary>
+/// Market values of saved sessions from their frozen receipts. Receipts hold the raw offer, so the rules of Market-Kina
+/// (RMT filter, Common gear; user decisions 2026-12-31) apply when reading. A drop without an offer at its time stays
+/// unknown, because old loot is never repriced with later prices.
+/// A session keeps its result until its own loot, its receipts or the reference prices it asked for change.
+/// </summary>
+internal sealed class LootSessionMarketValues(Func<int, int, ExchangeMarketReferencePrice?> referenceFor)
+{
+    private sealed record Kept(LootTrackerSession Session, ExchangeLootValuationEntry[] Receipts, LootSessionMarketValue Value);
+    private readonly object _gate = new();
+    private readonly Dictionary<string, Kept> _kept = new(StringComparer.Ordinal);
+    private Dictionary<string, ExchangeLootValuationEntry[]> _receipts = new(StringComparer.Ordinal);
+    private ImmutableArray<ExchangeLootValuationEntry> _entries = [];
+    private IReadOnlyDictionary<string, LootSessionMarketValue> _values = ImmutableDictionary<string, LootSessionMarketValue>.Empty;
+    private long _evidence;
+
+    /// <summary>The same dictionary again as long as no value changed.</summary>
+    internal IReadOnlyDictionary<string, LootSessionMarketValue> Read(ImmutableArray<LootTrackerSession> sessions,
+        ImmutableArray<ExchangeLootValuationEntry> entries, long evidence)
+    {
+        if (sessions.IsDefault) sessions = [];
+        lock (_gate)
+        {
+            if (_entries != entries)
+            {
+                _entries = entries;
+                _receipts = entries.GroupBy(entry => entry.SessionId, StringComparer.Ordinal)
+                    .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
+            }
+            var changed = false;
+            foreach (var session in sessions)
+            {
+                var receipts = _receipts.GetValueOrDefault(session.Id) ?? [];
+                if (_kept.TryGetValue(session.Id, out var kept) && SameLoot(kept.Session, session)
+                    && kept.Receipts.AsSpan().SequenceEqual(receipts, ReferenceEqualityComparer.Instance)
+                    && (evidence == _evidence || !kept.Value.DependsOnEvidence)) continue;
+                _kept[session.Id] = new(session, receipts, Project(session, receipts));
+                changed = true;
+            }
+            _evidence = evidence;
+            if (_kept.Count != sessions.Length)
+            {
+                var saved = sessions.Select(session => session.Id).ToHashSet(StringComparer.Ordinal);
+                foreach (var id in _kept.Keys.Where(id => !saved.Contains(id)).ToArray()) changed |= _kept.Remove(id);
+            }
+            if (changed) _values = _kept.ToDictionary(pair => pair.Key, pair => pair.Value.Value, StringComparer.Ordinal);
+            return _values;
+        }
+    }
+
+    // A running session is a new object on every clock update while its loot stays the same array.
+    private static bool SameLoot(LootTrackerSession left, LootTrackerSession right) => left.TimelineEvents == right.TimelineEvents
+        && left.Loot == right.Loot && left.TimelineVersion == right.TimelineVersion && left.Character?.ProfileId == right.Character?.ProfileId;
+
+    private sealed class Sum { public long? Net; public long Missing; public LootValueGap Gap; }
+
+    internal LootSessionMarketValue Project(LootTrackerSession session, IReadOnlyCollection<ExchangeLootValuationEntry> receipts)
+    {
+        var byKey = receipts.ToDictionary(receipt => (receipt.FactId, receipt.ItemId));
+        var seen = new HashSet<(string, int)>();
+        var items = new Dictionary<string, Sum>(StringComparer.Ordinal);
+        DateTimeOffset? oldest = null, newest = null;
+        var evidence = false;
+        foreach (var (fact, row) in Drops(session))
+        {
+            if (row.Kind != LootTrackerLootKind.Item || row.Quantity <= 0 || !ExchangeLootValuation.TryItemId(row.Id, out var id)) continue;
+            var item = OverlayEditorMarketItemFacts.ForItem(id);
+            if (item.Excluded || fact is not null && !seen.Add((fact.Id, id))) continue;
+            var receipt = fact is not null && byKey.TryGetValue((fact.Id, id), out var saved) && saved.Quantity == row.Quantity
+                && saved.ProfileId == session.Character?.ProfileId && saved.DroppedAt == fact.At ? saved : null;
+            var (net, gap, at) = Value(receipt, item, ref evidence);
+            if (!items.TryGetValue(row.Id, out var sum)) items.Add(row.Id, sum = new());
+            if (net is null)
+            {
+                sum.Missing = LootTrackerPresentation.AddKnown(sum.Missing, row.Quantity)!.Value;
+                if (gap > sum.Gap) sum.Gap = gap;
+                continue;
+            }
+            sum.Net = LootTrackerPresentation.AddKnown(sum.Net, net);
+            oldest = oldest is null || at < oldest ? at : oldest;
+            newest = newest is null || at > newest ? at : newest;
+        }
+        return new(items.ToImmutableDictionary(pair => pair.Key, pair => new LootItemMarketValue(pair.Value.Net, pair.Value.Missing, pair.Value.Gap),
+            StringComparer.Ordinal), oldest, newest) { DependsOnEvidence = evidence };
+    }
+
+    /// <summary>Journals without single drops have no receipts either; their items are listed as not recorded.</summary>
+    private static IEnumerable<(LootTrackerTimelineEvent? Fact, LootTrackerLoot Row)> Drops(LootTrackerSession session) =>
+        session.TimelineVersion > 0
+            ? session.TimelineEvents.Where(fact => fact.Kind is LootTrackerTimelineEventKind.Drop or LootTrackerTimelineEventKind.HarvestSuccess
+                && !fact.Loot.IsDefaultOrEmpty).SelectMany(fact => fact.Loot.Select(row => ((LootTrackerTimelineEvent?)fact, row)))
+            : session.Loot.IsDefaultOrEmpty ? [] : session.Loot.Select(row => ((LootTrackerTimelineEvent?)null, row));
+
+    private (long? Net, LootValueGap Gap, DateTimeOffset? At) Value(ExchangeLootValuationEntry? receipt, OverlayEditorMarketItemFacts item, ref bool evidence)
+    {
+        if (receipt is null) return (null, LootValueGap.NotRecorded, null);
+        if (receipt.Status == ExchangeLootValueStatus.Pending) return (null, LootValueGap.Pending, null);
+        if (!receipt.Model.HasServerSelection || !receipt.Model.HasValidFees) return (null, LootValueGap.NoServer, null);
+        if (receipt.UnitPrice is not { } offer || receipt.NetKina is not { } frozen)
+            return (null, item.TradeKnown ? LootValueGap.NoOffer : LootValueGap.TradeUnknown, null);
+        if (!ExchangeMarketOutlierFilter.NeedsReference(item.Equipment, offer)) return (frozen, LootValueGap.None, receipt.SourceCapturedAt);
+        evidence = true;
+        var check = ExchangeMarketOutlierFilter.Check(item.Equipment, offer, referenceFor(receipt.Model.ServerId!.Value, receipt.ItemId));
+        if (check.UnitPrice is not { } price) return (null, LootValueGap.Unverified, null);
+        if (!check.Replaced) return (frozen, LootValueGap.None, receipt.SourceCapturedAt);
+        try
+        {
+            return (checked((long)decimal.Floor(price * receipt.Quantity
+                * (1m - receipt.Model.SalesTaxPercent / 100m - receipt.Model.RegistrationFeePercent / 100m))), LootValueGap.None, receipt.SourceCapturedAt);
+        }
+        catch (OverflowException) { return (null, LootValueGap.Unverified, null); }
+    }
+}

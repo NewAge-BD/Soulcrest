@@ -13,6 +13,8 @@ public sealed partial class AppSettings
     /// <summary>User request 2026-11-09: delete finished non-Abyss sessions below this known item quantity; zero disables cleanup.</summary>
     public long LootTrackerSmallSessionItemThreshold { get; set; } = LootTrackerSessionSize.DefaultItemThreshold;
 
+    public LootTabFilter LootTab { get; set; } = new();
+
     /// <summary>User request 2026-10-25: explicitly opt into gathering sessions and their position recorder.</summary>
     public bool LifeskillTrackingEnabled { get; set; }
 

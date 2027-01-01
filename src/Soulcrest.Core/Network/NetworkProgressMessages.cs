@@ -71,6 +71,8 @@ public sealed record PetProgressSnapshot(IReadOnlyDictionary<int, int> Levels, I
 {
     public ImmutableDictionary<byte, CharacterGenusBoard> GenusBoards { get; init; } = ImmutableDictionary<byte, CharacterGenusBoard>.Empty;
     public byte? SelectedGenusPanel { get; init; }
+    /// <summary>Board and preset named by the last roll reply. It says what was rolled, not which preset is active.</summary>
+    public (byte CreatureType, byte Panel)? LastGenusRoll { get; init; }
     public ImmutableHashSet<int> AcquiredCollections { get; init; } = ImmutableHashSet<int>.Empty;
 }
 

@@ -178,6 +178,9 @@ Soulcrest ist **passiv**. Es liest Bildpunkte des Spielfensters (Windows Graphic
 | Eigene Fenster über dem Spiel zeichnen | Etwas ins Spiel einschleusen oder Spieldateien ändern |
 | Deine Daten lokal verarbeiten und speichern | Eingaben ans Spiel senden oder Aktionen automatisieren |
 
+Soulcrest liest außerdem eine lokale Einstellungsdatei des Spiels, **nur lesend**: UI-Größe und Minimap-Position deiner Charaktere, beim Start und
+auf den Knopf **Spieleinstellungen aktualisieren**.
+
 Nur zwei Funktionen gehen online:
 
 - **Marktpreise** von aion2.exchange. Übertragen werden nur Markt- und Item-IDs, keine Charakter- oder Profildaten. Der Markt wird

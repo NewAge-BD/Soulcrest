@@ -216,7 +216,8 @@ public sealed class BossRushFilterTests
         var target = Assert.Single(fixture.Targets.BossNavigationTargets);
         Assert.Equal(111002, target.BossSpawnId);
         Assert.Equal("next", target.BossRole);
-        Assert.True(target.BossProvisional);
+        Assert.False(target.BossProvisional);
+        Assert.Equal("#ef4444", target.Color);
     }
 
     private sealed class Fixture : IAsyncDisposable

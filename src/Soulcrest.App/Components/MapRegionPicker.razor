@@ -1,21 +1,55 @@
-@* Marking the minimap: the same control in the options and in the first-start tutorial. *@
+@* Place of the minimap: the same control in the options and in the first-start tutorial. *@
 @inject MapTrackingService Tracking
 
 <div class="row">
     <button class="btn primary" @onclick="Select">@UiText.T("🗺 Kartenbereich markieren")</button>
     <RegionChip Region="Tracking.Region" JustSaved="_saved" />
+    @if (SourceText is { } source)
+    {
+        <span class="note">@source</span>
+    }
+    @if (CanUseGame)
+    {
+        <button type="button" class="btn" @onclick="UseGame">@UiText.T("Position aus dem Spiel verwenden")</button>
+    }
 </div>
-<p class="sv-hint">@UiText.T("Minimap oder geöffnete Karte im Spiel einrahmen, nur den Kartenausschnitt.")</p>
+@if (_gameFailed)
+{
+    <div class="status error">@UiText.T("Aion 2 muss laufen, damit Soulcrest die Position übernehmen kann.")</div>
+}
+<p class="sv-hint">@UiText.T("Soulcrest übernimmt die Minimap jedes Charakters aus den Spieleinstellungen. Passt sie nicht, hier von Hand einrahmen, nur den Kartenausschnitt. Das gilt dann für diesen Charakter.")</p>
 
 @code {
-    private bool _saved;
+    private bool _saved, _gameFailed;
+
+    private MinimapSource Source => Tracking.Hud?.Minimap.Source ?? MinimapSource.None;
+    private bool CanUseGame => Source is MinimapSource.Manual or MinimapSource.Shared && Tracking.Hud is { GameKnowsCharacter: true };
+    private string? SourceText => Source switch
+    {
+        MinimapSource.Game => UiText.T("aus dem Spiel"),
+        MinimapSource.Saved => UiText.T("zuletzt gespeichert"),
+        MinimapSource.Manual => UiText.T("von Hand markiert"),
+        MinimapSource.Shared => UiText.T("für alle Charaktere markiert"),
+        _ => null,
+    };
+
+    private async Task UseGame()
+    {
+        _gameFailed = Tracking.Hud?.UseGamePlace() != true;
+        if (!_gameFailed) await ShowSaved();
+    }
+
 
     private async Task Select()
     {
         var before = Tracking.Region;
         Tracking.SelectRegion();
-        if (Tracking.Region == before)
-            return;
+        _gameFailed = false;
+        if (Tracking.Region != before) await ShowSaved();
+    }
+
+    private async Task ShowSaved()
+    {
         _saved = true;
         StateHasChanged();
         await Task.Delay(2500);

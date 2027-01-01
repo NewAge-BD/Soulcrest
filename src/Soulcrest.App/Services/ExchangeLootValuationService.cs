@@ -49,6 +49,7 @@ public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
         IExchangeMarketClient client, ExchangeMarketCache cache, ExchangeLootValuationStore store, TimeProvider time)
     {
         _online = online; _source = source; _client = client; _cache = cache; _store = store; _time = time;
+        _sessionValues = new(cache.GetReferencePrice);
         source.LootFactCommitted += Committed; source.SessionDeleted += Deleted; source.Changed += SourceChanged;
         _worker = Task.Run(Run);
         _timer = time.CreateTimer(_ => { if (Snapshot.PendingCount > 0) SourceChanged(); }, null,
@@ -289,6 +290,11 @@ public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
         Volatile.Write(ref _snapshot, new(entries, status, damaged || _requestError, _online(), pending));
         SafeEvent.Raise(Changed, "Exchange-Marktwerte");
     }
+
+    private readonly LootSessionMarketValues _sessionValues;
+    /// <summary>Per session and item, with the rules of Market-Kina applied to the frozen receipts. Starts no request.</summary>
+    public IReadOnlyDictionary<string, LootSessionMarketValue> GetSessionValues(ImmutableArray<LootTrackerSession> sessions) =>
+        _sessionValues.Read(sessions, Snapshot.Entries, _cache.ReferenceVersion);
 
     public ExchangeLootValuationSummary GetSessionSummary(LootTrackerSession session) => Summarize(session);
 

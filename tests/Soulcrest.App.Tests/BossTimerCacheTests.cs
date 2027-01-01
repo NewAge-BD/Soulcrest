@@ -175,11 +175,123 @@ public sealed class BossTimerCacheTests : IDisposable
         Assert.Equal(1110, Assert.Single(restored.LoadAll()).MapId);
     }
 
+    [Fact]
+    public void ListsAreKeptPerServerAndOnlyTheSelectedOneIsReturned()
+    {
+        var cache = new BossTimerCache(CachePath, _time);
+        Assert.True(cache.Save(Snapshot(), server: 7));
+        Assert.True(cache.Save(Snapshot(1010), server: 8));
+        Assert.Equal((8, 1010), (cache.Server, Assert.Single(cache.LoadAll()).MapId));
+        cache.Select(7);
+        Assert.Equal(1110, Assert.Single(cache.LoadAll()).MapId);
+        var bytes = File.ReadAllBytes(CachePath);
+        cache.Select(7);
+        cache.Select(0); // unknown is no server of its own
+        Assert.Equal(bytes, File.ReadAllBytes(CachePath));
+
+        var restarted = new BossTimerCache(CachePath, _time);
+        Assert.Equal((7, 1110), (restarted.Server, restarted.Load()!.MapId));
+        restarted.Select(9);
+        Assert.Empty(restarted.LoadAll());
+        Assert.Null(restarted.Load());
+        Assert.Equal(bytes, File.ReadAllBytes(CachePath)); // nothing known about server 9 yet
+        Assert.True(restarted.Save(Snapshot(1010)));
+        restarted.Select(8);
+        Assert.Equal(1010, Assert.Single(restarted.LoadAll()).MapId);
+        restarted.Select(7);
+        Assert.Equal(1110, Assert.Single(restarted.LoadAll()).MapId);
+    }
+
+    [Fact]
+    public void ListsWithoutAServerMoveToTheConfirmedOneAndTheNewerListOfAMapWins()
+    {
+        // Written by version 0.28.0: no server at all.
+        var earlier = new BossTimerCache(CachePath, _time);
+        Assert.True(earlier.Save(Snapshot()));
+        Assert.DoesNotContain("\"Others\":{", File.ReadAllText(CachePath).Replace(" ", ""));
+        var cache = new BossTimerCache(CachePath, _time);
+        Assert.Equal(0, cache.Server);
+        cache.Select(7);
+        Assert.Equal((7, 1110), (cache.Server, Assert.Single(cache.LoadAll()).MapId));
+
+        _time.Advance(TimeSpan.FromMinutes(5));
+        var newer = Snapshot() with { Bosses = [new(111009, false, ServerNow + 900000)], ServerUnixMs = ServerNow + 300000 };
+        Assert.True(cache.Save(newer, server: 0));
+        Assert.Equal(111009, Assert.Single(Assert.Single(cache.LoadAll()).Bosses).SpawnId);
+        cache.Select(7);
+        Assert.Equal(111009, Assert.Single(Assert.Single(cache.LoadAll()).Bosses).SpawnId);
+
+        Assert.True(cache.Save(Snapshot() with { Bosses = [new(111002, false, ServerNow + 900000)] }, server: 8));
+        cache.Select(7);
+        Assert.Equal(111009, Assert.Single(Assert.Single(new BossTimerCache(CachePath, _time).LoadAll()).Bosses).SpawnId);
+    }
+
+    [Fact]
+    public void AFailedSaveNeverLeavesAnotherServersListsInPlace()
+    {
+        var cache = new BossTimerCache(CachePath, _time);
+        Assert.True(cache.Save(Snapshot(), server: 7));
+        Assert.True(cache.Save(Snapshot(1010), server: 5));
+        using (new FileStream(CachePath, FileMode.Open, FileAccess.Read, FileShare.None)) // a backup or virus scanner
+            cache.Select(7);
+        Assert.Equal((7, 1110), (cache.Server, Assert.Single(cache.LoadAll()).MapId));
+        Assert.Equal(1110, cache.Load()!.MapId);
+        // The next list writes everything, also what could not be saved before.
+        Assert.True(cache.Save(Snapshot() with { Bosses = [new(111003, false, ServerNow + 900000)] }, server: 7));
+        var restarted = new BossTimerCache(CachePath, _time);
+        Assert.Equal((7, 111003), (restarted.Server, Assert.Single(Assert.Single(restarted.LoadAll()).Bosses).SpawnId));
+        restarted.Select(5);
+        Assert.Equal(1010, Assert.Single(restarted.LoadAll()).MapId);
+    }
+
+    [Fact]
+    public void AListOfAnUnknownServerJoinsTheLastConfirmedOneWithoutReplacingIt()
+    {
+        var cache = new BossTimerCache(CachePath, _time);
+        Assert.True(cache.Save(Snapshot(1010), server: 7));
+        Assert.True(cache.Save(Snapshot(), server: 7));
+        _time.Advance(TimeSpan.FromMinutes(5));
+        var unknown = Snapshot() with { Bosses = [new(111009, false, ServerNow + 900000)], ServerUnixMs = ServerNow + 300000 };
+        Assert.True(cache.Save(unknown, server: 0));
+        var bytes = File.ReadAllBytes(CachePath);
+        Assert.False(cache.Save(unknown, server: 0));
+        Assert.Equal(bytes, File.ReadAllBytes(CachePath));
+
+        var restarted = new BossTimerCache(CachePath, _time);
+        Assert.Equal(7, restarted.Server);
+        Assert.Equal(new[] { 1010, 1110 }, restarted.LoadAll().Select(snapshot => snapshot.MapId));
+        Assert.Equal(111009, Assert.Single(restarted.LoadAll()[1].Bosses).SpawnId);
+        Assert.Equal(111009, Assert.Single(restarted.Load()!.Bosses).SpawnId);
+
+        restarted.Select(8); // the list was seen on another server after all
+        Assert.Equal(111009, Assert.Single(Assert.Single(restarted.LoadAll()).Bosses).SpawnId);
+        restarted.Select(7);
+        Assert.Equal(new[] { 1010, 1110 }, restarted.LoadAll().Select(snapshot => snapshot.MapId));
+        Assert.Equal(Snapshot().Bosses.OrderBy(boss => boss.SpawnId), restarted.LoadAll()[1].Bosses);
+    }
+
+    [Fact]
+    public void AListOfAnUnknownServerIsReadableWhenTheLastConfirmedOneHasNone()
+    {
+        var cache = new BossTimerCache(CachePath, _time);
+        Assert.True(cache.Save(Snapshot(), server: 7));
+        cache.Select(9);
+        Assert.True(cache.Save(Snapshot(1010), server: 0));
+        var restarted = new BossTimerCache(CachePath, _time);
+        Assert.Equal(1010, Assert.Single(restarted.LoadAll()).MapId);
+        restarted.Select(9);
+        Assert.Equal(1010, Assert.Single(restarted.LoadAll()).MapId);
+        restarted.Select(7);
+        Assert.Equal(1110, Assert.Single(restarted.LoadAll()).MapId);
+    }
+
     [Theory]
     [InlineData("{broken")]
     [InlineData("null")]
     [InlineData("{}")]
     [InlineData("{\"Version\":2,\"LatestMap\":1110,\"Maps\":{}}")]
+    [InlineData("{\"Server\":-1,\"LatestMap\":1110,\"Maps\":{}}")]
+    [InlineData("{\"Server\":7,\"LatestMap\":0,\"Maps\":{},\"Others\":{\"8\":null}}")]
     [InlineData("{\"LatestMap\":1110,\"Maps\":null}")]
     [InlineData("{\"LatestMap\":1110,\"Maps\":{\"1110\":null}}")]
     [InlineData("{\"LatestMap\":1110,\"Maps\":{\"1110\":{\"MapId\":1110,\"Bosses\":[]}}}")]

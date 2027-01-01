@@ -18,12 +18,14 @@ public sealed class MerchantOverlayStateTests
         Assert.Equal(anchors, candidate.ToArray());
         Assert.Empty(state.StableAnchors);
         Assert.Equal(0, state.ConfirmedFrameAt);
+        Assert.True(state.HasCandidate); // the second picture is read without asking for an open window again
         Assert.False(state.Update(snapshot, Bounds, 100, candidate));
         if (candidate is IList<MerchantCardAnchor> list)
             Assert.Throws<NotSupportedException>(() => list[0] = anchors[0] with { Scale = 9 });
         Assert.True(state.Update(snapshot, Bounds, 101, candidate));
         Assert.Equal(anchors, state.StableAnchors.ToArray());
         Assert.False(state.Update(snapshot, Bounds, 102, []));
+        Assert.False(state.HasCandidate);
         Assert.Empty(state.GetCandidateAnchors(snapshot, Bounds, 103));
     }
 

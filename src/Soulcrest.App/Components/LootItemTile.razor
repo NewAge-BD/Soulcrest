@@ -17,16 +17,41 @@
     }
     else
     {
-        <span class="loot-tile-text"><b>@Quantity</b><ItemName DropKey="@Item.Id" Text="@Name" /></span>
+        <span class="loot-tile-text"><b>@Quantity</b><ItemName DropKey="@Item.Id" Text="@Name" />
+            @if (ShowValue)
+            {
+                <span class="loot-tile-value" data-item-value>@if (Market is { NetKina: { } net }) { <LootKina Value="net" Incomplete="Market.Gap != LootValueGap.None" /> } else { @UiText.T(Market is null ? "Ohne Marktwert" : "Wert unbekannt") }</span>
+            }
+        </span>
     }
 </span>
 
 @code {
     [Parameter, EditorRequired] public LootTrackerLoot Item { get; set; } = null!;
     [Parameter] public bool Compact { get; set; }
+    /// <summary>Adds the market estimate below the name; without one the item cannot be sold or is not counted.</summary>
+    [Parameter] public bool ShowValue { get; set; }
+    [Parameter] public LootItemMarketValue? Market { get; set; }
 
-    private string Name => OverlayEditorKit.OverlayEditorPresentation.LootName(Item.Id, Item.Name, UiText.Language);
-    private string Quantity => Item.Quantity.ToString("N0", LootTrackerSimpleView.Culture);
+    private (LootTrackerLoot, bool, bool, LootItemMarketValue?, string)? _shown;
+    private bool _changed;
+    protected override void OnParametersSet()
+    {
+        var next = (Item, Compact, ShowValue, Market, UiText.Language);
+        if (_shown == next) return;
+        _changed = _shown is not null; // The first render does not ask ShouldRender.
+        _shown = next;
+    }
+    protected override bool ShouldRender()
+    {
+        if (!_changed || !base.ShouldRender()) return false;
+        _changed = false;
+        return true;
+    }
+
+    internal static string NameOf(LootTrackerLoot item) => OverlayEditorKit.OverlayEditorPresentation.LootName(item.Id, item.Name, UiText.Language);
+    private string Name => NameOf(Item);
+    private string Quantity => LootTrackerSimpleView.Number(Item.Quantity);
     /// <summary>The small badge has room for four characters; the exact amount stays in the tooltip.</summary>
     private string Short => LootTrackerSimpleView.Short(Item.Quantity);
     private string? Grade => ItemNamePresentation.ForDropKey(Item.Id).CssColor is { } color ? "--grade:" + color : null;

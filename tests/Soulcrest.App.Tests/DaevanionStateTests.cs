@@ -237,6 +237,18 @@ public sealed class DaevanionStateTests
         Assert.False(f.Service.CanPresent(frame with { }));
     }
 
+    [Fact]
+    public void WithoutAnOpenGameWindowTheBoardSearchReadsNoPicture()
+    {
+        using var f = new Fixture();
+        var game = new GameMenuWatchTests.Game();
+        using var service = new DaevanionService(f.Network, f.Settings, f.Capture, () => f.Bounds, menus: game.Watch);
+        for (var look = 0; look < 50; look++) { service.Observe(service.ObservationRevision); game.Wait(.2); }
+        Assert.Equal("Daevanion-Board nicht erkannt.", service.Status);
+        Assert.Equal(0, f.Capture.Diagnostics.Grabs);
+        Assert.InRange(game.Corners, 15, 23);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

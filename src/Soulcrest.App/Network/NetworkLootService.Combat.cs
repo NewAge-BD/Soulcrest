@@ -713,7 +713,8 @@ public sealed partial class NetworkLootService
                 // safely stand for the currently applied bonuses. It does not prove the new
                 // panel is equipped: preview, roll target and applied panel are distinct.
                 var rolledState = rollBaseline with
-                { SelectedGenusPanel = rollBaseline.SelectedGenusPanel == roll.Panel ? rollBaseline.SelectedGenusPanel : null,
+                { LastGenusRoll = (roll.CreatureType, roll.Panel),
+                    SelectedGenusPanel = rollBaseline.SelectedGenusPanel == roll.Panel ? rollBaseline.SelectedGenusPanel : null,
                     GenusBoards = rollBaseline.GenusBoards.SetItem(matchingRollBoards[0].Key,
                     rollBoard with { Level = roll.Level, Experience = roll.Experience,
                         Panels = rollBoard.Panels.SetItem(roll.Panel, rolled) }) };

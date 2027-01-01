@@ -22,7 +22,20 @@ public static class OverlayEditorLivePolicy
         var observations = new OverlayTriggerContextSnapshot(context.Area, context.GameForeground,
             snapshot.TrackingAvailable ? snapshot.SessionActive : null,
             context.Visual.WorldMap, context.Visual.EscMenu, context.Visual.MinimapMissing);
-        return OverlayTriggerPolicy.Matches(settings.EffectiveTriggerRules, observations);
+        return OverlayTriggerPolicy.Matches(AppliedRules(settings, context.Visual), observations);
+    }
+
+    /// <summary>
+    /// With the player tracking off, no exclusion can rest on a map or menu, as for the other HUDs: otherwise the switch
+    /// would also hide the loot windows. A required map or menu stays unmet; nothing about the screen is assumed.
+    /// </summary>
+    internal static OverlayTriggerRules? AppliedRules(OverlaySettings settings, MapVisualContextSnapshot visual)
+    {
+        static OverlayTriggerRequirement Observable(OverlayTriggerRequirement rule) =>
+            rule == OverlayTriggerRequirement.Excluded ? OverlayTriggerRequirement.Any : rule;
+        return settings.EffectiveTriggerRules is { } rules && visual.TrackingOff
+            ? rules with { WorldMap = Observable(rules.WorldMap), EscMenu = Observable(rules.EscMenu), MinimapMissing = Observable(rules.MinimapMissing) }
+            : settings.EffectiveTriggerRules;
     }
 
     public static OverlayTriggerArea? Area(bool networkEnabled, WorldContextSnapshot world) =>

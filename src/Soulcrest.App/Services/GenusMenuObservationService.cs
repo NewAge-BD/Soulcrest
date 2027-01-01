@@ -20,23 +20,32 @@ public sealed record GenusMenuPlacement(Rectangle Window, double UiScale, bool R
 
 /// <summary>Anonymous counters since start. They stay readable after the menu closed, because a report is saved outside the game.</summary>
 internal sealed record GenusMenuCheckHealth(long Checks, long Found, long GlyphsWithoutWheel, string? LastFoundStage, int Width, int Height,
-    double? UiScale = null, long Bridged = 0, long Lost = 0, string? LastLostStage = null);
+    double? UiScale = null, long Bridged = 0, long Lost = 0, string? LastLostStage = null, long RollsAtOnce = 0, long RollsAfterPicture = 0);
 
 internal sealed record GenusMenuCapturedFrame(Mat Image, Rectangle Bounds, long FrameAt, long SessionId, long FrameId);
 
 /// <summary>Lease-driven observer of the existing singleton WGC session, independent of map tracking and its pause policy.</summary>
 public sealed class GenusMenuObservationService : IDisposable
 {
-    internal static readonly TimeSpan ObservationLifetime = TimeSpan.FromMilliseconds(900);
+    /// <summary>A confirmed, unchanged menu is looked at twice a second: rolls bring their values over the network (user order 2027-01-01).</summary>
+    internal static readonly TimeSpan SteadyLook = TimeSpan.FromMilliseconds(500);
+    /// <summary>While something is changing or unconfirmed, and for the question whether a window is open at all.</summary>
+    internal static readonly TimeSpan QuickLook = TimeSpan.FromMilliseconds(200);
+    /// <summary>Covers one steady pause and several failed pictures after it.</summary>
+    internal static readonly TimeSpan ObservationLifetime = TimeSpan.FromMilliseconds(1300);
     /// <summary>How long a confirmed selection survives frames in which only its ring or preset frame is unreadable.</summary>
-    internal static readonly TimeSpan SelectionHold = TimeSpan.FromMilliseconds(600);
+    internal static readonly TimeSpan SelectionHold = TimeSpan.FromMilliseconds(1100);
     private readonly object _gate = new();
     private readonly SemaphoreSlim _runGate = new(1, 1);
     private readonly Func<GenusMenuCapturedFrame?> _capture;
     private readonly Func<Rectangle?> _bounds;
     private readonly Func<long> _clock;
+    private readonly Func<System.Drawing.Size, double?> _uiScale = _ => null;
     private readonly bool _runWorker;
     private readonly GenusMenuDetector _detector = new();
+    private readonly GameMenuWatch? _menus;
+    private readonly GameMenuSearch? _search;
+    private readonly SemaphoreSlim _wake = new(0, 1);
     private readonly Action? _detach;
     private CancellationTokenSource? _run;
     private GenusMenuSnapshot _snapshot = new(null, null, 0, 0);
@@ -46,10 +55,13 @@ public sealed class GenusMenuObservationService : IDisposable
     private byte? _candidatePreset;
     private int _confirmations, _consumers, _misses;
     private GenusMenuCheckHealth _health = new(0, 0, 0, null, 0, 0);
+    private long _rollsAtOnce, _rollsAfterPicture;
     private bool _disposed;
 
-    public GenusMenuObservationService(GameCaptureService capture, SettingsService settings)
+    public GenusMenuObservationService(GameCaptureService capture, SettingsService settings, GameHudService? hud = null, GameMenuWatch? menus = null)
     {
+        (_menus, _search) = (menus, menus is null ? null : new(menus));
+        _uiScale = window => hud?.UiScaleFor(window);
         _bounds = () => settings.Current.OverlayShowMode == "always" ? MonitorCapture.GameWindowBounds() : MonitorCapture.ForegroundGameWindowBounds();
         _capture = () =>
         {
@@ -71,8 +83,11 @@ public sealed class GenusMenuObservationService : IDisposable
     }
 
     internal GenusMenuObservationService(Func<GenusMenuCapturedFrame?> capture, Func<Rectangle?> bounds,
-        Func<long>? clock = null, bool runWorker = false)
-    { _capture = capture; _bounds = bounds; _clock = clock ?? Stopwatch.GetTimestamp; _runWorker = runWorker; }
+        Func<long>? clock = null, bool runWorker = false, GameMenuWatch? menus = null)
+    {
+        _capture = capture; _bounds = bounds; _clock = clock ?? Stopwatch.GetTimestamp; _runWorker = runWorker;
+        (_menus, _search) = (menus, menus is null ? null : new(menus, _clock));
+    }
 
     public event Action? Changed;
     internal event Action? FrameObserved;
@@ -86,7 +101,21 @@ public sealed class GenusMenuObservationService : IDisposable
                 ? _snapshot : Unknown();
         }
     }
-    internal GenusMenuCheckHealth Health => Volatile.Read(ref _health);
+    internal GenusMenuCheckHealth Health => Volatile.Read(ref _health) with
+        { RollsAtOnce = Interlocked.Read(ref _rollsAtOnce), RollsAfterPicture = Interlocked.Read(ref _rollsAfterPicture) };
+
+    /// <summary>A roll for another category or preset than the one seen last is followed by the next picture at once.</summary>
+    internal void ObserveRoll(bool confirmed)
+    {
+        Interlocked.Increment(ref confirmed ? ref _rollsAtOnce : ref _rollsAfterPicture);
+        if (confirmed) return;
+        try { _wake.Release(); }
+        catch (SemaphoreFullException) { } // the next look is already due
+    }
+
+    /// <summary>The selection is confirmed by the newest picture.</summary>
+    private bool Steady { get { lock (_gate) return Confirmed(_snapshot) && _snapshot.FrameAt == _lastFrameAt; } }
+    internal TimeSpan NextLook => Steady ? SteadyLook : QuickLook;
     internal long Revision { get { lock (_gate) return _revision; } }
     private GenusMenuSnapshot Unknown() => new(null, null, 0, _generation);
     private bool Fresh(long at) => at > 0 && at <= _clock() && Stopwatch.GetElapsedTime(at, _clock()) <= ObservationLifetime;
@@ -118,31 +147,41 @@ public sealed class GenusMenuObservationService : IDisposable
             {
                 long revision;
                 lock (_gate) { if (_disposed || _consumers == 0) return; revision = _revision; }
-                try
-                {
-                    var frame = _capture();
-                    if (frame is not null)
-                    {
-                        using (frame.Image)
-                        {
-                            if (Fresh(frame.FrameAt))
-                            {
-                                var detection = _detector.Detect(frame.Image);
-                                RecordCheck(detection is not null, _detector.LastStage, frame.Bounds.Size, detection?.UiScale);
-                                Observe(detection, frame.Bounds, frame.FrameAt, frame.SessionId, frame.FrameId, revision);
-                            }
-                        }
-                    }
-                }
+                _wake.Wait(0, CancellationToken.None);
+                try { Look(revision); }
                 catch (Exception error) when (error is InvalidOperationException or ExternalException or ArgumentException
                     or OpenCVException or IOException)
                 { Trace.TraceWarning("Genus menu observation: {0}", error.GetType().Name); }
                 Expire();
-                await Task.Delay(200, token).ConfigureAwait(false);
+                await Task.Delay(QuickLook, token).ConfigureAwait(false);
+                if (Steady) await _wake.WaitAsync(SteadyLook - QuickLook, token).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) { }
         finally { if (entered) _runGate.Release(); }
+    }
+
+    /// <summary>One pass. The whole picture is read only for an open menu or while a game window is open that could be it.</summary>
+    internal void Look(long revision)
+    {
+        bool seen;
+        lock (_gate) seen = _snapshot.MenuVisible == true;
+        if (!seen && _search is { } search && _bounds() is { } window && !search.Allowed(window, out var menu))
+        {
+            if (menu.Open == false) Observe(null, window, menu.FrameAt, menu.SessionId, menu.FrameId, revision);
+            return;
+        }
+        if (_capture() is not { } frame) return;
+        using (frame.Image)
+        {
+            if (!Fresh(frame.FrameAt)) return;
+            var detection = _detector.Detect(frame.Image, _uiScale(frame.Bounds.Size));
+            RecordCheck(detection is not null, _detector.LastStage, frame.Bounds.Size, detection?.UiScale);
+            if (detection is not null) _search?.Found();
+            // A missed picture is tolerated once, unless the corner shows that the window itself is gone.
+            var closed = detection is null && seen && _menus?.Look(frame.Bounds, again: true).SurelyClosed == true;
+            Observe(detection, frame.Bounds, frame.FrameAt, frame.SessionId, frame.FrameId, revision, closed);
+        }
     }
 
     internal void RecordCheck(bool found, string? stage, System.Drawing.Size window, double? uiScale = null)
@@ -155,7 +194,8 @@ public sealed class GenusMenuObservationService : IDisposable
         });
     }
 
-    internal bool Observe(GenusMenuDetection? detection, Rectangle bounds, long at, long session, long frame, long expectedRevision)
+    internal bool Observe(GenusMenuDetection? detection, Rectangle bounds, long at, long session, long frame, long expectedRevision,
+        bool closed = false)
     {
         if (!Fresh(at) || _bounds() != bounds || session <= 0) return false;
         var changed = false;
@@ -169,7 +209,7 @@ public sealed class GenusMenuObservationService : IDisposable
             if (at <= _lastFrameAt || frame > 0 && frame == _frame) return false;
             _lastFrameAt = at; _frame = frame;
             if (detection is not null) _misses = 0;
-            if (Bridge(detection, at)) { Volatile.Write(ref _health, _health with { Bridged = _health.Bridged + 1 }); return true; }
+            if (!closed && Bridge(detection, at)) { Volatile.Write(ref _health, _health with { Bridged = _health.Bridged + 1 }); return true; }
             _readGenus = detection is null ? null : detection.Genus ?? _readGenus;
             string? genus = null;
             byte? preset = null;

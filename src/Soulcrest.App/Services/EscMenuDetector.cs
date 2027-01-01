@@ -7,16 +7,20 @@ namespace Soulcrest.App.Services;
 public sealed class EscMenuDetector
 {
     private sealed record Pattern(double Scale, Mat[] Icons);
-    private static readonly double[] Scales = [1, .75, 1.25, 1.5, .6, .9, 1.12, .8, 1.4, 1.6, 1.75, 1.8, 2];
+    // Only searched without the game's UI size. .7, .85 and 1.06 close gaps at 1080 and 1440 lines.
+    private static readonly double[] Scales = [1, .75, 1.25, 1.5, .6, .9, 1.12, .8, 1.4, 1.6, 1.75, 1.8, 2, .7, .85, 1.06];
     private static readonly int[] Offsets = [-135, 0, 133, 267];
     private static readonly Lazy<Pattern[]> Patterns = new(Load);
     private double _lastScale = 1;
     private long _lastBroadSearch;
+    private Pattern? _known;
 
-    public bool Detect(Mat frame)
+    /// <param name="uiScale">Known UI size of the game: then exactly one icon size is compared and nothing is searched.</param>
+    public bool Detect(Mat frame, double? uiScale = null)
     {
         using var image = Prepare(frame);
         if (image.Empty()) return false;
+        if (uiScale is { } size) return MatchesKnown(image, frame.Height, size);
         var preferred = Patterns.Value.FirstOrDefault(p => p.Scale == _lastScale);
         if (preferred is not null && Matches(image, preferred)) return true;
         // A full scale search is occasional; normal map detection pays for only one small template.
@@ -25,6 +29,31 @@ public sealed class EscMenuDetector
         foreach (var pattern in Patterns.Value)
             if (pattern != preferred && Matches(image, pattern)) { _lastScale = pattern.Scale; return true; }
         return false;
+    }
+
+    /// <summary>The same check on a picture of just <see cref="AreaOf"/>, grabbed at half size.</summary>
+    internal bool DetectInArea(Mat half, int screenHeight, double uiScale)
+    {
+        if (half.Empty()) return false;
+        using var gray = new Mat();
+        if (half.Channels() == 1) half.CopyTo(gray);
+        else Cv2.CvtColor(half, gray, half.Channels() == 4 ? ColorConversionCodes.BGRA2GRAY : ColorConversionCodes.BGR2GRAY);
+        return MatchesKnown(gray, screenHeight, uiScale);
+    }
+
+    /// <summary>The upper action rows of the menu in a landscape game window (screen coordinates).</summary>
+    internal static System.Drawing.Rectangle AreaOf(System.Drawing.Rectangle screen)
+    {
+        var (left, top) = ((int)(screen.Width * .35), (int)(screen.Height * .07));
+        return new(screen.X + left, screen.Y + top, screen.Width - left, (int)(screen.Height * .55) - top);
+    }
+
+    private bool MatchesKnown(Mat image, int screenHeight, double uiScale)
+    {
+        // The icons were cut from a picture of 1440 lines at UI size 1 (same close cross as the pet window of that size).
+        var exact = uiScale * screenHeight / 1440;
+        if (_known?.Scale != exact) _known = Create(exact);
+        return _known is not null && Matches(image, _known);
     }
 
     internal static bool Shows(Mat frame)
@@ -85,19 +114,24 @@ public sealed class EscMenuDetector
         return false;
     }
 
-    private static Pattern[] Load()
+    private static Pattern[] Load() => Scales.Select(Create).OfType<Pattern>().ToArray();
+
+    private static readonly Lazy<Mat?> Strip = new(ReadIcons);
+
+    private static Pattern? Create(double scale) => Strip.Value is not { } strip ? null : new(scale, Enumerable.Range(0, 4).Select(i =>
+    {
+        using var icon = new Mat(strip, new Rect(i * 28, 0, 28, 28));
+        var resized = new Mat();
+        Cv2.Resize(icon, resized, new OpenCvSharp.Size(), scale * .5, scale * .5, InterpolationFlags.Area);
+        return resized;
+    }).ToArray());
+
+    private static Mat? ReadIcons()
     {
         using var stream = typeof(EscMenuDetector).Assembly.GetManifestResourceStream("Soulcrest.EscMenuIcons.png");
-        if (stream is null) return [];
+        if (stream is null) return null;
         using var memory = new MemoryStream(); stream.CopyTo(memory);
-        using var strip = Cv2.ImDecode(memory.ToArray(), ImreadModes.Grayscale);
-        if (strip.Empty()) return [];
-        return Scales.Select(scale => new Pattern(scale, Enumerable.Range(0, 4).Select(i =>
-        {
-            using var icon = new Mat(strip, new Rect(i*28, 0, 28, 28));
-            var resized = new Mat();
-            Cv2.Resize(icon, resized, new OpenCvSharp.Size(), scale*.5, scale*.5, InterpolationFlags.Area);
-            return resized;
-        }).ToArray())).ToArray();
+        var strip = Cv2.ImDecode(memory.ToArray(), ImreadModes.Grayscale);
+        return strip.Empty() ? null : strip;
     }
 }

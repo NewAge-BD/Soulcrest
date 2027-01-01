@@ -25,8 +25,8 @@ public sealed class OverlayEditorMarketAveragePresentationTests
     }
 
     [Theory]
-    [InlineData("de", "12.345 + ?", "49.380 + ?")]
-    [InlineData("en", "12,345 + ?", "49,380 + ?")]
+    [InlineData("de", "12.345", "49.380")]
+    [InlineData("en", "12,345", "49,380")]
     public void PartialAverageNeverIncludesLegacyFallbackFieldsOrHistoricalMarkers(string language, string total, string rate)
     {
         var session = Session();
@@ -56,7 +56,7 @@ public sealed class OverlayEditorMarketAveragePresentationTests
 
     [Theory]
     [InlineData(true, 0L, 2, "0")]
-    [InlineData(false, 0L, 1, "0 + ?")]
+    [InlineData(false, 0L, 1, "0")]
     [InlineData(false, 100L, 0, "—")]
     [InlineData(false, -1L, 1, "—")]
     [InlineData(false, null, 1, "—")]
@@ -81,7 +81,7 @@ public sealed class OverlayEditorMarketAveragePresentationTests
         var session = Session() with { Elapsed = TimeSpan.Zero };
         var market = Average(session) with { NetKina = complete ? 100 : null, PartialNetKina = 100, PricedRows = complete ? 2 : 1 };
         var snapshot = Project(session, market, "en");
-        Assert.Equal(complete ? "100" : "100 + ?", snapshot.Metrics["market-kina"].Value);
+        Assert.Equal("100", snapshot.Metrics["market-kina"].Value);
         Assert.Equal("—", snapshot.Metrics["market-kina-hour"].Value);
     }
 

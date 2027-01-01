@@ -299,7 +299,7 @@ public sealed class OverlayEditorPresentationTests
     }
 
     [Fact]
-    public void MarketTotalsAndRatesUseOneMatchingEstimateAndMarkTheKnownPartialAsIncomplete()
+    public void MarketTotalsAndRatesUseOneMatchingEstimateAndShowTheKnownPartialWithoutAMarker()
     {
         var session = Session();
         var market = new OverlayEditorMarketSnapshot
@@ -311,8 +311,8 @@ public sealed class OverlayEditorPresentationTests
         Assert.Equal("400", current.Metrics["market-kina"].Value);
         Assert.Equal("800", current.Metrics["market-kina-hour"].Value);
         var partial = Project(State(session), market with { NetKina = null, PartialNetKina = 100, PricedRows = 1 });
-        Assert.Equal("100 + ?", partial.Metrics["market-kina"].Value);
-        Assert.Equal("200 + ?", partial.Metrics["market-kina-hour"].Value);
+        Assert.Equal("100", partial.Metrics["market-kina"].Value);
+        Assert.Equal("200", partial.Metrics["market-kina-hour"].Value);
         Assert.Contains("Known partial value: 100", partial.Metrics["market-kina"].Detail);
         Assert.Equal("—", Project(State(session), market with { SessionId = "old-session" }).Metrics["market-kina"].Value);
         Assert.Equal("—", Project(State(session), market with { SourceProfileId = "other-profile" }).Metrics["market-kina"].Value);
@@ -321,8 +321,8 @@ public sealed class OverlayEditorPresentationTests
     }
 
     [Theory]
-    [InlineData("de", "12.345 + ?", "49.380 + ?")]
-    [InlineData("en", "12,345 + ?", "49,380 + ?")]
+    [InlineData("de", "12.345", "49.380")]
+    [InlineData("en", "12,345", "49,380")]
     public void KnownMarketPartialAndItsRateUseTheSameSessionDurationAndLocale(string language, string total, string rate)
     {
         var session = Session() with { Elapsed = TimeSpan.FromMinutes(15) };
@@ -342,7 +342,7 @@ public sealed class OverlayEditorPresentationTests
     [Theory]
     [InlineData(0, 0L, "—")]
     [InlineData(0, 100L, "—")]
-    [InlineData(1, 0L, "0 + ?")]
+    [InlineData(1, 0L, "0")]
     [InlineData(1, -1L, "—")]
     [InlineData(1, null, "—")]
     public void OnlyANonnegativeSubtotalWithAtLeastOnePricedRowCanProduceAPartialDisplay(int pricedRows, long? subtotal, string expected)
@@ -371,7 +371,7 @@ public sealed class OverlayEditorPresentationTests
             NetKina = complete ? 100 : null, PartialNetKina = 100, EligibleRows = 2, PricedRows = complete ? 2 : 1,
         };
         var snapshot = Project(State(session), market);
-        Assert.Equal(complete ? "100" : "100 + ?", snapshot.Metrics["market-kina"].Value);
+        Assert.Equal("100", snapshot.Metrics["market-kina"].Value);
         Assert.Equal("—", snapshot.Metrics["market-kina-hour"].Value);
     }
 

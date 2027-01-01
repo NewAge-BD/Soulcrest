@@ -61,9 +61,9 @@ public sealed class OverlayEditorHistoricalMarketTests
     }
 
     [Theory]
-    [InlineData("de", "≈ 123.456 + ?", "≈ 246.912 + ?")]
-    [InlineData("en", "≈ 123,456 + ?", "≈ 246,912 + ?")]
-    public void HistoricalTotalAndRateKeepApproximationAndUnknownMarkersInTheValue(string language, string total, string rate)
+    [InlineData("de", "≈ 123.456", "≈ 246.912")]
+    [InlineData("en", "≈ 123,456", "≈ 246,912")]
+    public void HistoricalTotalAndRateKeepTheApproximationMarkerInTheValue(string language, string total, string rate)
     {
         var session = Session(Item(1));
         var market = Estimate(session);
@@ -130,8 +130,8 @@ public sealed class OverlayEditorHistoricalMarketTests
             },
         };
         var snapshot = OverlayEditorPresentation.Project(State(session), market, null, Now, TimeZoneInfo.Utc, "en");
-        Assert.Equal("100 + ?", snapshot.Metrics["market-kina"].Value);
-        Assert.Equal("200 + ?", snapshot.Metrics["market-kina-hour"].Value);
+        Assert.Equal("100", snapshot.Metrics["market-kina"].Value);
+        Assert.Equal("200", snapshot.Metrics["market-kina-hour"].Value);
         Assert.Null(snapshot.Metrics["market-kina"].HistoricalAge);
         Assert.Null(snapshot.Metrics["market-kina-hour"].HistoricalAge);
     }
@@ -141,7 +141,7 @@ public sealed class OverlayEditorHistoricalMarketTests
     {
         var session = Session(Item(1)) with { Elapsed = TimeSpan.Zero };
         var snapshot = OverlayEditorPresentation.Project(State(session), Estimate(session), null, Now, TimeZoneInfo.Utc, "en");
-        Assert.Equal("≈ 123,456 + ?", snapshot.Metrics["market-kina"].Value);
+        Assert.Equal("≈ 123,456", snapshot.Metrics["market-kina"].Value);
         Assert.Equal("—", snapshot.Metrics["market-kina-hour"].Value);
     }
 

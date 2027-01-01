@@ -97,6 +97,27 @@ public sealed class BossCalendarTimersTests
     }
 
     [Fact]
+    public void AnExpiredCapturedTimeGivesWayToTheNextCalendarTimeWithoutDuplicates()
+    {
+        // Saved on Thursday for 21:35, opened again on Friday evening: the next occurrence is Saturday 21:30.
+        var now = At("2027-01-01T17:58:00Z");
+        BossChoice[] catalogue = [Choice(2006, Executors()), Choice(2007, Executors()), Choice(2008, Executors()), Choice(2003, Nahma()), Choice(111001)];
+        BossRushEntry[] captured =
+        [
+            new(catalogue[0], false, TimeSpan.Zero, TimeSpan.FromHours(22), Cached: true, Overdue: TimeSpan.FromHours(21.4)),
+            new(catalogue[1], true, TimeSpan.Zero, TimeSpan.FromHours(22), Cached: true, SpawnElapsed: TimeSpan.FromHours(21.4)),
+            new(catalogue[2], false, TimeSpan.Zero, TimeSpan.FromHours(1), Cached: true, Overdue: TimeSpan.FromMinutes(59)),
+            new(catalogue[3], true, TimeSpan.Zero, TimeSpan.FromHours(3), SpawnElapsed: TimeSpan.FromHours(3)),
+            new(catalogue[4], false, TimeSpan.Zero, TimeSpan.FromDays(13), Cached: true, Overdue: TimeSpan.FromDays(13))
+        ];
+        var rows = BossCalendarTimers.Complete(catalogue, captured, now).ToDictionary(row => row.Place.Boss.SpawnId);
+        Assert.Equal(5, rows.Count);
+        Assert.All(new[] { 2006, 2007 }, id => { AssertCalendarOnly(rows[id]); Assert.Equal(At("2027-01-02T20:30:00Z"), now + rows[id].Remaining); });
+        // Just due, still confirmed by the running connection, or without a fixed calendar: nothing replaces these.
+        Assert.Same(captured[2], rows[2008]); Assert.Same(captured[3], rows[2003]); Assert.Same(captured[4], rows[111001]);
+    }
+
+    [Fact]
     public void FullyCapturedCatalogueNeedsNoCalendarAndUnrelatedCaptureDoesNotSuppressMissingTimers()
     {
         var now = At("2026-10-18T13:56:01Z");

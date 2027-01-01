@@ -331,6 +331,43 @@ public sealed class SoulBindingOverlayTests
         Assert.Equal("tab", reader.Stage);
     }
 
+    [Theory]
+    [InlineData(.9375)]
+    [InlineData(1)]
+    [InlineData(1.0625)]
+    [InlineData(1.125)]
+    [InlineData(1.25)]
+    public async Task AKnownUiSizeReadsTheBindingsWithoutMeasuringThem(double uiScale)
+    {
+        float p = ArcanaPanelReader.PitchFor(1440, uiScale)!.Value;
+        (string, string, bool)[] rows = [("Defense increase", "2.4%/2.78%", false), ("Block", "26/30", false), (Grace, "Lv. +1", false), ("Accuracy", "98/98", true)];
+        using var frame = Screen(2560, 1440, p, "+15 Nuakum Boots", rows);
+        var panel = await new SoulBindingReader().ReadAsync(frame, "Cleric", p);
+        Assert.Equal(p, panel!.Pitch);
+        Assert.Equal(new[] { new SoulBindingRow("Defense increase", false), new("Block", false), new(Grace, false), new("Accuracy", true) }, panel.Rows);
+        Assert.Equal(["shoes"], panel.Types);
+        foreach (var other in new[] { .9375, 1, 1.0625, 1.125, 1.25 }.Where(size => size != uiScale))
+            Assert.Null(await new SoulBindingReader().ReadAsync(frame, "Cleric", ArcanaPanelReader.PitchFor(1440, other)));
+        // Without its bar there is no item to judge, known size or not.
+        Cv2.Rectangle(frame, new Rect((int)(2.8f * p), (int)(15.1f * p), (int)(10 * p), (int)(.7f * p)), new Scalar(10, 8, 6), -1);
+        var reader = new SoulBindingReader();
+        Assert.Null(await reader.ReadAsync(frame, "Cleric", p));
+        Assert.Equal("layout", reader.Stage);
+    }
+
+    [Fact]
+    public async Task TheLargestUiSizeIsReadFromAUserPicture()
+    {
+        using var frame = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "ui-size", "soul-binding-larger.png"));
+        Assert.True(MapWindowEmblem.Shows(frame, 1.25));
+        var measured = await new SoulBindingReader().ReadAsync(frame, "Cleric");
+        var known = await new SoulBindingReader().ReadAsync(frame, "Cleric", ArcanaPanelReader.PitchFor(frame.Height, 1.25));
+        Assert.Equal(50, known!.Pitch);
+        Assert.Equal(["Critical Hit", "Attack", "17730000", "17800000", "17780000"], known.Rows.Select(r => r.Target));
+        Assert.Equal(["helm"], known.Types);
+        Assert.True(SoulBindingPanel.Same(measured, known));
+    }
+
     [Fact]
     public void TheAnimationOfARollCoversOneRowOnly()
     {

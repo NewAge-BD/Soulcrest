@@ -51,22 +51,60 @@ public sealed class BossNavigationTests
     [Theory]
     [InlineData("de", "Synthetischer Boss 111001")]
     [InlineData("en", "Synthetic boss 111001")]
-    public void CachedBossesRemainGreenAndUnconfirmedWithTheSameChronologicalRoles(string language, string name)
+    public void SavedCountdownsStayRedAndOnlyASavedSpawnIsFaded(string language, string name)
     {
+        // User order 2027-01-01: arrows turned green before the spawn because every saved boss was green.
         BossRushEntry[] rows = [Entry(111001, spawned: true) with { Cached = true },
-            Entry(111002, seconds: 0) with { Cached = true }, Entry(111003) with { Cached = true }];
+            Entry(111002) with { Cached = true }, Entry(111003, seconds: 90) with { Cached = true }];
 
         var targets = BossRushService.NavigationTargets(rows, 1, language);
 
         Assert.Equal(new[] { "spawned", "next", "preview" }, targets.Select(target => target.BossRole));
+        Assert.Equal(new[] { "#4ade80", "#ef4444", "#ef4444" }, targets.Select(target => target.Color));
+        Assert.Equal(new[] { true, false, false }, targets.Select(target => target.BossProvisional));
+        Assert.Equal(new[] { true, false, true }, targets.Select(target => target.BossFaded));
         Assert.Equal(name, targets[0].Name);
-        Assert.All(targets, target =>
-        {
-            Assert.True(target.BossProvisional);
-            Assert.True(target.BossFaded);
-            Assert.Equal("#4ade80", target.Color);
-        });
         Assert.Equal("boss:1110:111002", targets[2].After);
+        Assert.Equal(BossRushService.NavigationTargets([.. rows[1..].Select(row => row with { Cached = false })], 1, language), targets.Skip(1));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADueBossIsDashedAmberFromThePlayerAndNeverHidesTheNextOne(bool cached)
+    {
+        BossRushEntry[] rows = [Due(111001, 24) with { Cached = cached }, Entry(111002) with { Cached = cached },
+            Entry(111003, seconds: 90) with { Cached = cached }];
+
+        var targets = BossRushService.NavigationTargets(rows, 1, "en");
+
+        Assert.Equal(new[] { "due", "next", "preview" }, targets.Select(target => target.BossRole));
+        var due = targets[0];
+        Assert.Equal("#f5b041", due.Color);
+        Assert.Null(due.After);
+        Assert.True(due.BossDue);
+        Assert.True(due.IsBossNavigation);
+        Assert.False(due.BossFaded);
+        Assert.Equal(111002, targets[1].BossSpawnId);
+        Assert.Null(targets[1].After);
+        Assert.Equal("#ef4444", targets[1].Color);
+        Assert.Equal("boss:1110:111002", targets[2].After);
+    }
+
+    [Theory]
+    [InlineData(0, false, true)]
+    [InlineData(60000, false, true)]
+    [InlineData(60001, false, false)]
+    [InlineData(60001, true, true)]
+    [InlineData(3600000, true, true)]
+    public void ADueBossLeavesTheNavigationAfterTheSameMinuteAsASpawnedOne(int overdueMilliseconds, bool showOlder, bool visible)
+    {
+        var due = Entry(111001, seconds: 0) with { Overdue = TimeSpan.FromMilliseconds(overdueMilliseconds) };
+
+        var targets = BossRushService.NavigationTargets([due, Entry(111002)], 0, "en", showOlder);
+
+        Assert.Equal(visible, targets.Any(target => target.BossRole == "due"));
+        Assert.Equal(111002, Assert.Single(targets, target => target.BossRole == "next").BossSpawnId);
     }
 
     [Theory]
@@ -112,20 +150,20 @@ public sealed class BossNavigationTests
     }
 
     [Fact]
-    public void ZeroCountdownAndElapsedTimeDoNotChangeNavigationGeometryOrConfirmASpawn()
+    public void AnElapsedCountdownBecomesDueButOnlyTheServerMakesItGreen()
     {
-        BossRushEntry[] original = [Entry(111001, seconds: 1), Entry(111002, seconds: 61)];
-        var later = original.Select(row => row with { Remaining = TimeSpan.FromSeconds(Math.Max(0, row.Remaining.TotalSeconds - 2)), Age = TimeSpan.FromSeconds(2) }).ToArray();
+        BossRushEntry[] original = [Entry(111001, seconds: 3), Entry(111002, seconds: 61)];
+        var ticking = original.Select(row => row with { Remaining = row.Remaining - TimeSpan.FromSeconds(2), Age = TimeSpan.FromSeconds(2) }).ToArray();
+        BossRushEntry[] elapsed = [Due(111001, 1), ticking[1] with { Remaining = TimeSpan.FromSeconds(57) }];
 
         var first = BossRushService.NavigationTargets(original, 1, "en");
-        var expired = BossRushService.NavigationTargets(later, 1, "en");
+        Assert.Equal(first, BossRushService.NavigationTargets(ticking, 1, "en"));
+        var due = BossRushService.NavigationTargets(elapsed, 1, "en");
 
-        Assert.Equal(first, expired);
-        Assert.Equal("next", expired[0].BossRole);
-        Assert.False(expired[0].BossProvisional);
-        Assert.Equal("#ef4444", expired[0].Color);
-        Assert.DoesNotContain(expired, target => target.BossRole == "spawned");
-        var confirmed = BossRushService.NavigationTargets([later[0] with { Spawned = true, SpawnElapsed = TimeSpan.Zero }, later[1]], 1, "en");
+        Assert.Equal(new[] { "due", "next" }, due.Select(target => target.BossRole));
+        Assert.DoesNotContain(due, target => target.Color == "#4ade80");
+        Assert.Equal(due, BossRushService.NavigationTargets([Due(111001, 40), elapsed[1]], 1, "en"));
+        var confirmed = BossRushService.NavigationTargets([elapsed[0] with { Spawned = true, SpawnElapsed = TimeSpan.Zero, Overdue = null }, elapsed[1]], 1, "en");
         Assert.Equal("spawned", confirmed[0].BossRole);
         Assert.Equal("#4ade80", confirmed[0].Color);
         Assert.Null(confirmed[1].After);
@@ -244,7 +282,7 @@ public sealed class BossNavigationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void OldCachedSpawnOptInKeepsTheMarkerUnconfirmed(bool showOlderSpawns)
+    public void OldCachedSpawnOptInKeepsTheMarkerFaded(bool showOlderSpawns)
     {
         var cached = Entry(111001, spawned: true) with { Cached = true, SpawnElapsed = TimeSpan.FromHours(1) };
 
@@ -260,6 +298,8 @@ public sealed class BossNavigationTests
             Assert.Equal("#4ade80", target.Color);
         }
     }
+
+    private static BossRushEntry Due(int spawnId, int seconds) => Entry(spawnId, seconds: 0) with { Overdue = TimeSpan.FromSeconds(seconds) };
 
     private static BossRushEntry Entry(int spawnId, bool spawned = false, int seconds = 60, bool located = true) =>
         new(new(1110, "altgard", new(spawnId, 2400017, $"Synthetic boss {spawnId}", $"Synthetischer Boss {spawnId}",

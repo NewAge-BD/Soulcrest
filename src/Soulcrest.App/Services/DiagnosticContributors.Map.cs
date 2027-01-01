@@ -20,6 +20,8 @@ public static partial class DiagnosticContributors
         public static readonly Area<MapReader> Features = new((services, id) => new(services, id))
         {
             { "map", "Karte/Navigation", "Karte und Spieler-Tracking", reader => reader.Map(), "capture", "network" },
+            { "minimap-layout", "Karte/Navigation", "Minimap-Position und UI-Größe", reader => reader.MinimapLayout(), "system" },
+            { "minimap-buttons", "Karte/Navigation", "Knöpfe auf der Minimap", reader => reader.MinimapButtons(), "minimap-layout", "map", "routes", "game-windows" },
             { "navigation", "Karte/Navigation", "Ziele und Navigation", reader => reader.Navigation(), "map" },
             { "routes", "Karte/Navigation", "Routen und Leveling", reader => reader.Navigation(), "navigation" },
             { "map-leveling", "Karte/Navigation", "Leveling-Fortschritt", reader => reader.Navigation(), "routes" },
@@ -38,6 +40,30 @@ public static partial class DiagnosticContributors
                 ("worldStatus", world is null ? null : EnumValue(world.Status)),
                 ("worldKind", world is null ? null : EnumValue(world.Kind)),
                 ("worldObservedAtUtc", world?.ObservedAt?.ToUniversalTime()));
+        }
+
+        private DiagnosticResult MinimapLayout()
+        {
+            if (Existing<GameHudService>() is not { } hud) return Missing();
+            var place = hud.Minimap;
+            return Result(place.Area is null ? DiagnosticStatus.Waiting
+                : hud.MinimapHidden || !hud.FileRead && place.Source != MinimapSource.Manual ? DiagnosticStatus.Warning : DiagnosticStatus.Healthy,
+                ("gameSettingsRead", hud.FileRead), ("uiSizeStep", hud.UiSizeStep), ("uiScale", hud.UiScale),
+                ("charactersWithMinimap", hud.KnownCharacters), ("currentCharacterKnown", hud.GameKnowsCharacter),
+                ("source", EnumValue(place.Source)), ("hiddenInGame", hud.MinimapHidden),
+                ("areaX", place.Area?.X), ("areaY", place.Area?.Y), ("areaWidth", place.Area?.Width), ("areaHeight", place.Area?.Height),
+                ("ownPlayerPoint", place.AnchorX != .5 || place.AnchorY != .5));
+        }
+
+        private DiagnosticResult MinimapButtons()
+        {
+            if (Existing<MinimapButtonsService>() is not { } buttons || Settings is not { } settings) return Missing();
+            var (state, window, hud) = (buttons.State, buttons.Window, Existing<GameHudService>());
+            return Result(!settings.MinimapButtonsEnabled ? DiagnosticStatus.Disabled : window.Visible ? DiagnosticStatus.Healthy : DiagnosticStatus.Waiting,
+                ("visible", window.Visible), ("routeMenuOpen", window.MenuOpen), ("tracking", EnumValue(state.Tracking)),
+                ("trackingWanted", settings.MapTrackingActive), ("bossRush", state.BossRush), ("ownRouteRunning", state.RouteRunning),
+                ("ownRoutes", buttons.Routes().Count), ("minimapKnown", hud?.Minimap.Area is not null), ("uiSizeKnown", hud?.UiScale is not null),
+                ("gameWindowOverMinimap", Existing<MapTrackingService>()?.FullWindowOpen));
         }
 
         private DiagnosticResult Navigation()

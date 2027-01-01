@@ -14,6 +14,8 @@ internal sealed class ArcanaOverlayForm : OverlayForm, IOverlayWindow
     private readonly ArcanaDraft _draft;
     private readonly SettingsService _settings;
     private readonly Func<OwnCharacterContext, string?> _profile;
+    private readonly Func<Size, double?> _uiScale;
+    private readonly GameMenuWatch _menus;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 160 };
     private readonly ArcanaPanelReader _reader = new();
     private sealed record Frame(Rectangle Game, ArcanaLayout Layout, ArcanaPanel[]? Panels, long At);
@@ -25,13 +27,15 @@ internal sealed class ArcanaOverlayForm : OverlayForm, IOverlayWindow
     private bool _busy, _finished, _suppressed, _placing, _recordings;
 
     internal ArcanaOverlayForm(GameCaptureService capture, NetworkLootService network, ArcanaDraft draft, SettingsService settings,
-        Func<OwnCharacterContext, string?> profile)
+        Func<OwnCharacterContext, string?> profile, Func<Size, double?> uiScale, GameMenuWatch menus)
     {
         _capture = capture;
         _network = network;
         _draft = draft;
         _settings = settings;
         _profile = profile;
+        _uiScale = uiScale;
+        _menus = menus;
         AutoScaleMode = AutoScaleMode.None;
         _timer.Tick += Tick;
     }
@@ -51,12 +55,14 @@ internal sealed class ArcanaOverlayForm : OverlayForm, IOverlayWindow
     private async Task<Frame?> DetectAsync(ArcanaOpening? opening, string job, bool tracking)
     {
         if (MonitorCapture.ForegroundGameWindowBounds() is not { Width: >= 640, Height: >= 400 } bounds) return null;
+        var pitch = ArcanaPanelReader.PitchFor(bounds.Height, _uiScale(bounds.Size));
         if (opening == null && !tracking)
         {
-            var header = ArcanaPanelReader.Header(bounds.Size);
+            if (_menus.Look(bounds).SurelyClosed) return null;
+            var header = ArcanaPanelReader.Header(bounds.Size, pitch);
             header.Offset(bounds.Location);
             using var strip = _capture.TryGrabGameWindowOnly(header);
-            if (strip == null || !GameCaptureService.GrabbedGameWindowOnly || ArcanaPanelReader.ActiveTab(strip) == ArcanaTab.None)
+            if (strip == null || !GameCaptureService.GrabbedGameWindowOnly || ArcanaPanelReader.ActiveTab(strip, pitch) == ArcanaTab.None)
                 return null;
         }
         using var frame = _capture.TryGrabGameWindowOnly(bounds);
@@ -66,7 +72,7 @@ internal sealed class ArcanaOverlayForm : OverlayForm, IOverlayWindow
         if (opening != null)
             return at > opening.Started && ArcanaLayout.Find(frame, opening.Card, opening.Skills) is { } layout
                 ? new(bounds, layout, null, at) : null;
-        var panels = await _reader.ReadAsync(frame, job);
+        var panels = await _reader.ReadAsync(frame, job, pitch);
         if (_reader.Stage != "tab") _draft.ReportPanel(_reader.Stage, frame.Width, frame.Height,
             panels.Sum(panel => panel.Skills.Length), panels.Sum(panel => panel.Levels.Count(level => level > 0)));
         return panels.Length == 0 ? null : new(bounds, default, panels, at);

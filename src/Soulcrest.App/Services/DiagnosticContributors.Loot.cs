@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using Soulcrest.App.Network;
 
@@ -6,6 +7,22 @@ namespace Soulcrest.App.Services;
 public static partial class DiagnosticContributors
 {
     /// <summary>A total from history that is still loading or damaged is not a healthy one.</summary>
+    /// <summary>What the loot tab leaves out and values, so "a session or item is missing" can be told from lost data.</summary>
+    internal static (string, object?)[] LootTabFacts(ImmutableArray<LootTrackerSession> sessions,
+        IReadOnlyDictionary<string, LootSessionMarketValue>? market, LootTabFilter filter)
+    {
+        var tab = new LootTabSessions();
+        tab.Read(new(sessions, null), market, filter);
+        var gaps = tab.Sessions.SelectMany(row => row.Gaps.Select(gap => gap.Reason)).ToArray();
+        return [("minimumLengthMinutes", filter.MinimumMinutes), ("listedSessions", tab.Sessions.Count(row => filter.Lists(row.Session))),
+            ("blueGearCounted", filter.LegendGear), ("greenGearCounted", filter.RareGear), ("commonGearCounted", filter.CommonGear),
+            ("countedItems", tab.ItemTotals.Items), ("marketKina", tab.KinaTotals.Market),
+            ("sessionsWithMarketValue", tab.Sessions.Count(row => row.MarketKina is not null)),
+            ("sessionsWithValueGaps", tab.Sessions.Count(row => row.Gaps.Length > 0)),
+            .. Enum.GetValues<LootValueGap>().Where(reason => reason != LootValueGap.None)
+                .Select(reason => ("itemsWithoutValue" + reason, (object?)gaps.Count(gap => gap == reason)))];
+    }
+
     internal static DiagnosticStatus LootTotalsStatus(LootTrackerSnapshot snapshot, bool statusIsError) =>
         statusIsError ? DiagnosticStatus.Error : snapshot.At is null ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy;
 
@@ -75,7 +92,7 @@ public static partial class DiagnosticContributors
             var fault = tracker.RecordingFault;
             var items = FeatureId != "loot-statistics" ? [] : LootTrackerPresentation.OrderedItems(
                 sessions.Where(session => !session.Loot.IsDefaultOrEmpty).SelectMany(session => session.Loot));
-            if (FeatureId == "loot-statistics") return Result(LootTotalsStatus(snapshot, tracker.StatusIsError),
+            if (FeatureId == "loot-statistics") return Result(LootTotalsStatus(snapshot, tracker.StatusIsError), [
                 ("sessions", sessions.Length), ("totalItems", LootTrackerPresentation.ItemTotals(sessions).Items),
                 ("sessionsWithUnknownItems", LootTrackerPresentation.ItemTotals(sessions).Unknown), ("sessionsWithUnknownKina", LootTrackerPresentation.KinaTotals(sessions).Unknown),
                 ("totalKina", LootTrackerPresentation.KinaTotals(sessions).Total), ("distinctItems", items.Length),
@@ -83,7 +100,8 @@ public static partial class DiagnosticContributors
                 ("timelineEvents", sessions.Sum(session => session.TimelineEvents.Length)),
                 ("minuteBins", sessions.Sum(session => session.MinuteIncome.Length)),
                 ("routeSegments", sessions.Sum(session => session.RouteSegments.Length)),
-                ("limitedCoverageSessions", sessions.Count(session => session.CoverageLimited)), ("observedAtUtc", snapshot.At?.ToUniversalTime()));
+                ("limitedCoverageSessions", sessions.Count(session => session.CoverageLimited)), ("observedAtUtc", snapshot.At?.ToUniversalTime()),
+                .. LootTabFacts(sessions, Existing<ExchangeLootValuationService>()?.GetSessionValues(sessions), Settings?.LootTab ?? new())]);
             if (FeatureId == "loot-sessions") return LootSessionSnapshot(snapshot, tracker.SourceAvailable,
                 tracker.StatusIsError, Existing<SettingsService>()?.GetLootTrackerSmallSessionItemThreshold(),
                 tracker.AutomaticallyDeletedSmallSessionCount, tracker.SmallSessionCleanupIncomplete, DateTimeOffset.UtcNow,

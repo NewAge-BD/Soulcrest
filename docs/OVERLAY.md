@@ -140,6 +140,37 @@ nur zur Eigennutzung erlaubt. Das passt zu „nur privat“, trotzdem sauber neu
 Dieselbe Capture-Quelle wie die OCR (WGC, FP16 → feste Kennlinie). Für das Feature-Matching
 zusätzlich Graustufen + CLAHE, damit HDR/SDR dieselben Features liefern.
 
+## Knöpfe auf der Minimap (2027-01-01)
+
+Unten links auf der Minimap liegen drei kleine Knöpfe im Stil des Spiels. Sie wachsen mit der UI-Größe und folgen der Minimap-Position
+des Charakters (`MinimapButtonsForm`, `MinimapButtonsLayout`, `MinimapButtonsRenderer`; Bedienlogik in `MinimapButtonsService`).
+
+- **Fadenkreuz:** schaltet das Player-Tracking aus und wieder ein. Aus heißt: keine laufende Bildauswertung der Minimap, der größte Posten
+  auf schwachen Rechnern. Aus hat Vorrang vor laufenden Aufzeichnungen und gilt bis zum nächsten Einschalten, auch nach einem Neustart. Loot zählt
+  weiter, nur ohne Positionen. Blau = Position gefunden, gelb = sucht, grau = aus.
+- **Bosskopf:** schaltet Boss Rush mit den Einstellungen des Karten-Tabs.
+- **Spitzhacke:** öffnet die eigenen Routen. Ein Klick startet eine Route auf Wiederholung, ein zweiter beendet sie und blendet sie aus. Es läuft
+  immer nur eine eigene Route; wie im Karten-Tab ersetzt sie markierte Ziele. Das Tracking geht dafür wieder an. Das Menü schließt bei einem Klick
+  daneben oder nach 4 Sekunden ohne Maus.
+- **Sichtbar** sind sie mit dem Spiel im Vordergrund. Bei Weltkarte, ESC-Menü, Vollbildfenstern und in bestätigten Instanzen verschwinden sie. Läuft das
+  Tracking, kommt das Signal von dort. Ist es aus, antwortet die gemeinsame Menüprüfung (nächster Abschnitt), dazu liest sie die Zeilen des ESC-Menüs. Ohne
+  bekannte UI-Größe entfällt diese Prüfung, dann bleiben die Knöpfe auch über Menüs stehen.
+- Die Maus wirkt nur auf die Knöpfe und das Menü; das Spiel behält den Fokus und bekommt keine Eingaben von Soulcrest.
+- Ausschalten: Optionen, „Knöpfe auf der Minimap im Spiel anzeigen“.
+
+## Gemeinsame Menüprüfung (2027-01-01)
+
+Alle Overlays für Spielfenster fragen dieselbe Stelle, ob überhaupt ein Fenster offen ist (`GameMenuWatch`): Händler, Daevanion, Arcana, Soul Binding,
+Genus Insight und die Knöpfe auf der Minimap. Sie liest nur das Symbol in der linken oberen Ecke, rund 1 % des Bildes, höchstens gut zweimal je Sekunde
+und nur, wenn ein Overlay fragt. Eine Antwort gilt 450 ms für alle.
+
+- **Kein Fenster offen:** Kein Overlay liest mehr als diese Ecke. Die Ausnahme beim Arcana-Öffnen bleibt: Sie beginnt mit der Netzwerkmeldung.
+- **Fenster offen:** Jedes Overlay sucht wie bisher, in der ersten Sekunde in seinem eigenen Takt. Gehört das Fenster zu etwas anderem, danach nur noch gut
+  zweimal je Sekunde (`GameMenuSearch`). Nach einem Treffer bleibt der volle Takt 10 Sekunden, damit ein Tooltip keine Zeit kostet.
+- **UI-Größe unbekannt:** Ein fehlendes Symbol beweist dann nichts. Händler, Daevanion und Genus Insight suchen trotzdem alle 2 Sekunden.
+- **Kein Bild:** Es wird nichts gemerkt, jedes Overlay entscheidet wie bisher.
+- Diagnose: `game-windows` mit Zahl der Blicke, geteilten Antworten und Dauer.
+
 ## Gemeinsames Verhalten
 
 - **Globale Hotkeys** (konfigurierbar, Standard-Vorschläge):
@@ -177,16 +208,31 @@ zusätzlich Graustufen + CLAHE, damit HDR/SDR dieselben Features liefern.
 
 ## Boss Rush (2026-10-09)
 
-Eigener Tab statt Karten-Kachel. Nutzerentscheidung 2026-10-25 ersetzt die bisherige Zweiziel-
-Wegführung: Alle bestätigten gespawnten Bosse erhalten grüne Verbindungen direkt vom Spieler.
-Der erste kommende Boss erhält eine kräftige rote Verbindung direkt vom Spieler; weitere
-kommende Bosse bilden ab dort eine blasse gestrichelte rote Kette. Die zusätzliche Anzahl ist
-in der Wegführung separat gespeichert (0–23, Standard 1), unabhängig von der Spawnlistenlänge.
+Eigener Tab statt Karten-Kachel. Die Farbe zeigt seit dem Umbau vom 01.01.2027 genau einen Zustand:
 
-Alle Boss-Rush-Marker zeigen Name und Countdown beziehungsweise „Gespawnt“. Countdown null
-wartet auf Bestätigung und beweist keinen Spawn. Gespeicherte/unbestätigte Ziele und Wege sind
-vollständig verblasst grün, mit ausdrücklichem „Unbestätigt“ und weiterlaufenden bekannten Timern.
-Die flüchtigen Ziele werden weder durch Ankunft noch durch manuelle Routen beendet. Fehlende
+| Zustand | Linie und Ring | Text am Marker |
+|---|---|---|
+| Kommt noch, nächster Boss | rot, durchgezogen, vom Spieler | `00:04:12` |
+| Kommt noch, weitere Bosse | rot, blass gestrichelt, Kette ab dem nächsten | `00:09:40` |
+| Countdown abgelaufen, nicht bestätigt | gelb, kräftig gestrichelt, vom Spieler | `Fällig · 00:24` |
+| Vom Server als gespawnt gemeldet | grün, durchgezogen, vom Spieler | `Gespawnt · 00:31` |
+
+- Countdown null beweist keinen Spawn: Grün wird ein Boss nur durch die Meldung des Servers. Ein fälliger Boss verdeckt den nächsten nicht mehr.
+- **Countdowns bleiben gültig.** Das Spiel schickt die Bossliste nur beim Öffnen der Karte. Nach Ladebildschirm, Kartenwechsel oder Neustart laufen die
+  bekannten Zeiten deshalb unverändert weiter, ohne andere Farbe und ohne „Unbestätigt“ auf der Karte. Nur ein Spawn aus einem gespeicherten Stand ist
+  blass, weil der Boss inzwischen tot sein kann. Der Tooltip der Appkarte nennt weiter Stand und Alter der Liste.
+- **Getrennt je Server und Gebiet.** Jede Karte zeigt die Bosse ihres Gebiets. Tab und Spawn-Panel zeigen das Gebiet, in dem der Charakter steht, auch wenn
+  die Liste eines anderen angesehen wurde; ohne eigene Liste gilt die zuletzt empfangene. Ein Charakter auf einem anderen Server sieht nur dessen Zeiten
+  (`BossTimerCache.Select`). Alle Server bleiben gespeichert, auch über einen Neustart. Listen, die ohne erkannten Charakter ankamen, sind sofort zu sehen
+  und gehen an den als Nächstes bestätigten Server; die Zeiten des bisherigen bleiben dabei unverändert.
+- **Späterer Neustart.** Gespeichert werden absolute UTC-Zeitstempel aus der Serveruhr, dazu der Zeitpunkt der Aufnahme. Nach jedem Start rechnet Soulcrest
+  die vergangene Zeit an. Ein abgelaufener Timer zeigt, wie lange der Termin her ist: `00:24`, ab einer Stunde `2:36:43`, ab einem Tag `12 T. 19:33:12`. Wann ein
+  Boss danach wiederkommt, steht erst in der nächsten Liste des Spiels. Hat der Boss einen festen Spielkalender, ersetzt dessen nächster Termin den
+  abgelaufenen nach einer Stunde (`BossCalendarTimers.Complete`), auch für Erinnerungen. Sind alle Timer abgelaufen, nennt der Tab den Boss „Timer
+  abgelaufen“ statt „Nächster Spawn“.
+- Ob sich die Zeiten je Channel unterscheiden, ist nicht belegt. Falls ja, stimmen sie nach einem Channelwechsel erst nach erneutem Öffnen der Karte.
+
+Die zusätzliche Anzahl kommender Bosse ist in der Wegführung separat gespeichert (0–23, Standard 1), unabhängig von der Spawnlistenlänge. Die flüchtigen Ziele werden weder durch Ankunft noch durch manuelle Routen beendet. Fehlende
 Koordinaten unterbrechen Kanten ohne Ersatzanker. Ohne passende Spielerposition entfallen nur
 Spielerlinien. Dieselbe Projektion gilt für beide Ingame-Karten und die interaktive Appkarte.
 
@@ -689,11 +735,12 @@ Cachebesitzer. Fehlende oder beschädigte Grafiken beeinflussen keine Zähler.
 ## Boss Rush: Spawn-Dauer und Sichtfenster (2026-10-26)
 
 Boss-Rush-Marker gespawnter Bosse zeigen zusätzlich die aufwärtszählende Dauer seit dem
-serverseitigen Spawnzeitpunkt (MM:SS). Standardmäßig sind sie nur bei bekanntem Alter von
-0 bis einschließlich 60 Sekunden sichtbar. „Gespawnte Bosse älter als 1 Min. anzeigen“
-im Map-Tab hebt nur die obere Altersgrenze auf; die Wahl bleibt gespeichert und gilt
+serverseitigen Spawnzeitpunkt (MM:SS, ab einer Stunde mit Stunden), fällige Bosse die Dauer seit der angekündigten Zeit.
+Standardmäßig sind beide nur bei bekanntem Alter von 0 bis einschließlich 60 Sekunden sichtbar.
+„Gespawnte und fällige Bosse älter als 1 Min. anzeigen“ im Map-Tab hebt nur die obere Altersgrenze auf; die Wahl bleibt gespeichert und gilt
 für Worldmap, Minimap und Appkarte. Unbekannte oder zukünftige Spawnzeiten erzeugen
-keinen aktiven Boss-Rush-Marker. Gespeicherte Stände bleiben verblasst grün/unbestätigt.
+keinen aktiven Boss-Rush-Marker. Länger fällige Bosse gelten auch im Tab und im Spawn-Panel
+nicht mehr als „Nächster Spawn“.
 
 Sekundenticks ändern innerhalb des Fensters nur den Counter. Erst Grenzübertritt oder
 Schalterwechsel ändern die Navigationsszene. Leaflet kann die Altersgrenze auch ohne
@@ -1109,10 +1156,16 @@ dazu Anzeigeart (`dockedToGameList`, `wishColumnEnabled`), UI-Skalierung (`menuU
 (`menuChecks`, `menuChecksFound`) und Bilder mit Symbolen ohne Rad (`menuGlyphsWithoutWheel`).
 
 Seit 31.12.2026 beendet ein einzelnes schlechtes Bild die Anzeige nicht mehr. Nach einer vollständigen Erkennung genügen drei der fünf Symbole an ihrer
-Stelle zusammen mit Preset-Rahmen oder halbem Rad. Eine kurz unlesbare Gattung oder ein kurz unlesbares Preset wird höchstens 600 ms überbrückt, ein ganz
-fehlendes Menü ein Bild lang; eine andere lesbare Auswahl gilt sofort als neu. Überbrückte Bilder behalten ihre alte Bildzeit und bestätigen deshalb nach
-einem Roll nichts. Die Diagnose zählt überbrückte Bilder (`menuBridgedFrames`) und verlorene Auswahlen (`menuSelectionsLost`) und nennt den zuletzt
+Stelle zusammen mit Preset-Rahmen oder halbem Rad. Eine kurz unlesbare Gattung oder ein kurz unlesbares Preset wird höchstens 1,1 s nach dem letzten guten
+Bild überbrückt, ein ganz fehlendes Menü ein Bild lang, außer die Bildecke zeigt das Fenster als geschlossen; eine andere lesbare Auswahl gilt sofort als
+neu. Überbrückte Bilder behalten ihre alte Bildzeit. Die Diagnose zählt überbrückte Bilder (`menuBridgedFrames`) und verlorene Auswahlen (`menuSelectionsLost`) und nennt den zuletzt
 fehlenden Teil (`menuLastLostPart`: `menu`, `category` oder `preset`).
+
+Seit 01.01.2027 wartet ein Roll nicht mehr auf ein neues Bild (Nutzerauftrag). Die Rollantwort nennt Gattung und Preset. Zeigt das bestätigte Menü genau diese,
+stehen die neuen Werte sofort da, ohne Ladering. Gilt der Roll einer anderen Gattung oder einem anderen Preset, wartet die Anzeige wie bisher auf ein neues
+Bild, und das wird vorgezogen. Solange nichts wechselt, liest Soulcrest das Menü nur noch zweimal statt fünfmal je Sekunde; bei jeder Änderung folgt das
+nächste Bild nach 200 ms. Öffnen, Schließen und ein Wechsel von Gattung oder Preset erscheinen dadurch bis zu einer halben Sekunde später. Die Diagnose zählt
+beide Fälle (`rollsShownAtOnce`, `rollsAfterNewPicture`).
 
 Korrektur vom 12.11.2026: Die bereits global akzeptierte frische Petliste versorgt
 Genus zusätzlich über eine eigene flüchtige RAM-Quelle. Sie darf vor der vollen
@@ -1184,7 +1237,7 @@ Alert. Gemeinsam müssen beide Kriterien erfüllt sein. Der Alertfilter verlangt
 Bossauswahl plus aktivierte Einzelpräferenz; der globale Alert-Master ist davon
 unabhängig. Auch Erinnerungen ohne Vorwarnung, nur bei bestätigtem Spawn, zählen.
 
-NavigationSchedule projiziert ausschließlich die aktuelle native Liste. Filterung liegt
+NavigationSchedule projiziert ausschließlich die Liste des aktuellen Gebiets. Filterung liegt
 vor Spawn-/Vorschauanzahl und Kettenbildung und gilt identisch für alle Karten, das
 Spawn-Panel und die Boss-Rush-Zielübersicht. Altersfenster, Cachekennzeichnung und
 fehlende Koordinaten behalten ihre Regeln. Schedule, vollständige Timer-/Bossauswahl

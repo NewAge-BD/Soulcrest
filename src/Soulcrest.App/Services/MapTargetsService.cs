@@ -33,7 +33,8 @@ public sealed record MapTarget(
     [property: JsonPropertyName("bossRole")] string? BossRole = null,
     [property: JsonPropertyName("bossProvisional")] bool BossProvisional = false)
 {
-    [JsonIgnore] public bool IsBossNavigation => BossSpawnId.HasValue && BossRole is "spawned" or "next" or "preview";
+    [JsonIgnore] public bool IsBossNavigation => BossSpawnId.HasValue && BossRole is "spawned" or "due" or "next" or "preview";
+    [JsonIgnore] public bool BossDue => IsBossNavigation && BossRole == "due";
     [JsonIgnore] public bool BossFaded => IsBossNavigation && (BossProvisional || BossRole == "preview");
 }
 

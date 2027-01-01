@@ -161,15 +161,15 @@ public static partial class DiagnosticContributors
             { "overlay-hotkeys", "Overlays", "Overlay-Hotkeys", reader => reader.Hotkeys(), "system" },
             { "overlay-loot", "Overlays", "Pet-Fortschritt-Overlay", reader => reader.Overlay(), "pets" },
             { "overlay-achievements", "Overlays", "Achievement-Overlay", reader => reader.Overlay(), "combat-achievements" },
-            { "overlay-genus-insight", "Overlays", "Genus-Insight-Overlay", reader => reader.Overlay(), "combat-genus-insight", "capture" },
+            { "overlay-genus-insight", "Overlays", "Genus-Insight-Overlay", reader => reader.Overlay(), "combat-genus-insight", "capture", "game-windows" },
             { "overlay-boss", "Overlays", "Boss-Overlay", reader => reader.Overlay(), "boss-rush" },
             { "overlay-leveling", "Overlays", "Leveling-Overlay", reader => reader.Overlay(), "routes" },
             { "overlay-alerts", "Overlays", "Timer-Leiste", reader => reader.Overlay(), "alerts" },
             { "overlay-notifications", "Overlays", "Benachrichtigungen", reader => reader.Overlay(), "alerts" },
             { "overlay-event-timeline", "Overlays", "Event-Timeline", reader => reader.Overlay(), "alerts", "boss-rush" },
             { "overlay-map", "Overlays", "Karten-Overlay", reader => reader.Overlay(), "map" },
-            { "overlay-merchant", "Overlays", "Händler-Soulcounter", reader => reader.Overlay(), "merchant", "capture" },
-            { "overlay-daevanion", "Overlays", "Daevanion-Overlay", reader => reader.Overlay(), "combat-daevanion", "capture" },
+            { "overlay-merchant", "Overlays", "Händler-Soulcounter", reader => reader.Overlay(), "merchant", "capture", "game-windows" },
+            { "overlay-daevanion", "Overlays", "Daevanion-Overlay", reader => reader.Overlay(), "combat-daevanion", "capture", "game-windows" },
             { "widget-drop-grid", "Overlays", "Widget: Drop-Raster", reader => reader.Widget(), "overlay-editor", "loot-pve" },
             { "widget-drop-strip", "Overlays", "Widget: Drop-Leiste", reader => reader.Widget(), "overlay-editor", "loot-pve" },
             { "widget-drop-list", "Overlays", "Widget: Drop-Liste", reader => reader.Widget(), "overlay-editor", "loot-pve" },
@@ -445,6 +445,7 @@ public static partial class DiagnosticContributors
                     facts.Add(("menuLastFoundStage", genusChecks?.LastFoundStage));
                     facts.Add(("menuBridgedFrames", genusChecks?.Bridged)); facts.Add(("menuSelectionsLost", genusChecks?.Lost));
                     facts.Add(("menuLastLostPart", genusChecks?.LastLostStage));
+                    facts.Add(("rollsShownAtOnce", genusChecks?.RollsAtOnce)); facts.Add(("rollsAfterNewPicture", genusChecks?.RollsAfterPicture));
                     facts.Add(("dockedToGameList", settings.GenusInsightOverlayDocked)); facts.Add(("wishColumnEnabled", settings.GenusInsightOverlayWishes)); facts.Add(("menuUiScale", genusChecks?.UiScale));
                     facts.Add(("menuWindowWidth", genusChecks?.Width)); facts.Add(("menuWindowHeight", genusChecks?.Height));
                     return GenusInsightOverlaySnapshot(enabled, runtime, genusSource, genusMenu, DateTimeOffset.UtcNow, facts);

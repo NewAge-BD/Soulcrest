@@ -175,6 +175,9 @@ Soulcrest is **passive**. It reads pixels of the game window (Windows Graphics C
 | Draw its own windows over the game | Inject anything into the game or change game files |
 | Process and store your data locally | Send input to the game or automate actions |
 
+Soulcrest also reads one local settings file of the game, **read-only**: the UI size and the minimap position of your characters. It does
+so when it starts and when you click **Refresh Game Settings**.
+
 Soulcrest goes online for two things only:
 
 - **Market prices** from aion2.exchange. Only market and item IDs are sent, no character or profile data. The market is detected

@@ -89,6 +89,17 @@
                 <MapRegionPicker />
             </div>
         </div>
+        @if (Tracking.Hud is { } hud)
+        {
+            <div class="opt-field">
+                <span class="opt-label">@UiText.T("Spieleinstellungen")</span>
+                <div class="opt-control">
+                    <GameSettingsRefresh Hud="hud" />
+                </div>
+            </div>
+        }
+        <label class="opt-toggle"><input type="checkbox" id="minimap-buttons-enabled" checked="@Settings.Current.MinimapButtonsEnabled" @onchange="@(e => Settings.Update(s => s.MinimapButtonsEnabled = e.Value is true))" /><span>@UiText.T("Knöpfe auf der Minimap im Spiel anzeigen")</span></label>
+        <p class="sv-hint">@UiText.T("Unten links auf der Minimap: Player-Tracking an und aus, Boss Rush und deine eigenen Routen.")</p>
         <div class="status @(Tracking.StatusIsError ? "error" : "")">@UiText.T(Tracking.Status)</div>
 
         <h4>@UiText.T("Spielerposition prüfen")</h4>

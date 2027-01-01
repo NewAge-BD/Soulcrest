@@ -32,66 +32,64 @@ public sealed class MapRecorderTrackingTests : IDisposable
     }
 
     [Fact]
-    public void RecorderLeasesShareOneLoopWithoutChangingSavedManualPreference()
+    public void OnlyTheSwitchStartsTheOneLoopAndEndsIt()
     {
         var settings = Settings();
         using var capture = new GameCaptureService();
-        using var tracking = new MapTrackingService(settings, new ProgressService(), capture);
+        using var tracking = new MapTrackingService(settings, new ProgressService(), capture, Context());
         var starts = 0;
         FakeLoop(tracking, () => Interlocked.Increment(ref starts));
-        var before = File.Exists(AppPaths.SettingsFile) ? File.ReadAllText(AppPaths.SettingsFile) : null;
-        using var first = tracking.AcquireRecorderTracking();
-        using var second = tracking.AcquireRecorderTracking();
+        settings.Update(s => s.OverlayX++);
+        Assert.False(tracking.Running);
+        Assert.Null(tracking._loop);
+        tracking.Start();
+        tracking.Start();
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref starts) == 1, TimeSpan.FromSeconds(3)));
         Assert.True(tracking.Running);
-        Assert.False(settings.Current.MapTrackingActive);
-        Assert.Equal(before, File.Exists(AppPaths.SettingsFile) ? File.ReadAllText(AppPaths.SettingsFile) : null);
-        first.Dispose();
-        first.Dispose();
-        Assert.True(tracking.Running);
-        second.Dispose();
+        Assert.True(settings.Current.MapTrackingActive);
+        var loop = tracking._loop!;
+        tracking.Stop();
         Assert.False(tracking.Running);
+        Assert.False(settings.Current.MapTrackingActive);
+        Assert.True(SpinWait.SpinUntil(() => loop.IsCompleted, TimeSpan.FromSeconds(3)));
+        settings.Update(s => s.OverlayX++);
+        Assert.False(tracking.Running);
+        Assert.Same(loop, tracking._loop);
         Assert.Equal(1, starts);
         Assert.Equal(0, capture.Diagnostics.Grabs);
     }
 
     [Fact]
-    public void ManualStartAndStopRemainIndependentOfAnActiveRecorderRequest()
+    public void ReadingAPositionForARecordingNeitherStartsNorKeepsTheTracking()
     {
-        var settings = Settings();
+        var settings = Settings(manual: true);
         using var capture = new GameCaptureService();
         using var tracking = new MapTrackingService(settings, new ProgressService(), capture);
         FakeLoop(tracking);
-        using var recorder = tracking.AcquireRecorderTracking();
-        tracking.Start();
-        Assert.True(settings.Current.MapTrackingActive);
-        recorder.Dispose();
-        Assert.True(tracking.Running);
-        using var another = tracking.AcquireRecorderTracking();
-        tracking.Stop();
-        Assert.False(settings.Current.MapTrackingActive);
-        Assert.True(tracking.Running);
-        another.Dispose();
+        Assert.False(tracking.TryGetRecorderPositionSnapshot(out _));
         Assert.False(tracking.Running);
-        Assert.Equal(0, capture.Diagnostics.Grabs);
+        tracking.Start();
+        Publish(tracking, DateTimeOffset.UtcNow);
+        Assert.True(tracking.TryGetRecorderPositionSnapshot(out _));
+        tracking.Stop();
+        Assert.False(tracking.TryGetRecorderPositionSnapshot(out _)); // nothing is guessed from the last position
+        Assert.False(tracking.Running);
+        Assert.False(tracking.StatusIsError);
     }
 
     [Fact]
-    public void ShutdownRevokesOldLeasesWithoutLettingTheirDisposalStopANewRecorder()
+    public void ClosingTheAppEndsTheLoopAndKeepsTheSwitch()
     {
         var settings = Settings();
         using var capture = new GameCaptureService();
         using var tracking = new MapTrackingService(settings, new ProgressService(), capture);
         FakeLoop(tracking);
-        using var old = tracking.AcquireRecorderTracking();
+        tracking.Start();
         tracking.Shutdown();
         Assert.False(tracking.Running);
-        using var current = tracking.AcquireRecorderTracking();
-        old.Dispose();
-        Assert.True(tracking.Running);
-        current.Dispose();
+        Assert.True(settings.Current.MapTrackingActive); // the next start of the app resumes it
+        settings.Update(s => s.OverlayX++);
         Assert.False(tracking.Running);
-        Assert.False(settings.Current.MapTrackingActive);
     }
 
     [Fact]
@@ -101,7 +99,7 @@ public sealed class MapRecorderTrackingTests : IDisposable
         settings.Current.MapRegion = null;
         using var capture = new GameCaptureService();
         using var tracking = new MapTrackingService(settings, new ProgressService(), capture);
-        using var recorder = tracking.AcquireRecorderTracking();
+        tracking.Start();
         Assert.False(tracking.Running);
         Assert.False(tracking.TryGetRecorderPositionSnapshot(out _));
         Assert.False(settings.Current.MapTrackingActive);

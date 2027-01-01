@@ -35,6 +35,55 @@ public sealed class MerchantCardLocatorTests
     }
 
     [Theory]
+    [InlineData(.9375)]
+    [InlineData(1)]
+    [InlineData(1.0625)]
+    [InlineData(1.125)]
+    [InlineData(1.25)]
+    public void AKnownUiSizeFindsTheSameCardsAndOnlyThere(double scale)
+    {
+        using var image = CreateShop(scale);
+        AssertSameGeometry(MerchantCardLocator.Find(image), MerchantCardLocator.Find(image, null, scale));
+        foreach (var other in new[] { .9375, 1, 1.0625, 1.125, 1.25 }.Where(size => size != scale))
+            Assert.Empty(MerchantCardLocator.Find(image, null, other));
+        using var moved = CreateShop(scale, layoutOffsetX: 70);
+        Assert.Empty(MerchantCardLocator.Find(moved, null, scale));
+        using var priceless = CreateShop(scale, missingPrice: 4);
+        Assert.Empty(MerchantCardLocator.Find(priceless, null, scale));
+    }
+
+    [Fact]
+    public void AKnownUiSizeIgnoresSealsElsewhereInThePicture()
+    {
+        using var image = CreateShop(1);
+        var expected = MerchantCardLocator.Find(image);
+        AddSealClutter(image, right: true);
+        Assert.Empty(MerchantCardLocator.Find(image));
+        AssertSameGeometry(expected, MerchantCardLocator.Find(image, null, 1));
+    }
+
+    [Fact]
+    public void AWindowWiderThanMeasuredKeepsTheFreeSearch()
+    {
+        using var shop = CreateShop(1);
+        using var wide = new Mat(1440, 3440, MatType.CV_8UC3, Scalar.All(18));
+        using (var target = new Mat(wide, new Rect(200, 0, 2560, 1440))) shop.CopyTo(target);
+        AssertSameGeometry(MerchantCardLocator.Find(wide), MerchantCardLocator.Find(wide, null, 1));
+        Assert.Equal(10, MerchantCardLocator.Find(wide, null, 1).Count);
+    }
+
+    [Fact]
+    public void TheLargestUiSizeIsReadFromAUserPicture()
+    {
+        using var image = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "ui-size", "merchant-larger.png"));
+        var anchors = MerchantCardLocator.Find(image, null, 1.25);
+        Assert.Equal(10, anchors.Count);
+        Assert.InRange(anchors[0].Scale, .93, .945);
+        AssertSameGeometry(MerchantCardLocator.Find(image), anchors);
+        Assert.Empty(MerchantCardLocator.Find(image, null, 1.125));
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(3)]
     [InlineData(4)]

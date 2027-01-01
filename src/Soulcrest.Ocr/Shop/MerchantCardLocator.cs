@@ -33,13 +33,15 @@ public static class MerchantCardLocator
     /// left-to-right in the upper six and then lower four, only when every price and both card edges fit.
     /// Callers independently verify frame freshness, shop identity and offer-to-slot correspondence.
     /// Optional previous anchors are a spatial hypothesis in this image's pixels, never current evidence.
+    /// A known UI size (docs/UI_SCALE.md) says where the seals hang, so nothing else in the picture is fitted.
+    /// The same seals, prices and card edges still have to prove the shop.
     /// </summary>
-    public static IReadOnlyList<MerchantCardAnchor> Find(Mat image, IReadOnlyList<MerchantCardAnchor>? previousAnchors = null)
+    public static IReadOnlyList<MerchantCardAnchor> Find(Mat image, IReadOnlyList<MerchantCardAnchor>? previousAnchors = null, double? uiScale = null)
     {
         ArgumentNullException.ThrowIfNull(image);
         if (image.Empty() || image.Depth() != MatType.CV_8U || image.Width < 160 || image.Height < 100 ||
             image.Channels() is not (1 or 3 or 4)) return [];
-        var anchors = FindAtScale(image, previousAnchors);
+        var anchors = FindAtScale(image, previousAnchors, uiScale);
         if (anchors.Count != 0 || image.Width < 960 || image.Width >= 1920) return anchors;
 
         // 720p reference checks: normalize only a failed small frame, never an accepted layout.
@@ -47,7 +49,7 @@ public static class MerchantCardLocator
         var normalization = 1920d / image.Width;
         using var normalized = new Mat();
         Cv2.Resize(image, normalized, new Size(), normalization, normalization, InterpolationFlags.Linear);
-        var found = FindAtScale(normalized);
+        var found = FindAtScale(normalized, null, uiScale);
         var restored = found.Select(anchor => anchor with
         {
             PriceBounds = new Rect((int)Math.Round(anchor.PriceBounds.X / normalization),
@@ -62,8 +64,17 @@ public static class MerchantCardLocator
         return restored;
     }
 
+    // Measured on user pictures at three UI sizes (2027-01-01): the shop grows around the window centre. Wider
+    // windows than 16:9 are not measured and keep the free search.
+    private static Layout? KnownGeometry(Size image, double? uiScale)
+    {
+        if (uiScale is not { } size || image.Width > image.Height * 1.8) return null;
+        var unit = image.Height / 1440d * size;
+        return new(new(image.Width / 2d - 768 * unit, image.Height / 2d - 354 * unit), 307.2 * unit, [], 0, 0);
+    }
+
     private static IReadOnlyList<MerchantCardAnchor> FindAtScale(Mat image,
-        IReadOnlyList<MerchantCardAnchor>? previousAnchors = null)
+        IReadOnlyList<MerchantCardAnchor>? previousAnchors, double? uiScale)
     {
         using var gray = new Mat();
         if (image.Channels() == 1) image.CopyTo(gray);
@@ -72,13 +83,14 @@ public static class MerchantCardLocator
         Cv2.Canny(gray, edges, 8, 25);
         using var closed = new Mat();
         var preferred = PreferredGeometry(previousAnchors, image.Size());
+        var known = KnownGeometry(image.Size(), uiScale);
         // User report 2026-10-20: unrelated artwork can supply enough false candidates to
         // suppress the old count-only repair. Each pass must independently verify the whole shop.
         foreach (var kernelSize in image.Width <= 1920 ? new[] { 3, 5 } : new[] { 3 })
         {
             using var kernel = Cv2.GetStructuringElement(MorphShapes.Rect, new Size(kernelSize, kernelSize));
             Cv2.MorphologyEx(edges, closed, MorphTypes.Close, kernel);
-            var anchors = FindInPass(closed, edges, image.Size(), preferred, previousAnchors);
+            var anchors = FindInPass(closed, edges, image.Size(), preferred, previousAnchors, known);
             if (anchors.Count == Slots.Length) return anchors;
         }
         // User report 2026-12-28: a sold-out card's dim seal border has no edge of its own beside the
@@ -89,11 +101,11 @@ public static class MerchantCardLocator
         Cv2.MedianBlur(gray, outlines, Math.Max(3, (int)(image.Height * .004) * 2 + 1));
         Cv2.Subtract(gray, outlines, outlines);
         Cv2.Threshold(outlines, outlines, 4, 255, ThresholdTypes.Binary);
-        return FindInPass(outlines, edges, image.Size(), preferred, previousAnchors);
+        return FindInPass(outlines, edges, image.Size(), preferred, previousAnchors, known);
     }
 
     private static IReadOnlyList<MerchantCardAnchor> FindInPass(Mat closed, Mat edges, Size imageSize,
-        Layout? preferred, IReadOnlyList<MerchantCardAnchor>? previousAnchors)
+        Layout? preferred, IReadOnlyList<MerchantCardAnchor>? previousAnchors, Layout? known)
     {
         // User report 2026-10-16: tiny changes in antialiased seal contours can move a new fit
         // by one pixel. An earlier layout is only a hypothesis: this very image must still
@@ -108,7 +120,7 @@ public static class MerchantCardLocator
                 return previousAnchors!.OrderBy(anchor => anchor.SlotIndex).Select((anchor, index) =>
                     anchor with { Confidence = verified[index].Confidence }).ToArray();
         }
-        var seals = FindSeals(closed);
+        var seals = FindSeals(closed, known);
         if (seals.Count is < MinimumSeals or > MaximumCandidates) return [];
         // User report 2026-12-28: sold-out cards dim their seals. Once some are lost, small unrelated
         // artwork can align with as many slots as the real shop, so the seal count alone cannot choose.

@@ -53,16 +53,37 @@ public sealed record BossChoice(int MapId, string Map, BossPlace Boss)
     public string Key => $"{MapId}:{Boss.SpawnId}";
 }
 /// <param name="SpawnElapsed">Elapsed server time since the actual spawn; unrelated to list observation Age.</param>
-public sealed record BossRushEntry(BossChoice Place, bool Spawned, TimeSpan Remaining, TimeSpan Age, bool Cached = false, bool Calendar = false, TimeSpan? SpawnElapsed = null);
+/// <param name="Overdue">Elapsed server time since the announced spawn while no list has confirmed it.</param>
+public sealed record BossRushEntry(BossChoice Place, bool Spawned, TimeSpan Remaining, TimeSpan Age, bool Cached = false, bool Calendar = false, TimeSpan? SpawnElapsed = null, TimeSpan? Overdue = null)
+{
+    /// <summary>"Spawned · 00:31", "Due · 00:24" or the countdown, for map labels and the spawn panel (user order 2027-01-01).</summary>
+    public string Counter => Spawned ? State("Gespawnt", SpawnElapsed)
+        : Remaining > TimeSpan.Zero ? BossRushService.Countdown(Remaining)
+        : Overdue is not null ? State("Fällig", Overdue) : UiText.T("Warte auf Bestätigung");
+
+    private static string State(string text, TimeSpan? elapsed) => elapsed is { } time && time >= TimeSpan.Zero
+        ? $"{UiText.T(text)} · {BossRushService.Elapsed(time)}" : UiText.T(text);
+
+    /// <summary>
+    /// The announced time is long over and nothing confirmed what came after it, which is normal after a later start:
+    /// the game sends a new list only when its map is opened. A verified calendar time says more from then on.
+    /// </summary>
+    internal bool Expired => (Spawned ? Cached ? SpawnElapsed : null : Overdue) > BossRushService.ExpiredAfter;
+}
 public sealed record BossNotice(long Id, BossPlace Boss, bool Spawned, TimeSpan Remaining, DateTimeOffset Expires, DateTimeOffset CreatedAt, string? Key = null, bool Preview = false, long? SpawnUnixMs = null, bool Calendar = false, bool UntilSpawn = false, DateTimeOffset? PlannedAt = null, long? HoldTimestamp = null, int LeadSeconds = 0, bool Cached = false);
 
-public sealed record BossRushView(string? MapId, BossPlace? Boss, bool Spawned, TimeSpan Remaining, TimeSpan Age, int SpawnedCount, bool Cached = false, bool FilteredOut = false);
+public sealed record BossRushView(string? MapId, BossPlace? Boss, bool Spawned, TimeSpan Remaining, TimeSpan Age, int SpawnedCount, bool Cached = false, bool FilteredOut = false, TimeSpan? Overdue = null);
 
-/// <summary>Confirmed spawned bosses and chronological upcoming navigation from the current native list.</summary>
+/// <summary>
+/// Spawned, due and upcoming bosses from the native lists. A captured list stays valid through loading screens and map
+/// changes, separately for each server and area (user order 2027-01-01); only the server's own flag confirms a spawn.
+/// </summary>
 public sealed class BossRushService : IDisposable
 {
-    // User request 2026-10-26: spawned navigation markers are visible through the first minute only.
+    // User request 2026-10-26: spawned navigation markers are visible through the first minute only. Since
+    // 2027-01-01 the same minute applies to due bosses without a confirmation.
     internal static readonly TimeSpan SpawnMarkerLifetime = TimeSpan.FromMinutes(1);
+    internal static readonly TimeSpan ExpiredAfter = TimeSpan.FromHours(1);
     private readonly object _gate = new();
     internal readonly BossRushState _state;
     private readonly BossTimerCache _cache;
@@ -78,6 +99,9 @@ public sealed class BossRushService : IDisposable
     private readonly BossAlertPolicy _alertPolicy = new();
     private readonly List<BossNotice> _alerts = [];
     private long _noticeId;
+    private int _server;
+    private bool _serverConfirmed;
+    private int _ownMap;
     private sealed record BossMap(int MapId, List<BossPlace> Bosses);
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
@@ -108,7 +132,8 @@ public sealed class BossRushService : IDisposable
         }
         foreach (var choice in Catalogue.Where(choice => DropsOwnUniqueGear(choice.Boss)))
             _ownUniqueGearBosses.Add(choice.Key);
-        foreach (var saved in _cache.LoadAll().Where(KnownList)) RetainSchedule(saved);
+        _server = _cache.Server;
+        LoadSchedules();
         if (_cache.Load() is { } latest && KnownList(latest)) _state.Restore(latest);
         _network.BossMessageReceived += OnMessage;
         _network.BossSessionReset += Reset;
@@ -129,11 +154,43 @@ public sealed class BossRushService : IDisposable
         {
             lock (_gate)
             {
-                var rows = CapturedSchedule;
-                return rows.Concat(BossCalendarTimers.Create(Catalogue, rows, _time.GetUtcNow())).OrderByDescending(row => row.Spawned).ThenBy(row => row.Remaining)
+                return BossCalendarTimers.Complete(Catalogue, CapturedSchedule, _time.GetUtcNow()).OrderByDescending(row => row.Spawned).ThenBy(row => row.Remaining)
                     .ThenBy(row => row.Place.MapId).ThenBy(row => row.Place.Boss.SpawnId).ToArray();
             }
         }
+    }
+
+    private void LoadSchedules()
+    {
+        _savedSchedules.Clear();
+        foreach (var saved in _cache.LoadAll().Where(KnownList)) RetainSchedule(saved);
+    }
+
+    /// <summary>
+    /// The own character names the server its lists belong to, and the area it stands in. During a loading screen or after
+    /// a new start of the recording neither is known: the last ones stay in view, and a list received then waits for the
+    /// next confirmed server, because the character may have been changed in between.
+    /// </summary>
+    private void FollowOwnCharacter()
+    {
+        if (_network.WorldContext.Snapshot is { Status: WorldContextStatus.Confirmed, SoulcrestMapId: { } area })
+            _ownMap = _maps.FirstOrDefault(map => map.Value.Map == area).Key;
+        if (_network.OwnCharacterSnapshot?.Identity.ServerId is not (> 0 and var server))
+        {
+            _serverConfirmed = false;
+            return;
+        }
+        if (_serverConfirmed && server == _server) return;
+        _cache.Select(server);
+        var previous = _server;
+        (_server, _serverConfirmed) = (server, true);
+        if (server == previous) return; // the lists in memory are already this server's and the unassigned ones
+        // Warnings of another server's bosses say nothing about this one.
+        if (previous != 0) _alerts.RemoveAll(notice => !notice.Preview && !notice.Calendar);
+        // An entry always ends the live list, so everything known about this server comes from the cache.
+        LoadSchedules();
+        _state.Reset();
+        if (_cache.Load() is { } latest && KnownList(latest)) _state.Restore(latest);
     }
 
     private IReadOnlyList<BossRushSnapshot> CapturedSnapshots
@@ -151,8 +208,16 @@ public sealed class BossRushService : IDisposable
     // Strip and reminders share the same advancing deadlines across retained maps and restarts.
     private IReadOnlyList<BossRushEntry> CapturedSchedule => CapturedSnapshots.SelectMany(Entries).ToArray();
 
-    // Navigation and the spawn overlay retain their current-map semantics.
-    private IReadOnlyList<BossRushEntry> CurrentSchedule => Entries(_state.Snapshot);
+    // The Boss Rush tab and the spawn overlay show the area the player is in. Looking at the boss list of another
+    // area does not replace it; without a list of the own area the last one received counts.
+    private IReadOnlyList<BossRushEntry> CurrentSchedule
+    {
+        get
+        {
+            var latest = _state.Snapshot;
+            return Entries(latest?.MapId != _ownMap && _savedSchedules.GetValueOrDefault(_ownMap)?.Snapshot is { } own ? own : latest);
+        }
+    }
 
     private IReadOnlyList<BossRushEntry> Entries(BossRushSnapshot? snapshot)
     {
@@ -164,8 +229,9 @@ public sealed class BossRushService : IDisposable
             .OrderByDescending(boss => boss.Spawned).ThenBy(boss => boss.SpawnUnixMs).ThenBy(boss => boss.SpawnId)
             .Select(boss => new BossRushEntry(new(snapshot.MapId, map.Map, map.Places[boss.SpawnId]), boss.Spawned,
                 TimeSpan.FromMilliseconds(Math.Max(0, boss.SpawnUnixMs!.Value - snapshot.ServerUnixMs)), snapshot.Age, snapshot.Cached,
-                SpawnElapsed: boss.Spawned && snapshot.ServerUnixMs >= boss.SpawnUnixMs.Value
-                    ? TimeSpan.FromMilliseconds(snapshot.ServerUnixMs - boss.SpawnUnixMs.Value) : null)).ToArray();
+                SpawnElapsed: boss.Spawned ? Since(boss.SpawnUnixMs.Value) : null, Overdue: boss.Spawned ? null : Since(boss.SpawnUnixMs.Value))).ToArray();
+
+        TimeSpan? Since(long at) => snapshot.ServerUnixMs >= at ? TimeSpan.FromMilliseconds(snapshot.ServerUnixMs - at) : null;
     }
 
     private void RetainSchedule(BossRushSnapshot snapshot)
@@ -181,6 +247,9 @@ public sealed class BossRushService : IDisposable
     {
         get { lock (_gate) return FilterNavigationSchedule(CurrentSchedule); }
     }
+
+    // An unconfirmed boss must not stay "the next one" and hide those that are really coming.
+    private static bool LongOverdue(BossRushEntry row) => row.Overdue > SpawnMarkerLifetime;
 
     private IReadOnlyList<BossRushEntry> FilterNavigationSchedule(IReadOnlyList<BossRushEntry> rows)
     {
@@ -205,10 +274,10 @@ public sealed class BossRushService : IDisposable
             {
                 var all = CurrentSchedule;
                 var rows = FilterNavigationSchedule(all);
-                var next = rows.FirstOrDefault();
+                var next = rows.FirstOrDefault(row => !LongOverdue(row)) ?? rows.FirstOrDefault();
                 return new(next?.Place.Map ?? all.FirstOrDefault()?.Place.Map, next?.Place.Boss, next?.Spawned ?? false, next?.Remaining ?? TimeSpan.Zero,
                     next?.Age ?? all.FirstOrDefault()?.Age ?? TimeSpan.Zero, rows.Count(boss => boss.Spawned), next?.Cached ?? all.FirstOrDefault()?.Cached ?? false,
-                    FilteredOut: all.Count > 0 && rows.Count == 0);
+                    FilteredOut: all.Count > 0 && rows.Count == 0, Overdue: next?.Overdue);
             }
         }
     }
@@ -217,7 +286,7 @@ public sealed class BossRushService : IDisposable
     {
         get
         {
-            lock (_gate) return FilterNavigationSchedule(CurrentSchedule).Where(boss => !boss.Spawned)
+            lock (_gate) return FilterNavigationSchedule(CurrentSchedule).Where(boss => !boss.Spawned && !LongOverdue(boss))
                 .Take(Math.Clamp(_settings.Current.BossOverlayCount, 1, 12)).ToArray();
         }
     }
@@ -298,12 +367,18 @@ public sealed class BossRushService : IDisposable
 
     public static string Countdown(TimeSpan remaining) => $"{(int)remaining.TotalHours:00}:{remaining.Minutes:00}:{remaining.Seconds:00}";
 
+    /// <summary>Time since an event: 00:24, 2:23:42 or 12 d 19:33:12. Minutes alone are unreadable after a later start.</summary>
+    internal static string Elapsed(TimeSpan time) => time.TotalHours < 1 ? $"{time.Minutes:00}:{time.Seconds:00}"
+        : time.TotalDays < 1 ? $"{time.Hours}:{time.Minutes:00}:{time.Seconds:00}"
+        : UiText.F("{0} T. {1:00}:{2:00}:{3:00}", (int)time.TotalDays, time.Hours, time.Minutes, time.Seconds);
+
     internal void OnMessage(string stream, byte[] message)
     {
         bool changed;
         lock (_gate)
         {
             if (_disposed) return;
+            FollowOwnCharacter();
             var previous = _state.Snapshot;
             changed = _state.Accept(stream, message);
             if (changed)
@@ -313,7 +388,7 @@ public sealed class BossRushService : IDisposable
                 {
                     ConfirmHeldAlerts(snapshot);
                     RetainSchedule(snapshot);
-                    _cache.Save(snapshot);
+                    _cache.Save(snapshot, _serverConfirmed ? _server : 0);
                 }
             }
         }
@@ -345,10 +420,12 @@ public sealed class BossRushService : IDisposable
         lock (_gate)
         {
             if (_disposed) return;
+            FollowOwnCharacter();
             var settings = _settings.Current;
-            var rows = CurrentSchedule;
-            _targets.SetBossNavigationTargets(settings.BossRushEnabled
-                ? NavigationTargets(FilterNavigationSchedule(rows), settings.BossNavigationPreviewCount, settings.NameLanguage, settings.BossRushShowOlderSpawns) : []);
+            // Every area keeps its own targets, each map draws only its own. The fixed order keeps equal scenes equal.
+            _targets.SetBossNavigationTargets(!settings.BossRushEnabled ? [] : [.. CapturedSnapshots.OrderBy(snapshot => snapshot.MapId)
+                .SelectMany(snapshot => NavigationTargets(FilterNavigationSchedule(Entries(snapshot)), settings.BossNavigationPreviewCount,
+                    settings.NameLanguage, settings.BossRushShowOlderSpawns))]);
             RefreshUntilSpawnAlerts(_time.GetUtcNow());
             _alerts.RemoveAll(a => !a.UntilSpawn && a.Expires <= _time.GetUtcNow() ||
                 !a.Preview && (a.Key is not { } key || !IsReminderSelected(key)));
@@ -386,15 +463,19 @@ public sealed class BossRushService : IDisposable
         SafeEvent.Raise(Changed, "Boss Rush");
     }
 
-    // User request 2026-10-25: all spawned bosses branch from the player; upcoming bosses form their own chain.
+    /// <summary>
+    /// Targets of one area. Spawned bosses (green) and due ones (amber, not confirmed) each branch from the player and are
+    /// shown for their first minute or with <paramref name="showOlderSpawns"/>. The next boss (red) branches from the player
+    /// too, the following ones form a faded chain behind it.
+    /// </summary>
     internal static IReadOnlyList<MapTarget> NavigationTargets(IReadOnlyList<BossRushEntry> rows, int previewCount, string language, bool showOlderSpawns = false)
     {
         List<MapTarget> targets = [];
-        foreach (var row in rows.Where(row => row.Spawned && row.SpawnElapsed is { } elapsed
+        foreach (var row in rows.Where(row => (row.Spawned ? row.SpawnElapsed : row.Overdue) is { } elapsed
             && elapsed >= TimeSpan.Zero && (showOlderSpawns || elapsed <= SpawnMarkerLifetime)))
-            if (NavigationTarget(row, "spawned", null, language) is { } target) targets.Add(target);
+            if (NavigationTarget(row, row.Spawned ? "spawned" : "due", null, language) is { } target) targets.Add(target);
         string? previous = null;
-        var upcoming = rows.Where(row => !row.Spawned).Take(1 + Math.Clamp(previewCount, 0, 23));
+        var upcoming = rows.Where(row => !row.Spawned && row.Overdue is null).Take(1 + Math.Clamp(previewCount, 0, 23));
         foreach (var row in upcoming)
         {
             if (NavigationTarget(row, previous is null ? "next" : "preview", previous, language) is { } target)
@@ -410,8 +491,8 @@ public sealed class BossRushService : IDisposable
     private static MapTarget? NavigationTarget(BossRushEntry row, string role, string? after, string language) =>
         row.Place.Boss is { X: { } x, Y: { } y } boss && double.IsFinite(x) && double.IsFinite(y)
         ? new MapTarget(NavigationId(row), row.Place.Map, x, y, boss.Name(language), "Boss Rush Mode", null,
-            After: after, Color: row.Cached || row.Spawned ? "#4ade80" : "#ef4444",
-            BossSpawnId: boss.SpawnId, BossRole: role, BossProvisional: row.Cached) : null;
+            After: after, Color: role switch { "spawned" => "#4ade80", "due" => "#f5b041", _ => "#ef4444" },
+            BossSpawnId: boss.SpawnId, BossRole: role, BossProvisional: row.Cached && row.Spawned) : null;
 
     private void AddAlert(BossPlace boss, bool spawned, TimeSpan remaining, string? key = null, bool preview = false, long? spawnUnixMs = null, bool calendar = false, int leadSeconds = 0, bool cached = false)
     {

@@ -41,23 +41,24 @@ internal sealed class SoulBindingReader
 
     internal string Stage { get; private set; } = "none";
 
-    internal static Rectangle Header(System.Drawing.Size game) => new(game.Width / 4, 0, game.Width / 2, game.Height / 6);
+    internal static Rectangle Header(System.Drawing.Size game, float? pitch = null) =>
+        new(game.Width / 4, 0, game.Width / 2, ArcanaPanelReader.HeaderHeight(game, pitch));
 
     // The enhancement menu has five tabs, the fourth one lies six rows right of the centre.
-    internal static bool HasTab(Mat strip) =>
-        !strip.Empty() && strip.Type() == MatType.CV_8UC3 && ArcanaPanelReader.HasTab(strip, strip.Width / 2, 4.4f, false);
+    internal static bool HasTab(Mat strip, float? pitch = null) =>
+        !strip.Empty() && strip.Type() == MatType.CV_8UC3 && ArcanaPanelReader.HasTab(strip, strip.Width / 2, 4.4f, false, pitch);
 
-    internal async Task<SoulBindingPanel?> ReadAsync(Mat frame, string job)
+    internal async Task<SoulBindingPanel?> ReadAsync(Mat frame, string job, float? known = null)
     {
         Stage = "tab";
         if (frame.Empty() || frame.Type() != MatType.CV_8UC3 || frame.Height < 400) return null;
-        var header = Header(new(frame.Width, frame.Height));
+        var header = Header(new(frame.Width, frame.Height), known);
         using (var strip = new Mat(frame, new Rect(header.X, header.Y, header.Width, header.Height)))
-            if (!HasTab(strip)) return null;
+            if (!HasTab(strip, known)) return null;
         Stage = "layout";
         float p = 0;
         Names? sheet = null;
-        foreach (float pitch in Pitches(frame))
+        foreach (float pitch in Pitches(frame, known))
         {
             Stage = "rows";
             if ((sheet = Sheet(frame, p = pitch)) != null) break;
@@ -84,9 +85,11 @@ internal sealed class SoulBindingReader
 
     // The thick bar of the binding rate gives the scale and proves the layout: its left edge and its height
     // on the screen must fit together. The glowing edge of a selected row can pass for it, but lies further down.
-    private static float[] Pitches(Mat frame)
+    // With a known UI size only the place of the bar is read, as proof that an item with bindings is shown.
+    private static float[] Pitches(Mat frame, float? known)
     {
         int width = frame.Width / 3, top = frame.Height * 3 / 10, height = frame.Height * 3 / 10;
+        if (known is { } size) (width, top, height) = (Math.Min(frame.Width, (int)(14 * size)), (int)(14.9f * size), (int)(1.1f * size));
         using var mask = new Mat(height, width, MatType.CV_8UC1, Scalar.Black);
         for (int y = 0; y < height; y++)
         for (int x = 0; x < width; x++)
@@ -96,6 +99,11 @@ internal sealed class SoulBindingReader
         foreach (var bar in contours.Select(c => Cv2.BoundingRect(c)).OrderBy(bar => bar.Y))
         {
             float p = (top + bar.Y + bar.Height / 2f) / RateBar;
+            if (known is { } sure)
+            {
+                if (Math.Abs(p - sure) > .02f * sure) continue;
+                p = sure;
+            }
             if (p >= frame.Height / 55f && p <= frame.Height / 25f && Math.Abs(bar.X / p - Left) < .12f &&
                 bar.Width >= .6f * p && bar.Width <= (Right - Left + .15f) * p && bar.Height >= .24f * p && bar.Height <= .5f * p) pitches.Add(p);
         }

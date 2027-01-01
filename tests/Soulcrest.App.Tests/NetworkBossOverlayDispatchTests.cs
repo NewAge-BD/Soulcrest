@@ -30,8 +30,10 @@ public sealed class NetworkBossOverlayDispatchTests
         fixture.Send([.. Frame(Clock(now)), .. Frame(List(previous))]);
 
         Assert.Equal(2, fixture.Network.Messages);
-        Assert.Equal(6, fixture.Bosses.OverlaySpawns.Count);
-        Assert.Equal(5, fixture.Bosses.OverlaySpawns.Count(row => row.Remaining == TimeSpan.Zero));
+        // Bosses due for more than a minute without a confirmation no longer fill the panel.
+        Assert.Equal(new[] { 111001, 111006 }, fixture.Bosses.OverlaySpawns.Select(row => row.Place.Boss.SpawnId));
+        Assert.Equal(TimeSpan.FromMinutes(1), fixture.Bosses.OverlaySpawns[0].Overdue);
+        Assert.Equal(5, fixture.Bosses.Schedule.Count(row => row.Remaining == TimeSpan.Zero));
         Assert.All(fixture.Bosses.OverlaySpawns, row => Assert.False(row.Cached));
 
         // A new map reply supplies the next cycle for a killed boss and a positive live flag for another.
@@ -44,7 +46,7 @@ public sealed class NetworkBossOverlayDispatchTests
             // Split both framing and payload; only the complete list may replace the existing snapshot.
             fixture.Send(packet[..1]);
             fixture.Send(packet[1..27]);
-            Assert.Equal(5, fixture.Bosses.OverlaySpawns.Count(row => row.Remaining == TimeSpan.Zero));
+            Assert.Equal(5, fixture.Bosses.Schedule.Count(row => row.Remaining == TimeSpan.Zero));
             fixture.Send(packet[27..]);
         }
         else fixture.Send(packet);

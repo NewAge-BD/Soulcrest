@@ -30,6 +30,7 @@
 .boss-dashboard .boss-map-label { font-size: 11px; }
 .boss-dashboard .boss-target-time > span { font-size: 10px; }
 .boss-dashboard .boss-target-time > strong { font-size: 28px; }
+.boss-dashboard .boss-target-time.overdue > strong { color: #f5b041; font-size: 22px; }
 .boss-dashboard .boss-command-footer { padding-top: 9px; gap: 12px; }
 .boss-dashboard .boss-data-state { gap: 9px; }
 .boss-dashboard .boss-data-state strong { font-size: 11px; }

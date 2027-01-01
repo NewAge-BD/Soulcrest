@@ -35,6 +35,7 @@ public sealed class CharacterExploration
     public CharacterWingOwnershipHistory? WingOwnership { get; set; }
     public CharacterPantheonHistory? Pantheon { get; set; }
     public CharacterGenusInsightPreset? GenusInsightPreset { get; set; }
+    public CharacterMinimap? Minimap { get; set; }
     public string? AchievementBindingRevision { get; set; }
     public string? AchievementOwnerFingerprint { get; set; }
     public Dictionary<string, ExplorationPlaceProgress> Progress { get; set; } = new(StringComparer.Ordinal);
