@@ -6,7 +6,7 @@
 <div class="sp-mode @(Compact ? "compact" : "") @(Rated ? "" : "unrated")" data-gear-mode="@(Live ? "live" : "target")">
     <button type="button" aria-pressed="@(Live ? "false" : "true")" data-mode-target @onclick="() => Draft.SelectGearMode(false)">
         <b>Target Gear</b>@if (!Compact) { <small>@T(Boards is null ? "Dein Wunsch-Build mit Ziel-Soulbinds und optimalen Arcanas" : "Das Board zu deinem Wunsch-Build")</small> }
-        @if (Rated) { <strong class="sp-cp" data-mode-score="@CombatScoreShareText.Machine(TargetScore)" title="@T(Hint)">@CombatScoreShareText.Text(TargetScore)</strong> }
+        @if (Rated) { <strong class="sp-cp" data-mode-score="@CombatScoreShareText.Machine(TargetScore)" title="@T(Hint(false))">@CombatScoreShareText.Text(TargetScore)</strong> }
     </button>
     @* User request 2027-01-01: which one is better is shown without words; the arrow points at it in its colour. *@
     @if (Rated)
@@ -21,7 +21,7 @@
     }
     <button type="button" aria-pressed="@(Live ? "true" : "false")" data-mode-live @onclick="() => Draft.SelectGearMode(true)">
         <b>Live Gear</b>@if (!Compact) { <small>@T(Boards is null ? "Was mit deinem ausgerüsteten Gear und deinen eigenen Arcana-Karten geht" : "Das Board zu deinem ausgerüsteten Gear und deinen eigenen Arcana-Karten")</small> }
-        @if (Rated) { <strong class="sp-cp" data-mode-score="@CombatScoreShareText.Machine(LiveScore)" title="@T(Hint)">@CombatScoreShareText.Text(LiveScore)</strong> }
+        @if (Rated) { <strong class="sp-cp" data-mode-score="@CombatScoreShareText.Machine(LiveScore)" title="@T(Hint(true))">@CombatScoreShareText.Text(LiveScore)</strong> }
     </button>
 </div>
 @if (!Compact)
@@ -70,7 +70,7 @@
     private string Better => Gain is not { } gain ? "none" : CombatScoreShareText.Points(gain) switch { > 0 => "target", < 0 => "live", _ => "even" };
     private CombatScoreShare? Lead => Better == "live" ? CombatScoreShareText.Difference(LiveScore, TargetScore) : Gain;
     private string Spoken => Better switch { "none" => "—", "even" => "Target Gear = Live Gear", "target" => "Target Gear " + CombatScoreShareText.Text(Lead, true), _ => "Live Gear " + CombatScoreShareText.Text(Lead, true) };
-    private string Hint => Boards is not null ? "Combat Score der geplanten Routen" : GearTab ? "Combat Score aller Teile ohne Arcana, mit maximalen Soulbinds"
+    private string Hint(bool live) => Boards is not null ? "Combat Score der geplanten Routen" : GearTab ? live ? "Combat Score aller Teile ohne Arcana, mit deinen echten Rolls" : "Combat Score aller Teile ohne Arcana, mit maximalen Soulbinds"
         : ArcanaTab ? "Combat Score aller Arcana-Karten, nicht getragene Karten mit Set-Werten auf +5" : "Combat Score aller Skill-Level mit Stigma-Skills";
     // Worn gear is known without the planner; the other tabs need its plan for the mode that is not shown.
     private IDisposable? _comparison;

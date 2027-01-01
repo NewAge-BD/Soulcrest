@@ -23,9 +23,16 @@ public sealed class CombatScoreFormula
     private static readonly FrozenSet<string> Percentages = new[] { "PerfectResist", "HardHitResist", "AdditionalHitResistRate", "IgnoreIronWall",
         "IgnoreRestoration", "Restoration", "MoveSpeed", "AmplifyHpHealGet", "HpHealRate", "HpPotionRate", "BattleSPRegen" }.ToFrozenSet(StringComparer.Ordinal);
 
-    // One weight for the values against all four families.
+    // One weight for the percentages against all four families; the points against a family count nothing.
     private const string Genus = "Genus";
     private static readonly string[] Families = ["Intellect", "Feral", "Nature", "Trans"];
+
+    // Measured with single titles, rolls and gear: one point of attack of gear counts whole, one of titles, boards and stones a little less and one of
+    // PvE attack clearly less, each also in front of every percentage.
+    private const decimal FlatAttackShare = 0.96m, PvEAttackShare = 0.725m;
+
+    /// <summary>What the worn weapon scores beyond its displayed attack, see <see cref="WeaponScoreBonus"/>. The game does not transmit it.</summary>
+    public const string WeaponBonus = "WeaponBonus";
 
     private readonly FrozenDictionary<ushort, string> _names;
     private readonly string[] _terms;
@@ -46,7 +53,7 @@ public sealed class CombatScoreFormula
     public string? NameOf(ushort nativeId) => _names.GetValueOrDefault(nativeId);
 
     /// <summary>Whether the formula rates a stat of this name, if only with zero.</summary>
-    public bool Uses(string statId) => _names.Values.Contains(statId);
+    public bool Uses(string statId) => statId == WeaponBonus || _names.Values.Contains(statId);
 
     /// <summary>Score of all values together, without the skill table.</summary>
     public double Score(IReadOnlyDictionary<string, decimal> stats) => _terms.Select((term, index) => _weights[index] * Term(term, stats)).Sum();
@@ -66,7 +73,9 @@ public sealed class CombatScoreFormula
         decimal Get(string name) => name.StartsWith(Genus, StringComparison.Ordinal)
             ? Families.Sum(family => stats.GetValueOrDefault(family + name[Genus.Length..])) : stats.GetValueOrDefault(name);
         static decimal Raise(decimal value, decimal ratio) => decimal.Floor(value * (10000 + ratio) / 10000);
-        decimal Attack() => (Get("WeaponFixingDamage") + (Get("WeaponDamage") + Get("WeaponMinDamage")) / 2 + Get("FixingDamage")) * (10000 + Get("DamageRatio")) / 10000;
+        decimal Attack() => (Get("WeaponFixingDamage") + (Get("WeaponDamage") + Get("WeaponMinDamage")) / 2 + FlatAttackShare * Get("FixingDamage")
+                + (stats.TryGetValue(WeaponBonus, out var bonus) ? bonus : Get("WeaponMinDamage") * WeaponScoreBonus.Unknown)) * (10000 + Get("DamageRatio")) / 10000
+            + PvEAttackShare * Get("PvEAddDamage");
         decimal Defence() => Raise(Get("Defense") + Get("ArmorDefense"), Get("DefenseRatio"));
         if (term.IndexOf('*') is > 0 and var split)
             return (double)((term.StartsWith("Attack", StringComparison.Ordinal) ? Attack() : Defence()) * Get(term[(split + 1)..]) / 100);
@@ -77,7 +86,7 @@ public sealed class CombatScoreFormula
             "Attack" => Attack(),
             "Defence" => Defence(),
             "CoolTimeDecrease" => (Get("CoolTimeDecrease") - Get("CoolTimeIncrease")) / 100,
-            "MPUseDecrease" => -Get("MPUseIncrease") / 100,
+            "MPUseDecrease" => (Get("MPUseDecrease") - Get("MPUseIncrease")) / 100,
             "SPMax" => Get("SPMax") / 100,
             "FPMax" => Get("FPMax") / 10000,
             _ => Percentages.Contains(term) ? Get(term) / 100 : Get(term)

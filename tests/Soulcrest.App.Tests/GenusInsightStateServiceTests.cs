@@ -36,7 +36,7 @@ public sealed class GenusInsightStateServiceTests
         Assert.Equal(191, statsDiagnosis.Facts["displayRuleCount"]);
         Assert.Equal(90, statsDiagnosis.Facts["tableInferredRuleCount"]);
         Assert.IsType<int>(statsDiagnosis.Facts["valuesWithNamedOrigin"]);
-        Assert.Equal(12, statsDiagnosis.Facts["sourceKindsWithTab"]);
+        Assert.Equal(13, statsDiagnosis.Facts["sourceKindsWithTab"]);
         f.Network.Running = true;
         f.AssertProjected(); // Still the same confirmed preset.
         Assert.Equal(beforeFile, File.ReadAllBytes(f.Path));

@@ -8,7 +8,7 @@ public sealed record CharacterStatFlatPart(string StatId, decimal Amount)
 }
 
 /// <summary>In display order. Values of passive skills come last because they never count for the combat score; only the skill level does.</summary>
-public enum CharacterStatSourceKind { Level, Base, Gear, Collection, Arcana, WornTitle, OwnedTitle, WornWing, OwnedWing, Pantheon, Pets, Genus, Daevanion, PassiveSkill }
+public enum CharacterStatSourceKind { Level, Base, Gear, Collection, Arcana, ArcanaSet, WornTitle, OwnedTitle, WornWing, OwnedWing, Pantheon, Pets, Genus, Daevanion, PassiveSkill }
 
 /// <summary>What one known source adds, in the unit the value is shown in; the id names the item, skill, title, wing or board.</summary>
 public sealed record CharacterStatSource(CharacterStatSourceKind Kind, int? Id, decimal Percent)

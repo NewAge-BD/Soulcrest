@@ -21,6 +21,53 @@ public sealed record CharacterStatSources(CharacterCombatSnapshot Snapshot, IRea
     public CombatPetsSnapshot Pets { get; init; } = CombatPetsSnapshot.Empty;
     /// <summary>Points of the last known worn Arcana cards, used while the cards themselves are not observed.</summary>
     public IReadOnlyList<(string StatId, decimal Points)> SavedArcana { get; init; } = [];
+    /// <summary>The set of every worn Arcana card, once per card.</summary>
+    public IReadOnlyList<string> ArcanaSets { get; init; } = [];
+
+    // The permanent part of the set effects in the unit of the stat.
+    private static readonly (string Set, int Cards, string StatId, decimal Amount)[] SetEffects =
+    [
+        ("vigor", 2, "PvEAddDamage", 60), ("vigor", 4, "PvEAddDamage", 150), ("magic", 4, "PvEDamageDefense", 1000), ("punishment", 2, "PvEDecreaseDamage", 5),
+        ("punishment", 4, "PvEAddDamage", 100), ("punishment", 4, "BossNpcAmplifyDamage", 5), ("protection", 2, "Restoration", 5),
+        ("protection", 4, "AbnormalResistance", 10), ("indomitability", 2, "PvPDecreaseDamage", 5), ("indomitability", 4, "CriticalResist", 1000)
+    ];
+
+    /// <summary>
+    /// What the effects of the worn Arcana sets add to a value. None of it counts for the combat score: own cards taken off with and without
+    /// losing an effect cost the same (2027-01-01). Some effects only work above a share of HP or MP, and saved values can be older than the worn
+    /// cards, so an effect is only there if the transmitted value holds it: what no other source explains is closer to the effect than to nothing.
+    /// </summary>
+    public decimal SetEffect(string statId)
+    {
+        var effect = ArcanaSets.Count == 0 ? 0 : SetEffects
+            .Where(row => row.StatId == statId && ArcanaSets.Count(set => set == row.Set) >= row.Cards).Sum(row => row.Amount);
+        if (effect == 0 || Snapshot.NativeStats?.Value is not { } values) return effect;
+        var (nativeId, raw) = values.FirstOrDefault(value => CharacterStatBreakdown.NameOf(value.Key) == statId);
+        if (nativeId == 0) return 0;
+        var scale = CharacterStatBreakdown.InHundredths(statId, CombatEffectCatalog.Default) ? 100m : 1;
+        var curves = values.Sum(value => CharacterStatScores.NameOf(value.Key) is { } name
+            ? CombatEffectCatalog.Default.GetPrimaryLevel(name, value.Value)?.Effects.Where(row => row.StatId == statId).Sum(row => (decimal)row.RawValue) ?? 0 : 0);
+        return 2 * ((raw - curves) / scale - Others(statId, nativeId).Sum(source => source.Percent)) >= effect ? effect : 0;
+    }
+
+    /// <summary>What the worn weapon scores beyond its displayed attack, with the share of the appearance collection; null while it is not known.</summary>
+    public decimal? WeaponBonus => Gear.FirstOrDefault(item => item.Detail.EquipSlot == 1) is { } weapon ? WeaponScoreBonus.Of(weapon.ItemId, WeaponCollection(weapon.ItemId)) : null;
+
+    /// <summary>The part of <see cref="WeaponBonus"/> that the appearance collection gives; the rest belongs to the weapon itself.</summary>
+    public decimal? CollectedWeaponBonus => WeaponBonus is { } bonus && Gear.First(item => item.Detail.EquipSlot == 1) is var weapon && WeaponCollection(weapon.ItemId) is var share
+        ? bonus * share / (1 + share) : null;
+
+    /// <summary>
+    /// What a piece in a slot gives this character on top of its fixed values: the share of the appearance collection, and for a weapon what it
+    /// scores beyond its displayed attack. The collection belongs to the slot or weapon type, so another piece gets it as well.
+    /// </summary>
+    internal IEnumerable<(string StatId, decimal Raw)> OnTop(int itemId, int level, byte slot)
+    {
+        if (GearStats.Default.Fixed(itemId, level) is not { } stats) yield break;
+        foreach (var stat in stats.Keys)
+            if (Collected(itemId, slot, stat) is not 0 and var collected) yield return (stat, collected);
+        if (stats.TryGetValue("WeaponMinDamage", out var low)) yield return (CombatScoreFormula.WeaponBonus, WeaponScoreBonus.Of(itemId, WeaponCollection(itemId)) ?? low * WeaponScoreBonus.Unknown);
+    }
 
     /// <summary>Boards whose active nodes are known. The game may list only some of them.</summary>
     public IReadOnlySet<int> KnownBoards { get; init; } = new HashSet<int>();
@@ -81,8 +128,12 @@ public sealed record CharacterStatSources(CharacterCombatSnapshot Snapshot, IRea
         .SelectMany(board => board.Nodes.SelectMany(node => node.Effects.Where(effect => effect.Kind == DaevanionEffectKind.StatBonus && NodeStat(effect.StatId) is not null)
             .Select(effect => (Stat: NodeStat(effect.StatId)!, Board: board.Id, Node: node.Id, Amount: decimal.Parse(effect.Amount, CultureInfo.InvariantCulture)))))
         .ToLookup(row => row.Stat, row => (row.Board, row.Node, row.Amount), StringComparer.Ordinal);
-    // Conditional in the client data, but own complete stat lists of a Cleric contain exactly this skill's critical damage at its level.
-    private const int ClericCriticalPassive = 17780000;
+    // Conditional in the client data, but always part of own complete stat lists (2027-01-01). Cleric: a buff that multiplies the passive by 1.5 raised both
+    // values by exactly half of them. Elementalist: the values rose with the level of the passive by exactly its table.
+    private static readonly HashSet<(int SkillId, string StatId)> AlwaysActive =
+    [
+        (17780000, "AmplifyCriticalDamage"), (17780000, "Accuracy"), (16710000, "PvEAmplifyDamage"), (16710000, "PvPAmplifyDamage"), (16710000, "Perfect")
+    ];
 
     public static CharacterStatSources Empty { get; } = new(CharacterCombatSnapshot.Empty, [], [], [], GenusInsightSnapshot.Empty);
 
@@ -103,7 +154,11 @@ public sealed record CharacterStatSources(CharacterCombatSnapshot Snapshot, IRea
     public IEnumerable<CharacterStatSource> For(string statId, ushort nativeId) => statId != "MPUseIncrease" ? Direct(statId, nativeId)
         : Direct(statId, nativeId).Concat(Direct("MPUseDecrease", 0).Select(source => source with { Percent = -source.Percent }));
 
-    private IEnumerable<CharacterStatSource> Direct(string statId, ushort nativeId)
+    private IEnumerable<CharacterStatSource> Direct(string statId, ushort nativeId) => SetEffect(statId) is not 0 and var effect
+        ? Others(statId, nativeId).Append(new(CharacterStatSourceKind.ArcanaSet, null, effect)) : Others(statId, nativeId);
+
+    /// <summary>Every source except the effects of the Arcana sets.</summary>
+    private IEnumerable<CharacterStatSource> Others(string statId, ushort nativeId)
     {
         var catalog = CombatEffectCatalog.Default;
         // The gear table answers in hundredths of the transmitted number.
@@ -116,7 +171,7 @@ public sealed record CharacterStatSources(CharacterCombatSnapshot Snapshot, IRea
             if (GearStats.Default.Of(item, statId, nativeId) is not 0 and var percent)
                 yield return new(CharacterStatSourceKind.Gear, item.ItemId, percent * scale);
         foreach (var item in Gear)
-            if (Collected(item, statId) is not 0 and var collected) yield return new(CharacterStatSourceKind.Collection, item.ItemId, collected);
+            if (Collected(item.ItemId, item.Detail.EquipSlot, statId) is not 0 and var collected) yield return new(CharacterStatSourceKind.Collection, item.ItemId, collected);
         // One decoration the catalog does not know must not hide the others.
         foreach (var decor in Pantheon.Slots.Select(slot => slot.DecorId is { } id ? PantheonCatalog.Default.Find(id) : null))
             if (decor?.Effects.Where(effect => effect.StatId == statId).Sum(effect => (decimal)effect.Amount) is { } points and not 0)
@@ -173,26 +228,29 @@ public sealed record CharacterStatSources(CharacterCombatSnapshot Snapshot, IRea
 
     /// <summary>
     /// The appearance collection raises the unenchanted base value of the worn piece, rounded down per value. Its transmitted percentages are
-    /// proven per slot by own recordings; among weapons only for the mace.
+    /// proven per slot by own recordings; among weapons for bow, spellbook, orb and mace.
     /// </summary>
-    private decimal Collected(CharacterEquipmentItem item, string statId)
+    private decimal Collected(int itemId, byte slot, string statId)
     {
-        ushort? id = (item.Detail.EquipSlot, statId) switch
+        ushort? id = (slot, statId) switch
         {
             (3, "ArmorDefense") => 500, (5, "ArmorDefense") => 501, (6, "ArmorDefense") => 502, (7, "ArmorDefense") => 503, (8, "ArmorDefense") => 504,
             (19, "ArmorDefense") => 506, (4, "ArmorDefense") => 507, (10, "WeaponFixingDamage") => 508, (10, "ArmorDefense") => 509,
             (11 or 12, "WeaponFixingDamage") => 510, (11 or 12, "ArmorDefense") => 511,
-            (1, "WeaponDamage" or "WeaponMinDamage") when item.ItemId / 100000 == 1107 => 496, _ => null
+            (1, "WeaponDamage" or "WeaponMinDamage") => WeaponCollectionId(itemId), _ => null
         };
-        return id is { } raw && Snapshot.NativeStats?.Value is { } values && values.TryGetValue(raw, out var rate)
-            && GearStats.Default.Fixed(item.ItemId, 0)?.GetValueOrDefault(statId) is { } start ? start * rate / 10000 : 0;
+        return Rate(id) is not 0 and var rate && GearStats.Default.Fixed(itemId, 0)?.GetValueOrDefault(statId) is { } start ? start * rate / 10000 : 0;
     }
+
+    private int Rate(ushort? id) => id is { } raw && Snapshot.NativeStats?.Value is { } values ? values.GetValueOrDefault(raw) : 0;
+    private static ushort? WeaponCollectionId(int itemId) => WeaponScoreBonus.Kind(itemId) switch { 4 => 494, 5 => 495, 6 => 498, 7 => 496, _ => null };
+    private decimal WeaponCollection(int itemId) => Rate(WeaponCollectionId(itemId)) / 10000m;
 
     /// <summary>What the passive skills add to a stat at their current level, in its display unit; empty while the levels are not known.</summary>
     public IEnumerable<(int SkillId, decimal Value)> Passives(string statId)
     {
         if (Snapshot.SkillStatus != NetworkCombatSourceStatus.Complete) yield break;
-        foreach (var rule in CombatEffectCatalog.Default.PassiveEffects.Where(rule => rule.StatId == statId && (rule.HasUnconditionalPassiveChain || rule.SkillId == ClericCriticalPassive && statId == "AmplifyCriticalDamage")
+        foreach (var rule in CombatEffectCatalog.Default.PassiveEffects.Where(rule => rule.StatId == statId && (rule.HasUnconditionalPassiveChain || AlwaysActive.Contains((rule.SkillId, statId)))
                      && rule.Operation == CombatEffectOperation.Flat).DistinctBy(rule => rule.SkillId))
             if (Snapshot.Skills.TryGetValue(rule.SkillId, out var skill) && skill.TotalLevel > 0 && rule.ValueAt(skill.TotalLevel) is { } value and not 0)
                 yield return (rule.SkillId, value);

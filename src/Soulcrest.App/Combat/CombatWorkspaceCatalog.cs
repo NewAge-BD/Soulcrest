@@ -29,7 +29,7 @@ public static class CombatWorkspaceCatalog
     {
         // The appearance collection raises the worn pieces, which are listed there.
         CharacterStatSourceKind.Gear or CharacterStatSourceKind.Collection => "gear",
-        CharacterStatSourceKind.Arcana => "arcana",
+        CharacterStatSourceKind.Arcana or CharacterStatSourceKind.ArcanaSet => "arcana",
         CharacterStatSourceKind.WornTitle or CharacterStatSourceKind.OwnedTitle => "titles",
         CharacterStatSourceKind.WornWing or CharacterStatSourceKind.OwnedWing => "wings",
         CharacterStatSourceKind.Pantheon => "pantheon",

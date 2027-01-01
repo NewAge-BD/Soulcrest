@@ -1,7 +1,7 @@
 @using Soulcrest.Core.Combat
 @using static Soulcrest.App.Services.UiText
 
-<div class="arc-title"><h3>@T("Set-Effekte")</h3>@if (Unrated) { <small data-set-effects-unrated>@T("Ihr Beitrag zum Combat Score ist nicht belegt und deshalb nicht eingerechnet.")</small> }</div>
+<div class="arc-title"><h3>@T("Set-Effekte")</h3>@if (Unrated) { <small data-set-effects-unrated>@T("Set-Effekte zählen nicht zum Combat Score.")</small> }</div>
 <div class="arc-sets" aria-live="polite">
     @foreach (var group in Sets.GroupBy(set => set.Id)
         .OrderByDescending(group => group.Count()))
@@ -26,7 +26,7 @@
 @code {
     /// <summary>The set of every shown card, once per card.</summary>
     [Parameter, EditorRequired] public IEnumerable<ArcanaSet> Sets { get; set; } = [];
-    /// <summary>Combat scores are shown on the page, and these effects are not part of them.</summary>
+    /// <summary>Combat scores are shown on the page, and the game does not count these effects.</summary>
     [Parameter] public bool Unrated { get; set; }
     private static readonly Dictionary<string, (int Threshold, string Text)[]> SetEffects = new()
     {

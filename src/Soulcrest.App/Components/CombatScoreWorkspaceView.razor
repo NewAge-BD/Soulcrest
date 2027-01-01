@@ -225,7 +225,7 @@
         Environment.GetEnvironmentVariable("SOULCREST_WEBVIEW_DEBUG_PORT"), out var port)
         && port is > 1024 and < 65536;
     private string SelectedSection => _section;
-    private (CharacterCombatSnapshot? Stats, CharacterCombatSnapshot State, ProfileTitleSnapshot? Titles, ProfileWingSnapshot? Wings, GenusInsightSnapshot Genus, CombatPetsSnapshot Pets, PantheonSnapshot Pantheon, Soulcrest.Core.Network.CharacterEquipmentItem[] Gear, (string, decimal)[] Arcana, string? Profile, CharacterStatSources Result)? _sources;
+    private (CharacterCombatSnapshot? Stats, CharacterCombatSnapshot State, ProfileTitleSnapshot? Titles, ProfileWingSnapshot? Wings, GenusInsightSnapshot Genus, CombatPetsSnapshot Pets, PantheonSnapshot Pantheon, Soulcrest.Core.Network.CharacterEquipmentItem[] Gear, (string, decimal)[] Arcana, string[] Sets, string? Profile, CharacterStatSources Result)? _sources;
     private CharacterCombatSnapshot? _overviewSnapshot;
     /// <summary>The same object until a shown value really changes; every message of the game brings a new, mostly equal snapshot.</summary>
     private CharacterCombatSnapshot OverviewSnapshot
@@ -243,17 +243,19 @@
     {
         get
         {
-            var (gear, arcana) = (Character.ReadGear(State), SavedArcana);
+            var (gear, arcana, sets) = (Character.ReadGear(State), SavedArcana, WornSets.Select(set => set.Id).ToArray());
             if (_sources is { } kept && CharacterStatChange.Same(kept.Stats, SavedStats) && CharacterStatChange.Same(kept.State, State) && CharacterStatChange.Same(kept.Titles, SavedTitles)
                 && CharacterStatChange.Same(kept.Wings, SavedWings) && CharacterStatChange.Same(kept.Genus, GenusState) && CharacterStatChange.Same(kept.Pets, PetState)
-                && CharacterStatChange.Same(kept.Pantheon, PantheonState) && kept.Gear.SequenceEqual(gear) && kept.Arcana.SequenceEqual(arcana) && kept.Profile == Character.SelectedProfile) return kept.Result;
-            var sources = CharacterStatSources.Create(SourceState, gear, SavedTitles, SavedWings, GenusState) with { Pantheon = PantheonState, Pets = PetState, SavedArcana = arcana };
+                && CharacterStatChange.Same(kept.Pantheon, PantheonState) && kept.Gear.SequenceEqual(gear) && kept.Arcana.SequenceEqual(arcana) && kept.Sets.SequenceEqual(sets) && kept.Profile == Character.SelectedProfile) return kept.Result;
+            var sources = CharacterStatSources.Create(SourceState, gear, SavedTitles, SavedWings, GenusState) with { Pantheon = PantheonState, Pets = PetState, SavedArcana = arcana, ArcanaSets = sets };
             if (SavedStats is { } values) sources = sources with { ValuesWing = values.EquippedWing.Value?.WingId };
-            _sources = (SavedStats, State, SavedTitles, SavedWings, GenusState, PetState, PantheonState, gear, arcana, Character.SelectedProfile, sources);
+            _sources = (SavedStats, State, SavedTitles, SavedWings, GenusState, PetState, PantheonState, gear, arcana, sets, Character.SelectedProfile, sources);
             return sources;
         }
     }
-    private (string StatId, decimal Points)[] SavedArcana => (SavedStats ?? State).ClassId != Arcana.ClassId ? [] : [.. Enum.GetValues<Soulcrest.Core.Combat.ArcanaCard>().Select(card => Arcana.WornSet(card)).OfType<ArcanaSet>()
+    /// <summary>Of the character the values belong to; the planner may show another class.</summary>
+    private IEnumerable<ArcanaSet> WornSets => Arcana.WornSetsOf((SavedStats ?? State).ProfileId, (SavedStats ?? State).ClassId);
+    private (string StatId, decimal Points)[] SavedArcana => [.. WornSets
             .SelectMany(set => new[] { set.Stat, set.SecondStat }.OfType<string>().Select(stat => (stat, (decimal)set.PointsPerStatAtPlusFive)))];
     /// <summary>Saved values bring what was worn and learned with them; what the live state reports comes first.</summary>
     private CharacterCombatSnapshot SourceState => SavedStats is not { } saved ? State : CharacterStatSources.WithSaved(State, saved);

@@ -1,24 +1,26 @@
-@* User request 2027-01-01: what the whole piece gives with its soulbinds at their highest roll, for a target compared with the worn piece. *@
+@* User request 2027-01-01: what the whole piece gives. A target counts its soulbinds at their highest roll and is compared with the worn piece,
+   which counts them as they were rolled. *@
 @inherits GearPieceComponent
 @using Soulcrest.Core.Combat
 @using Soulcrest.Core.Network
 @using static Soulcrest.App.Services.UiText
 @if ((WornScores ?? Scores) is { } scores && GearStats.Default.Fixed(Item) is not null)
 {
-    var total = scores.Highest(Compare ? Worn : Item, Item, Compare ? Lines : null);
+    var total = Compare ? scores.Highest(Worn, Item, Lines) : scores.Rolled(Item);
     <div class="sg-total" data-gear-total="@CombatScoreShareText.Machine(total)">
-        <b>Combat Score @if (GearPresentation.Rolls(Item.Detail).Any() || Compare && Lines.Any(line => line.Missing)) { <small>@T("mit maximalen Soulbinds")</small> }</b>
-        <strong title="@T("Grundwerte, Verstärkung, Sterne und Soulbinds, jeder Soulbind mit seinem höchstmöglichen Wert. Leere Slots und Manasteine zählen nicht mit.")">@CombatScoreShareText.Text(total)</strong>
+        <b>Combat Score @if (Compare && (GearPresentation.Rolls(Item.Detail).Any() || Lines.Any(line => line.Missing))) { <small>@T("mit maximalen Soulbinds")</small> }</b>
+        <strong title="@T(Compare ? "Grundwerte, Verstärkung, Sterne und Soulbinds, jeder Soulbind mit seinem höchstmöglichen Wert. Leere Slots und Manasteine zählen nicht mit." : Own)">@CombatScoreShareText.Text(total)</strong>
         @if (Compare && Worn is not null)
         {
-            var live = scores.Highest(Worn, Worn);
+            var live = scores.Rolled(Worn);
             var change = CombatScoreShareText.Difference(total, live);
-            <span data-gear-total-live="@CombatScoreShareText.Machine(live)">Live Gear @CombatScoreShareText.Text(live)</span>
+            <span data-gear-total-live="@CombatScoreShareText.Machine(live)" title="@T(Own)">Live Gear @CombatScoreShareText.Text(live)</span>
             <em class="@GearExchange.Css(change)" data-gear-total-change="@CombatScoreShareText.Machine(change)">@CombatScoreShareText.Text(change, true)</em>
         }
     </div>
 }
 @code {
+    private const string Own = "Grundwerte, Verstärkung, Sterne und Soulbinds, jeder Soulbind mit deinem echten Roll. Leere Slots und Manasteine zählen nicht mit.";
     /// <summary>The Target Gear view: planned soulbinds count and the worn piece is shown beside it.</summary>
     [Parameter] public bool Compare { get; set; }
     [Parameter] public CharacterEquipmentItem? Worn { get; set; }

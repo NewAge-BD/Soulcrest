@@ -101,6 +101,7 @@
         CharacterStatSourceKind.Collection => "Skin-Sammlung",
         CharacterStatSourceKind.PassiveSkill => "Passive Skills",
         CharacterStatSourceKind.Arcana => "Arcana",
+        CharacterStatSourceKind.ArcanaSet => "Arcana-Set-Effekte",
         CharacterStatSourceKind.Pantheon => "Pantheon",
         CharacterStatSourceKind.Pets => "Pets im Besitz",
         CharacterStatSourceKind.WornTitle => "Getragene Titel",
@@ -157,7 +158,7 @@
     }
     private static string OriginLabel(CharacterStatIncreasePart part) => part.AttributeId is { } id ? AttributeLabel(id) : part.Kind is { } kind ? KindLabel(kind) : UiText.T("Nicht zugeordnet");
     private CombatScoreShare? OriginScore(CharacterDisplayStatRow row, CharacterStatIncreasePart part) =>
-        part.Kind == CharacterStatSourceKind.PassiveSkill ? new CombatScoreShare(0, 0) : Scores!.Of(row, part);
+        part.Kind is CharacterStatSourceKind.PassiveSkill or CharacterStatSourceKind.ArcanaSet ? new CombatScoreShare(0, 0) : Scores!.Of(row, part);
     /// <summary>Numbers of this character; every line adds up to the shown total.</summary>
     private RenderFragment Breakdown(CharacterStatBreakdown parts, CharacterDisplayStatRow row, CombatStatOverviewRowDefinition definition) => @<table class="cw-stat-breakdown" data-stat-breakdown="@definition.Id">
         <tbody>
@@ -185,6 +186,7 @@
                 <tr class="@(toggle.HasDelegate ? "foldable" : null)" data-breakdown-increase="@(part.AttributeId ?? part.Kind?.ToString() ?? "other")" @onclick="toggle">
                     <th scope="row">@FoldButton(key, OriginLabel(part), toggle)@SourceLink(OriginLabel(part), GroupOf(part.Kind))@if (part.Points is { } points) { <small>@UiText.F("{0} Punkte", Amount(points))</small> }
                         @if (part.Kind == CharacterStatSourceKind.PassiveSkill) { <small class="uncounted" data-breakdown-uncounted>@UiText.T("Zählt nicht zum Combat Score, nur die Skillstufe zählt")</small> }
+                        @if (part.Kind == CharacterStatSourceKind.ArcanaSet) { <small class="uncounted" data-breakdown-uncounted>@UiText.T("Zählt nicht zum Combat Score")</small> }
                         @if (part.AttributeId is null && part.Kind is null && parts.IsSum && !parts.IsPercentValue) { <small>@UiText.T("Quellen, die gerade nicht bekannt sind oder sich seit dem Stand der Werte geändert haben")</small> }
                         else if (part.AttributeId is null && part.Kind is null && part.Percent > 0) { <small>@UiText.T(Scores?.CountsRest(row) == true ? "Eine mögliche Quelle ist noch nicht bekannt, deshalb zählt dieser Anteil mit. Nach dem nächsten Login ist die Zuordnung genauer." : "Zum Beispiel Buffs, Food und Schriftrollen. Zeitlich begrenzte Effekte zählen nicht zum Combat Score.")</small> }</th>
                     <td>@(parts.IsSum ? "" : Percent(part.Percent))</td><td>@(parts.IsPercentValue ? Percent(part.Percent) : Signed(part.Amount))</td>

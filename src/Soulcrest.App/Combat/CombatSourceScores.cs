@@ -34,7 +34,15 @@ public static class CombatSourceScores
 
     /// <summary>The fixed values of a piece with its enchantment and stars; null when the piece is not known.</summary>
     public static CombatScoreShare? Base(this CharacterStatScores scores, CharacterEquipmentItem item) =>
-        GearStats.Default.Fixed(item) is { } stats ? scores.Removing(stats.Select(stat => (stat.Key, (decimal)stat.Value))) : null;
+        scores.Fixed(item) is { } stats ? scores.Removing(stats) : null;
+
+    /// <summary>The fixed values of a piece with what the appearance collection adds to them; a weapon also brings what it scores beyond its displayed
+    /// attack. Null when the piece is not known.</summary>
+    internal static IReadOnlyList<(string StatId, decimal Raw)>? Fixed(this CharacterStatScores scores, CharacterEquipmentItem item) =>
+        scores.Fixed(item.ItemId, item.Detail.EnchantLevel, item.Detail.EquipSlot);
+
+    internal static IReadOnlyList<(string StatId, decimal Raw)>? Fixed(this CharacterStatScores scores, int itemId, int level, byte slot) => GearStats.Default.Fixed(itemId, level) is not { } stats
+        ? null : [.. stats.Select(stat => (stat.Key, (decimal)stat.Value)), .. scores.Sources.OnTop(itemId, level, slot)];
 
     /// <summary>All mana stones of a piece together; null when one of them is not known.</summary>
     public static CombatScoreShare? Stones(this CharacterStatScores scores, CharacterEquipmentItem item)
@@ -60,12 +68,12 @@ public static class CombatSourceScores
         ? CombatSkillShares.Last(roll.Skill, scores.SkillLevel(roll.Skill), roll.Raw) : scores.Removing(Stats([new(roll.Stat, roll.Raw)]));
 
     /// <summary>Everything a piece gives except skill levels; null when its fixed values are not known.</summary>
-    private static IEnumerable<(string StatId, decimal Raw)>? PieceStats(CharacterEquipmentItem item) => GearStats.Default.Fixed(item) is not { } known ? null :
-        [.. known.Select(stat => (stat.Key, (decimal)stat.Value)), .. Stats([.. item.Detail.SubStats, .. item.Detail.AdditionalSubStats, .. item.Detail.SoulAdditionalSubStats]), .. StoneStats(item.Detail.Magicstones)];
+    private static IEnumerable<(string StatId, decimal Raw)>? PieceStats(this CharacterStatScores scores, CharacterEquipmentItem item) => scores.Fixed(item) is not { } known ? null :
+        [.. known, .. Stats([.. item.Detail.SubStats, .. item.Detail.AdditionalSubStats, .. item.Detail.SoulAdditionalSubStats]), .. StoneStats(item.Detail.Magicstones)];
 
     /// <summary>The scores with target pieces in place of the worn ones, so that a target is rated as if it was worn. Unknown pieces change nothing.</summary>
     public static CharacterStatScores Wearing(this CharacterStatScores scores, IEnumerable<(CharacterEquipmentItem? Worn, CharacterEquipmentItem Target)> targets) =>
-        scores.Wearing(targets.SelectMany(row => (row.Worn is null ? [] : PieceStats(row.Worn)) is { } old && PieceStats(row.Target) is { } next
+        scores.Wearing(targets.SelectMany(row => (row.Worn is null ? [] : scores.PieceStats(row.Worn)) is { } old && scores.PieceStats(row.Target) is { } next
             ? next.Concat(old.Select(stat => (stat.StatId, -stat.Raw))) : []));
 
     /// <summary>Whole pieces together. Null when one of them is not known, so a sum never looks complete without its largest part.</summary>
@@ -75,7 +83,7 @@ public static class CombatSourceScores
         var levels = new Dictionary<int, int>();
         foreach (var item in items)
         {
-            if (PieceStats(item) is not { } known) return null;
+            if (scores.PieceStats(item) is not { } known) return null;
             var detail = item.Detail;
             stats.AddRange(known);
             foreach (var bonus in detail.SubSkills.Concat(detail.AdditionalSubSkills).Concat(detail.SoulAdditionalSubSkills))
@@ -90,22 +98,29 @@ public static class CombatSourceScores
     /// </summary>
     /// <param name="plan">The lines of a target: a planned soulbind takes the place of the one its slot holds. Null rates the piece as it is.</param>
     public static CombatScoreShare? Highest(this CharacterStatScores scores, CharacterEquipmentItem? worn, CharacterEquipmentItem item, IReadOnlyCollection<GearPresentation.Line>? plan = null) =>
-        scores.HighestParts(worn, item, plan) is not { } parts ? null : Whole(parts.Stats,
+        scores.Whole(scores.PieceParts(worn, item, plan));
+
+    /// <summary>User decision 2027-01-01: a worn piece like <see cref="Highest(CharacterStatScores, CharacterEquipmentItem?, CharacterEquipmentItem, IReadOnlyCollection{GearPresentation.Line}?)"/>
+    /// rates it, but each soulbind with the amount it has rolled.</summary>
+    public static CombatScoreShare? Rolled(this CharacterStatScores scores, CharacterEquipmentItem worn) => scores.Whole(scores.PieceParts(worn, worn, null, rolled: true));
+
+    private static CombatScoreShare? Whole(this CharacterStatScores scores, (CombatScoreShare? Stats, Dictionary<int, int> Kept, List<int> Planned)? rated) =>
+        rated is not { } parts ? null : Whole(parts.Stats,
             parts.Kept.Select(skill => CombatSkillShares.Last(skill.Key, scores.SkillLevel(skill.Key), skill.Value))
                 .Concat(parts.Planned.Select(skill => scores.SkillLevel(skill) is { } level ? CombatSkillShares.Between(skill, level, level + 1) : null)));
 
     /// <summary>
-    /// Several pieces like <see cref="Highest(CharacterStatScores, CharacterEquipmentItem?, CharacterEquipmentItem, IReadOnlyCollection{GearPresentation.Line}?)"/>
+    /// Several pieces, a worn one of Live Gear like <see cref="Rolled"/> and every other like <see cref="Highest(CharacterStatScores, CharacterEquipmentItem?, CharacterEquipmentItem, IReadOnlyCollection{GearPresentation.Line}?)"/>
     /// rates each of them, but the levels they give to the same skill are added up first, so that no expensive step counts more than once.
     /// </summary>
-    public static CombatScoreShare? Highest(this CharacterStatScores scores, IReadOnlyCollection<GearModeScores.Piece> pieces)
+    public static CombatScoreShare? Together(this CharacterStatScores scores, IReadOnlyCollection<GearModeScores.Piece> pieces)
     {
         var stats = new List<CombatScoreShare?>();
         var (worn, levels) = (new Dictionary<int, int>(), new Dictionary<int, int>());
         static void Add(Dictionary<int, int> to, int skill, int count) => to[skill] = to.GetValueOrDefault(skill) + count;
         foreach (var piece in pieces)
         {
-            if (scores.HighestParts(piece.Worn, piece.Item, piece.Lines) is not { } parts) return null;
+            if (scores.PieceParts(piece.Worn, piece.Item, piece.Lines, piece.Rolled) is not { } parts) return null;
             stats.Add(parts.Stats);
             foreach (var (skill, count) in parts.Kept) Add(levels, skill, count);
             foreach (int skill in parts.Planned) Add(levels, skill, 1);
@@ -116,25 +131,25 @@ public static class CombatSourceScores
             ? CombatSkillShares.Between(skill.Key, start, start + skill.Value) : null));
     }
 
-    /// <summary>The stats of a piece at their highest rolls, the skill levels it holds and the skills planned in addition, one level each.</summary>
-    private static (CombatScoreShare? Stats, Dictionary<int, int> Kept, List<int> Planned)? HighestParts(this CharacterStatScores scores,
-        CharacterEquipmentItem? worn, CharacterEquipmentItem item, IReadOnlyCollection<GearPresentation.Line>? plan)
+    /// <summary>The stats of a piece at their highest rolls or as they were rolled, the skill levels it holds and the skills planned in addition, one level each.</summary>
+    private static (CombatScoreShare? Stats, Dictionary<int, int> Kept, List<int> Planned)? PieceParts(this CharacterStatScores scores,
+        CharacterEquipmentItem? worn, CharacterEquipmentItem item, IReadOnlyCollection<GearPresentation.Line>? plan, bool rolled = false)
     {
-        if (GearStats.Default.Fixed(item) is not { } own) return null;
+        if (scores.Fixed(item) is not { } own) return null;
         var replaced = new List<(string, decimal)>();
         if (worn is not null)
         {
-            if (GearStats.Default.Fixed(worn) is not { } old) return null;
-            replaced.AddRange(old.Select(stat => (stat.Key, (decimal)stat.Value)));
+            if (scores.Fixed(worn) is not { } old) return null;
+            replaced.AddRange(old);
             replaced.AddRange(Stats([.. worn.Detail.SubStats, .. worn.Detail.SoulAdditionalSubStats]));
         }
         plan ??= [];
         GearPresentation.Roll[] kept = [.. GearPresentation.Rolls(item.Detail)];
         foreach (var gone in plan.Where(line => line.Missing && line.Current is not null))
             if (Array.IndexOf(kept, gone.Current) is >= 0 and var at) kept = [.. kept[..at], .. kept[(at + 1)..]];
-        var stats = own.Select(stat => (stat.Key, (decimal)stat.Value)).ToList();
+        var stats = own.ToList();
         stats.AddRange(kept.Where(roll => roll.Skill == 0).Select(roll =>
-            (CharacterStatScores.NameOf(roll.Stat) ?? "", (decimal)Math.Max(roll.Raw, SoulbindForecast.RangeOf(item.ItemId, roll.Name)?.High ?? 0))));
+            (CharacterStatScores.NameOf(roll.Stat) ?? "", (decimal)(rolled ? roll.Raw : Math.Max(roll.Raw, SoulbindForecast.RangeOf(item.ItemId, roll.Name)?.High ?? 0)))));
         var planned = new List<int>();
         // A soulbind that only has to change its slot is still there and counts once.
         foreach (var target in plan.Where(line => line.Missing).Select(line => line.Target).Distinct().Where(target => kept.All(roll => roll.Target != target)))

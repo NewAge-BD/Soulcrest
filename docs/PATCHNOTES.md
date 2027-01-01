@@ -2,6 +2,18 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.28.1 – 2027-01-01
+
+- **Behoben:** Der Vergleich von Genus-Insight-Presets lag teils weit daneben und konnte sogar das schlechtere Preset empfehlen. Er beruht jetzt
+  auf neuen Messungen im Spiel.
+- **Behoben:** Waffen waren im Combat Score deutlich zu niedrig bewertet. Beim Waffenwechsel passt der Unterschied jetzt viel genauer.
+- **Verbessert:** Der Combat Score von Ausrüstung, Titeln, Flügeln, Arcana-Karten, Boards und Rolls ist in allen Tabs neu vermessen und genauer.
+- **Verbessert:** Gear-Vergleiche rechnen deine Skin-Sammlung mit ein.
+- **Geändert:** Live Gear rechnet mit deinen echten Soulbind-Rolls. Target Gear zeigt weiter die höchstmöglichen. So siehst du auch, was
+  bessere Rolls noch bringen.
+- **Geändert:** Set-Effekte von Arcana und feste Punktwerte gegen eine einzelne Gattung zählen nicht mehr mit. Laut Messung zählt das Spiel
+  sie im Combat Score auch nicht.
+
 ## 0.28.0 – 2027-01-01
 
 - **Neu:** Der Genus-Insight-Tab zeigt alle deine Presets mit ihrem Combat Score und dem Unterschied zum aktiven Preset. Ein Klick zeigt

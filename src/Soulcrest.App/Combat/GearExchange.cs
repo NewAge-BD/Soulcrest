@@ -75,7 +75,7 @@ public static class GearExchange
     /// Philosopher slot and mana stones are left out, because those of the new piece are open. Null when a side is not known.
     /// </summary>
     public static CombatScoreShare? Change(CharacterStatScores? scores, CharacterEquipmentItem? worn, int itemId, int level) =>
-        worn is null || scores is null || GearStats.Default.Fixed(worn) is not { } old || GearStats.Default.Fixed(itemId, level) is not { } next ? null
+        worn is null || scores is null || scores.Fixed(worn) is not { } old || scores.Fixed(itemId, level, worn.Detail.EquipSlot) is not { } next ? null
             : scores.Adding(Net(next, old));
 
     /// <summary>The same for all targets together.</summary>
@@ -84,7 +84,7 @@ public static class GearExchange
         var net = new List<(string, decimal)>();
         foreach (var (worn, target) in targets)
         {
-            if (worn is null || GearStats.Default.Fixed(worn) is not { } old || GearStats.Default.Fixed(target) is not { } next) return null;
+            if (worn is null || scores.Fixed(worn) is not { } old || scores.Fixed(target) is not { } next) return null;
             net.AddRange(Net(next, old));
         }
         return scores.Adding(net);
@@ -110,8 +110,8 @@ public static class GearExchange
 
     public static string Css(CombatScoreShare? change) => change is not { } known ? "" : CombatScoreShareText.Points(known) switch { > 0 => "gain", < 0 => "loss", _ => "even" };
 
-    private static IEnumerable<(string, decimal)> Net(IReadOnlyDictionary<string, int> next, IReadOnlyDictionary<string, int> old) =>
-        next.Select(stat => (stat.Key, (decimal)stat.Value)).Concat(old.Select(stat => (stat.Key, -(decimal)stat.Value)));
+    private static IEnumerable<(string, decimal)> Net(IReadOnlyList<(string StatId, decimal Raw)> next, IReadOnlyList<(string StatId, decimal Raw)> old) =>
+        next.Concat(old.Select(stat => (stat.StatId, -stat.Raw)));
 
     private static readonly CharacterEquipmentDetail Fresh = new(0, 0, 0, 0, 0, 0, false, 0, [], 0, [], [], [], [], [], [], [], [], 0);
 

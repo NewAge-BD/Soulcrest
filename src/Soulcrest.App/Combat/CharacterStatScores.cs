@@ -5,7 +5,7 @@ namespace Soulcrest.App.Combat;
 
 /// <summary>
 /// Combat score each value gives now: the score with it minus the score without it. Attack and defence multiply their percentages, so the
-/// shares overlap and do not add up. Values of passive skills never count. The unassigned part of a percentage is a temporary effect and does
+/// shares overlap and do not add up. Values of passive skills and of Arcana set effects never count. The unassigned part of a percentage is a temporary effect and does
 /// not count either, but only once every source that can give the value is known.
 /// </summary>
 public sealed class CharacterStatScores
@@ -56,7 +56,9 @@ public sealed class CharacterStatScores
             else open.Add(name);
         }
         foreach (var name in stats.Keys.ToArray())
-            stats[name] -= sources.Passives(name).Sum(passive => passive.Value) * (CharacterStatBreakdown.InHundredths(name, CombatEffectCatalog.Default) ? 100 : 1);
+            stats[name] -= (sources.Passives(name).Sum(passive => passive.Value) + sources.SetEffect(name)) * (CharacterStatBreakdown.InHundredths(name, CombatEffectCatalog.Default) ? 100 : 1);
+        // Always set, so that a comparison with another weapon starts from the same value the score was calculated with.
+        stats[CombatScoreFormula.WeaponBonus] = sources.WeaponBonus ?? stats.GetValueOrDefault("WeaponMinDamage") * WeaponScoreBonus.Unknown;
         var levels = rows.Values.Where(row => row.Value is { } value && value >= 0 && value <= MaximumCurveLevel && value == decimal.Truncate(value) && Curves.Contains(CurveIds.GetValueOrDefault(row.Id, row.Id)))
             .ToDictionary(row => CurveIds.GetValueOrDefault(row.Id, row.Id), row => (int)row.Value!.Value, StringComparer.Ordinal);
         return new(stats, levels, sources, open);
@@ -164,7 +166,7 @@ public sealed class CharacterStatScores
     }
 
     public static bool Counts(CharacterStatIncreasePart part) =>
-        part.Kind != CharacterStatSourceKind.PassiveSkill && (part.AttributeId is not null || part.Kind is not null || part.Percent < 0);
+        part.Kind is not (CharacterStatSourceKind.PassiveSkill or CharacterStatSourceKind.ArcanaSet) && (part.AttributeId is not null || part.Kind is not null || part.Percent < 0);
 
     private static bool IsRest(CharacterStatIncreasePart part) => part.AttributeId is null && part.Kind is null && part.Percent > 0;
 
@@ -202,7 +204,7 @@ public sealed class CharacterStatScores
         without[ratio] = 0;
         var nothing = new Dictionary<string, decimal>(without, StringComparer.Ordinal);
         foreach (var input in row.Inputs.Where(input => input.Role == CharacterDisplayInputRole.Flat))
-            if (Formula.NameOf(input.NativeId) is { } name) nothing[name] = 0;
+            if (Formula.NameOf(input.NativeId) is { } name) Remove(nothing, name);
         return Formula.Difference(nothing, without);
     }
 
@@ -210,11 +212,20 @@ public sealed class CharacterStatScores
     public CombatScoreShare? Of(CharacterDisplayStatRow row, CharacterStatIncreasePart part)
     {
         if (!Counts(part) && !(IsRest(part) && CountsRest(row))) return null;
-        if (part.Raw.Count > 0) return Removing(part.Raw);
+        if (part.Raw.Count > 0) return Removing(part.Raw.Concat(part.Raw.Where(amount => amount.StatId == "WeaponMinDamage").Select(amount => (CombatScoreFormula.WeaponBonus, BonusOf(part.Kind, amount.Raw)))));
         if (Percentage(row) is not { } name) return null;
         var without = Copy();
         without[name] = without.GetValueOrDefault(name) - part.Percent * 100;
         return Formula.Difference(without, _stats);
+    }
+
+    /// <summary>The unenchanted attack brings the bonus of the weapon: what the collection raised gets its share, the weapon itself the rest. While the
+    /// weapon is not known, the bonus is an estimate by minimum attack and is split the same way.</summary>
+    private decimal BonusOf(CharacterStatSourceKind? kind, decimal minimum)
+    {
+        var bonus = _stats.GetValueOrDefault(CombatScoreFormula.WeaponBonus);
+        if (_sources.CollectedWeaponBonus is not { } collected) return _stats.GetValueOrDefault("WeaponMinDamage") is not 0 and var all ? bonus * minimum / all : 0;
+        return kind switch { CharacterStatSourceKind.Collection => collected, CharacterStatSourceKind.Gear => bonus - collected, _ => 0 };
     }
 
     private static string? Percentage(CharacterDisplayStatRow row)
@@ -231,8 +242,14 @@ public sealed class CharacterStatScores
     private CombatScoreShare Without(IEnumerable<string> names)
     {
         var without = Copy();
-        foreach (var name in names) without[name] = 0;
+        foreach (var name in names) Remove(without, name);
         return Formula.Difference(without, _stats);
+    }
+    /// <summary>The minimum attack stands for the weapon itself, so what the weapon scores in addition goes with it.</summary>
+    private static void Remove(Dictionary<string, decimal> stats, string name)
+    {
+        stats[name] = 0;
+        if (name == "WeaponMinDamage" && stats.ContainsKey(CombatScoreFormula.WeaponBonus)) stats[CombatScoreFormula.WeaponBonus] = 0;
     }
     private Dictionary<string, decimal> Copy() => new(_stats, StringComparer.Ordinal);
 }

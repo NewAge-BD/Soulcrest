@@ -130,6 +130,28 @@ public sealed class CombatWorkspaceViewTests
         Assert.DoesNotContain(note, Row(html, "Attack"));
     }
 
+    [Theory]
+    [InlineData("de", "Arcana-Set-Effekte", "Zählt nicht zum Combat Score")]
+    [InlineData("en", "Arcana set effects", "Does not count for the combat score")]
+    public async Task ArcanaSetEffectsAreListedAsNotCounting(string language, string label, string note)
+    {
+        await using var fixture = new Fixture(language);
+        fixture.WornSets = Enum.GetValues<ArcanaCard>().Where(card => ArcanaSet.For(card).Any(set => set.Id == "vigor")).Take(4).ToDictionary(card => card, _ => "vigor");
+        Assert.Equal(4, fixture.WornSets.Count);
+        var snapshot = ExampleCharacter();
+        var values = snapshot.NativeStats.Value!;
+        var native = values.Keys.Single(id => CombatScoreFormula.Default.NameOf(id) == "PvEAddDamage");
+        snapshot = snapshot with { NativeStats = snapshot.NativeStats with { Value = values.SetItem(native, values[native] + 210) } };
+        await fixture.Render(snapshot: snapshot, faction: Factions.Asmodian);
+        foreach (var state in new object[] { ScoredPets(), ScoredPantheon(), ScoredGenus() }) await fixture.Show(state);
+        await fixture.Open("PvEAddDamage", "Attack");
+        var html = System.Net.WebUtility.HtmlDecode(await fixture.Markup());
+        if (Environment.GetEnvironmentVariable("SOULCREST_TARGET_GEAR_HTML") is { Length: > 0 } path) File.WriteAllText(path + ".set-effects-" + language + ".html", html);
+        var row = Row(html, "PvEAddDamage");
+        Assert.Contains("=\"ArcanaSet\"", row); Assert.Contains(label, row); Assert.Contains(note, row); Assert.Contains("210", row);
+        Assert.DoesNotContain("=\"ArcanaSet\"", Row(html, "Attack")); Assert.DoesNotContain(note, Row(html, "Attack"));
+    }
+
     private static double Share(string row, string attribute) =>
         double.Parse(Regex.Match(row, attribute + ".*?data-breakdown-score=\"(-?\\d+)\"", RegexOptions.Singleline).Groups[1].Value, CultureInfo.InvariantCulture);
 
@@ -146,14 +168,15 @@ public sealed class CombatWorkspaceViewTests
         };
         var html = System.Net.WebUtility.HtmlDecode(await fixture.Render(snapshot: snapshot, open: ["Attack", "Defense"]));
 
-        // Base 300 = 150 + 100 / 2 + 140 / 2 + 30: every flat part has the share of the attack that it makes up.
+        // Base 300 = 150 + 100 / 2 + 140 / 2 + 30. In the score the flat 30 count 0.96 and the unknown weapon a third of its minimum more, so 345.47:
+        // every flat part has its share of that.
         var attack = Row(html, "Attack");
         Assert.Contains(hint, attack);
         double max = Share(attack, "data-breakdown-flat=\"WeaponDamage\""), min = Share(attack, "data-breakdown-flat=\"WeaponMinDamage\""),
             extra = Share(attack, "data-breakdown-flat=\"FixingDamage\""), total = Share(attack, "data-breakdown-total=\"375\"");
-        Assert.InRange(max / total, 50 / 300d - .002, 50 / 300d + .002);
-        Assert.InRange(min / total, 70 / 300d - .002, 70 / 300d + .002);
-        Assert.InRange(extra / total, 30 / 300d - .002, 30 / 300d + .002);
+        Assert.InRange(max / total, 50 / 345.47 - .002, 50 / 345.47 + .002);
+        Assert.InRange(min / total, 116.67 / 345.47 - .002, 116.67 / 345.47 + .002);
+        Assert.InRange(extra / total, 28.8 / 345.47 - .002, 28.8 / 345.47 + .002);
         Assert.True(Share(attack, "data-breakdown-base=\"300\"") < total);
         Assert.True(Share(attack, "data-breakdown-increase=\"Might\"") > 0);
         Assert.Matches("data-stat-score=\"" + total + "\"", attack);
@@ -1394,8 +1417,162 @@ public sealed class CombatWorkspaceViewTests
 
         Assert.Equal([new(CharacterStatSourceKind.Daevanion, board.Id, amount)], For(known, "IronWall", 0));
         Assert.Equal([new(CharacterStatSourceKind.PassiveSkill, 17780000, passive.ValueAt(21)!.Value)], For(known, "AmplifyCriticalDamage", 44));
+        Assert.Equal([new(CharacterStatSourceKind.PassiveSkill, 17780000, 100)], For(known, "Accuracy", 11));
         Assert.Empty(For(known with { SkillStatus = NetworkCombatSourceStatus.Unknown }, "AmplifyCriticalDamage", 44));
         Assert.Empty(For(known with { ActivatedBoards = known.ActivatedBoards with { IsFresh = false } }, "IronWall", 0));
+    }
+
+    /// <summary>Conditional in the client data, but own recordings of two levels differ by exactly this passive.</summary>
+    [Fact]
+    public void TheElementalistPassiveThatIsAlwaysActiveIsNotCounted()
+    {
+        var known = DemoSnapshot() with
+        {
+            Skills = ImmutableDictionary<int, OwnSkillLevel>.Empty.Add(16710000, new(16710000, 17, 17, null)), SkillStatus = NetworkCombatSourceStatus.Complete
+        };
+        var sources = CharacterStatSources.Create(known, [], null, null, GenusInsightSnapshot.Empty);
+        foreach (var (stat, amount) in new[] { ("PvEAmplifyDamage", 22m), ("PvPAmplifyDamage", 11m), ("Perfect", 6.8m) })
+            Assert.Equal((16710000, amount), Assert.Single(sources.Passives(stat)));
+    }
+
+    /// <summary>Own cards taken off with and without losing a set effect cost the same score (2027-01-01), so the effect is a source that does not count.</summary>
+    [Fact]
+    public void ArcanaSetEffectsAreASourceThatDoesNotCount()
+    {
+        CharacterStatSources With(params string[] sets) => WithSets(1, sets);
+        string[] worn = ["punishment", "punishment", "punishment", "punishment", "protection", "protection"];
+        var sources = With(worn);
+        foreach (var (stat, amount) in new[] { ("PvEAddDamage", 100m), ("BossNpcAmplifyDamage", 5m), ("PvEDecreaseDamage", 5m), ("Restoration", 5m), ("AbnormalResistance", 0m) })
+            Assert.Equal(amount, sources.SetEffect(stat));
+        Assert.Equal(60, With("vigor", "vigor", "vigor").SetEffect("PvEAddDamage"));
+        Assert.Equal(210, With("vigor", "vigor", "vigor", "vigor", "vigor").SetEffect("PvEAddDamage"));
+        Assert.Equal(0, With("vigor", "magic").SetEffect("PvEAddDamage"));
+        Assert.Contains(new CharacterStatSource(CharacterStatSourceKind.ArcanaSet, null, 100), sources.For("PvEAddDamage", 56));
+        Assert.False(CharacterStatScores.Counts(new(null, null, 100, 100) { Kind = CharacterStatSourceKind.ArcanaSet }));
+        // The counted values lose exactly the effect, in the transmitted unit.
+        var (plain, rated) = (CharacterStatScores.Create(sources.Snapshot, sources with { ArcanaSets = [] })!, CharacterStatScores.Create(sources.Snapshot, sources)!);
+        foreach (var (stat, raw) in new[] { ("PvEAddDamage", 100m), ("BossNpcAmplifyDamage", 500m), ("PvEDecreaseDamage", 500m), ("Restoration", 500m) })
+            Assert.Equal(plain.Counted[stat] - raw, rated.Counted[stat]);
+    }
+
+    private static readonly (string Stat, ushort Id, string[] Sets, decimal Amount)[] SetEffectStats =
+    [
+        ("PvEAddDamage", 56, ["vigor", "vigor", "vigor", "vigor"], 210), ("PvEAddDamage", 56, ["punishment", "punishment", "punishment", "punishment", "vigor", "vigor"], 160),
+        ("BossNpcAmplifyDamage", 520, ["punishment", "punishment", "punishment", "punishment"], 5), ("PvEDamageDefense", 57, ["magic", "magic", "magic", "magic"], 1000),
+        ("PvEDecreaseDamage", 380, ["punishment", "punishment"], 5), ("Restoration", 444, ["protection", "protection"], 5),
+        ("AbnormalResistance", 159, ["protection", "protection", "protection", "protection"], 10), ("PvPDecreaseDamage", 76, ["indomitability", "indomitability"], 5),
+        ("CriticalResist", 133, ["indomitability", "indomitability", "indomitability", "indomitability"], 1000)
+    ];
+    /// <summary>The source example; every stat a set effect can raise holds what its other sources give and this share of the effect of the worn sets.</summary>
+    private static CharacterStatSources WithSets(decimal share, params string[] sets)
+    {
+        var (snapshot, all) = (SourceSnapshot(), SourceScores().Sources);
+        var values = snapshot.NativeStats.Value!;
+        foreach (var (stat, id, _, _) in SetEffectStats.DistinctBy(row => row.Stat))
+        {
+            // Without transmitted values nothing can be compared, so the plain effect is left.
+            var effect = (CharacterStatSources.Empty with { ArcanaSets = sets }).SetEffect(stat);
+            var curves = CombatEffectCatalog.Default.CurvesRaising(stat).Sum(curve => CombatEffectCatalog.Default.GetPrimaryLevel(curve.PrimaryStatId,
+                values.Single(value => CharacterStatScores.NameOf(value.Key) == curve.PrimaryStatId).Value)!.Effects.Where(row => row.StatId == stat).Sum(row => row.RawValue));
+            values = values.SetItem(id, (int)(curves + (all.For(stat, id).Sum(source => source.Percent) + share * effect) * (CharacterStatBreakdown.InHundredths(stat, CombatEffectCatalog.Default) ? 100 : 1)));
+        }
+        return all with { Snapshot = snapshot with { NativeStats = snapshot.NativeStats with { Value = values } }, ArcanaSets = sets };
+    }
+
+    /// <summary>Vigor and Punishment only work above 70 percent HP, and saved values can be older than the worn cards: what the value does not hold is not taken off.</summary>
+    [Fact]
+    public void ASetEffectIsOnlyTakenOffWhileTheValueHoldsIt()
+    {
+        foreach (var (stat, id, sets, amount) in SetEffectStats)
+        {
+            Assert.Equal(amount, WithSets(1, sets).SetEffect(stat));
+            // A source that is a little off does not hide the effect.
+            Assert.Equal(amount, WithSets(.8m, sets).SetEffect(stat));
+            var missing = WithSets(0, sets);
+            Assert.Equal(0, missing.SetEffect(stat));
+            Assert.DoesNotContain(missing.For(stat, id), source => source.Kind == CharacterStatSourceKind.ArcanaSet);
+            Assert.Equal(CharacterStatScores.Create(missing.Snapshot, missing with { ArcanaSets = [] })!.Counted[stat], CharacterStatScores.Create(missing.Snapshot, missing)!.Counted[stat]);
+        }
+    }
+
+    /// <summary>The planner can show another class; the sets and scores of the own character stay as they are.</summary>
+    [Fact]
+    public async Task PreviewingAnotherClassKeepsTheOwnScores()
+    {
+        await using var fixture = new Fixture("en");
+        fixture.WornSets = Enum.GetValues<ArcanaCard>().Where(card => ArcanaSet.For(card).Any(set => set.Id == "vigor")).Take(4).ToDictionary(card => card, _ => "vigor");
+        var snapshot = ExampleCharacter();
+        snapshot = snapshot with { NativeStats = snapshot.NativeStats with { Value = snapshot.NativeStats.Value!.SetItem(56, snapshot.NativeStats.Value.GetValueOrDefault((ushort)56) + 210) } };
+        await fixture.Render(snapshot: snapshot, faction: Factions.Asmodian);
+        foreach (var state in new object[] { ScoredPets(), ScoredPantheon(), ScoredGenus() }) await fixture.Show(state);
+        await fixture.Open("PvEAddDamage", "Attack");
+        var own = await fixture.Markup();
+        Assert.Contains("=\"ArcanaSet\"", Row(own, "PvEAddDamage"));
+
+        fixture.Arcana.Select("Ranger", "Cleric");
+        await fixture.SetFaction(Factions.Asmodian);
+        Assert.Equal("Ranger", fixture.Arcana.ClassId);
+        var preview = await fixture.Markup();
+        foreach (var value in new[] { "PvEAddDamage", "Attack" }) Assert.Equal(Row(own, value), Row(preview, value));
+    }
+
+    /// <summary>The values of the own main character that count, on 2027-01-01, with the worn weapon at five stars and 8.9 percent collection for maces.</summary>
+    private static (CharacterStatScores Scores, CharacterEquipmentItem Weapon) MeasuredWeapon()
+    {
+        var ids = Enumerable.Range(1, 2000).Where(id => CombatScoreFormula.Default.NameOf((ushort)id) is not null).ToDictionary(id => CombatScoreFormula.Default.NameOf((ushort)id)!, id => (ushort)id);
+        var values = new Dictionary<string, int>
+        {
+            ["Accuracy"] = 792, ["AccuracyRatio"] = 770, ["AdditionalHitRate"] = 2496, ["AmplifyAllDamage"] = 3969, ["AmplifyCriticalDamage"] = 1694, ["AmplifyWeaponDamage"] = 3576,
+            ["ArmorDefense"] = 12693, ["Block"] = 260, ["BlockRatio"] = 750, ["BossNpcAmplifyDamage"] = 400, ["CombatSpeed"] = 5207, ["CoolTimeDecrease"] = 1050, ["CoolTimeIncrease"] = -820,
+            ["Critical"] = 1025, ["CriticalRatio"] = 1370, ["CriticalResist"] = 349, ["CriticalResistRatio"] = 370, ["DamageRatio"] = 2680, ["Defense"] = 2710, ["DefenseRatio"] = 669,
+            ["Evasion"] = 189, ["EvasionRatio"] = 750, ["FPMax"] = 970000, ["FixingDamage"] = 562, ["HPMax"] = 20915, ["HardHit"] = 1787, ["MPMax"] = 3769, ["MPUseIncrease"] = -1610,
+            ["MaxHPRatio"] = 3024, ["MaxMPRatio"] = 580, ["Perfect"] = 826, ["PvEAddDamage"] = 142, ["PvEAmplifyDamage"] = 2229, ["SPMax"] = 147800, ["WeaponAccuracy"] = 309,
+            ["WeaponDamage"] = 709, ["WeaponFixingDamage"] = 2555, ["WeaponMinDamage"] = 574
+        }.ToImmutableDictionary(row => ids[row.Key], row => row.Value).SetItem(496, 890);
+        var weapon = ExampleMace() with { ItemId = 110720003, Detail = ExampleMace().Detail with { Magicstones = [], SubStats = [], SoulAdditionalSubStats = [] } };
+        var snapshot = DemoSnapshot() with { NativeStats = new(values, NetworkCombatSourceStatus.Complete, true, At, 1, "own-full-stat-list"), Equipment = new(new([weapon]), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture") };
+        var sources = CharacterStatSources.Create(snapshot, GearHistory.Equipped(snapshot), null, null, GenusInsightSnapshot.Empty);
+        return (CharacterStatScores.Create(snapshot, new Dictionary<string, CharacterDisplayStatRow>(), sources)!, sources.Gear[0]);
+    }
+
+    /// <summary>
+    /// Two own weapon swaps: the changed attack values were transmitted, the combat score was read in the game. The other changes come from the
+    /// soulbinds and stones of both weapons. The collection of the appearance raises the other weapon as well.
+    /// </summary>
+    [Theory]
+    [InlineData(110760017, 0, -40519, -629, -528, -202, "AdditionalHitRate -964 AmplifyAllDamage -500 AmplifyWeaponDamage -964 CombatSpeed -1298 Critical -17 CriticalResist -7 DamageRatio -320 HpHealRate -2980 MPMax 57 WeaponAccuracy -98 WeaponFixingDamage -129")]
+    [InlineData(110740025, 1, -33079, -486, -416, -140.3, "AdditionalHitRate -964 AmplifyAllDamage -35 AmplifyWeaponDamage -964 CombatSpeed -1298 Critical -17 CriticalResist -7 DamageRatio -170 HpHealRate -2369 WeaponAccuracy -98 WeaponFixingDamage -129")]
+    public void AWeaponSwapCountsTheCollectionOfBothWeapons(int itemId, byte level, int measured, int maximum, int minimum, double bonus, string others)
+    {
+        var (scores, worn) = MeasuredWeapon();
+        var target = worn with { ItemId = itemId, Detail = worn.Detail with { EnchantLevel = level } };
+        var next = scores.Wearing([(worn, target)]).Counted;
+        Assert.Equal((maximum, minimum), ((int)(next["WeaponDamage"] - scores.Counted["WeaponDamage"]), (int)(next["WeaponMinDamage"] - scores.Counted["WeaponMinDamage"])));
+        Assert.Equal(bonus, (double)(next[CombatScoreFormula.WeaponBonus] - scores.Counted[CombatScoreFormula.WeaponBonus]), 0.5);
+        // The picker and the target view show what these values are worth.
+        Assert.Equal(CombatScoreFormula.Default.Difference(scores.Counted, next).Value, GearExchange.Change(scores, worn, itemId, level)!.Value.Value, 6);
+        Assert.Equal(GearExchange.Change(scores, worn, itemId, level)!.Value.Value, GearExchange.Change(scores, [(worn, target)])!.Value.Value, 6);
+        var all = new Dictionary<string, decimal>(next);
+        var words = others.Split(' ');
+        for (var i = 0; i < words.Length; i += 2) all[words[i]] = scores.Counted.GetValueOrDefault(words[i]) + int.Parse(words[i + 1], CultureInfo.InvariantCulture);
+        Assert.Equal(measured, CombatScoreFormula.Default.Difference(scores.Counted, all).Value, Math.Abs(measured) * .005);
+    }
+
+    /// <summary>Only the unenchanted attack brings the bonus: of 368 points of the weapon and 32 of the collection, not of the 174 enchanted ones.</summary>
+    [Fact]
+    public void TheBonusOfAWeaponIsSplitByItsUnenchantedAttack()
+    {
+        var (scores, weapon) = MeasuredWeapon();
+        var row = DemoSnapshot().DisplayStats.Rows.First(row => row.Id == "Attack");
+        double Part(CharacterStatSourceKind? kind, decimal raw) => scores.Of(row, new(null, null, raw, raw) { Kind = kind, Raw = [("WeaponMinDamage", raw)] })!.Value.Value;
+        double Points(decimal minimum, decimal bonus) => scores.Removing([("WeaponMinDamage", minimum), (CombatScoreFormula.WeaponBonus, bonus)])!.Value.Value;
+        var bonus = scores.Counted[CombatScoreFormula.WeaponBonus];
+        Assert.Equal(210.25m * 1.089m, bonus);
+        Assert.Equal(Points(32, 210.25m * .089m), Part(CharacterStatSourceKind.Collection, 32), 6);
+        Assert.Equal(Points(542, 210.25m), Part(CharacterStatSourceKind.Gear, 542), 6);
+        // Both lines add up to the line of the minimum attack, and the parts of the piece to its base values.
+        Assert.Equal(Points(574, bonus), Part(CharacterStatSourceKind.Collection, 32) + Part(CharacterStatSourceKind.Gear, 542), 3);
+        Assert.Equal(scores.Base(weapon)!.Value.Value, GearLevels.Of(weapon, scores).Sum(part => part.Share!.Value.Value), 3);
     }
 
     [Theory]
@@ -1956,11 +2133,12 @@ public sealed class CombatWorkspaceViewTests
         Assert.NotEqual(total, Total(html, "gear")); Assert.Contains("Target pieces: 1 · +", html);
         Assert.Equal(("Ancient Spirit Guard", 20), (fixture.Arcana.Build.Gear["guard"].Item, fixture.Arcana.Build.Gear["guard"].Level));
 
-        // The bottom line compares both pieces with their soulbinds at the highest roll; the numbers add up as shown.
+        // The bottom line compares the target at its highest rolls with the worn piece as it was rolled; the numbers add up as shown.
         int Number(string text, string name) => int.Parse(Regex.Match(text, name + "=\"(-?\\d+)\"").Groups[1].Value);
         var live = Number(card, "data-gear-total-live");
         Assert.Equal(Number(card, "data-gear-total"), live + Number(card, "data-gear-total-change"));
-        Assert.Equal(Math.Round(scores.Highest(WornGuard(), WornGuard())!.Value.Value), live);
+        Assert.Equal(Math.Round(scores.Rolled(WornGuard())!.Value.Value), live);
+        Assert.Contains("with maximum soulbinds", card);
 
         // The switch adds up the cards of both modes and points at the better one without words.
         int Cards(string page) => Regex.Matches(page, "data-gear-total=\"(-?\\d+)\"").Sum(m => int.Parse(m.Groups[1].Value));
@@ -1973,7 +2151,8 @@ public sealed class CombatWorkspaceViewTests
         if (Environment.GetEnvironmentVariable("SOULCREST_TARGET_GEAR_HTML") is { Length: > 0 } worn) File.WriteAllText(worn + ".live.html", html);
         Assert.Contains("+15 Ebony Dragon Lord Guard", Card(html, "guard"));
         Assert.Equal((target, own), Switch(html)); Assert.InRange(own!.Value - Cards(html), -3, 3);
-        Assert.Equal(live, Number(Card(html, "guard"), "data-gear-total")); Assert.DoesNotContain("data-gear-total-change", html);
+        Assert.Equal(live, Number(Card(html, "guard"), "data-gear-total")); Assert.DoesNotContain("with maximum soulbinds", Card(html, "guard"));
+        Assert.Contains("with your actual rolls", html); Assert.DoesNotContain("data-gear-total-change", html);
         await fixture.Page.Click("[data-mode-target]");
         await fixture.Page.Click("[data-gear-undo='guard']");
         await Settle(fixture);
@@ -2284,6 +2463,13 @@ public sealed class CombatWorkspaceViewTests
         var rolls = GearPresentation.Rolls(guard.Detail).ToArray();
         Assert.Equal(Total(With(new(128, 60), new(317, High("Attack")))), Total(guard, new GearPresentation.Line("Attack", rolls[0], false, null), new GearPresentation.Line("-", null, false, null)), 6);
         Assert.Equal(Total(guard), Total(guard, new GearPresentation.Line("Might", null, false, null, true)), 6);
+        // Live Gear counts what was rolled, also in the sum of all pieces.
+        var weak = With(new(1, 12), new(128, 1));
+        Assert.Equal(scores.Rolled(best)!.Value.Value, scores.Highest(best, best)!.Value.Value, 6);
+        Assert.Equal(scores.Adding(GearStats.Default.Fixed(guard)!.Select(s => (s.Key, (decimal)s.Value)).Append(("STR", 12)).Append(("Critical", 1)),
+            GearStats.Default.Fixed(guard)!.Select(s => (s.Key, (decimal)s.Value)).Append(("STR", 12)).Append(("Critical", 1)))!.Value.Value, scores.Rolled(weak)!.Value.Value, 6);
+        Assert.True(scores.Rolled(weak)!.Value.Value < scores.Highest(weak, weak)!.Value.Value);
+        Assert.Equal(scores.Rolled(weak)!.Value.Value, GearModeScores.Gear(scores, GearModeScores.Worn([weak]))!.Value.Value, 6);
         // Nothing is made up for an unknown range.
         Assert.Null(scores.Highest(guard, guard, [new GearPresentation.Line("Other", null, false, null)]));
     }
@@ -3093,6 +3279,24 @@ public sealed class CombatWorkspaceViewTests
             + WebUtility.HtmlEncode(new Uri(wwwroot + Path.DirectorySeparatorChar).AbsoluteUri) + "\"><style>" + css + "\nhtml,body{height:auto}.cw-workspace{height:auto;overflow:visible}</style></head><body>" + html + "</body></html>");
     }
 
+    /// <summary>Own recordings of 2027-01-01: enhanced value plus the rounded collection share is exactly the transmitted minimum attack. The items are examples with these values.</summary>
+    [Theory]
+    [InlineData(110430048, 10, 494, 540, 236)]
+    [InlineData(110530017, 15, 495, 610, 461)]
+    [InlineData(110630017, 10, 498, 610, 307)]
+    [InlineData(110720003, 15, 496, 890, 574)]
+    public void EveryRecordedWeaponTypeCountsItsOwnCollection(int weapon, byte level, ushort rate, int percent, int minimum)
+    {
+        CharacterEquipmentItem item = new(weapon, ExampleMace().Detail with
+            { EquipSlot = 1, EnchantLevel = level, Magicstones = [], SubStats = [], AdditionalSubStats = [], SoulAdditionalSubStats = [], SubSkills = [] });
+        // The rates of the other weapon types are transmitted as well and must not count.
+        var values = new Dictionary<ushort, int> { [494] = 1, [495] = 1, [496] = 1, [498] = 1, [rate] = percent };
+        var snapshot = DemoSnapshot(values) with { Equipment = new(new([item]), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture") };
+        var sources = CharacterStatSources.Create(snapshot, GearHistory.Equipped(snapshot), null, null, ScoredGenus()).For("WeaponMinDamage", 33).ToArray();
+        Assert.Equal(minimum, sources.Sum(source => source.Percent));
+        Assert.Single(sources, source => source.Kind == CharacterStatSourceKind.Collection);
+    }
+
     /// <summary>All values are the sums of the example's own gear, titles, wings, boards and collections, so nothing is left unassigned.</summary>
     private static CharacterCombatSnapshot ExampleCharacter()
     {
@@ -3282,7 +3486,7 @@ public sealed class CombatWorkspaceViewTests
         public Fixture(string language, bool withPetProgress = false, bool withAllSources = false)
         {
             LootTrackerCharacterSnapshot? Resolve(OwnCharacterContext _) => new(_profile, "Unused");
-            Arcana = new() { WornSets = (_, _) => WornSets, LiveEquipmentOf = (_, _) => Equipment };
+            Arcana = new() { WornSets = (_, job) => job == Source.CombatSnapshot.ClassId ? WornSets : null, LiveEquipmentOf = (_, _) => Equipment };
             _skills = new(Source, Resolve); _character = new(Source, _skills, Resolve, runProjection: work => work());
             var services = new ServiceCollection(); services.AddLogging(); services.AddSingleton(_character);
             services.AddSingleton<INetworkCharacterCombatSource>(Source);

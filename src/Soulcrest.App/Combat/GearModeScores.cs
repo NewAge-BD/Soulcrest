@@ -8,13 +8,14 @@ namespace Soulcrest.App.Combat;
 /// <summary>User request 2027-01-01: the totals of Target and Live Gear in the switch of each tab. Null while one part of a total is not known.</summary>
 public static class GearModeScores
 {
-    /// <summary>One piece as its card shows it; the lines are null for a worn piece without a plan.</summary>
-    public readonly record struct Piece(CharacterEquipmentItem? Worn, CharacterEquipmentItem Item, GearPresentation.Line[] Lines)
+    /// <summary>One piece as its card shows it; the lines are empty for a worn piece without a plan.</summary>
+    /// <param name="Rolled">Live Gear: the soulbinds count as they were rolled instead of at their highest roll.</param>
+    public readonly record struct Piece(CharacterEquipmentItem? Worn, CharacterEquipmentItem Item, GearPresentation.Line[] Lines, bool Rolled = false)
     {
-        public bool Same(Piece other) => Worn == other.Worn && Item == other.Item && Lines.SequenceEqual(other.Lines);
+        public bool Same(Piece other) => Worn == other.Worn && Item == other.Item && Rolled == other.Rolled && Lines.SequenceEqual(other.Lines);
     }
 
-    public static Piece[] Worn(IEnumerable<CharacterEquipmentItem> items) => [.. items.Select(item => new Piece(item, item, []))];
+    public static Piece[] Worn(IEnumerable<CharacterEquipmentItem> items) => [.. items.Select(item => new Piece(item, item, [], Rolled: true))];
 
     /// <summary>All pieces of the target plan with their planned soulbinds; a piece without a target stays the worn one.
     /// Null while the skills of automatic slots are not calculated.</summary>
@@ -46,7 +47,7 @@ public static class GearModeScores
     }
 
     /// <summary>The cards of a mode together. A skill on several pieces is rated once with all its levels, so this can be less than the cards add up to.</summary>
-    public static CombatScoreShare? Gear(CharacterStatScores scores, IReadOnlyCollection<Piece> pieces) => pieces.Count == 0 ? null : scores.Highest(pieces);
+    public static CombatScoreShare? Gear(CharacterStatScores scores, IReadOnlyCollection<Piece> pieces) => pieces.Count == 0 ? null : scores.Together(pieces);
 
     /// <summary>The level scores of all skills with the Stigma skills.</summary>
     public static CombatScoreShare? Skills(ArcanaDraft draft, bool live)

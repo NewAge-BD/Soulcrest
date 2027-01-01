@@ -49,8 +49,8 @@ public static class GearLevels
         {
             var values = Between(At(from), At(to));
             var above = Between(At(to), worn);
-            return new(kind, to - Math.Max(from, 0), kind == Kind.Base ? 0 : last - first + 1, Rate(values, above),
-                [.. Shown(values).Select(row => new Value(row.Name, (kind == Kind.Base ? "" : "+") + row.Text, Rate(row.Raw, above)))])
+            return new(kind, to - Math.Max(from, 0), kind == Kind.Base ? 0 : last - first + 1, Rate(values, above, kind == Kind.Base),
+                [.. Shown(values).Select(row => new Value(row.Name, (kind == Kind.Base ? "" : "+") + row.Text, Rate(row.Raw, above, kind == Kind.Base)))])
             {
                 LazySteps = new(() => kind == Kind.Base ? [] : [.. Enumerable.Range(first, last - first + 1).Select(at =>
                 {
@@ -61,7 +61,14 @@ public static class GearLevels
         }
 
         // What these values give while nothing of the levels above them is there.
-        CombatScoreShare? Rate((string Stat, int Raw)[] values, (string Stat, int Raw)[] above) => scores?.Adding(Raw(values), Raw([.. values, .. above]));
+        // The appearance collection and what a weapon scores beyond its displayed attack only follow the base, never the enchantment.
+        CombatScoreShare? Rate((string Stat, int Raw)[] values, (string Stat, int Raw)[] above, bool isBase = false)
+        {
+            if (scores is null) return null;
+            (string, decimal)[] top = !isBase ? [] : [.. scores.Sources.OnTop(item.ItemId, level, item.Detail.EquipSlot)
+                .Where(extra => values.Any(value => value.Stat == (extra.StatId == CombatScoreFormula.WeaponBonus ? "WeaponMinDamage" : extra.StatId)))];
+            return scores.Adding([.. Raw(values), .. top], [.. Raw([.. values, .. above]), .. top]);
+        }
     }
 
     private static IEnumerable<(string, decimal)> Raw(IEnumerable<(string Stat, int Raw)> values) => values.Select(value => (value.Stat, (decimal)value.Raw));

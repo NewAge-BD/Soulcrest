@@ -13,6 +13,9 @@ public sealed partial class ArcanaDraft
     public ArcanaSet? WornSet(ArcanaCard card) => _key.LastIndexOf('/') is > 0 and var split &&
         WornSets?.Invoke(_key[..split], _key[(split + 1)..])?.GetValueOrDefault(card) is { } id
         ? ArcanaSet.For(card).FirstOrDefault(set => set.Id == id) : null;
+    /// <summary>The detected sets of all worn cards of a character, one per card, whatever class the planner shows.</summary>
+    public IEnumerable<ArcanaSet> WornSetsOf(string? profile, string? job) => profile is null || job is null || WornSets?.Invoke(profile, job) is not { } worn ? []
+        : Enum.GetValues<ArcanaCard>().Select(card => ArcanaSet.For(card).FirstOrDefault(set => set.Id == worn.GetValueOrDefault(card))).OfType<ArcanaSet>();
     /// <summary>All three Arcana sets by character profile and class; null until a login listed them.</summary>
     public Func<string, string, ArcanaLoadouts?>? Loadouts { get; init; }
     public ArcanaLoadouts? OwnLoadouts => _key.LastIndexOf('/') is > 0 and var at ? Loadouts?.Invoke(_key[..at], _key[(at + 1)..]) : null;

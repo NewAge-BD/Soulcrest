@@ -90,6 +90,7 @@ public static partial class DiagnosticContributors
                     ("combatScoreInputs", snapshot.NativeStats.Value?.Keys.Count(key => Soulcrest.Core.Combat.CombatScoreFormula.Default.NameOf(key) is not null)),
                     ("attributeValues", snapshot.DisplayStats.Rows.Count(row => row.Value is not null && CharacterStatScores.CurveOf(row.Id) is not null)),
                     ("arcanaCardsObserved", snapshot.Equipment.Value?.Items.Count(item => item.Detail.EquipSlot >= CharacterStatSources.FirstArcanaSlot)),
+                    ("wornWeaponRated", snapshot.Equipment.Value?.Items.FirstOrDefault(item => item.Detail.EquipSlot == 1) is { } weapon ? Soulcrest.Core.Combat.WeaponScoreBonus.Of(weapon.ItemId) is not (null or 0) : null),
                     ("pantheonEffectsKnown", Existing<PantheonStateService>()?.Snapshot.AreEffectsKnown),
                     ("savedStatProfiles", Existing<ExplorationService>()?.SavedStatProfiles),
                     ("savedStatSourceProfiles", Existing<ExplorationService>()?.SavedSourceProfiles),

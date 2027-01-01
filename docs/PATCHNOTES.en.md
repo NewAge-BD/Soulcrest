@@ -2,6 +2,18 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.28.1 – 2027-01-01
+
+- **Fixed:** The comparison of Genus Insight presets was sometimes far off and could even recommend the worse preset. It is now based on new
+  measurements in the game.
+- **Fixed:** Weapons were rated much too low in the Combat Score. The difference when switching weapons is now much more accurate.
+- **Improved:** The Combat Score of gear, titles, wings, Arcana cards, boards and rolls was measured again and is more accurate in all tabs.
+- **Improved:** Gear comparisons now include your skin collection.
+- **Changed:** Live Gear uses your actual soulbind rolls. Target Gear still shows the highest possible ones, so you can also see what better
+  rolls would add.
+- **Changed:** Arcana set effects and flat stats against a single genus no longer count. Measurements show that the game does not count them
+  in the Combat Score either.
+
 ## 0.28.0 – 2027-01-01
 
 - **New:** The Genus Insight tab shows all your presets with their Combat Score and the difference to the active preset. Click a preset to
