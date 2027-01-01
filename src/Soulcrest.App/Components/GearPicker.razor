@@ -22,13 +22,10 @@
         var rows = Rows();
         var searching = _search.Trim().Length > 0;
         var found = searching ? [.. rows.Where(row => row.Item.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase))] : rows;
-        // Heroic pieces stay visible even when they are weaker: compared at the level of a worn piece with stars they have none themselves
-        // and would vanish, although they are what a dungeon drops (user report 2026-12-31).
-        var all = _all ?? rows.Length <= Few;
-        var better = searching || all ? found : [.. found.Where(row => row.Change is not { } change || CombatScoreShareText.Points(change) > 0 || row.Item.Grade == "Heroic" || IsChosen(row.Item))];
     }
+    @* User request 2027-01-01: every item can be chosen, not only the better ones. The best exchange still comes first. *@
     <div class="gp-grid">
-        @foreach (var row in better)
+        @foreach (var row in found)
         {
             <button type="button" class="gp-item @row.Item.Grade.ToLowerInvariant()" @key="row.Item.Ids[0]" data-picker-item="@row.Item.Name" data-picker-id="@row.Item.Ids[0]" aria-pressed="@(IsChosen(row.Item) ? "true" : "false")" @onclick="() => Choose.InvokeAsync((row.Item, row.Level))">
                 <img src="@row.Item.Image" alt="" loading="lazy" />
@@ -37,12 +34,8 @@
             </button>
         }
     </div>
-    @if (better.Length == 0) { <p>@T(searching ? "Kein Item gefunden." : "Kein Item ist auf dieser Stufe besser als dein getragenes.")</p> }
+    @if (found.Length == 0) { <p>@T("Kein Item gefunden.")</p> }
     <footer>
-        @if (!searching && rows.Length > Few && (all || better.Length < rows.Length))
-        {
-            <button type="button" data-picker-all aria-expanded="@(all ? "true" : "false")" @onclick="() => _all = !all">@(all ? T("Weniger Items zeigen") : F("{0} gleich gute oder schwächere Items zeigen", rows.Length - better.Length))</button>
-        }
         @if (Scores is not null && Worn is not null) { <small>@T("Nur Grundwerte und Verstärkung. Soulbinds ziehen mit um, Philosopher-Slot und Manasteine sind nicht eingerechnet.")</small> }
     </footer>
 </section>
@@ -65,9 +58,6 @@
 
     private Level _level = Level.Worn;
     private string _search = "";
-    /// <summary>Whether equal and weaker items below Heroic are shown; a short list shows them unless the user hides them.</summary>
-    private bool? _all;
-    private const int Few = 12;
     private bool IsChosen(SkillGearItem item) => Chosen is { } id && item.Ids.Contains(id);
     private Level Compared => Worn is null && _level == Level.Worn ? Level.Full : _level;
 

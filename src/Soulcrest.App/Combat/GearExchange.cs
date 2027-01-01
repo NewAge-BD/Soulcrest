@@ -37,7 +37,8 @@ public static class GearExchange
         var level = Math.Clamp(wanted ?? steps.Enchant, 0, steps.Enchant + steps.Stars);
         if (!same)
         {
-            var kept = worn is null ? Transfer.None : Carried.GetOrCreateValue(worn.Detail).For(worn.Detail, model.Slots);
+            // Every offered bracelet has a known number of slots: one without any cannot take over a soulbind.
+            var kept = worn is null || model.Slots == 0 && slot is 15 or 16 ? Transfer.None : Carried.GetOrCreateValue(worn.Detail).For(worn.Detail, model.Slots);
             return new(id, Fresh with { EnchantLevel = (byte)level, ItemLevel = model.Level, EquipSlot = slot, SubStats = kept.Stats, SubSkills = kept.Skills });
         }
         // The same piece keeps everything when it is only enhanced.

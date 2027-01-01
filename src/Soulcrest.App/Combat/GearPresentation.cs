@@ -145,6 +145,20 @@ public static class GearPresentation
         "helm" => Services.UiText.T("Helm"), _ => "Guard"
     };
 
+    /// <summary>
+    /// The planned soulbinds of a bracelet, belt, amulet or rune, one for each of its slots. Slots that hold nothing yet count as well:
+    /// a bracelet that replaces one without soulbinds has nothing to take over, but its slots can still be planned (user report 2027-01-01).
+    /// </summary>
+    public static string[] AccessoryLines(string[]? saved, CharacterEquipmentItem item)
+    {
+        var rolls = Rolls(item.Detail).ToArray();
+        int count = Math.Max(rolls.Length, (SkillGear.Identify(item.ItemId)?.Slots ?? 0) + rolls.Count(roll => roll.Extra));
+        saved ??= [];
+        // Chosen targets are kept before open slots when the item has fewer.
+        if (saved.Length > count) saved = [.. saved.Where(line => line.Length > 0).Take(count)];
+        return [.. saved, .. Enumerable.Repeat("", count - saved.Length)];
+    }
+
     public static bool HasPhilosopher(CharacterEquipmentItem? item) => item != null && Rolls(item.Detail).Any(r => r.Extra);
 
     /// <summary>The saved targets of a piece. A worn item without a plan supplies capacity, not a set of fixed targets.</summary>

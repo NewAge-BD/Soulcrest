@@ -337,6 +337,120 @@ public sealed class ExchangeMarketApiTests
         Assert.Empty(handler.Requests);
     }
 
+    [Theory]
+    [InlineData(new[] { 20, 10_000_000, 10 }, 20)]
+    [InlineData(new[] { 40, 10, 10_000_000, 20 }, 30)]
+    [InlineData(new int[0], 0)]
+    public async Task ReferencePriceIsTheMedianOfThirtyDaysFromOneAnonymousRequest(int[] lows, int median)
+    {
+        using var handler = new Handler((request, _) =>
+        {
+            Assert.Equal("/api/items/5/prices", request.RequestUri!.AbsolutePath);
+            Assert.Equal("?server=12304&range=30d&bucket=raw", request.RequestUri.Query);
+            Assert.False(request.Headers.Contains("Cookie"));
+            return Task.FromResult(Json(new { item_key = 5, bucket = "raw", points = lows.Select((low, index) =>
+                new { ts = Now.AddHours(-1 - index).ToString("O"), low }).ToArray() }));
+        });
+        using var client = new ExchangeMarketApiClient(handler, new Clock());
+        Assert.Equal(new(12304, 5, median, lows.Length, Now, lows.Distinct().Count()), await client.GetReferencePriceAsync(12304, 5, CancellationToken.None));
+        Assert.Single(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("""{"item_key":6,"bucket":"raw","points":[]}""")]
+    [InlineData("""{"item_key":5,"bucket":"6h","points":[]}""")]
+    [InlineData("""{"item_key":5,"bucket":"raw","points":[{"ts":"2020-01-01T00:00:00Z","low":0}]}""")]
+    [InlineData("""{"item_key":5,"bucket":"raw"}""")]
+    public async Task AnUnusableReferenceHistoryIsAnErrorInsteadOfAPrice(string json)
+    {
+        using var handler = new Handler((_, _) => Task.FromResult(JsonText(json)));
+        using var client = new ExchangeMarketApiClient(handler, new Clock());
+        var error = await Assert.ThrowsAsync<ExchangeMarketApiException>(() => client.GetReferencePriceAsync(12304, 5, CancellationToken.None));
+        Assert.True(error.ResourceOnly);
+        var cache = new ExchangeMarketCache(new Clock());
+        await Assert.ThrowsAsync<ExchangeMarketApiException>(() => cache.GetReferencePriceAsync(
+            new ExchangeMarketApiClient(new Handler((_, _) => Task.FromResult(JsonText(json))), new Clock()), 12304, 5, CancellationToken.None));
+        Assert.False(cache.IsDeferred(Now));
+    }
+
+    [Theory]
+    [InlineData(24, 7)]
+    [InlineData(23, 1)]
+    public async Task ReferencePricesSurviveARestartUntilTheyExpire(int samples, int days)
+    {
+        using var directory = new CacheDirectory();
+        var clock = new Clock();
+        using var handler = new Handler((_, _) => Task.FromResult(Json(new { item_key = 5, bucket = "raw",
+            points = Enumerable.Range(1, samples).Select(hour => new { ts = Now.AddHours(-hour).ToString("O"), low = 60_000 + hour % 4 }).ToArray() })));
+        using var client = new ExchangeMarketApiClient(handler, clock);
+        var stored = await new ExchangeMarketCache(clock, directory.Root).GetReferencePriceAsync(client, 12304, 5, CancellationToken.None);
+        clock.Advance(TimeSpan.FromDays(days));
+        var restarted = new ExchangeMarketCache(clock, directory.Root);
+        Assert.Equal(stored, await restarted.GetReferencePriceAsync(client, 12304, 5, CancellationToken.None));
+        Assert.Single(handler.Requests);
+        clock.Advance(TimeSpan.FromTicks(1));
+        // A due median stays usable until its renewal arrives, at most for thirty days.
+        restarted = new ExchangeMarketCache(clock, directory.Root);
+        Assert.False(restarted.IsReferencePriceFresh(12304, 5));
+        Assert.Equal(stored, restarted.GetReferencePrice(12304, 5));
+        clock.Advance(ExchangeMarketCache.ReferenceMaximumAge);
+        Assert.Null(restarted.GetReferencePrice(12304, 5));
+        Assert.Null(new ExchangeMarketCache(clock, directory.Root).GetReferencePrice(12304, 5));
+    }
+
+    [Fact]
+    public async Task AServerScanReadsAllPagesOnceAndSurvivesARestart()
+    {
+        using var directory = new CacheDirectory();
+        var clock = new Clock(); var seen = Now.AddDays(-2);
+        using var handler = new Handler((request, _) =>
+        {
+            Assert.Equal("/api/items", request.RequestUri!.AbsolutePath);
+            Assert.False(request.Headers.Contains("Cookie"));
+            var offset = request.RequestUri.Query.EndsWith("&offset=1000", StringComparison.Ordinal) ? 1000 : 0;
+            Assert.Equal("?server=12304&sort=key&order=asc&limit=1000&offset=" + offset, request.RequestUri.Query);
+            return Task.FromResult(Json(new { total = 1123, items = Enumerable.Range(offset + 1, offset == 0 ? 1000 : 123)
+                .Select(id => HistoricalRow(id, id, seen)).ToArray() }));
+        });
+        using var client = new ExchangeMarketApiClient(handler, clock);
+        var cache = new ExchangeMarketCache(clock, directory.Root);
+        var scan = cache.ScanServerAsync(client, 12304, CancellationToken.None);
+        clock.Advance(TimeSpan.FromSeconds(5));
+        await scan.WaitAsync(TimeSpan.FromSeconds(10));
+        cache = new ExchangeMarketCache(clock, directory.Root);
+        Assert.Equal(1123, cache.GetHistoricalQuote(12304, 1123)!.UnitPrice);
+        Assert.Equal(seen, cache.GetHistoricalQuote(12304, 1)!.LastSeenAt);
+        await cache.ScanServerAsync(client, 12304, CancellationToken.None);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.False(cache.NeedsServerScan(12304, clock.GetUtcNow()));
+        Assert.True(cache.NeedsServerScan(12305, clock.GetUtcNow()));
+        // Discarded prices must not leave the scan marked as done.
+        var path = Path.Combine(directory.Root, "exchange-market-cache.json");
+        var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        root["HistoricalQuotes"]![0]!["FetchedAt"] = clock.GetUtcNow().AddHours(1).ToString("O");
+        File.WriteAllText(path, root.ToJsonString());
+        cache = new ExchangeMarketCache(clock, directory.Root);
+        Assert.Null(cache.GetHistoricalQuote(12304, 1123));
+        Assert.True(cache.NeedsServerScan(12304, clock.GetUtcNow()));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlyAnExplicitProviderDelayOfAFailedScanHoldsBackLivePrices(bool overloaded)
+    {
+        using var handler = new Handler((_, _) => Task.FromResult(overloaded
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable) : JsonText("{}")));
+        var clock = new Clock();
+        using var client = new ExchangeMarketApiClient(handler, clock);
+        var cache = new ExchangeMarketCache(clock);
+        await Assert.ThrowsAsync<ExchangeMarketApiException>(() => cache.ScanServerAsync(client, 12304, CancellationToken.None));
+        Assert.Equal(overloaded, cache.IsDeferred(clock.GetUtcNow()));
+        if (overloaded) Assert.False(await cache.ScanServerAsync(client, 12304, CancellationToken.None));
+        Assert.Single(handler.Requests);
+        Assert.True(cache.NeedsServerScan(12304, clock.GetUtcNow()));
+    }
+
     [Fact]
     public async Task HundredIdsUseOneExactAnonymousServerBoundBatchWithoutLosingDecimalPrecision()
     {

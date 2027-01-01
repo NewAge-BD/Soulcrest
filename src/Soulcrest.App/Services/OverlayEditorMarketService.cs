@@ -21,6 +21,10 @@ public sealed class OverlayEditorMarketService : IDisposable, IAsyncDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Dictionary<(int Server, int Item), DateTimeOffset> _nextAttempts = [];
     private readonly Dictionary<int, DateTimeOffset> _nextServerAttempts = [];
+    private static readonly TimeSpan FailedScanDelay = TimeSpan.FromHours(6);
+    private readonly Dictionary<int, DateTimeOffset> _nextScans = [];
+    private static readonly TimeSpan FailedReferenceDelay = TimeSpan.FromHours(1);
+    private readonly Dictionary<(int Server, int Item), DateTimeOffset> _nextReferences = [];
     private readonly Task _worker;
     private readonly ITimer _timer;
     private CancellationTokenSource? _request;
@@ -84,7 +88,9 @@ public sealed class OverlayEditorMarketService : IDisposable, IAsyncDisposable
         var model = _profile(session.Character?.ProfileId);
         var value = OverlayEditorMarketProjection.Project(session, model, _online(), FindServer(model),
             id => model.ServerId is { } server ? _cache.GetQuote(server, id) : null,
-            id => model.ServerId is { } server ? _cache.GetAveragePrice(server, id) : null, asOf, _facts);
+            id => model.ServerId is { } server ? _cache.GetAveragePrice(server, id) : null, asOf, _facts,
+            id => model.ServerId is { } server ? _cache.GetReferencePrice(server, id) : null,
+            id => model.ServerId is { } server ? _cache.GetHistoricalQuote(server, id) : null);
         return value with
         {
             Loading = _loading, StatusIsError = value.StatusIsError || _requestError,
@@ -192,6 +198,21 @@ public sealed class OverlayEditorMarketService : IDisposable, IAsyncDisposable
     private bool NeedsAveragePrice(int serverId, int itemId, DateTimeOffset now) =>
         _cache.GetQuote(serverId, itemId) is null && !_cache.IsAveragePriceLookupFresh(serverId, itemId, now);
 
+    /// <summary>Only expensive equipment offers need their 30-day history; everything else causes no extra request.</summary>
+    private bool NeedsReferencePrice(int serverId, int itemId) =>
+        (_cache.GetQuote(serverId, itemId)?.UnitPrice ?? _cache.GetAveragePrice(serverId, itemId)?.UnitPrice
+            ?? LastKnownPrice(serverId, itemId)) is { } price
+            && price >= ExchangeMarketOutlierFilter.MinimumCheckedPrice
+            && ExchangeMarketOutlierFilter.NeedsReference(_facts(itemId).Equipment, price)
+            && !_cache.IsReferencePriceFresh(serverId, itemId)
+            && _nextReferences.GetValueOrDefault((serverId, itemId)) <= _time.GetUtcNow();
+
+    private decimal? LastKnownPrice(int serverId, int itemId) => _cache.GetHistoricalQuote(serverId, itemId) is { } price
+        && ExchangeMarketCache.LastKnownIsUsable(price, _time.GetUtcNow()) ? price.UnitPrice : null;
+
+    private bool NeedsServerScan(int serverId, DateTimeOffset now) => _client is IExchangeMarketScanClient
+        && _nextScans.GetValueOrDefault(serverId) <= now && !_cache.IsDeferred(now) && _cache.NeedsServerScan(serverId, now);
+
     private bool Current(Context context, long generation)
     {
         UpdateContext();
@@ -238,13 +259,15 @@ public sealed class OverlayEditorMarketService : IDisposable, IAsyncDisposable
         var now = _time.GetUtcNow();
         var needsServer = FindServer(context.Model) is null;
         if (needsServer && now < _nextServerAttempts.GetValueOrDefault(serverId)) return;
-        var needed = items.Where(id => (NeedsCurrentPrice(serverId, id, now) || NeedsAveragePrice(serverId, id, now))
+        var needed = items.Where(id => (NeedsCurrentPrice(serverId, id, now) || NeedsAveragePrice(serverId, id, now)
+                || NeedsReferencePrice(serverId, id))
             && _nextAttempts.GetValueOrDefault((serverId, id)) <= now).ToArray();
         if (!needsServer && needed.Length == 0)
         {
             // Another consumer can complete the shared lookup while this worker is backing off.
-            if (items.All(id => !NeedsCurrentPrice(serverId, id, now) && !NeedsAveragePrice(serverId, id, now))) _requestError = false;
-            return;
+            if (items.All(id => !NeedsCurrentPrice(serverId, id, now) && !NeedsAveragePrice(serverId, id, now)
+                && !NeedsReferencePrice(serverId, id))) _requestError = false;
+            if (!NeedsServerScan(serverId, now)) return;
         }
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         lock (_gate)
@@ -284,6 +307,38 @@ public sealed class OverlayEditorMarketService : IDisposable, IAsyncDisposable
                 if (_client is not IExchangeMarketAverageClient averages)
                     throw new InvalidDataException("The market source does not provide 24-hour mean prices.");
                 await _cache.GetAveragePricesAsync(averages, serverId, [id], request.Token).ConfigureAwait(false);
+                if (!Current(context, generation) || request.IsCancellationRequested) return;
+                _requestError = false;
+                Publish();
+            }
+            // Live drops come first; the weekly scan only fills in what has no recent offer.
+            if (NeedsServerScan(serverId, _time.GetUtcNow()))
+            {
+                try { await _cache.ScanServerAsync((IExchangeMarketScanClient)_client, serverId, request.Token).ConfigureAwait(false); }
+                catch (ExchangeMarketApiException error) when (!request.IsCancellationRequested)
+                {
+                    // The cache already keeps to a delay the provider asked for; only other failures wait longer.
+                    if (error.RetryAfter is null) _nextScans[serverId] = _time.GetUtcNow() + FailedScanDelay;
+                }
+                if (!Current(context, generation) || request.IsCancellationRequested) return;
+                Publish();
+                if (_cache.IsDeferred(_time.GetUtcNow())) return;
+            }
+            now = _time.GetUtcNow();
+            needed = items.Where(id => NeedsReferencePrice(serverId, id)
+                && _nextAttempts.GetValueOrDefault((serverId, id)) <= now).ToArray();
+            foreach (var id in needed)
+            {
+                if (!Current(context, generation) || request.IsCancellationRequested) return;
+                if (_client is not IExchangeMarketReferenceClient references)
+                    throw new InvalidDataException("The market source does not provide a price history.");
+                try { await _cache.GetReferencePriceAsync(references, serverId, id, request.Token).ConfigureAwait(false); }
+                catch (ExchangeMarketApiException error)
+                {
+                    // A repeatedly failing item must not keep the others from getting their usual price.
+                    _nextReferences[(serverId, id)] = _time.GetUtcNow() + (error.ResourceOnly ? FailedReferenceDelay : ExchangeMarketCache.FetchTtl);
+                    if (!error.ResourceOnly) throw;
+                }
                 if (!Current(context, generation) || request.IsCancellationRequested) return;
                 _requestError = false;
                 Publish();

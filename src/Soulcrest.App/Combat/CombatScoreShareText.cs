@@ -29,6 +29,11 @@ public static class CombatScoreShareText
         return points < 0 && IsRough(share) && share.Deviation >= -share.Value ? 0 : points;
     }
 
+    /// <summary>The difference of two totals as they are shown, so that it never seems miscalculated. Both are rated on the same character,
+    /// where their uncertainties largely cancel out; the larger one's excess remains.</summary>
+    public static CombatScoreShare? Difference(CombatScoreShare? next, CombatScoreShare? old) =>
+        next is { } gained && old is { } lost ? new(Points(gained) - Points(lost), Math.Abs(gained.Deviation - lost.Deviation)) : null;
+
     /// <summary>User request 2026-12-30: what one board point brings. Only a real division shows a decimal place.</summary>
     public static string PerPoint(CombatScoreShare? share, int cost)
     {

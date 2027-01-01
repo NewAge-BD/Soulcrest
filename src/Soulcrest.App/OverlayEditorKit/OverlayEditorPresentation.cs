@@ -340,6 +340,10 @@ internal static class OverlayEditorPresentation
                     + text("Weiterhin unbekannte Menge") + ": " + market.UnvaluedQuantity.ToString("N0", culture)
                 : text("Mengenabdeckung") + ": " + market.PricedQuantity.ToString("N0", culture) + "/" + market.EligibleQuantity.ToString("N0", culture) + " · " + text("Unbekannte Menge") + ": " + market.UnknownQuantity.ToString("N0", culture),
             MarketDetail(market, culture, text),
+            market.LastKnownRows > 0 ? text("Letzter bekannter Preis genutzt") + ": " + market.LastKnownRows.ToString("N0", culture) + " · "
+                + text("Ältester Preis") + ": " + At(market.OldestLastKnownAt) : null,
+            market.FilteredRows > 0 ? text("Überhöhte Ausrüstungspreise durch üblichen 30-Tage-Preis ersetzt") + ": " + market.FilteredRows.ToString("N0", culture) : null,
+            market.UnverifiedRows > 0 ? text("Hohe Ausrüstungspreise ohne ausreichenden Verlauf nicht gezählt") + ": " + market.UnverifiedRows.ToString("N0", culture) : null,
             historical ? text("Historische Ersatzpreise") + ": "
                 + text("Ältester historischer Preis") + ": " + At(market.OldestHistoricalSeenAt) + " · "
                 + text("Neuester historischer Preis") + ": " + At(market.NewestHistoricalSeenAt) : null,
@@ -361,6 +365,9 @@ internal static class OverlayEditorPresentation
         ["24h-Durchschnitt niedrigster Stückpreise"] = "24h average of lowest unit prices",
         ["Aktuelle Preise; 24h-Durchschnitt nur bei fehlendem Preis."] = "Current prices; 24h averages only when a price is missing.",
         ["Aktuelle Preiszeilen"] = "Current price rows", ["24h-Ersatzwerte"] = "24h fallback rows",
+        ["Überhöhte Ausrüstungspreise durch üblichen 30-Tage-Preis ersetzt"] = "Inflated equipment prices replaced by the usual 30-day price",
+        ["Hohe Ausrüstungspreise ohne ausreichenden Verlauf nicht gezählt"] = "Expensive equipment offers without enough price history not counted",
+        ["Letzter bekannter Preis genutzt"] = "Last known price used",
         ["Durchschnittsfenster"] = "Average window", ["Preisbeobachtungen"] = "Price observations",
         ["Marktwert netto / Stunde"] = "Net market value / hour", ["Marktwert unbekannt"] = "Market value unknown",
         ["Sessiondauer"] = "Session duration", ["Gemeinsame Sessionzeit"] = "Shared session time",

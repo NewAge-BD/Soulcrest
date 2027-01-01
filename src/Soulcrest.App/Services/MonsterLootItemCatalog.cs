@@ -68,8 +68,13 @@ public sealed class MonsterLootItemCatalog
         _items.Select(pair => KeyValuePair.Create(pair.Key, pair.Value.Rarity));
 
     public LootItemRarity Rarity(int itemId) => _items.TryGetValue(itemId, out var row) ? row.Rarity : LootItemRarity.Unknown;
-    public LootItemTradeFacts TradeFacts(int itemId) => _items.TryGetValue(itemId, out var row)
-        ? new(row.ExchangeType, row.HasTradeCategory) : LootItemTradeFacts.Unknown;
+    public LootItemTradeFacts TradeFacts(int itemId) => !_items.TryGetValue(itemId, out var row) ? LootItemTradeFacts.Unknown
+        : row.ExchangeType == LootItemExchangeType.Unknown && row.HasTradeCategory is null && LabelledBound(row)
+            ? new(LootItemExchangeType.NonExchangeable, false) : new(row.ExchangeType, row.HasTradeCategory);
+
+    // The game's own label in both languages. Every such item with native trade data is untradeable (3,453 of 3,453).
+    private static bool LabelledBound(ItemLabel row) => row.NameEn?.EndsWith(" (Bound)", StringComparison.Ordinal) == true
+        && row.NameDe?.EndsWith(" (Gebunden)", StringComparison.Ordinal) == true;
 
     // An explicit whitelist avoids treating Unknown or a future enum member as a qualified special drop.
     public static bool IsExceptional(LootItemRarity rarity) => rarity is

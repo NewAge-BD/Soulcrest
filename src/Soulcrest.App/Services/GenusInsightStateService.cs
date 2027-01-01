@@ -205,6 +205,16 @@ public static class GenusInsightProjection
         return result with { ProfileId = saved.ProfileId, IsHistorical = true, ObservedAt = saved.ObservedAt };
     }
 
+    /// <summary>Every preset with rolls, in the order of the game.</summary>
+    public static IReadOnlyList<byte> Presets(GenusInsightSnapshot state) =>
+        state.Rolls is { } rolls ? [.. rolls.Values.SelectMany(board => board.Panels.Keys).Distinct().Order()] : [];
+
+    /// <summary>The same rolls with another preset, only to look at: it says nothing about the preset that is active in the game.</summary>
+    public static GenusInsightSnapshot ForPreset(GenusInsightSnapshot state, byte preset, IReadOnlySet<GenusInsightFavoriteKey>? favorites = null) =>
+        ProjectBoards(state.Rolls, preset, true, state.IsCurrent, favorites,
+            GenusInsightCatalog.Default, GenusInsightNativeBindings.Stats, GenusInsightNativeBindings.SlotOffset) with
+        { ProfileId = state.ProfileId, IsCurrent = state.IsCurrent, IsHistorical = state.IsHistorical, ObservedAt = state.ObservedAt };
+
     private static GenusInsightSnapshot ProjectBoards(ImmutableDictionary<byte, CharacterGenusBoard>? nativeBoards,
         byte? preset, bool completeSource, bool current, IReadOnlySet<GenusInsightFavoriteKey>? favorites,
         GenusInsightCatalog catalog, IReadOnlyDictionary<ushort, string> bindings, int? slotOffset)
@@ -249,7 +259,8 @@ public static class GenusInsightProjection
                         Unit = stat?.Unit, Value = value, Rank = rank, Minimum = minimum, Maximum = maximum, RarityOptions = options,
                         RollFraction = fraction, IsMaxRoll = qualified && value == maximum,
                         IsFavorite = stat is not null && favorites?.Contains(new(genus, slot, stat.StatId)) == true,
-                        IsLocked = effect.IsLocked, IsActivated = effect.IsActivated, IsCurrent = current && qualified
+                        IsLocked = effect.IsLocked, IsActivated = effect.IsActivated, IsCurrent = current && qualified,
+                        IsNotAnalyzed = notAnalyzed
                     };
                     if (effect.IsActivated && qualified && stat is not null)
                     {
@@ -266,7 +277,7 @@ public static class GenusInsightProjection
         }
         return new()
         {
-            Preset = preset, Boards = Array.AsReadOnly(boards.ToArray()),
+            Preset = preset, Rolls = nativeBoards, Boards = Array.AsReadOnly(boards.ToArray()),
             AppliedEffects = Array.AsReadOnly(applied.Values.OrderBy(effect => effect.StatId, StringComparer.Ordinal).ToArray()),
             AppliedEffectsStatus = complete ? CombatKnowledgeStatus.Complete : applied.Count > 0 ? CombatKnowledgeStatus.Partial : CombatKnowledgeStatus.Unknown
         };

@@ -58,6 +58,7 @@ public sealed partial class ArcanaDraft
         _alignTimeouts = 0;
         // Levels of another class must not stay visible for one repaint.
         StopLive();
+        StopComparison();
         LiveProblem = null;
         Revision++;
         if (Own(_builds) is { } saved)

@@ -270,6 +270,8 @@ Seit Nutzerauftrag vom 27.12.2026 auch für den Wings-Tab: Solange dort ein Flü
 Client und Cache die Preise der festen Materialliste (versiegelte Flügel, Odyle) für den eigenen Markt abgefragt.
 Items mit aktuellem gültigem Preis benötigen keinen Verlaufsabruf. Übertragen werden dabei
 nur öffentliche Markt-/Itemkennungen und das feste UTC-Preisfenster, keine Sessionzeit.
+Seit Nutzerentscheid vom 31.12.2026 zusätzlich höchstens einmal je Woche und Markt die ganze Preisliste des Servers sowie für
+Ausrüstung ab 100.000 Kina der Preisverlauf der letzten 30 Tage. Auch dabei werden nur Markt- und Itemkennungen übertragen.
 Es werden keine Charakter-, Profil-, Sitzungs-, Kampf- oder Verbindungsdaten und
 keine Lootmengen übertragen. Keine Cookies, Zugangsdaten, Spielanmeldung oder
 Anfragen an Spieldienste; keine Weiterleitung an fremde Hosts.

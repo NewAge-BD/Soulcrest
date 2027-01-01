@@ -714,6 +714,7 @@ html[data-app-theme="graphite-dark"] .overlay-editor {
     .cgi-applied p,
     .cgi-applied time,
     .cgi-note,
+    .cgi-presets small:not(.up,.down),
     .cgi-categories small,
     .cgi-rolls>header>span,
     .cgi-count,
@@ -726,6 +727,7 @@ html[data-app-theme="graphite-dark"] .overlay-editor {
     .cgi-favorite,
     .cgi-overlay-note,
     .cgi-saved-meta { color: var(--muted); }
+    .cgi-presets button,
     .cgi-categories button { background: var(--panel); border: 1px solid var(--line); color: var(--app-text-soft); }
     .cgi-rolls,
     .cgi-options { border: 1px solid var(--line); background: var(--panel); }
@@ -738,6 +740,7 @@ html[data-app-theme="graphite-dark"] .overlay-editor {
     .cgi-view button:focus-visible { outline: 2px solid var(--app-line-strong); }
     .cgi-preset { border: 1px solid var(--app-line-strong); color: var(--app-text-soft); }
     .cgi-saved-note { border: 1px solid var(--line); border-left: 3px solid var(--app-line-strong); background: var(--panel-2); color: var(--app-text-soft); }
+    .cgi-presets button.selected,
     .cgi-categories button.selected { background: var(--app-surface-selected); border-color: var(--app-line-strong); color: var(--text); box-shadow: inset 0 -3px 0 var(--app-line-strong); }
     .cgi-slot.selected { background: var(--app-surface-selected); border-color: var(--app-line-strong); border-left-color: var(--rank); }
     .cgi-favorite:hover { color: var(--text); }

@@ -7,12 +7,20 @@ namespace Soulcrest.App.Combat;
 /// Combat score of the Arcana cards in view: the worn set, another own set or the planned cards. Each card is compared with an empty slot;
 /// the worn card of that slot is taken off first. Set effects have no proven contribution and are not included.
 /// </summary>
-public sealed class ArcanaScores(CharacterStatScores scores, ArcanaDraft draft, bool worn)
+public sealed class ArcanaScores(CharacterStatScores scores, ArcanaDraft draft, bool worn, LiveSkillSolution? live = null)
 {
     private const int FirstSlot = 41;
-    private readonly IReadOnlyDictionary<ArcanaCard, ArcanaLine[]> _cards = worn ? draft.Equipped : draft.Plan.Cards;
+    private readonly IReadOnlyDictionary<ArcanaCard, ArcanaLine[]> _cards = live?.Cards.ToDictionary(card => card.Key, card => card.Value.Lines)
+        ?? (worn ? draft.Equipped : draft.Plan.Cards);
 
-    private ArcanaSet? Set(ArcanaCard card) => worn ? draft.EquippedSet(card) : draft.SelectedSet(card);
+    /// <summary>All cards of the target plan, or the best own cards of the plan for Live Gear.</summary>
+    public static CombatScoreShare? Total(CharacterStatScores scores, ArcanaDraft draft, bool live) => live && (draft.LiveResult is null || draft.HasUnreadCards) ? null
+        : new ArcanaScores(scores, draft, false, live ? draft.LiveResult : null).Summary("")[0].Share;
+
+    private ArcanaSet? Set(ArcanaCard card) => live is not null ? ArcanaSet.For(card).FirstOrDefault(set => set.Id == live.Cards.GetValueOrDefault(card)?.Set)
+        : worn ? draft.EquippedSet(card) : draft.SelectedSet(card);
+    /// <summary>A card worn now gives what the game reports; every other one counts with its set at +5.</summary>
+    private IEnumerable<(string, decimal)> Gives(ArcanaCard card) => live?.Cards.GetValueOrDefault(card)?.Worn == true ? Now(card) : Points(Set(card));
     private static IEnumerable<(string, decimal)> Points(ArcanaSet? set) => set is null ? []
         : new[] { set.Stat, set.SecondStat }.OfType<string>().Select(stat => (stat, (decimal)set.PointsPerStatAtPlusFive));
 
@@ -28,13 +36,13 @@ public sealed class ArcanaScores(CharacterStatScores scores, ArcanaDraft draft, 
     public CombatScoreShare? Skill(ArcanaLine line) => Without(line.SkillId) is not { } without ? null
         : CombatSkillShares.Last(line.SkillId, without + Levels(line.SkillId), line.Level);
 
-    public CombatScoreShare? Card(ArcanaCard card) => Whole(Set(card) is null ? null : scores.Adding(Points(Set(card)), Now(card)),
+    public CombatScoreShare? Card(ArcanaCard card) => Whole(Set(card) is null ? null : scores.Adding(Gives(card), Now(card)),
         _cards.GetValueOrDefault(card)?.Select(Skill));
 
     public IReadOnlyList<CombatScoreSummaryItem> Summary(string label)
     {
         var cards = Enum.GetValues<ArcanaCard>().Where(card => Set(card) is not null || _cards.ContainsKey(card)).ToArray();
-        var god = cards.Length == 0 || cards.Any(card => Set(card) is null) ? null : scores.Adding(cards.SelectMany(card => Points(Set(card))), Enum.GetValues<ArcanaCard>().SelectMany(Now));
+        var god = cards.Length == 0 || cards.Any(card => Set(card) is null) ? null : scores.Adding(cards.SelectMany(Gives), Enum.GetValues<ArcanaCard>().SelectMany(Now));
         var skills = _cards.Values.SelectMany(lines => lines).Select(line => line.SkillId).Distinct()
             .Select(id => Without(id) is { } without ? CombatSkillShares.Between(id, without, without + Levels(id)) : null).ToArray();
         return

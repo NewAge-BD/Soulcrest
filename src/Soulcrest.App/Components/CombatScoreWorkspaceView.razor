@@ -38,7 +38,7 @@
             var items = PlannerClass == Arcana.ClassId ? Character.ReadGear(State) : [];
             var others = items.Where(i => GearPresentation.Piece(i.Detail.EquipSlot).StartsWith("slot-")).ToArray();
             <section class="arc" @key="(State.ProfileId, State.Generation, Character.SelectedProfile)">
-                <GearModeSwitch Draft="Arcana" GearTab="true" />
+                <GearModeSwitch Draft="Arcana" GearTab="true" Rated="PlanScores is not null" TargetScore="GearScore(_targetTotal, () => GearModeScores.Target(Arcana, items, AccessorySlot), items)" LiveScore="GearScore(_liveTotal, () => GearModeScores.Worn(items), items)" />
                 <div class="arc-title">
                     <h3>@UiText.T("Ausrüstung") · @items.Length</h3>
                     <small role="status">@UiText.T(Character.GearStorageError ? "Plan konnte nicht gespeichert werden." :
@@ -82,8 +82,7 @@
                                     var accessory = Soulcrest.Core.Combat.SkillGear.Identify(entry.ItemId);
                                     var key = $"{slot}/{entry.ItemId}";
                                     var rolls = GearPresentation.Rolls(entry.Detail).ToArray();
-                                    var targets = Arcana.AccessoryTargets(key);
-                                    if (targets?.Length != rolls.Length) targets = Enumerable.Repeat("", rolls.Length).ToArray();
+                                    var targets = GearPresentation.AccessoryLines(Arcana.AccessoryTargets(key), entry);
                                     var kind = entry.Detail.EquipSlot is 15 or 16 ? "bracelet" : "accessory";
                                     var rows = GearPresentation.Compare(kind, targets, entry, 0);
                                 }
@@ -105,13 +104,13 @@
                                         <span class="sg-pick"><select @key="_forecasts.Ordered(gearScores, entry)" aria-label="@UiText.F("Slot {0}", index + 1)" value="@targets[index]"
                                                 @onpointerover="() => _forecasts.Point(list, gearScores)" @onfocus="() => _forecasts.Use(list, gearScores)"
                                                 @onchange="e => Arcana.SetAccessoryTargets(key, targets.Select((v,i) => i == index ? e.Value?.ToString() ?? v : v).ToArray())">
-                                            <option value="">@(row.Retained ? row.Current!.Name : UiText.T("Automatisch"))</option>
+                                            <option value="">@(row.Retained ? row.Current!.Name : row.Current is null ? UiText.T("Leerer Slot") : UiText.T("Automatisch"))</option>
                                             @foreach (var stat in _forecasts.Order(gearScores, entry, Soulcrest.Core.Combat.SkillGear.Options(kind, accessory?.Pool ?? 10).Concat(rolls.Select(r => r.Name)).Append(row.Target).Distinct().Where(x => x.Length > 0 && (x == row.Target || !targets.Contains(x)))))
                                             {
                                                 @SoulbindOption.Of(stat, stat, _forecasts.Choice(list, entry, row.Current, stat), _forecasts.Held(list, row.Current, stat), stat == targets[index])
                                             }
                                         </select>@SoulbindOption.Name(targets[index] == "" ? null : targets[index])</span>
-                                        <small>@(row.Missing ? GearPresentation.Percent(row.Chance) : row.Current?.Value)@if (gearScores is not null && !row.Missing && row.Current is not null) { <CombatScoreTag Class="below" Share="gearScores.Roll(row.Current)" /> }@if (change is not null) { <span class="cw-score-tag below" data-soulbind-target title="@change.Amount">@change.Score</span> }</small>
+                                        <small>@(row.Missing ? GearPresentation.Percent(row.Chance) : row.Current?.Value ?? "—")@if (gearScores is not null && !row.Missing && row.Current is not null) { <CombatScoreTag Class="below" Share="gearScores.Roll(row.Current)" /> }@if (change is not null) { <span class="cw-score-tag below" data-soulbind-target title="@change.Amount">@change.Score</span> }</small>
                                         @if (row.Missing && row.Current != null)
                                         {
                                             <SoulbindSwap Current="row.Current" Share="gearScores?.Roll(row.Current)" Forecast="change" />
@@ -119,6 +118,7 @@
                                     </div>
                                 }
                                 <GearObserved Item="entry" />
+                                <GearTotal Item="entry" Compare="true" Worn="own" WornScores="PlanScores" Lines="rows" />
                             </article>
                             @if (picking)
                             {
@@ -277,6 +277,14 @@
         return kept.Result;
     }
     private readonly SoulbindForecasts _forecasts = new();
+    private readonly KeptScore _targetTotal = new(), _liveTotal = new();
+    /// <summary>Both totals are rated on the character with the worn gear, like the last line of each card.</summary>
+    private Soulcrest.Core.Combat.CombatScoreShare? GearScore(KeptScore kept, Func<GearModeScores.Piece[]?> read, CharacterEquipmentItem[] items)
+    {
+        if (PlanScores is not { } scores || items.Length == 0) return null;
+        if (read() is not { } pieces) return null;
+        return kept.Of(() => GearModeScores.Gear(scores, pieces), scores, pieces);
+    }
     private string AccessorySlot(CharacterEquipmentItem item) => $"{State.ProfileId ?? Character.SelectedProfile}/{item.Detail.EquipSlot}";
     /// <summary>Opened values of the Stat Overview, kept while another tab is shown.</summary>
     private HashSet<string> OpenStats { get; } = new(StringComparer.Ordinal);

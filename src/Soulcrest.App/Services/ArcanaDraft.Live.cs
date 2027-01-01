@@ -27,6 +27,8 @@ public sealed partial class ArcanaDraft
     private CancellationTokenSource? _liveWork;
     private sealed record LiveRequest(string Key, IReadOnlyDictionary<int, SkillInput> Inputs, LiveEquipment? Equipment, (ArcanaCard Card, string Key)[] Picks);
     private LiveRequest? _liveRequest;
+    /// <summary>The request <see cref="LiveSolution"/> answers; another chosen card is asked for before its plan is ready.</summary>
+    private LiveRequest? _liveAnswered;
     // Character updates arrive often; an unfinished calculation waits for a changed input or the next visit.
     private bool _liveFailed;
     internal Func<string, IReadOnlyDictionary<int, SkillInput>, LiveEquipment, CancellationToken, LiveSkillSolution?> LiveBest { get; init; } = LiveSkillPlanner.Solve;
@@ -69,10 +71,14 @@ public sealed partial class ArcanaDraft
     {
         if (UseLiveGear == live) return;
         UseLiveGear = live;
-        if (live) FollowLiveGear();
+        if (live) { StopComparison(); FollowLiveGear(); }
         else
         {
+            // A finished live plan stays as the other side of the comparison.
+            var (request, solution) = LiveChecking || !ReferenceEquals(_liveRequest, _liveAnswered) ? (null, null) : (_liveRequest, LiveSolution);
             StopLive();
+            if (solution is not null) (_compareRequest, _compared) = (request, solution);
+            FollowLiveGear();
             if (_section == "arcana") _showMaxima = false;
             if (_showMaxima) ShowMaxima();
         }
@@ -225,6 +231,7 @@ public sealed partial class ArcanaDraft
         var plan = await Task.Run(() => WithPicks(job, request, equipment, best, CancellationToken.None));
         if (!ReferenceEquals(_liveRequest, request) || !ReferenceEquals(_liveBest, best) || LiveChecking) return;
         LiveSolution = plan;
+        _liveAnswered = request;
         CountLiveEdit();
         Changed?.Invoke();
     }
@@ -322,15 +329,20 @@ public sealed partial class ArcanaDraft
     /// <summary>Repeats the calculation only if the character, its inputs, its gear or its cards changed.</summary>
     private void FollowLiveGear()
     {
-        if (!UseLiveGear || ClassId.Length == 0) return;
+        if (!UseLiveGear && !Comparing || ClassId.Length == 0) return;
         // A plain class key is the manual preview and has no gear.
         var equipment = WithFreeSlots(_key.LastIndexOf('/') is > 0 and var at ? LiveEquipmentOf?.Invoke(_key[..at], _key[(at + 1)..]) : null);
         var known = _liveOwned;
         _liveOwned = equipment?.Cards ?? [];
-        FollowUpgrades(_liveRequest?.Key == _key ? known : []);
+        FollowUpgrades((UseLiveGear ? _liveRequest : _compareRequest)?.Key == _key ? known : []);
         equipment = WithSets(equipment);
         var inputs = LiveInputs;
         var picks = (_liveCards.GetValueOrDefault(_key) ?? []).Keys.Select(LiveCard).OfType<OwnedArcanaCard>().Select(c => (c.Card, c.Key)).ToArray();
+        if (!UseLiveGear)
+        {
+            Compare(new(_key, inputs, equipment, picks));
+            return;
+        }
         if (_liveRequest is { } last && last.Key == _key && last.Inputs.SequenceEqual(inputs) &&
             LiveEquipment.Same(last.Equipment, equipment) && (last.Picks.SequenceEqual(picks) || !LiveChecking && _liveBest is not null))
         {
@@ -384,6 +396,7 @@ public sealed partial class ArcanaDraft
             token.ThrowIfCancellationRequested();
             LiveChecking = false;
             LiveSolution = shown;
+            _liveAnswered = request;
             _liveBest = solution;
             _liveSolved = request.Inputs;
             solved = true;

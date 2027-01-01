@@ -85,6 +85,68 @@ public static class CombatSourceScores
     }
 
     /// <summary>
+    /// The fixed values of a piece and its soulbinds, each at the highest roll the piece allows, in place of the worn piece. Empty slots and
+    /// mana stones do not count. Null when the piece, the range of a planned soulbind or a skill level is not known.
+    /// </summary>
+    /// <param name="plan">The lines of a target: a planned soulbind takes the place of the one its slot holds. Null rates the piece as it is.</param>
+    public static CombatScoreShare? Highest(this CharacterStatScores scores, CharacterEquipmentItem? worn, CharacterEquipmentItem item, IReadOnlyCollection<GearPresentation.Line>? plan = null) =>
+        scores.HighestParts(worn, item, plan) is not { } parts ? null : Whole(parts.Stats,
+            parts.Kept.Select(skill => CombatSkillShares.Last(skill.Key, scores.SkillLevel(skill.Key), skill.Value))
+                .Concat(parts.Planned.Select(skill => scores.SkillLevel(skill) is { } level ? CombatSkillShares.Between(skill, level, level + 1) : null)));
+
+    /// <summary>
+    /// Several pieces like <see cref="Highest(CharacterStatScores, CharacterEquipmentItem?, CharacterEquipmentItem, IReadOnlyCollection{GearPresentation.Line}?)"/>
+    /// rates each of them, but the levels they give to the same skill are added up first, so that no expensive step counts more than once.
+    /// </summary>
+    public static CombatScoreShare? Highest(this CharacterStatScores scores, IReadOnlyCollection<GearModeScores.Piece> pieces)
+    {
+        var stats = new List<CombatScoreShare?>();
+        var (worn, levels) = (new Dictionary<int, int>(), new Dictionary<int, int>());
+        static void Add(Dictionary<int, int> to, int skill, int count) => to[skill] = to.GetValueOrDefault(skill) + count;
+        foreach (var piece in pieces)
+        {
+            if (scores.HighestParts(piece.Worn, piece.Item, piece.Lines) is not { } parts) return null;
+            stats.Add(parts.Stats);
+            foreach (var (skill, count) in parts.Kept) Add(levels, skill, count);
+            foreach (int skill in parts.Planned) Add(levels, skill, 1);
+            if (piece.Worn is { } own) foreach (var roll in GearPresentation.Rolls(own.Detail).Where(roll => roll.Skill > 0)) Add(worn, roll.Skill, roll.Raw);
+        }
+        // Both modes start at the level without any of these pieces.
+        return Whole(CombatSkillShares.Sum(stats), levels.Select(skill => scores.SkillLevel(skill.Key) - worn.GetValueOrDefault(skill.Key) is { } start
+            ? CombatSkillShares.Between(skill.Key, start, start + skill.Value) : null));
+    }
+
+    /// <summary>The stats of a piece at their highest rolls, the skill levels it holds and the skills planned in addition, one level each.</summary>
+    private static (CombatScoreShare? Stats, Dictionary<int, int> Kept, List<int> Planned)? HighestParts(this CharacterStatScores scores,
+        CharacterEquipmentItem? worn, CharacterEquipmentItem item, IReadOnlyCollection<GearPresentation.Line>? plan)
+    {
+        if (GearStats.Default.Fixed(item) is not { } own) return null;
+        var replaced = new List<(string, decimal)>();
+        if (worn is not null)
+        {
+            if (GearStats.Default.Fixed(worn) is not { } old) return null;
+            replaced.AddRange(old.Select(stat => (stat.Key, (decimal)stat.Value)));
+            replaced.AddRange(Stats([.. worn.Detail.SubStats, .. worn.Detail.SoulAdditionalSubStats]));
+        }
+        plan ??= [];
+        GearPresentation.Roll[] kept = [.. GearPresentation.Rolls(item.Detail)];
+        foreach (var gone in plan.Where(line => line.Missing && line.Current is not null))
+            if (Array.IndexOf(kept, gone.Current) is >= 0 and var at) kept = [.. kept[..at], .. kept[(at + 1)..]];
+        var stats = own.Select(stat => (stat.Key, (decimal)stat.Value)).ToList();
+        stats.AddRange(kept.Where(roll => roll.Skill == 0).Select(roll =>
+            (CharacterStatScores.NameOf(roll.Stat) ?? "", (decimal)Math.Max(roll.Raw, SoulbindForecast.RangeOf(item.ItemId, roll.Name)?.High ?? 0))));
+        var planned = new List<int>();
+        // A soulbind that only has to change its slot is still there and counts once.
+        foreach (var target in plan.Where(line => line.Missing).Select(line => line.Target).Distinct().Where(target => kept.All(roll => roll.Target != target)))
+        {
+            if (int.TryParse(target, out int skill)) planned.Add(skill);
+            else if (SoulbindForecast.RangeOf(item.ItemId, target) is { } range) stats.Add((range.StatId, range.High));
+            else return null;
+        }
+        return (scores.Adding(stats, replaced), kept.Where(roll => roll.Skill > 0).GroupBy(roll => roll.Skill).ToDictionary(skill => skill.Key, skill => skill.Sum(roll => roll.Raw)), planned);
+    }
+
+    /// <summary>
     /// Daevanion nodes that are or could be activated, compared with a board without them. Nodes that are active now are taken off first,
     /// so an active and a planned node are rated alike.
     /// </summary>

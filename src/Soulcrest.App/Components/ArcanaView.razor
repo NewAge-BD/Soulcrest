@@ -31,7 +31,7 @@
     {
         <p role="alert">@T("Arcana-Eingaben können derzeit nicht gespeichert werden.")</p>
     }
-    <GearModeSwitch Draft="Draft" ArcanaTab="true" />
+    <GearModeSwitch Draft="Draft" ArcanaTab="true" Rated="Scores is not null" TargetScore="Total(_target, false)" LiveScore="Total(_live, true)" />
     @if (Live) { <LiveArcanaView Draft="Draft" /> }
     else
     {
@@ -204,6 +204,9 @@
     /// <summary>Null while the stat values are unknown or the plan is for another class.</summary>
     [CascadingParameter] public CharacterStatScores? Scores { get; set; }
     private ArcanaScores Shown => new(Scores!, Draft, ShowWorn);
+    private readonly KeptScore _target = new(), _live = new();
+    private CombatScoreShare? Total(KeptScore kept, bool live) => Scores is not { } scores ? null : kept.Of(() => ArcanaScores.Total(scores, Draft, live),
+        [scores, live ? Draft.LiveResult : Draft.Plan, live && Draft.HasUnreadCards, .. Enum.GetValues<ArcanaCard>().SelectMany(card => new[] { live ? null : Draft.SelectedSet(card).Id, Draft.WornSet(card)?.Id })]);
     private bool Live => Draft.UseLiveGear;
     private bool ShowWorn => !Draft.ShowTargetBuild && Draft.HasEquipped;
     private ArcanaSet? ShownSet(ArcanaCard card) => ShowWorn ? Draft.EquippedSet(card) : Draft.SelectedSet(card);

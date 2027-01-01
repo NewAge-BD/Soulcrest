@@ -2,6 +2,24 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.28.0 – 2027-01-01
+
+- **Neu:** Der Genus-Insight-Tab zeigt alle deine Presets mit ihrem Combat Score und dem Unterschied zum aktiven Preset. Ein Klick zeigt
+  die Rolls eines Presets, im Spiel ändert sich dadurch nichts.
+- **Neu:** Auf jeder Gattungskarte steht, wie viel Combat Score ihre Rolls zusammen geben.
+- **Neu:** Der Umschalter zwischen Target Gear und Live Gear zeigt den Combat Score beider Seiten und den Unterschied. Ein Pfeil zeigt auf
+  das bessere Set. Das gilt für Gear, Arcana, Skill Planner und Daevanion Boards.
+- **Neu:** Im Gear-Tab steht unten auf jeder Karte der Combat Score des ganzen Teils mit maximalen Soulbinds. Im Target Gear siehst du dazu
+  den Vergleich mit deinem getragenen Teil.
+- **Verbessert:** Im Target Gear kannst du jetzt jedes Item auswählen, nicht nur bessere.
+- **Verbessert:** Im Stat Overview klappst du Ausrüstung, Titel, Flügel und andere Quellen einzeln auf und zu. Die Rechnung steht jetzt in
+  verständlichen Worten da.
+- **Verbessert:** Überhöhte Angebote für Ausrüstung verfälschen Market-Kina nicht mehr. Teure Teile werden mit dem üblichen Preis der
+  letzten 30 Tage verglichen.
+- **Verbessert:** Bei Market-Kina erscheint seltener „+ ?“. Ohne aktuelles Angebot zählt der letzte bekannte Preis, höchstens 30 Tage alt.
+- **Behoben:** Nach dem Wechsel auf ein anderes Armband ließen sich teils keine Soulbinds planen.
+- **Geändert:** Gewöhnliche Ausrüstung zählt nicht mehr zu Market-Kina. Gewöhnliche Materialien zählen weiter.
+
 ## 0.27.0 – 2026-12-31
 
 - **Neu:** Im Gear-Tab wählst du mit Target Gear für jedes Teil ein anderes Item oder eine höhere Verstärkung. Soulcrest zeigt den Unterschied

@@ -15,7 +15,10 @@ public sealed partial class ArcanaDraft
     public IReadOnlyDictionary<int, int> PlannedStigma => Own(_stigma) ?? [];
     /// <summary>Last observed own levels of this character and class; null until a complete skill list was received.</summary>
     public IReadOnlyDictionary<int, int>? OwnStigma => _ownStigma.GetValueOrDefault(_key);
-    public int StigmaLevel(int skill) => StigmaTargets.TryGetValue(skill, out var level) ? level : OwnStigma?.GetValueOrDefault(skill) ?? 0;
+    public int StigmaLevel(int skill) => StigmaLevel(skill, UseLiveGear);
+    /// <summary>The level in one of the two modes, whichever is shown.</summary>
+    public int StigmaLevel(int skill, bool live) => (live && _liveStigma.TryGetValue(_key, out var own) ? own : PlannedStigma).TryGetValue(skill, out var level)
+        ? level : OwnStigma?.GetValueOrDefault(skill) ?? 0;
     public int StigmaShards => StigmaCatalog.Default.ForClass(ClassId).Sum(skill => StigmaCatalog.Default.Shards(StigmaLevel(skill.Id)));
     public int? OwnStigmaShards => OwnStigma?.Values.Sum(StigmaCatalog.Default.Shards);
     /// <summary>The highest level while every other skill keeps its level.</summary>

@@ -7,14 +7,30 @@
 .cgi-error{color:#ffb68a;font-size:12px;margin-bottom:10px!important}
 .cgi-overlay-note{font-size:11px;color:#7d91aa;line-height:1.6}
 
+/* Presets: a click only changes what is shown here. */
+.cgi-presets{container-type:inline-size;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.cgi-presets button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:4px 10px;padding:12px 14px;text-align:left;cursor:pointer;background:#0c142155;border:1px solid #8c7bc93d;border-radius:9px;color:#c6cfde}
+.cgi-presets button:hover{border-color:#8c7bc999}
+.cgi-presets button.selected{background:#1d1c38;border-color:#a391ee;box-shadow:inset 0 -3px 0 #a391ee}
+.cgi-preset-name{grid-column:1;font-size:13px;font-weight:600}
+.cgi-presets em{grid-column:2;grid-row:1;font-style:normal;font-size:11px;color:#8fd8cb;border:1px solid #8fd8cb66;border-radius:99px;padding:1px 8px}
+.cgi-presets strong{grid-column:1;grid-row:2;font-size:20px;line-height:1.3;color:#cbbdf8;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cgi-presets small{grid-column:2;grid-row:2;font-size:12px;color:#8399b1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cgi-presets small.up{color:#7ddca0}.cgi-presets small.down{color:#e3a0a0}
+@container (max-width:1100px){.cgi-presets small{grid-column:1/-1;grid-row:3}}
+.cgi-preset-note{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:-8px}
+
 /* Genus types */
-.cgi-categories{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
-.cgi-categories button{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px 12px;background:#111c2b;border:1px solid #28374c;border-radius:10px;padding:12px 14px;color:#adbacd;cursor:pointer;text-align:left}
+.cgi-categories{container-type:inline-size;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.cgi-categories button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px 12px;background:#111c2b;border:1px solid #28374c;border-radius:10px;padding:12px 14px;color:#adbacd;cursor:pointer;text-align:left}
 .cgi-categories button:hover{border-color:#4a6580}
 .cgi-categories button.selected{background:#172b3c;border-color:#54b8c8;color:#effbff;box-shadow:inset 0 -3px 0 #54b8c8}
 .cgi-categories img{width:48px;height:54px;object-fit:contain}
 .cgi-genus-name{font-size:17px;font-weight:650}
 .cgi-categories small{display:block;color:#8399b1;font-size:12px;font-weight:400;margin-top:3px}
+/* The combat score of a genus stands on the right, in narrow cards below the level. */
+.cgi-genus-score.cgi-genus-score{font-size:15px;font-weight:650;color:#d0c3fa}.cgi-genus-score.cgi-genus-score.none{color:#768195}
+@container (max-width:1250px){.cgi-genus-score.cgi-genus-score{grid-column:2/-1;grid-row:2;font-size:14px}.cgi-categories button:has(>.cgi-genus-score){row-gap:4px}.cgi-categories button:has(>.cgi-genus-score)>img{grid-row:1/3}.cgi-genus-score~.cgi-genus-ranks{margin-top:4px}}
 .cgi-genus-ranks{grid-column:1/-1;display:grid;grid-template-columns:repeat(9,1fr);gap:3px}
 .cgi-genus-ranks i{height:4px;border-radius:2px;background:#2b3a4e}
 

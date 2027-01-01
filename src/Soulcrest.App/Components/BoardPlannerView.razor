@@ -9,7 +9,7 @@
         <small>@T("Skill-Level aus dem Skill Planner haben immer Vorrang. Danach folgen deine Skill-Nodes, dann die Stat-Nodes.")</small>
         <button type="button" data-board-guide-toggle aria-expanded="@(Planner.GuideVisible ? "true" : "false")" @onclick="Planner.ToggleGuide">@T(Planner.GuideVisible ? "Anleitung schließen" : "Anleitung")</button>
     </header>
-    @if (Draft is not null) { <GearModeSwitch Draft="Draft" Boards="Planner" /> }
+    @if (Draft is not null) { <GearModeSwitch Draft="Draft" Boards="Planner" Rated="Scores is not null" TargetScore="Total(_targetTotal, false)" LiveScore="Total(_liveTotal, true)" /> }
     @if (Planner.GuideVisible)
     {
         <BoardPlannerGuide Closed="Planner.ToggleGuide" />
@@ -248,6 +248,9 @@
     [Parameter] public DaevanionDistributionService? Distribution { get; set; }
     /// <summary>Null while the stat values are unknown or the plan is for another class.</summary>
     [CascadingParameter] public CharacterStatScores? Scores { get; set; }
+    private readonly KeptScore _targetTotal = new(), _liveTotal = new();
+    private CombatScoreShare? Total(KeptScore kept, bool live) => Scores is not { } scores ? null : kept.Of(() => GearModeScores.Boards(scores, Planner, live),
+        [scores, .. DaevanionBoardPlanner.GroupIds.Select(id => Planner.Finished(id, live)).SelectMany(state => new object?[] { state?.Plan, state?.HasInputs })]);
     private int _revision;
     private static DaevanionNode[] InRoute(BoardPlanGroup group, IReadOnlySet<int> route, string? kind = null) => group.Boards.SelectMany(b => b.Nodes)
         .Where(n => route.Contains(n.Id) && (kind is null || DaevanionStatPlanner.KeyOf(n) == kind)).ToArray();

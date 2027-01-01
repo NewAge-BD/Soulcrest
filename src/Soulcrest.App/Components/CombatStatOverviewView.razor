@@ -46,9 +46,9 @@
     [Parameter] public CharacterStatSources Sources { get; set; } = CharacterStatSources.Empty;
     /// <summary>A source was clicked; its id is null when the whole kind was chosen.</summary>
     [Parameter] public EventCallback<CharacterStatSource> OpenSource { get; set; }
-    /// <summary>The opened values; the page keeps them while another tab is shown. Only their breakdown is calculated.</summary>
+    /// <summary>The opened values and the opened groups inside them; the page keeps them while another tab is shown. Only what is open is calculated.</summary>
     [Parameter] public HashSet<string> OpenRows { get; set; } = new(StringComparer.Ordinal);
-    private void ToggleRow(string id)
+    private void Toggle(string id)
     {
         if (!OpenRows.Remove(id)) OpenRows.Add(id);
         _changed = true;
@@ -112,9 +112,13 @@
     });
     private RenderFragment ScoreCell(CombatScoreShare? share) => @<td class="score" data-breakdown-score="@CombatScoreShareText.Machine(share)" title="@CombatScoreShareText.Hint(share)">@CombatScoreShareText.Text(share)</td>;
     private const int ShownSources = 6;
+    /// <summary>Opens and closes the lines of a group; empty when it names no single sources. The groups of each part open on their own.</summary>
+    private EventCallback<MouseEventArgs> Fold(string key, IEnumerable<CharacterStatSource> sources) =>
+        sources.Any(source => source.Id is not null) ? EventCallback.Factory.Create<MouseEventArgs>(this, () => Toggle(key)) : default;
+    private RenderFragment FoldButton(string key, string label, EventCallback<MouseEventArgs> toggle) => @<text>@if (toggle.HasDelegate) { <button type="button" class="cw-fold" data-fold="@key" aria-expanded="@(OpenRows.Contains(key) ? "true" : "false")" aria-label="@label" @onclick="toggle" @onclick:stopPropagation="true"></button> }</text>;
     private static CharacterStatSource? GroupOf(CharacterStatSourceKind? kind) => kind is { } known ? new(known, null, 0) : null;
     /// <summary>Opens the tab of a source; sources without an own tab stay plain text.</summary>
-    private RenderFragment SourceLink(string text, CharacterStatSource? source) => @<text>@if (source is not null && OpenSource.HasDelegate && CombatWorkspaceCatalog.SectionOf(source.Kind) is { } section) { <button type="button" class="cw-source-link" data-source-link="@section" data-source-id="@source.Id" title="@UiText.F("Tab „{0}“ öffnen", CombatWorkspaceCatalog.SectionLabel(section))" @onclick="() => OpenSource.InvokeAsync(source)">@text</button> } else { @text }</text>;
+    private RenderFragment SourceLink(string text, CharacterStatSource? source) => @<text>@if (source is not null && OpenSource.HasDelegate && CombatWorkspaceCatalog.SectionOf(source.Kind) is { } section) { <button type="button" class="cw-source-link" data-source-link="@section" data-source-id="@source.Id" title="@UiText.F("Tab „{0}“ öffnen", CombatWorkspaceCatalog.SectionLabel(section))" @onclick="() => OpenSource.InvokeAsync(source)" @onclick:stopPropagation="true">@text</button> } else { @text }</text>;
     /// <summary>
     /// One line per named source, the strongest first, so that each name stands beside its own numbers; equal pieces such as two rings stay
     /// separate. The combat score of the group is split by amount, therefore the lines add up to it without a calculation of their own. Only a
@@ -163,8 +167,10 @@
                 @foreach (var origin in part.Origins)
                 {
                     var share = Scores is null ? null : OriginScore(row, origin);
-                    <tr class="origin" data-breakdown-origin="@(origin.Kind?.ToString() ?? "other")"><th scope="row">@SourceLink(OriginLabel(origin), GroupOf(origin.Kind))</th><td></td><td>@Signed(origin.Amount)</td>@if (Scores is not null) { @ScoreCell(share) }</tr>
-                    @SourceRows(origin.Sources, share, Signed)
+                    var key = $"{definition.Id}/{part.StatId}/{origin.Kind}";
+                    var toggle = Fold(key, origin.Sources);
+                    <tr class="origin @(toggle.HasDelegate ? "foldable" : "")" data-breakdown-origin="@(origin.Kind?.ToString() ?? "other")" @onclick="toggle"><th scope="row">@FoldButton(key, OriginLabel(origin), toggle)@SourceLink(OriginLabel(origin), GroupOf(origin.Kind))</th><td></td><td>@Signed(origin.Amount)</td>@if (Scores is not null) { @ScoreCell(share) }</tr>
+                    @if (OpenRows.Contains(key)) { @SourceRows(origin.Sources, share, Signed) }
                 }
             }
             @if (!parts.IsSum)
@@ -174,15 +180,18 @@
             @foreach (var part in parts.Increases)
             {
                 var share = Scores is null ? null : OriginScore(row, part);
-                <tr data-breakdown-increase="@(part.AttributeId ?? part.Kind?.ToString() ?? "other")">
-                    <th scope="row">@SourceLink(OriginLabel(part), GroupOf(part.Kind))@if (part.Points is { } points) { <small>@UiText.F("{0} Punkte", Amount(points))</small> }
+                var key = $"{definition.Id}//{part.Kind}";
+                var toggle = Fold(key, part.Sources);
+                <tr class="@(toggle.HasDelegate ? "foldable" : null)" data-breakdown-increase="@(part.AttributeId ?? part.Kind?.ToString() ?? "other")" @onclick="toggle">
+                    <th scope="row">@FoldButton(key, OriginLabel(part), toggle)@SourceLink(OriginLabel(part), GroupOf(part.Kind))@if (part.Points is { } points) { <small>@UiText.F("{0} Punkte", Amount(points))</small> }
                         @if (part.Kind == CharacterStatSourceKind.PassiveSkill) { <small class="uncounted" data-breakdown-uncounted>@UiText.T("Zählt nicht zum Combat Score, nur die Skillstufe zählt")</small> }
                         @if (part.AttributeId is null && part.Kind is null && parts.IsSum && !parts.IsPercentValue) { <small>@UiText.T("Quellen, die gerade nicht bekannt sind oder sich seit dem Stand der Werte geändert haben")</small> }
                         else if (part.AttributeId is null && part.Kind is null && part.Percent > 0) { <small>@UiText.T(Scores?.CountsRest(row) == true ? "Eine mögliche Quelle ist noch nicht bekannt, deshalb zählt dieser Anteil mit. Nach dem nächsten Login ist die Zuordnung genauer." : "Zum Beispiel Buffs, Food und Schriftrollen. Zeitlich begrenzte Effekte zählen nicht zum Combat Score.")</small> }</th>
                     <td>@(parts.IsSum ? "" : Percent(part.Percent))</td><td>@(parts.IsPercentValue ? Percent(part.Percent) : Signed(part.Amount))</td>
                     @if (Scores is not null) { @ScoreCell(share) }
                 </tr>
-                @if (parts.IsPercentValue || parts.IsSum) { @SourceRows(part.Sources, share, parts.IsPercentValue ? Percent : Signed, raw: part.Raw) }
+                @if (!OpenRows.Contains(key)) { }
+                else if (parts.IsPercentValue || parts.IsSum) { @SourceRows(part.Sources, share, parts.IsPercentValue ? Percent : Signed, raw: part.Raw) }
                 else { @SourceRows(part.Sources, share, value => part.Percent == 0 ? "" : Signed(part.Amount * value / part.Percent), Percent) }
             }
             <tr class="sum" data-breakdown-total="@Exact(parts.Total)"><th scope="row">@UiText.T("Ergebnis")</th><td>@(parts.IsSum ? "" : Percent(parts.TotalPercent))</td><td>@(parts.IsPercentValue ? DisplayStatValue(row) : Amount(parts.Total))</td>@if (Scores is not null) { @ScoreCell(Scores.Of(row)) }</tr>
@@ -206,8 +215,10 @@
                 {
                     var sum = kind.Sum(source => source.Percent);
                     var share = Share(sum);
-                    <tr data-attribute-source="@kind.Key"><th scope="row">@SourceLink(KindLabel(kind.Key), GroupOf(kind.Key))</th><td></td><td>@Signed(sum)</td>@if (Scores is not null) { @ScoreCell(share) }</tr>
-                    @SourceRows([.. kind], share, Signed)
+                    var key = $"{row.Id}/points/{kind.Key}";
+                    var toggle = Fold(key, kind);
+                    <tr class="@(toggle.HasDelegate ? "foldable" : null)" data-attribute-source="@kind.Key" @onclick="toggle"><th scope="row">@FoldButton(key, KindLabel(kind.Key), toggle)@SourceLink(KindLabel(kind.Key), GroupOf(kind.Key))</th><td></td><td>@Signed(sum)</td>@if (Scores is not null) { @ScoreCell(share) }</tr>
+                    @if (OpenRows.Contains(key)) { @SourceRows([.. kind], share, Signed) }
                 }
                 @if (fixedPoints > 0)
                 {
@@ -244,7 +255,7 @@
     {
         var row = RowsById[definition.Id];
         RenderFragment content = @<details class="cw-stat-row @DisplayStatStateClass(row)" open="@OpenRows.Contains(definition.Id)" data-display-stat="@definition.Id" data-display-value="@DisplayMachineValue(row.Value)" data-display-unrounded="@DisplayMachineValue(row.UnroundedValue)" data-display-status="@row.Status" data-display-qualification="@row.Qualification" data-display-stat-at="@(row.ObservedAt?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) ?? "")">
-            <summary @onclick="() => ToggleRow(definition.Id)" @onclick:preventDefault="true">
+            <summary @onclick="() => Toggle(definition.Id)" @onclick:preventDefault="true">
                 @if (CombatWorkspaceCatalog.IconPath(definition.IconKey) is { } icon) { <img class="cw-stat-icon" src="@icon" alt="" /> }
                 <span class="cw-stat-name">@CombatWorkspaceCatalog.StatLabel(definition)</span>
                 <strong data-display-stat-value>@DisplayStatValue(row)</strong>
@@ -264,10 +275,10 @@
                 <p>@DisplayQualification(row.Qualification) · @DisplayStatStatus(row)</p>
                 @if (row.ComparisonStatus == CombatKnowledgeStatus.Conflict) { <p class="cw-conflict" data-display-comparison="Conflict">@UiText.T("Vorwärtsrechnung weicht ab")</p> }
                 @if (row.ObservedAt is { } observed) { <p>@UiText.F("Stand: {0}", observed.ToLocalTime().ToString("g", Culture))</p> }
-                @if (row.UnroundedValue is { } raw && raw != row.Value) { <p>@UiText.T("Vor Rundung"): @ExactNumber(raw)</p> }
+                @if (CharacterStatCalculation.Text(row) is { } calculation) { <p data-stat-calculation>@UiText.F("Rechnung: {0}", calculation)</p> }
+                else if (row.UnroundedValue is { } raw && raw != row.Value) { <p>@UiText.T("Vor Rundung"): @ExactNumber(raw)</p> }
                 @if (row.Value is null) { <p>@UiText.T("Für diesen Wert liegen noch keine bestätigten Eingaben oder Zuordnungen vor.")</p> }
                 @if (row.Value is not null && row.Inputs.Any(input => input.IsOmittedZero)) { <p>@UiText.T("Das Spiel sendet Werte von 0 nicht. Fehlende Teile zählen deshalb als 0.")</p> }
-                @if (!string.IsNullOrEmpty(row.Formula)) { <code>@row.Formula</code> }
             </div>;
         content(builder);
     };

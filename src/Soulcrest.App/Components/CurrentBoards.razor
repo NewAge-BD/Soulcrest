@@ -30,7 +30,7 @@
         var route = state is { HasInputs: true, Plan: { } plan } ? plan.NodeIds : null;
         <div class="bp-bar arc" data-family="@current.FamilyId">
             <h3>@current.Name.For(Language)</h3>
-            <GearModeSwitch Draft="Draft" Boards="Planner" Compact="true" />
+            <GearModeSwitch Draft="Draft" Boards="Planner" Compact="true" Rated="Scores is not null" TargetScore="Total(_targetTotal, false, current)" LiveScore="Total(_liveTotal, true, current)" />
             @if (Planner.GearMissing) { <small data-live-missing>@T("Für diesen Charakter ist noch keine Ausrüstung bekannt.")</small> }
             <small class="db-actual">@(actual == null ? T("Dieses Board wurde noch nicht aktuell erkannt.") : T(live ? "Aktuell erkannt" : "Zuletzt gespeicherter Charakterstand") + " · " + Nodes(current, actual))@if (Scores is not null && actual is not null) { <CombatScoreTag Class="inline" Share="Share(current, actual)" /> }</small>
             @if (route is not null) { <small class="bp-route" data-board-route>@T("Geplante Route") · @Nodes(current, route)@(state!.Manual ? $" · {state.Plan!.Cost} / {state.Points?.ToString() ?? "?"} " + T("Punkte") : "")@if (Scores is not null) { <CombatScoreTag Class="inline" Share="Share(current, route)" /> }</small> }
@@ -89,6 +89,9 @@
     }
     /// <summary>Null while the stat values are unknown or the plan is for another class.</summary>
     [CascadingParameter] public CharacterStatScores? Scores { get; set; }
+    private readonly KeptScore _targetTotal = new(), _liveTotal = new();
+    private CombatScoreShare? Total(KeptScore kept, bool live, DaevanionBoard board) => Scores is not { } scores ? null : kept.Of(() => GearModeScores.Boards(scores, Planner, live, board),
+        [scores, board, .. DaevanionBoardPlanner.GroupIds.Select(id => Planner.Finished(id, live)).SelectMany(state => new object?[] { state?.Plan, state?.HasInputs })]);
     private CombatScoreShare? Share(DaevanionBoard board, IReadOnlySet<int> ids) => Scores?.Nodes(board.Nodes.Where(n => ids.Contains(n.Id)).ToArray());
     private static int Nodes(DaevanionBoard board, IReadOnlySet<int> ids) => board.Nodes.Count(n => n.Kind != DaevanionNodeKind.Start && ids.Contains(n.Id));
     // The boards of a locked level have no planner and stay as they are.

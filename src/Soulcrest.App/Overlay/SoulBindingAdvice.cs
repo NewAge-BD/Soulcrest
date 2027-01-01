@@ -57,9 +57,8 @@ internal sealed record SoulBindingAdvice(string Piece, SoulBindingStep[] Steps, 
         if (match.Item != null)
         {
             if (!match.Piece.StartsWith("slot-", StringComparison.Ordinal)) return For(match.Piece);
-            var targets = accessory(match.Item);
             return Advise(match.Piece, match.Item.Detail.EquipSlot is 15 or 16 ? "bracelet" : "accessory",
-                targets?.Length == rolls.Length ? targets : [], 0, false);
+                accessory(match.Item) ?? [], 0, false);
         }
         // Not worn: the name decides the type, a cut name together with the bindings that the type allows.
         var types = panel.Types.Where(type => rolls.All(roll => roll!.Skill == 0

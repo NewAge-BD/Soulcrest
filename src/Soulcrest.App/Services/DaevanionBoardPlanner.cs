@@ -76,12 +76,16 @@ public sealed class DaevanionBoardPlanner : IDisposable
         public readonly Dictionary<string, Work> Work = GroupIds.ToDictionary(id => id, _ => new Work());
         public Dictionary<int, DaevanionSkillDemand> Skills = [];
         public Dictionary<int, (int Total, int Board)> Levels = [];
+        /// <summary>The skill levels are being calculated or unknown; the normal route would belong to old ones.</summary>
+        public bool Pending;
     }
 
     private sealed class Work
     {
         public DaevanionStatPlanner? Planner;
         public string Signature = "";
+        /// <summary>The inputs the shown route belongs to, also when its maxima were never asked for.</summary>
+        public string RouteSignature = "";
         public string Skills = "";
         public CancellationTokenSource? Cancel;
         /// <summary>Nobody looks any more, but the guidance in the game still waits for this route; its maxima are not needed.</summary>
@@ -99,10 +103,13 @@ public sealed class DaevanionBoardPlanner : IDisposable
     private readonly object _gate = new();
     private Side _target = new(), _liveSide = new();
     private Side Shown() => _live ? _liveSide : _target;
+    private Side Other() => _live ? _target : _liveSide;
     private Dictionary<string, Work> _work => Shown().Work;
     private readonly SemaphoreSlim _solvers = new(Math.Clamp(Environment.ProcessorCount / 4, 1, 3));
     private string _key = "", _job = "";
     private bool _disposed, _live;
+    /// <summary>The board that is not shown gets a route as well, for the comparison in the switch.</summary>
+    private bool _comparing;
 
     public event Action? Changed;
     /// <summary>User request 2026-12-30: the finished route after an own change in Live Gear, with the key of its plan.</summary>
@@ -149,8 +156,21 @@ public sealed class DaevanionBoardPlanner : IDisposable
     public BoardPlanState State(string group) { lock (_gate) return Shown(_work[group].State); }
 
     // While the Skill Planner checks a change, the normal route may belong to levels that are about to be replaced.
-    private BoardPlanState Shown(BoardPlanState state) =>
-        _skillsPending && !state.Manual && state.Group.Id == "normal" ? state with { Current = false } : state;
+    private BoardPlanState Shown(BoardPlanState state) => Shown(Shown(), state);
+    private static BoardPlanState Shown(Side side, BoardPlanState state) =>
+        side.Pending && !state.Manual && state.Group.Id == "normal" ? state with { Current = false } : state;
+
+    /// <summary>A group of the target or the Live board, whichever is shown; null until its route belongs to the current inputs.</summary>
+    public BoardPlanState? Finished(string group, bool live)
+    {
+        lock (_gate)
+        {
+            if (live == _live ? GearMissing : !_comparing) return null;
+            var side = live ? _liveSide : _target;
+            var state = Shown(side, side.Work[group].State);
+            return state is { Current: true, Plan: not null } || state.Group.Boards.Count == 0 ? state : null;
+        }
+    }
 
     public BoardPlanState? StateOf(DaevanionBoard board)
     {
@@ -167,7 +187,8 @@ public sealed class DaevanionBoardPlanner : IDisposable
     public bool HasTargets(string group) { lock (_gate) return Own() is { } own && (own.Stats.GetValueOrDefault(group)?.Count > 0 || own.Nodes.GetValueOrDefault(group)?.Count > 0); }
 
     // The plain class key is the plan made before a character was recognized, as in the Skill Planner.
-    private Inputs? Own() => _live && _saved.Live.TryGetValue(_key, out var live) ? live : Target();
+    private Inputs? Own() => Own(_live);
+    private Inputs? Own(bool live) => live && _saved.Live.TryGetValue(_key, out var own) ? own : Target();
     private Inputs? Target() => _saved.Plans.GetValueOrDefault(_key) ?? _saved.Plans.GetValueOrDefault(_job);
     // Points and level belong to one character and are never taken from the shared class plan.
     private Inputs? Character() => _saved.Plans.GetValueOrDefault(_key);
@@ -285,7 +306,7 @@ public sealed class DaevanionBoardPlanner : IDisposable
             if (_live) _changedLive.Add(group);
             _changing++;
         }
-        try { Save(); Refresh(group); }
+        try { Save(); Refresh(group); RefreshOther(group); }
         finally { lock (_gate) _changing--; }
         Changed?.Invoke();
         ReportLive();
@@ -321,7 +342,7 @@ public sealed class DaevanionBoardPlanner : IDisposable
 
     private Dictionary<int, DaevanionSkillDemand> _skills => Shown().Skills;
     private Dictionary<int, (int Total, int Board)> _levels => Shown().Levels;
-    private bool _skillsPending;
+    private bool _skillsPending => Shown().Pending;
     /// <summary>Planned total level of a skill and the part of it that comes from the boards.</summary>
     public (int Total, int Board)? Level(int skill) { lock (_gate) return _levels.TryGetValue(skill, out var level) ? level : null; }
 
@@ -336,7 +357,7 @@ public sealed class DaevanionBoardPlanner : IDisposable
             bool changedPlan = _key != draft.PlanKey || _job != draft.ClassId;
             // Results of the other board stay, but nobody looks at a calculation that still runs there.
             if (changedPlan || _live != draft.UseLiveGear) Pause(keepLive: false);
-            if (changedPlan) { (_target, _liveSide) = (new(), new()); _changedLive.Clear(); }
+            if (changedPlan) { StopOther(); (_target, _liveSide) = (new(), new()); _changedLive.Clear(); }
             _live = draft.UseLiveGear;
             _key = draft.PlanKey;
             _job = draft.ClassId;
@@ -355,26 +376,31 @@ public sealed class DaevanionBoardPlanner : IDisposable
             int level = Character()?.Level ?? int.MaxValue;
             // A pending skill change would only cause a route for levels that are about to be replaced.
             // Without a live answer the levels are unknown; zero nodes would look like a finished plan.
-            _skillsPending = _live ? draft.LiveChecking || draft.LiveSolution is null : draft.Checking;
-            if (!_skillsPending)
+            void Take(Side side, bool liveSide)
             {
-                var levels = _live ? draft.LiveSolution?.Levels : draft.Solution?.Levels;
-                Shown().Skills = (_live ? draft.LiveInputs : draft.Build.Skills)
+                side.Pending = liveSide ? draft.LiveResult is null : draft.Checking;
+                if (side.Pending) return;
+                var levels = liveSide ? draft.LiveResult?.Levels : draft.Solution?.Levels;
+                side.Skills = (liveSide ? draft.LiveInputs : draft.Build.Skills)
                     .Where(s => s.Value.Target.HasValue || s.Value.Board.HasValue)
                     .ToDictionary(s => s.Key, s => new DaevanionSkillDemand(levels?.GetValueOrDefault(s.Key)?.Board ?? s.Value.Board ?? 0, s.Value.Board.HasValue));
-                Shown().Levels = levels?.ToDictionary(l => l.Key, l => (l.Value.Total, l.Value.Board)) ?? [];
+                side.Levels = levels?.ToDictionary(l => l.Key, l => (l.Value.Total, l.Value.Board)) ?? [];
             }
+            Take(Shown(), _live);
+            // Without known gear there is no Live board to compare with.
+            _comparing = draft.Comparing && !GearMissing && (_live || draft.LiveResult is not null);
+            if (_comparing) Take(Other(), !_live); else StopOther();
             var rules = DaevanionRuleCatalog.Default.ForClass(_job);
             foreach (var id in GroupIds)
             {
                 var all = id == "marchutan" ? [MarchutanBoard.For(rules[0].Board)]
                     : rules.Where(b => GroupOf(b.Board.FamilyId) == id).Select(b => b.Board).ToArray();
                 var open = all.Where(b => rules.All(r => r.Board.Id != b.Id || r.MinimumLevel <= level)).ToArray();
-                var work = _work[id];
-                if (work.State.Group.Id != id || open.Length != work.State.Group.Boards.Count)
+                foreach (var work in new[] { _work[id], Other().Work[id] })
                 {
+                    if (work.State.Group.Id == id && open.Length == work.State.Group.Boards.Count) continue;
                     work.Cancel?.Cancel();
-                    work.Signature = "";
+                    work.Signature = work.RouteSignature = "";
                     work.Routes.Clear();
                     work.Undo.Clear();
                     work.Calculated = null;
@@ -402,7 +428,7 @@ public sealed class DaevanionBoardPlanner : IDisposable
         {
             if (save) Save();
             if (GearMissing) return;
-            foreach (var id in GroupIds) Refresh(id);
+            foreach (var id in GroupIds) { Refresh(id); RefreshOther(id); }
         }
         finally { lock (_gate) _changing--; }
         ReportLive();
@@ -430,7 +456,23 @@ public sealed class DaevanionBoardPlanner : IDisposable
 
     /// <summary>Stops all calculations when nobody looks at the planner; finished routes stay. A route the guidance in the game
     /// waits for is still finished.</summary>
-    public void Pause() => Pause(keepLive: true);
+    public void Pause()
+    {
+        lock (_gate) { _comparing = false; StopOther(); }
+        Pause(keepLive: true);
+    }
+
+    private void StopOther()
+    {
+        foreach (var work in Other().Work.Values.Where(work => work.State.Busy)) Stop(work);
+    }
+
+    private static void Stop(Work work)
+    {
+        work.Cancel?.Cancel();
+        work.Signature = "";
+        work.State = work.State with { Busy = false };
+    }
 
     private void Pause(bool keepLive)
     {
@@ -443,9 +485,7 @@ public sealed class DaevanionBoardPlanner : IDisposable
                     work.RouteOnly = true;
                     continue;
                 }
-                work.Cancel?.Cancel();
-                work.Signature = "";
-                work.State = work.State with { Busy = false };
+                Stop(work);
             }
     }
 
@@ -455,9 +495,13 @@ public sealed class DaevanionBoardPlanner : IDisposable
         Refresh(group);
     }
 
-    private void Refresh(string group)
+    private void Refresh(string group) => Refresh(group, routeOnly: false);
+    /// <summary>The route of the board nobody looks at; its maxima wait for the next look.</summary>
+    private void RefreshOther(string group) { if (_comparing) Refresh(group, routeOnly: true); }
+
+    private void Refresh(string group, bool routeOnly)
     {
-        var work = _work[group];
+        Work work;
         CancellationTokenSource source;
         DaevanionStatPlanner planner;
         Dictionary<int, DaevanionSkillDemand> skills;
@@ -466,23 +510,26 @@ public sealed class DaevanionBoardPlanner : IDisposable
         int budget;
         lock (_gate)
         {
+            var side = routeOnly ? Other() : Shown();
+            work = side.Work[group];
             if (_disposed || work.Planner is not { } current) return;
             planner = current;
-            work.RouteOnly = false;
-            var own = Own();
+            work.RouteOnly = routeOnly;
+            var own = Own(routeOnly ? !_live : _live);
             var manual = own?.Manual.GetValueOrDefault(group);
-            if (manual is null && group == "normal" && _skillsPending) return;
-            skills = group == "normal" ? _skills : [];
+            if (manual is null && group == "normal" && side.Pending) return;
+            skills = group == "normal" ? side.Skills : [];
             stats = (own?.Stats.GetValueOrDefault(group) ?? []).Where(s => planner.Available(s.Key) > 0).ToDictionary();
             int? points = Character()?.Points.TryGetValue(group, out int entered) == true ? entered
                 : Character()?.Seen.TryGetValue(group, out int seen) == true ? seen : null;
             var signature = _key + "|" + points + "|" + string.Join(",", skills.OrderBy(s => s.Key).Select(s => $"{s.Key}={s.Value.Level}{s.Value.Exact}"))
                 + "|" + string.Join(",", stats.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Key + "=" + s.Value))
                 + (manual is null ? "" : "|" + string.Join(",", manual.Order()));
-            if (work.Signature == signature) return;
+            if (work.Signature == signature || routeOnly && work.State is { Current: true, Busy: false } && work.RouteSignature == signature) return;
             work.Signature = signature;
             if (manual is not null)
             {
+                work.RouteSignature = signature;
                 work.Cancel?.Cancel();
                 work.State = new()
                 {
@@ -517,7 +564,7 @@ public sealed class DaevanionBoardPlanner : IDisposable
             {
                 if (token.IsCancellationRequested || work.Cancel != source) return false;
                 work.State = next(work.State);
-                if (work.State.Current) work.Calculated = work.State.Plan;
+                if (work.State.Current) (work.Calculated, work.RouteSignature) = (work.State.Plan, work.Signature);
             }
             Changed?.Invoke();
             ReportLive();
@@ -600,7 +647,7 @@ public sealed class DaevanionBoardPlanner : IDisposable
         lock (_gate)
         {
             _disposed = true;
-            foreach (var work in _work.Values) work.Cancel?.Cancel();
+            foreach (var work in _target.Work.Values.Concat(_liveSide.Work.Values)) work.Cancel?.Cancel();
         }
     }
 }

@@ -2,6 +2,24 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.28.0 – 2027-01-01
+
+- **New:** The Genus Insight tab shows all your presets with their Combat Score and the difference to the active preset. Click a preset to
+  see its rolls. This changes nothing in the game.
+- **New:** Each genus card shows how much Combat Score its rolls give together.
+- **New:** The switch between Target Gear and Live Gear shows the Combat Score of both sides and the difference. An arrow points to the
+  better set. This works in Gear, Arcana, Skill Planner and Daevanion Boards.
+- **New:** In the Gear tab, each card shows the Combat Score of the whole piece with maximum soulbinds at the bottom. Target Gear also
+  compares it with the piece you are wearing.
+- **Improved:** In Target Gear you can now pick any item, not just better ones.
+- **Improved:** In the Stat Overview you can expand and collapse gear, titles, wings and other sources one by one. The calculation is now
+  written in plain words.
+- **Improved:** Overpriced gear offers no longer distort Market Kina. Expensive pieces are compared with the usual price of the last
+  30 days.
+- **Improved:** Market Kina shows “+ ?” less often. Without a current offer, the last known price counts if it is at most 30 days old.
+- **Fixed:** After switching to another bracelet, soulbinds sometimes could not be planned.
+- **Changed:** Common gear no longer counts towards Market Kina. Common materials still do.
+
 ## 0.27.0 – 2026-12-31
 
 - **New:** In the Gear tab, Target Gear lets you pick another item or a higher enhancement for each piece. Soulcrest shows the Combat Score

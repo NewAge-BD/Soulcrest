@@ -31,6 +31,24 @@ public interface IExchangeMarketAverageClient
         CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// Median of the provider's raw cheapest-unit-price observations over 30 days; zero samples mean no known history.
+/// Prices counts the distinct unit prices behind it.
+/// </summary>
+public sealed record ExchangeMarketReferencePrice(int ServerId, int ItemId, decimal MedianUnitPrice, int Samples,
+    DateTimeOffset FetchedAt, int Prices);
+
+public interface IExchangeMarketScanClient
+{
+    /// <summary>The last known unit price of every item one server ever listed.</summary>
+    Task<ImmutableArray<ExchangeMarketHistoricalQuote>> GetServerPricesAsync(int serverId, CancellationToken cancellationToken);
+}
+
+public interface IExchangeMarketReferenceClient
+{
+    Task<ExchangeMarketReferencePrice> GetReferencePriceAsync(int serverId, int itemId, CancellationToken cancellationToken);
+}
+
 public interface IExchangeMarketClient
 {
     Task<ImmutableArray<ExchangeMarketServer>> GetServersAsync(CancellationToken cancellationToken);
@@ -49,4 +67,6 @@ public sealed class ExchangeMarketApiException(string message, HttpStatusCode? s
 {
     public HttpStatusCode? StatusCode { get; } = statusCode;
     public TimeSpan? RetryAfter { get; } = retryAfter;
+    /// <summary>The provider answered, but this one resource is unusable; other requests need no backoff.</summary>
+    public bool ResourceOnly { get; init; }
 }

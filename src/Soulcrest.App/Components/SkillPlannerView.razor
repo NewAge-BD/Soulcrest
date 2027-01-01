@@ -32,7 +32,7 @@
             <button disabled="@Draft.Checking" @onclick="() => Draft.Submit(SkillBuild.Empty)">@T("Plan zurücksetzen")</button>
         }
     </header>
-    <GearModeSwitch Draft="Draft" />
+    <GearModeSwitch Draft="Draft" TargetScore="GearModeScores.Skills(Draft, false)" LiveScore="GearModeScores.Skills(Draft, true)" />
     @if (!Live && !Draft.HasAutomaticSlots)
     {
         <div class="sp-alert sp-setup" role="note" data-planner-setup>

@@ -55,7 +55,8 @@ public sealed record CharacterStatBreakdown(IReadOnlyList<CharacterStatFlatPart>
     public static bool InHundredths(string statId, CombatEffectCatalog catalog) =>
         statId is "SPMax" or "FPMax" or "BattleSPRegen" or "RestSPRegen" or "BattleFPRegen" or "RestFPRegen" || catalog.GetStat(statId)?.Unit == CombatStatUnit.Percent;
 
-    private static string? NameOf(ushort nativeId) => Names.GetValueOrDefault(nativeId) ?? NativeStatDisplayBindings.Stats.GetValueOrDefault(nativeId) ?? CombatScoreFormula.Default.NameOf(nativeId);
+    /// <summary>The name behind a transmitted number; null when it is unknown.</summary>
+    public static string? NameOf(ushort nativeId) => Names.GetValueOrDefault(nativeId) ?? NativeStatDisplayBindings.Stats.GetValueOrDefault(nativeId) ?? CombatScoreFormula.Default.NameOf(nativeId);
 
     /// <summary>Null when the row has no complete calculation or nothing beyond the value itself to explain.</summary>
     public static CharacterStatBreakdown? Create(CharacterDisplayStatRow row, IReadOnlyDictionary<string, CharacterDisplayStatRow> attributes,

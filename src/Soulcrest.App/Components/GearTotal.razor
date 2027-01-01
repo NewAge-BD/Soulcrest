@@ -1,0 +1,38 @@
+@* User request 2027-01-01: what the whole piece gives with its soulbinds at their highest roll, for a target compared with the worn piece. *@
+@inherits GearPieceComponent
+@using Soulcrest.Core.Combat
+@using Soulcrest.Core.Network
+@using static Soulcrest.App.Services.UiText
+@if ((WornScores ?? Scores) is { } scores && GearStats.Default.Fixed(Item) is not null)
+{
+    var total = scores.Highest(Compare ? Worn : Item, Item, Compare ? Lines : null);
+    <div class="sg-total" data-gear-total="@CombatScoreShareText.Machine(total)">
+        <b>Combat Score @if (GearPresentation.Rolls(Item.Detail).Any() || Compare && Lines.Any(line => line.Missing)) { <small>@T("mit maximalen Soulbinds")</small> }</b>
+        <strong title="@T("Grundwerte, Verstärkung, Sterne und Soulbinds, jeder Soulbind mit seinem höchstmöglichen Wert. Leere Slots und Manasteine zählen nicht mit.")">@CombatScoreShareText.Text(total)</strong>
+        @if (Compare && Worn is not null)
+        {
+            var live = scores.Highest(Worn, Worn);
+            var change = CombatScoreShareText.Difference(total, live);
+            <span data-gear-total-live="@CombatScoreShareText.Machine(live)">Live Gear @CombatScoreShareText.Text(live)</span>
+            <em class="@GearExchange.Css(change)" data-gear-total-change="@CombatScoreShareText.Machine(change)">@CombatScoreShareText.Text(change, true)</em>
+        }
+    </div>
+}
+@code {
+    /// <summary>The Target Gear view: planned soulbinds count and the worn piece is shown beside it.</summary>
+    [Parameter] public bool Compare { get; set; }
+    [Parameter] public CharacterEquipmentItem? Worn { get; set; }
+    /// <summary>Both sides are rated on the character with the worn gear, so that their difference is what the exchange brings.</summary>
+    [Parameter] public CharacterStatScores? WornScores { get; set; }
+    /// <summary>The soulbinds as the card shows them.</summary>
+    [Parameter] public GearPresentation.Line[] Lines { get; set; } = [];
+
+    // The page hands over new lists with equal lines many times a second.
+    private (bool, CharacterEquipmentItem?, CharacterStatScores?, GearPresentation.Line[])? _given;
+    protected override void OnParametersSet()
+    {
+        if (_given is var (compare, worn, scores, lines) && compare == Compare && worn == Worn && ReferenceEquals(scores, WornScores) && lines.SequenceEqual(Lines)) return;
+        _given = (Compare, Worn, WornScores, Lines);
+        Revision++;
+    }
+}

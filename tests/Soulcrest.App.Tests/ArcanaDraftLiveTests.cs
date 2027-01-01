@@ -122,6 +122,73 @@ public sealed class ArcanaDraftLiveTests
     }
 
     [Fact]
+    public async Task TheOtherPlanIsOnlyCalculatedForAnOpenSwitchAndOnlyOnce()
+    {
+        int plans = 0, maxima = 0;
+        var equipment = Own(1);
+        var draft = new ArcanaDraft
+        {
+            LiveEquipmentOf = (_, _) => equipment,
+            LiveBest = (job, inputs, own, token) => { Interlocked.Increment(ref plans); return LiveSkillPlanner.Solve(job, inputs, own, token); },
+            LiveMaximum = (job, inputs, own, plan, id, token) => { Interlocked.Increment(ref maxima); return 1; }
+        };
+        draft.FollowCharacter("me", 1, "Cleric");
+        await draft.Edit(Aura, new(20, Arcana: 6));
+        await Task.Delay(250);
+        Assert.Equal((false, 0), (draft.Comparing, plans));
+        Assert.Null(draft.LiveResult);
+
+        var open = draft.CompareGear();
+        await Until(() => draft.LiveResult != null);
+        Assert.Equal(new SkillAllocation(9, 4, 3, 1), draft.LiveResult!.Levels[Aura]);
+        Assert.Null(draft.LiveSolution);
+        // Equal reports of the game calculate nothing, better gear does.
+        for (int i = 0; i < 20; i++) { equipment = Own(1); draft.FollowCharacter("me", 1, "Cleric"); }
+        await Task.Delay(250);
+        Assert.Equal((1, 0), (plans, maxima));
+        equipment = Own(4);
+        draft.FollowCharacter("me", 1, "Cleric");
+        Assert.Null(draft.LiveResult);
+        await Until(() => draft.LiveResult?.Levels[Aura].Gear == 4);
+        Assert.Equal(2, plans);
+
+        // In Live Gear the shown plan is the result. Back in Target Gear it stays and is not calculated again.
+        draft.SelectGearMode(true);
+        await Until(() => draft.LiveResult != null);
+        var shown = draft.LiveSolution;
+        Assert.Same(shown, draft.LiveResult);
+        int before = plans;
+        draft.SelectGearMode(false);
+        await Task.Delay(250);
+        Assert.Same(shown, draft.LiveResult);
+        Assert.Equal((before, 0), (plans, maxima));
+
+        open.Dispose(); open.Dispose();
+        Assert.False(draft.Comparing);
+        equipment = Own(2);
+        draft.FollowCharacter("me", 1, "Cleric");
+        await Task.Delay(250);
+        Assert.Equal(before, plans);
+    }
+
+    [Fact]
+    public async Task AFailedComparisonWaitsForTheNextVisit()
+    {
+        int plans = 0;
+        var draft = new ArcanaDraft { LiveEquipmentOf = (_, _) => Own(1), LiveBest = (_, _, _, _) => { Interlocked.Increment(ref plans); throw new SkillLimitException("test"); } };
+        draft.FollowCharacter("me", 1, "Cleric");
+        using (draft.CompareGear())
+        {
+            await Until(() => plans == 1);
+            draft.FollowCharacter("me", 1, "Cleric");
+            await Task.Delay(250);
+            Assert.Equal(1, plans);
+        }
+        using (draft.CompareGear()) await Until(() => plans == 2);
+        Assert.Null(draft.LiveResult); Assert.Null(draft.LiveProblem);
+    }
+
+    [Fact]
     public async Task OneMaximumWithoutAnAnswerKeepsAllOthers()
     {
         int calls = 0;
@@ -306,6 +373,26 @@ public sealed class ArcanaDraftLiveTests
         restored.FollowCharacter("me", 1, "Cleric");
         await Until(() => restored.LiveSolution != null);
         Assert.Equal((true, false), (restored.LiveCardUsed(ArcanaCard.Chalice), restored.LiveCardUsed(ArcanaCard.Scale)));
+    }
+
+    [Fact]
+    public async Task ACardChosenRightBeforeTheSwitchCountsInTheComparison()
+    {
+        OwnedArcanaCard strong = Card(true, new ArcanaLine(Aura, 3)), weak = Card(false, new ArcanaLine(Bolt, 1));
+        var draft = new ArcanaDraft { LiveEquipmentOf = (_, _) => new(new Dictionary<int, int>(), [strong, weak], 0, 0, true, DateTimeOffset.UnixEpoch) };
+        draft.FollowCharacter("me", 1, "Cleric");
+        using var open = draft.CompareGear();
+        draft.SelectGearMode(true);
+        await Until(() => draft.LiveSolution != null);
+        foreach (var card in new[] { weak, strong, weak })
+        {
+            draft.SelectLiveCard(ArcanaCard.Chalice, card);
+            // The plan with this card is not ready yet.
+            draft.SelectGearMode(false);
+            await Until(() => draft.LiveResult?.Cards[ArcanaCard.Chalice]?.Key == card.Key);
+            draft.SelectGearMode(true);
+            await Until(() => draft.LiveResult?.Cards[ArcanaCard.Chalice]?.Key == card.Key);
+        }
     }
 
     [Fact]

@@ -511,6 +511,204 @@ public sealed class OverlayEditorMarketTests
         Assert.Empty(fixture.Client.Requests);
     }
 
+    [Fact]
+    public async Task AnAbsurdEquipmentOfferCountsWithItsUsualPriceAfterOneSharedHistoryRequest()
+    {
+        await using var fixture = new Fixture(Session(Item(1), Item(2), Item(3)));
+        fixture.Facts = id => new(false, true, id != 3);
+        fixture.Client.CurrentReply = request => Task.FromResult<ImmutableArray<ExchangeMarketQuote>>(
+            [fixture.CurrentQuote(1, 10_000_123), fixture.CurrentQuote(2, 50_000), fixture.CurrentQuote(3, 999_999)]);
+        fixture.Client.Reference = (60_000, 600);
+        using var lease = fixture.Service.Acquire();
+        await fixture.Service.RefreshAsync();
+        var value = fixture.Service.Snapshot;
+        Assert.Equal(52_800 + 44_000 + 879_999, value.NetKina);
+        Assert.Equal(1, value.FilteredRows);
+        Assert.Equal(0, value.UnverifiedRows);
+        for (var i = 0; i < 5; i++) { fixture.Clock.Advance(TimeSpan.FromMinutes(11)); await fixture.Service.RefreshAsync(); }
+        Assert.Equal(1, Assert.Single(fixture.Client.ReferenceRequests));
+        var facts = DiagnosticContributors.Create(new ExistingProvider(fixture.Service, fixture.Cache))
+            .Single(contributor => contributor.FeatureIds.Contains("loot-market")).Collect("loot-market").Facts;
+        Assert.Equal(1, facts["liveMarketFilteredRows"]);
+        Assert.Equal(0, facts["liveMarketUnverifiedRows"]);
+    }
+
+    [Fact]
+    public async Task AnExpensiveOfferWithoutEnoughHistoryIsNeverCounted()
+    {
+        await using var fixture = new Fixture(Session(Item(1)));
+        fixture.Facts = _ => new(false, true, true);
+        fixture.Client.CurrentPrice = 9_999_999;
+        fixture.Client.Reference = (9_999_999, 23);
+        using var lease = fixture.Service.Acquire();
+        await fixture.Service.RefreshAsync();
+        await fixture.Service.RefreshAsync();
+        Assert.Null(fixture.Service.Snapshot.NetKina);
+        Assert.Equal(1, fixture.Service.Snapshot.UnverifiedRows);
+        Assert.Equal(1, fixture.Service.Snapshot.UnknownRows);
+        Assert.Single(fixture.Client.ReferenceRequests);
+    }
+
+    [Fact]
+    public async Task OneWeeklyServerScanValuesDropsWithoutOffersAndLaterOnlyDropsAreLookedUp()
+    {
+        await using var fixture = new Fixture(Session(Item(1)));
+        fixture.Facts = _ => new(false, true, true);
+        fixture.Client.CurrentReply = _ => Task.FromResult<ImmutableArray<ExchangeMarketQuote>>([]);
+        fixture.Client.Reply = _ => Task.FromResult<ImmutableArray<ExchangeMarketAveragePrice>>([]);
+        fixture.Client.Reference = (10_000, 600);
+        var seen = At.AddDays(-3);
+        var scanner = new ScanClient(fixture.Client, server => [new(server, 1, 500, seen, fixture.Clock.GetUtcNow()),
+            new(server, 2, 20_000_005, seen, fixture.Clock.GetUtcNow()), new(server, 3, 500, At.AddDays(-31), fixture.Clock.GetUtcNow())]);
+        await using var service = new OverlayEditorMarketService(() => fixture.State, _ => fixture.Model, () => true, scanner,
+            fixture.Cache, fixture.Clock, id => fixture.Facts(id));
+        using var lease = service.Acquire();
+        await service.RefreshAsync();
+        Assert.Equal(440, service.Snapshot.NetKina);
+        Assert.Equal(1, service.Snapshot.LastKnownRows);
+        Assert.Equal(seen, service.Snapshot.OldestLastKnownAt);
+        var lookups = fixture.Client.CurrentRequests.Count;
+        fixture.State = State(Session(Item(1), Item(2), Item(3)));
+        await service.RefreshAsync();
+        Assert.Equal(440 + 8_800, service.Snapshot.PartialNetKina);
+        Assert.Equal(1, service.Snapshot.FilteredRows);
+        Assert.Equal(1, service.Snapshot.UnknownRows);
+        Assert.True(fixture.Client.CurrentRequests.Count > lookups);
+        Assert.Equal(1, scanner.Scans);
+        fixture.Clock.Advance(ExchangeMarketCache.ServerScanInterval - TimeSpan.FromMinutes(1));
+        await service.RefreshAsync();
+        Assert.Equal(1, scanner.Scans);
+        fixture.Clock.Advance(TimeSpan.FromMinutes(1));
+        await service.RefreshAsync();
+        await service.RefreshAsync();
+        Assert.Equal(2, scanner.Scans);
+        var facts = DiagnosticContributors.Create(new ExistingProvider(service, fixture.Cache))
+            .Single(contributor => contributor.FeatureIds.Contains("loot-market")).Collect("loot-market").Facts;
+        Assert.Equal(2, facts["liveMarketLastKnownRows"]);
+        Assert.Equal(fixture.Clock.GetUtcNow(), facts["lastServerScanAtUtc"]);
+    }
+
+    [Fact]
+    public async Task AFailedScanKeepsLivePricesAndWaitsSixHours()
+    {
+        await using var fixture = new Fixture(Session(Item(1)));
+        fixture.Client.CurrentPrice = 100;
+        var scanner = new ScanClient(fixture.Client, _ => throw new ExchangeMarketApiException("Synthetic failure."));
+        await using var service = new OverlayEditorMarketService(() => fixture.State, _ => fixture.Model, () => true, scanner,
+            fixture.Cache, fixture.Clock, id => fixture.Facts(id));
+        using var lease = service.Acquire();
+        await service.RefreshAsync();
+        Assert.Equal(88, service.Snapshot.NetKina);
+        Assert.False(service.Snapshot.StatusIsError);
+        fixture.Clock.Advance(TimeSpan.FromHours(5));
+        await service.RefreshAsync();
+        Assert.Equal(88, service.Snapshot.NetKina);
+        Assert.Equal(1, scanner.Scans);
+        fixture.Clock.Advance(TimeSpan.FromHours(1));
+        await service.RefreshAsync();
+        Assert.Equal(2, scanner.Scans);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OneFailingHistoryNeverKeepsOtherItemsFromTheirUsualPrice(bool resourceOnly)
+    {
+        await using var fixture = new Fixture(Session(Item(1), Item(2)));
+        fixture.Facts = _ => new(false, true, true);
+        fixture.Client.CurrentPrice = 10_000_000;
+        fixture.Client.Reference = (1_000, 600);
+        fixture.Client.ReferenceFailure = id => id == 1 ? new("Synthetic failure.") { ResourceOnly = resourceOnly } : null;
+        using var lease = fixture.Service.Acquire();
+        await fixture.Service.RefreshAsync();
+        Assert.Equal(!resourceOnly, fixture.Service.Snapshot.StatusIsError);
+        if (!resourceOnly) { fixture.Clock.Advance(TimeSpan.FromMinutes(2)); await fixture.Service.RefreshAsync(); }
+        Assert.Equal(880, fixture.Service.Snapshot.PartialNetKina);
+        Assert.Equal(1, fixture.Service.Snapshot.UnverifiedRows);
+        Assert.False(fixture.Service.Snapshot.StatusIsError);
+        Assert.Equal([1, 2], fixture.Client.ReferenceRequests.ToArray());
+    }
+
+    [Fact]
+    public async Task AnExpiredUsualPriceKeepsCountingWhileTheProviderFails()
+    {
+        await using var fixture = new Fixture(Session(Item(1)));
+        fixture.Facts = _ => new(false, true, true);
+        fixture.Client.CurrentPrice = 10_000_000;
+        fixture.Client.Reference = (1_000, 600);
+        using var lease = fixture.Service.Acquire();
+        await fixture.Service.RefreshAsync();
+        fixture.Clock.Advance(ExchangeMarketCache.ReferenceTtl + TimeSpan.FromMinutes(1));
+        fixture.Client.ReferenceFailure = _ => new("Synthetic failure.");
+        await fixture.Service.RefreshAsync();
+        Assert.Equal(880, fixture.Service.Snapshot.NetKina);
+        Assert.Equal(2, fixture.Client.ReferenceRequests.Count);
+    }
+
+    [Fact]
+    public async Task AScanWaitsOnlyForTheProviderDelayAndItsFailureLeavesUsualPricesAlone()
+    {
+        await using var fixture = new Fixture(Session(Item(1)));
+        fixture.Facts = _ => new(false, true, true);
+        fixture.Client.Reference = (1_000, 600);
+        var fail = true;
+        fixture.Client.CurrentReply = request => fail
+            ? throw new ExchangeMarketApiException("Synthetic overload.", System.Net.HttpStatusCode.ServiceUnavailable, TimeSpan.FromSeconds(30))
+            : Task.FromResult<ImmutableArray<ExchangeMarketQuote>>([fixture.CurrentQuote(1, 10_000_000)]);
+        var scanner = new ScanClient(fixture.Client, _ => throw new ExchangeMarketApiException("Synthetic invalid scan."));
+        await using var service = new OverlayEditorMarketService(() => fixture.State, _ => fixture.Model, () => true, scanner,
+            fixture.Cache, fixture.Clock, id => fixture.Facts(id));
+        using var lease = service.Acquire();
+        await service.RefreshAsync();
+        await service.RefreshAsync();
+        Assert.Equal(0, scanner.Scans);
+        fail = false;
+        fixture.Clock.Advance(TimeSpan.FromMinutes(1));
+        await service.RefreshAsync();
+        Assert.Equal(1, scanner.Scans);
+        Assert.Equal(880, service.Snapshot.NetKina);
+        Assert.False(service.Snapshot.StatusIsError);
+    }
+
+    [Fact]
+    public async Task AShortProviderDelayDuringTheScanDoesNotCostSixHours()
+    {
+        await using var fixture = new Fixture(Session(Item(1)));
+        fixture.Client.CurrentPrice = 100;
+        var busy = true;
+        var scanner = new ScanClient(fixture.Client, _ => busy
+            ? throw new ExchangeMarketApiException("Synthetic overload.", System.Net.HttpStatusCode.TooManyRequests, TimeSpan.FromSeconds(30)) : []);
+        await using var service = new OverlayEditorMarketService(() => fixture.State, _ => fixture.Model, () => true, scanner,
+            fixture.Cache, fixture.Clock, id => fixture.Facts(id));
+        using var lease = service.Acquire();
+        await service.RefreshAsync();
+        Assert.Equal(1, scanner.Scans);
+        busy = false;
+        // Nothing is asked during the delay itself.
+        fixture.Clock.Advance(TimeSpan.FromSeconds(20));
+        await service.RefreshAsync();
+        Assert.Equal(1, scanner.Scans);
+        fixture.Clock.Advance(TimeSpan.FromSeconds(11));
+        await service.RefreshAsync();
+        Assert.Equal(2, scanner.Scans);
+        Assert.False(fixture.Cache.NeedsServerScan(fixture.Model.ServerId!.Value, fixture.Clock.GetUtcNow()));
+    }
+
+    private sealed class ScanClient(Client inner, Func<int, ImmutableArray<ExchangeMarketHistoricalQuote>> scan)
+        : IExchangeMarketClient, IExchangeMarketAverageClient, IExchangeMarketReferenceClient, IExchangeMarketScanClient
+    {
+        internal int Scans;
+        public Task<ImmutableArray<ExchangeMarketHistoricalQuote>> GetServerPricesAsync(int serverId, CancellationToken token)
+        { Scans++; return Task.FromResult(scan(serverId)); }
+        public Task<ImmutableArray<ExchangeMarketServer>> GetServersAsync(CancellationToken token) => inner.GetServersAsync(token);
+        public Task<ImmutableArray<ExchangeMarketQuote>> GetQuotesAsync(int serverId, IReadOnlyCollection<int> ids, CancellationToken token) =>
+            inner.GetQuotesAsync(serverId, ids, token);
+        public Task<ImmutableArray<ExchangeMarketAveragePrice>> GetAveragePricesAsync(int serverId, IReadOnlyCollection<int> ids, CancellationToken token) =>
+            inner.GetAveragePricesAsync(serverId, ids, token);
+        public Task<ExchangeMarketReferencePrice> GetReferencePriceAsync(int serverId, int id, CancellationToken token) =>
+            inner.GetReferencePriceAsync(serverId, id, token);
+    }
+
     private sealed class ExistingProvider(params object[] instances) : IServiceProvider
     { public object? GetService(Type type) => instances.FirstOrDefault(type.IsInstanceOfType); }
 
@@ -535,8 +733,18 @@ public sealed class OverlayEditorMarketTests
             throw new InvalidOperationException("The fixture already has its server.");
     }
 
-    private sealed class Client(Clock clock) : IExchangeMarketClient, IExchangeMarketAverageClient
+    private sealed class Client(Clock clock) : IExchangeMarketClient, IExchangeMarketAverageClient, IExchangeMarketReferenceClient
     {
+        internal ConcurrentQueue<int> ReferenceRequests { get; } = new();
+        internal (decimal Median, int Samples) Reference { get; set; }
+        internal Func<int, ExchangeMarketApiException?>? ReferenceFailure { get; set; }
+        public Task<ExchangeMarketReferencePrice> GetReferencePriceAsync(int serverId, int itemId, CancellationToken cancellationToken)
+        {
+            ReferenceRequests.Enqueue(itemId);
+            if (ReferenceFailure?.Invoke(itemId) is { } failure) throw failure;
+            return Task.FromResult(new ExchangeMarketReferencePrice(serverId, itemId, Reference.Median, Reference.Samples, clock.GetUtcNow(),
+                Math.Min(Reference.Samples, 4)));
+        }
         internal ConcurrentQueue<Request> Requests { get; } = new();
         internal ConcurrentQueue<Request> CurrentRequests { get; } = new();
         internal decimal Price { get; set; } = 10;

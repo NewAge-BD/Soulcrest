@@ -460,27 +460,31 @@ public sealed partial class ExchangeMarketCache
             }
             if (file.Lookups is { } entries)
                 foreach (var lookup in entries) if (LookupTimestampFresh(lookup.FetchedAt, now)) _lookups.Add((lookup.ServerId, lookup.ItemId), lookup.FetchedAt);
-            LoadHistoricalQuotes(file.HistoricalQuotes, now);
+            var historyLoaded = LoadHistoricalQuotes(file.HistoricalQuotes, now);
             LoadAveragePrices(file.AveragePrices, file.AverageLookups, now);
             LoadLastPrices(file.LastQuotes, file.LastAveragePrices, now);
+            // Without the scanned prices the scan has to run again.
+            if (historyLoaded) LoadServerScans(file.ServerScans, now);
+            LoadReferences(file.References, now);
             PruneLastPrices();
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { }
         catch (Exception error) when (StorageError(error)) { _persistenceError = "Exchange market cache could not be read."; }
     }
 
-    private void LoadHistoricalQuotes(JsonElement? value, DateTimeOffset now)
+    private bool LoadHistoricalQuotes(JsonElement? value, DateTimeOffset now)
     {
         // Optional provider history must not invalidate current prices or their request throttling.
-        if (value is not { } element || element.ValueKind != JsonValueKind.Array || element.GetArrayLength() > MaximumQuotes) return;
+        if (value is not { } element || element.ValueKind != JsonValueKind.Array || element.GetArrayLength() > MaximumQuotes) return false;
         try
         {
             var quotes = element.Deserialize<ExchangeMarketHistoricalQuote[]>();
             if (quotes is null || quotes.Any(quote => !HistoryIsUsable(quote, now)) ||
-                quotes.Select(quote => (quote.ServerId, quote.ItemId)).Distinct().Count() != quotes.Length) return;
+                quotes.Select(quote => (quote.ServerId, quote.ItemId)).Distinct().Count() != quotes.Length) return false;
             foreach (var quote in quotes) _historicalQuotes.Add((quote.ServerId, quote.ItemId), quote);
+            return true;
         }
-        catch (JsonException) { }
+        catch (JsonException) { return false; }
     }
 
     private void LoadAveragePrices(JsonElement? pricesValue, JsonElement? lookupsValue, DateTimeOffset now)
@@ -538,7 +542,9 @@ public sealed partial class ExchangeMarketCache
                     _lastQuotes.Values.OrderByDescending(quote => quote.CapturedAt).ThenByDescending(quote => quote.FetchedAt)
                         .ThenBy(quote => quote.ServerId).ThenBy(quote => quote.ItemId).ToArray(),
                     _lastAveragePrices.Values.OrderByDescending(price => price.RangeEnd).ThenByDescending(price => price.FetchedAt)
-                        .ThenBy(price => price.ServerId).ThenBy(price => price.ItemId).ToArray());
+                        .ThenBy(price => price.ServerId).ThenBy(price => price.ItemId).ToArray(),
+                    _serverScans.OrderBy(pair => pair.Key).Select(pair => new ServerScan(pair.Key, pair.Value)).ToArray(),
+                    _references.Values.OrderBy(price => price.ServerId).ThenBy(price => price.ItemId).ToArray());
             var bytes = SerializeBoundedSnapshot(snapshot);
             if (bytes.Length > MaximumBytes) throw new IOException("Exchange cache exceeds its size bound.");
             temporary = Path.Combine(root, ".exchange-" + Guid.NewGuid().ToString("N") + ".tmp");
@@ -647,10 +653,12 @@ public sealed partial class ExchangeMarketCache
         ExchangeMarketServer[] Servers, ExchangeMarketQuote[] Quotes, QuoteLookup[]? Lookups = null,
         ExchangeMarketHistoricalQuote[]? HistoricalQuotes = null, ExchangeMarketAveragePrice[]? AveragePrices = null,
         QuoteLookup[]? AverageLookups = null, ExchangeMarketQuote[]? LastQuotes = null,
-        ExchangeMarketAveragePrice[]? LastAveragePrices = null);
+        ExchangeMarketAveragePrice[]? LastAveragePrices = null, ServerScan[]? ServerScans = null,
+        ExchangeMarketReferencePrice[]? References = null);
     private sealed record CacheLoadFile(int SchemaVersion, string Provider, DateTimeOffset? ServersFetchedAt,
         ExchangeMarketServer[] Servers, ExchangeMarketQuote[] Quotes, QuoteLookup[]? Lookups = null,
         JsonElement? HistoricalQuotes = null, JsonElement? AveragePrices = null, JsonElement? AverageLookups = null,
-        JsonElement? LastQuotes = null, JsonElement? LastAveragePrices = null);
+        JsonElement? LastQuotes = null, JsonElement? LastAveragePrices = null, JsonElement? ServerScans = null,
+        JsonElement? References = null);
     private sealed record QuoteLookup(int ServerId, int ItemId, DateTimeOffset FetchedAt);
 }

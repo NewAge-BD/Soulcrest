@@ -185,6 +185,50 @@ public sealed class DaevanionBoardPlannerTests(ITestOutputHelper output) : IDisp
         Assert.False(again.State("ariel").Manual);
     }
 
+    [Fact]
+    public async Task TheBoardThatIsNotShownGetsItsRouteWithoutMaxima()
+    {
+        const int Aura = 17150000;
+        var gear = new LiveEquipment(new Dictionary<int, int> { [Aura] = 1 }, [], 1, 0, true, DateTimeOffset.UnixEpoch);
+        var draft = new ArcanaDraft { LiveEquipmentOf = (_, _) => gear };
+        draft.FollowCharacter("me", 1, "Cleric");
+        await draft.Submit(SkillBuild.Empty.Set(Aura, new(Board: 2)));
+        using var planner = new DaevanionBoardPlanner();
+        async Task Until(Func<bool> done)
+        {
+            for (int i = 0; i < 1000 && !done(); i++) { planner.Follow(draft, Character(60)); await Task.Delay(20); }
+            Assert.True(done());
+        }
+        planner.Follow(draft, Character(60));
+        planner.SetTarget("normal", "Critical", 3);
+        await Settled(planner);
+        Assert.Null(planner.Finished("normal", true));
+
+        using var open = draft.CompareGear();
+        await Until(() => planner.Finished("normal", true) is not null);
+        var (target, other) = (planner.Finished("normal", false)!, planner.Finished("normal", true)!);
+        Assert.Equal((3, 2, true), (other.Plan!.Count("Critical"), other.Skills[Aura], other.HasInputs));
+        Assert.Empty(other.Maxima); Assert.False(other.Busy); Assert.NotEmpty(target.Maxima);
+        // Nothing starts again while nothing changes.
+        var route = other.Plan;
+        for (int i = 0; i < 5; i++) planner.Follow(draft, Character(60));
+        await Task.Delay(300);
+        Assert.Same(route, planner.Finished("normal", true)!.Plan);
+
+        // Until its first own change the Live board follows the target board at once.
+        planner.SetTarget("normal", "Critical", 5);
+        Assert.Null(planner.Finished("normal", true));
+        await Until(() => planner.Finished("normal", true)?.Plan!.Count("Critical") >= 5);
+
+        draft.SelectGearMode(true);
+        await Until(() => planner.Live && planner.Finished("normal", true) is not null);
+        planner.SetTarget("normal", "Critical", 1);
+        await Settled(planner);
+        Assert.Equal((true, 5), (planner.HasLiveBoard, planner.Finished("normal", false)!.Plan!.Count("Critical")));
+        planner.Pause();
+        Assert.Null(planner.Finished("normal", false));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("nezekan")]

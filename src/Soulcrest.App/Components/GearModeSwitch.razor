@@ -1,12 +1,27 @@
+@using Soulcrest.Core.Combat
 @using static Soulcrest.App.Services.UiText
+@implements IDisposable
 
 @* The same switch for the Skill Planner, the Gear tab, the Arcana tab and the boards: all always show the same mode. *@
-<div class="sp-mode @(Compact ? "compact" : "")" data-gear-mode="@(Live ? "live" : "target")">
+<div class="sp-mode @(Compact ? "compact" : "") @(Rated ? "" : "unrated")" data-gear-mode="@(Live ? "live" : "target")">
     <button type="button" aria-pressed="@(Live ? "false" : "true")" data-mode-target @onclick="() => Draft.SelectGearMode(false)">
         <b>Target Gear</b>@if (!Compact) { <small>@T(Boards is null ? "Dein Wunsch-Build mit Ziel-Soulbinds und optimalen Arcanas" : "Das Board zu deinem Wunsch-Build")</small> }
+        @if (Rated) { <strong class="sp-cp" data-mode-score="@CombatScoreShareText.Machine(TargetScore)" title="@T(Hint)">@CombatScoreShareText.Text(TargetScore)</strong> }
     </button>
+    @* User request 2027-01-01: which one is better is shown without words; the arrow points at it in its colour. *@
+    @if (Rated)
+    {
+    <div class="sp-delta @Better" data-mode-better="@Better" role="img" aria-label="@Spoken">
+        @if (Better != "none")
+        {
+            <svg viewBox="0 0 40 24" aria-hidden="true"><path d="@(Better == "even" ? "M6 9h28M6 15h28" : "M2 12L14 2v6h24v8H14v6z")" /></svg>
+        }
+        <em aria-hidden="true">@(Better == "none" ? "—" : CombatScoreShareText.Text(Lead, true))</em>
+    </div>
+    }
     <button type="button" aria-pressed="@(Live ? "true" : "false")" data-mode-live @onclick="() => Draft.SelectGearMode(true)">
         <b>Live Gear</b>@if (!Compact) { <small>@T(Boards is null ? "Was mit deinem ausgerüsteten Gear und deinen eigenen Arcana-Karten geht" : "Das Board zu deinem ausgerüsteten Gear und deinen eigenen Arcana-Karten")</small> }
+        @if (Rated) { <strong class="sp-cp" data-mode-score="@CombatScoreShareText.Machine(LiveScore)" title="@T(Hint)">@CombatScoreShareText.Text(LiveScore)</strong> }
     </button>
 </div>
 @if (!Compact)
@@ -46,6 +61,21 @@
     [Parameter] public DaevanionBoardPlanner? Boards { get; set; }
     /// <summary>Only the two buttons, next to the name of a single board.</summary>
     [Parameter] public bool Compact { get; set; }
+    /// <summary>False while the stat values of the character are unknown; then no tab shows combat scores.</summary>
+    [Parameter] public bool Rated { get; set; } = true;
+    /// <summary>What this tab gives in each mode; null while it is calculated or not known.</summary>
+    [Parameter] public CombatScoreShare? TargetScore { get; set; }
+    [Parameter] public CombatScoreShare? LiveScore { get; set; }
+    private CombatScoreShare? Gain => CombatScoreShareText.Difference(TargetScore, LiveScore);
+    private string Better => Gain is not { } gain ? "none" : CombatScoreShareText.Points(gain) switch { > 0 => "target", < 0 => "live", _ => "even" };
+    private CombatScoreShare? Lead => Better == "live" ? CombatScoreShareText.Difference(LiveScore, TargetScore) : Gain;
+    private string Spoken => Better switch { "none" => "—", "even" => "Target Gear = Live Gear", "target" => "Target Gear " + CombatScoreShareText.Text(Lead, true), _ => "Live Gear " + CombatScoreShareText.Text(Lead, true) };
+    private string Hint => Boards is not null ? "Combat Score der geplanten Routen" : GearTab ? "Combat Score aller Teile ohne Arcana, mit maximalen Soulbinds"
+        : ArcanaTab ? "Combat Score aller Arcana-Karten, nicht getragene Karten mit Set-Werten auf +5" : "Combat Score aller Skill-Level mit Stigma-Skills";
+    // Worn gear is known without the planner; the other tabs need its plan for the mode that is not shown.
+    private IDisposable? _comparison;
+    protected override void OnInitialized() { if (!GearTab) _comparison = Draft.CompareGear(); }
+    public void Dispose() => _comparison?.Dispose();
     private bool Live => Draft.UseLiveGear;
     private string Scope => Boards is { } boards ? !Live ? "Du bearbeitest dein Target-Board. Die Skill-Level kommen aus deinem Target-Plan."
         : boards.HasLiveBoard ? "Eigenes Board für dein Live Gear, mit den Skill-Leveln aus Live Gear. Dein Target-Board bleibt unverändert."

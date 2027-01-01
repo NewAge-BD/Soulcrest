@@ -24,6 +24,13 @@ public sealed record OverlayEditorMarketSnapshot
     public DateTimeOffset? OldestHistoricalSeenAt { get; init; }
     public DateTimeOffset? NewestHistoricalSeenAt { get; init; }
     public int PricedRows { get; init; }
+    /// <summary>Priced rows without a current offer or 24-hour mean, valued with their last known offer.</summary>
+    public int LastKnownRows { get; init; }
+    public DateTimeOffset? OldestLastKnownAt { get; init; }
+    /// <summary>Priced rows whose absurd offer was replaced by the usual price.</summary>
+    public int FilteredRows { get; init; }
+    /// <summary>Unknown rows with an expensive equipment offer that no sufficient price history confirms.</summary>
+    public int UnverifiedRows { get; init; }
     /// <summary>Rows whose bundled trade category is unknown; a public offer for the exact ID may still price them.</summary>
     public int UnclassifiedRows { get; init; }
     public int EligibleRows { get; init; }
@@ -50,6 +57,8 @@ internal readonly record struct OverlayEditorMarketItemFacts(bool Excluded, bool
         var catalog = MonsterLootItemCatalog.Default;
         var trade = catalog.TradeFacts(id);
         return new(catalog.IsAutomaticallyConsumedSoul(id) || catalog.IsCurrency(id)
+            // User decision 2026-12-31: Common gear is practically never sold on the market.
+            || catalog.IsGear(id) && catalog.Rarity(id) == LootItemRarity.Common
             || trade.HasTradeCategory == false
             || trade.ExchangeType is LootItemExchangeType.NonExchangeable or LootItemExchangeType.SoulBindOnAcquire,
             trade.HasTradeCategory == true && trade.ExchangeType != LootItemExchangeType.Unknown,
@@ -90,7 +99,9 @@ internal static class OverlayEditorMarketProjection
     internal static OverlayEditorMarketSnapshot Project(LootTrackerSession session,
         ExchangeMarketProfileSettings model, bool online, ExchangeMarketServer? server,
         Func<int, ExchangeMarketQuote?> quoteFor, Func<int, ExchangeMarketAveragePrice?> averageFor,
-        DateTimeOffset asOf, Func<int, OverlayEditorMarketItemFacts> facts)
+        DateTimeOffset asOf, Func<int, OverlayEditorMarketItemFacts> facts,
+        Func<int, ExchangeMarketReferencePrice?>? referenceFor = null,
+        Func<int, ExchangeMarketHistoricalQuote?>? lastKnownFor = null)
     {
         var snapshot = new OverlayEditorMarketSnapshot
         {
@@ -102,8 +113,8 @@ internal static class OverlayEditorMarketProjection
         {
             var items = Items(session, facts);
             long eligibleQuantity = 0, pricedQuantity = 0, net = 0, equipmentNet = 0, samples = 0;
-            var pricedRows = 0; var currentRows = 0; var averageRows = 0; var pricedEquipment = false; var stale = false;
-            DateTimeOffset? oldest = null, newest = null, windowStart = null, windowEnd = null;
+            var pricedRows = 0; var currentRows = 0; var averageRows = 0; var lastKnownRows = 0; var filteredRows = 0; var unverifiedRows = 0; var pricedEquipment = false; var stale = false;
+            DateTimeOffset? oldest = null, newest = null, windowStart = null, windowEnd = null, oldestLastKnown = null;
             var validModel = server is not null && model.HasServerSelection && model.HasValidFees
                 && server.ServerId == model.ServerId && server.Region == model.Region && server.Faction == model.Faction
                 && (!model.AutomaticServerSelection || model.GameServerKey is null || server.GameServerKey == model.GameServerKey);
@@ -112,21 +123,46 @@ internal static class OverlayEditorMarketProjection
                 eligibleQuantity = checked(eligibleQuantity + item.Quantity);
                 if (!validModel || item.Id is not { } id) continue;
                 var quote = quoteFor(id);
+                ExchangeMarketAveragePrice? average = null; ExchangeMarketHistoricalQuote? lastKnown = null;
                 decimal unitPrice; DateTimeOffset observedAt;
                 // User refinement 2026-11-10: current offers take priority. History
                 // is queried and used only when no valid current offer is available.
                 if (quote is not null && quote.ItemId == id && quote.ServerId == model.ServerId
                     && ExchangeMarketCache.IsUsable(quote, asOf))
                 {
-                    unitPrice = quote.UnitPrice; observedAt = quote.CapturedAt; currentRows++;
+                    unitPrice = quote.UnitPrice; observedAt = quote.CapturedAt;
+                }
+                else
+                {
+                    average = averageFor(id);
+                    if (average is null || average.ItemId != id || average.ServerId != model.ServerId
+                        || !ExchangeMarketCache.AverageIsUsable(average, asOf))
+                    {
+                        // User decision 2026-12-31: the weekly server scan supplies the last known offer.
+                        average = null; lastKnown = lastKnownFor?.Invoke(id);
+                        if (lastKnown is null || lastKnown.ItemId != id || lastKnown.ServerId != model.ServerId
+                            || !ExchangeMarketCache.LastKnownIsUsable(lastKnown, asOf)) continue;
+                    }
+                    unitPrice = average?.UnitPrice ?? lastKnown!.UnitPrice; observedAt = average?.RangeEnd ?? lastKnown!.LastSeenAt;
+                }
+                var check = ExchangeMarketOutlierFilter.NeedsReference(item.Facts.Equipment, unitPrice)
+                    ? ExchangeMarketOutlierFilter.Check(true, unitPrice, referenceFor?.Invoke(id)) : new(unitPrice, false);
+                if (check.UnitPrice is not { } checkedPrice) { unverifiedRows++; continue; }
+                unitPrice = checkedPrice;
+                if (check.Replaced) filteredRows++;
+                if (lastKnown is not null)
+                {
+                    lastKnownRows++;
+                    oldestLastKnown = oldestLastKnown is null || observedAt < oldestLastKnown ? observedAt : oldestLastKnown;
+                }
+                else if (average is null)
+                {
+                    currentRows++;
                     stale |= !ExchangeMarketCache.IsFresh(quote, asOf);
                 }
                 else
                 {
-                    var average = averageFor(id);
-                    if (average is null || average.ItemId != id || average.ServerId != model.ServerId
-                        || !ExchangeMarketCache.AverageIsUsable(average, asOf)) continue;
-                    unitPrice = average.UnitPrice; observedAt = average.RangeEnd; averageRows++;
+                    averageRows++;
                     samples = checked(samples + average.Samples);
                     stale |= !ExchangeMarketCache.AverageIsFresh(average, asOf);
                     windowStart = windowStart is null || average.RangeStart < windowStart ? average.RangeStart : windowStart;
@@ -147,6 +183,7 @@ internal static class OverlayEditorMarketProjection
                 AverageWindowStart = windowStart, AverageWindowEnd = windowEnd, AverageSamples = samples,
                 Uses24HourAverage = averageRows > 0, CurrentRows = currentRows, AverageRows = averageRows,
                 EligibleRows = items.Count, PricedRows = pricedRows,
+                LastKnownRows = lastKnownRows, OldestLastKnownAt = oldestLastKnown, FilteredRows = filteredRows, UnverifiedRows = unverifiedRows,
                 UnclassifiedRows = items.Count(item => item.Id is not null && !item.Facts.TradeKnown),
                 EligibleQuantity = eligibleQuantity, PricedQuantity = pricedQuantity,
                 HasEquipmentReference = items.Any(item => item.Facts.Equipment),

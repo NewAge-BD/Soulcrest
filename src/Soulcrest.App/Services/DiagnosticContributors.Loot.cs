@@ -166,6 +166,8 @@ public static partial class DiagnosticContributors
                 ("liveMarketCurrentRows", liveMarket?.CurrentRows), ("liveMarketAverageRows", liveMarket?.AverageRows),
                 ("liveMarketPricedRows", liveMarket?.PricedRows), ("liveMarketUnknownRows", liveMarket?.UnknownRows),
                 ("liveMarketUnclassifiedRows", liveMarket?.UnclassifiedRows),
+                ("liveMarketLastKnownRows", liveMarket?.LastKnownRows), ("lastServerScanAtUtc", cache?.LastServerScanAt),
+                ("liveMarketFilteredRows", liveMarket?.FilteredRows), ("liveMarketUnverifiedRows", liveMarket?.UnverifiedRows),
                 ("liveMarketSamples", liveMarket?.AverageSamples), ("liveMarketLoading", liveMarket?.Loading),
                 ("liveMarketStale", liveMarket?.Stale), ("liveMarketWindowStart", liveMarket?.AverageWindowStart),
                 ("liveMarketWindowEnd", liveMarket?.AverageWindowEnd));

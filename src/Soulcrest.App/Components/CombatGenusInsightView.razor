@@ -17,21 +17,40 @@
             </div>
         </aside>
     }
-    <CombatScoreSummary Items="ScoreItems" />
+    @if (_presets.Count == 0) { <CombatScoreSummary Items="ScoreItems" /> }
+    else
+    {
+        <nav class="cgi-presets" aria-label="Presets">
+            @foreach (var card in _presets)
+            {
+                var active = card.Preset == State.Preset;
+                <button type="button" class="@(card.Preset == Shown.Preset ? "selected" : "")" aria-pressed="@(card.Preset == Shown.Preset ? "true" : "false")" data-genus-preset="@card.Preset" data-genus-preset-active="@(active ? "true" : "false")" data-genus-preset-score="@CombatScoreShareText.Machine(card.Total)" @onclick="@(() => SelectPreset(card.Preset))">
+                    <span class="cgi-preset-name">@UiText.F("Preset {0}", card.Preset)</span>
+                    @if (active) { <em>@UiText.T("Aktiv")</em> }
+                    @if (Scores is not null) { <strong title="@CombatScoreShareText.Hint(card.Total)">@CombatScoreShareText.Text(card.Total)</strong> }
+                    @if (card.IsEmpty) { <small>@UiText.T("Nicht analysiert")</small> }
+                    else if (card.Change is { } change) { <small class="@(CombatScoreShareText.Points(change) switch { > 0 => "up", < 0 => "down", _ => "" })" title="@UiText.T("Unterschied zum aktiven Preset")" data-genus-preset-change="@CombatScoreShareText.Machine(change)">@CombatScoreShareText.Text(change, true)</small> }
+                </button>
+            }
+        </nav>
+        <div class="cgi-note cgi-preset-note" data-genus-preset-note><span>@PresetNote</span>
+            @if (Scores is not null) { <InfoTip>@UiText.T("Jede Zahl zeigt, wie viel Combat Score alle Rolls des Presets zusammen geben, wenn es angelegt ist. Daneben steht der Unterschied zum aktiven Preset. Noch nicht analysierte Slots geben nichts. Summen sind gemeinsam gerechnet und können deshalb leicht von den addierten Einzelwerten abweichen. Die Zahlen sind aus eigenen Messungen geschätzt, ≈ steht bei besonders unsicheren Werten.")</InfoTip> }</div>
+    }
     <nav class="cgi-categories" aria-label="@UiText.T("Genus-Kategorien")">
         @foreach (var genus in GenusInsightPresentation.Genera)
         {
-            var board = State.Boards.FirstOrDefault(board => board.Genus == genus);
+            var board = Shown.Boards.FirstOrDefault(board => board.Genus == genus);
             <button type="button" class="@(_genus == genus ? "selected" : "")" aria-pressed="@(_genus == genus ? "true" : "false")" data-genus-category="@genus" @onclick="@(() => SelectGenus(genus))">
                 <img src="@GenusInsightPresentation.IconPath(genus)" alt="" />
                 <span class="cgi-genus-name">@GenusInsightPresentation.GenusLabel(genus)<small>@UiText.F("Level {0}", board?.Level?.ToString(Culture) ?? "—")</small></span>
+                @if (_genusShares.TryGetValue(genus, out var share)) { <CombatScoreTag Class="cgi-genus-score" Share="share.Share" Hint="@(share.IsKnown ? null : UiText.T("Für diese Gattung sind noch nicht alle aktiven Slots bestätigt."))" /> }
                 <span class="cgi-genus-ranks" aria-hidden="true">@for (byte index = 1; index <= 9; index++) { var rank = board?.Slots.FirstOrDefault(row => row.Slot == index)?.Rank; <i style="@(rank is null ? "" : "background:" + GenusInsightPresentation.RankColor(rank))"></i> }</span>
             </button>
         }
     </nav>
     <div class="cgi-body">
         <section class="cgi-rolls" aria-label="@GenusInsightPresentation.GenusLabel(_genus)">
-            <header><h3>@GenusInsightPresentation.GenusLabel(_genus) Insight</h3><span>@UiText.T("9 Slots")</span></header>
+            <header><h3>@GenusInsightPresentation.GenusLabel(_genus) Insight @if (_presets.Count > 0 && Shown.Preset is { } shownPreset) { <small class="cgi-preset" data-genus-shown-preset="@shownPreset">@UiText.F("Preset {0}", shownPreset)</small> }</h3><span>@UiText.T("9 Slots")</span></header>
             <div class="cgi-slot-list">
                 @for (byte index = 1; index <= 9; index++)
                 {
@@ -46,7 +65,7 @@
                             @if (roll.IsLocked == true) { <span class="cgi-pinned" title="@UiText.T("Beim Analysieren gesperrt")" aria-label="@UiText.T("Beim Analysieren gesperrt")">🔒</span> }
                             @if (roll.IsActivated == false) { <small>@UiText.T("Nicht aktiv")</small> }
                         </span>
-                        <span class="cgi-slot-value">@Value(roll.Value, roll.Unit)@if (Scores is not null && roll.Value is not null) { <CombatScoreTag Class="below" Gain="@(roll.IsActivated != true)" Share="SlotShare(roll)" /> }</span>
+                        <span class="cgi-slot-value">@Value(roll.Value, roll.Unit)@if (ShownScores is not null && roll.Value is not null) { <CombatScoreTag Class="below" Gain="@(roll.IsActivated != true)" Share="SlotShare(roll)" /> }</span>
                         @if (quality is { } share)
                         {
                             <span class="cgi-meter" title="@UiText.T("Anteil am besten Wert, den dieser Stat hier erreichen kann.")">
@@ -66,7 +85,7 @@
             var rows = Rows(selected);
             <section class="cgi-options" data-genus-options="@(_genus + ":" + selected)">
                 <header><div><span class="cgi-eyebrow">@GenusInsightPresentation.GenusLabel(_genus) · @UiText.F("Slot {0}", selected)</span><h3>@UiText.T("Mögliche Stats")</h3></div><span class="cgi-count">@rows.Count</span></header>
-                <p class="cgi-note">@UiText.T("Markiere Wunschstats mit dem Stern. Sie stehen hier oben und erscheinen im Overlay. Danach folgen die Stats mit der höchsten Seltenheit.")@if (Scores is not null) { <text> @UiText.T("Der Combat Score gilt für den höchsten Wert der Seltenheit, verglichen mit einem leeren Slot.")</text> }</p>
+                <p class="cgi-note">@UiText.T("Markiere Wunschstats mit dem Stern. Sie stehen hier oben und erscheinen im Overlay. Danach folgen die Stats mit der höchsten Seltenheit.")@if (ShownScores is not null) { <text> @UiText.T("Der Combat Score gilt für den höchsten Wert der Seltenheit, verglichen mit einem leeren Slot.")</text> }</p>
                 @if (!string.IsNullOrEmpty(FavoriteError)) { <p class="cgi-error" role="alert">@FavoriteError</p> }
                 <div class="cgi-option-scroll"><table><thead><tr><th><span class="cgi-star" aria-label="@UiText.T("Favorit")">★</span></th><th>@UiText.T("Stat")</th>@for (byte rank = 1; rank <= 5; rank++) { <th style="color:@GenusInsightPresentation.RankColor(rank)">@GenusInsightPresentation.RankName(rank)</th> }</tr></thead><tbody>
                     @foreach (var stat in rows)
@@ -80,7 +99,7 @@
                             @for (byte rank = 1; rank <= 5; rank++)
                             {
                                 var range = Catalog.Range(_genus, selected, stat.StatId, rank);
-                                <td class="@(range is null ? "empty" : rolled && current.Rank == rank ? "current" : "")" data-genus-option-rank="@rank" style="@(range is null ? "" : "--rank:" + GenusInsightPresentation.RankColor(rank))">@(range is not null ? Range(range, stat.Unit) : "—")@if (Scores is not null && range is not null) { <CombatScoreTag Class="below" Share="BestShare(current, stat, range)" /> }</td>
+                                <td class="@(range is null ? "empty" : rolled && current.Rank == rank ? "current" : "")" data-genus-option-rank="@rank" style="@(range is null ? "" : "--rank:" + GenusInsightPresentation.RankColor(rank))">@(range is not null ? Range(range, stat.Unit) : "—")@if (ShownScores is not null && range is not null) { <CombatScoreTag Class="below" Share="BestShare(current, stat, range)" /> }</td>
                             }
                         </tr>
                     }
@@ -89,17 +108,22 @@
         }
         else { <section class="cgi-options cgi-choose" data-genus-choose><p>@UiText.T("Wähle einen Slot. Hier erscheinen dann alle Stats, die er rollen kann.")</p></section> }
     </div>
-    <section class="ct-passive-panel cgi-applied" data-genus-applied-status="@State.AppliedEffectsStatus">
-        <header><div><h3>@UiText.T("Alle angewendeten Effekte") @if (State.Preset is { } preset) { <small class="cgi-preset">@UiText.F("Preset {0}", preset)</small> }</h3><p>@UiText.T(State.IsHistorical ? State.Preset is null ? "Gemeinsam gespeicherte Genus-Werte." : "Gespeicherte Rolls des zuletzt bestätigten Charakter-Presets." : "Aktive Rolls deines ausgewählten Genus-Presets.")</p></div>
+    <section class="ct-passive-panel cgi-applied" data-genus-applied-status="@Shown.AppliedEffectsStatus">
+        <header><div><h3>@UiText.T(IsOther ? "Effekte dieses Presets" : "Alle angewendeten Effekte") @if (Shown.Preset is { } preset) { <small class="cgi-preset">@UiText.F("Preset {0}", preset)</small> }</h3><p>@UiText.T(IsOther ? "Das gibt dieses Preset, wenn du es im Spiel anlegst." : State.IsHistorical ? State.Preset is null ? "Gemeinsam gespeicherte Genus-Werte." : "Gespeicherte Rolls des zuletzt bestätigten Charakter-Presets." : "Aktive Rolls deines ausgewählten Genus-Presets.")</p></div>
             @if (!State.IsHistorical && State.ObservedAt is { } at) { <time datetime="@at.ToString("O")">@UiText.F("Stand: {0}", at.ToLocalTime().ToString("g", Culture))</time> }
         </header>
         <div class="ct-passive-list">
-            @foreach (var effect in State.AppliedEffects.OrderBy(effect => Label(effect.LabelDe, effect.LabelEn), StringComparer.CurrentCulture))
+            @foreach (var effect in Shown.AppliedEffects.OrderBy(effect => Label(effect.LabelDe, effect.LabelEn), StringComparer.CurrentCulture))
             {
-                <div class="ct-passive-total" data-genus-applied-stat="@effect.StatId"><span>@Label(effect.LabelDe, effect.LabelEn)</span><strong>@Value(effect.Value, effect.Unit)</strong>@if (Scores is not null) { <CombatScoreTag Class="row" Share="Scores.Removing([Bonus(effect.StatId, effect.Value, effect.Unit)])" /> }</div>
+                <div class="ct-passive-total" data-genus-applied-stat="@effect.StatId"><span>@Label(effect.LabelDe, effect.LabelEn)</span><strong>@Value(effect.Value, effect.Unit)</strong>@if (ShownScores is not null) { <CombatScoreTag Class="row" Share="ShownScores.Removing([Bonus(effect.StatId, effect.Value, effect.Unit)])" /> }</div>
             }
         </div>
-        @if (State.AppliedEffectsStatus != CombatKnowledgeStatus.Complete)
+        @if (IsOther)
+        {
+            if (!AreRollsKnown(Shown)) { <p class="cgi-note" data-genus-partial>@UiText.T("Teilstand: Einige Rolls dieses Presets sind noch nicht bestätigt.")</p> }
+            else if (Shown.AppliedEffects.Count == 0) { <p class="cgi-note">@UiText.T("Dieses Preset hat noch keine Effekte.")</p> }
+        }
+        else if (State.AppliedEffectsStatus != CombatKnowledgeStatus.Complete)
         { <p class="cgi-note" data-genus-partial>@UiText.T(State.IsHistorical ? "Teilstand: Einige gespeicherte Effekte sind noch nicht vollständig zugeordnet." : State.IsCurrent ? State.Preset is null ? "Öffne Genus Insight im Spiel, um das aktive Preset zu bestätigen." : "Teilstand: Einige aktive Effekte sind noch nicht bestätigt." : "Warte auf aktuelle Genus-Daten deines Charakters.")</p> }
         else if (State.AppliedEffects.Count == 0) { <p class="cgi-note">@UiText.T(State.IsHistorical ? "Keine angewendeten Effekte im gespeicherten Preset." : "Keine angewendeten Effekte im aktuellen Preset.")</p> }
     </section>
@@ -112,10 +136,72 @@
     [Parameter] public CharacterStatScores? Scores { get; set; }
     private static CombatTitleDisplayEffect Bonus(string stat, decimal? value, string? unit) => new(stat, "", "", value, unit ?? "");
     private static CombatTitleDisplayEffect[] Active(GenusInsightSlotView roll) => roll is { IsActivated: true, StatId: { } stat } ? [Bonus(stat, roll.Value, roll.Unit)] : [];
-    private CombatScoreShare? SlotShare(GenusInsightSlotView roll) => roll.StatId is not { } stat ? null : Scores?.Adding([Bonus(stat, roll.Value, roll.Unit)], Active(roll));
+    private CombatScoreShare? SlotShare(GenusInsightSlotView roll) => roll.StatId is not { } stat ? null : ShownScores?.Adding([Bonus(stat, roll.Value, roll.Unit)], Active(roll));
     /// <summary>Compared with an empty slot, so every option of a slot can be compared with the current one.</summary>
     private CombatScoreShare? BestShare(GenusInsightSlotView current, GenusInsightStatDefinition stat, GenusInsightRange range) =>
-        Scores?.Adding([Bonus(stat.StatId, range.Maximum, stat.Unit)], Active(current));
+        ShownScores?.Adding([Bonus(stat.StatId, range.Maximum, stat.Unit)], Active(current));
+    private Dictionary<string, (CombatScoreShare? Share, bool IsKnown)> _genusShares = [];
+    /// <summary>One preset with what it gives when it is worn; the change is measured against the active one.</summary>
+    private sealed record PresetCard(byte Preset, GenusInsightSnapshot View, CombatScoreShare? Total, CombatScoreShare? Change, bool IsEmpty);
+    private IReadOnlyList<PresetCard> _presets = [];
+    // The preset chosen here; null follows the active one.
+    private byte? _preset;
+    private string? _profile;
+    private (object Rolls, byte? Active, bool IsCurrent, CharacterStatScores? Scores, IReadOnlySet<GenusInsightFavoriteKey>? Favorites)? _rated;
+    private bool IsOther => _preset is not null;
+    private GenusInsightSnapshot Shown => _presets.FirstOrDefault(card => card.Preset == _preset)?.View ?? State;
+    /// <summary>The character as if the shown preset were worn; null for another preset while the active one is not fully known.</summary>
+    private CharacterStatScores? ShownScores { get; set; }
+    private string PresetNote => IsOther
+        ? State.Preset is { } active ? UiText.F("Du siehst Preset {0}. Im Spiel ist Preset {1} aktiv.", _preset, active) : UiText.F("Du siehst Preset {0}. Das aktive Preset ist noch unbekannt.", _preset)
+        : UiText.T("Klicke auf ein Preset, um seine Rolls zu sehen. Im Spiel ändert sich dadurch nichts.");
+    private void SelectPreset(byte preset)
+    {
+        var chosen = preset == State.Preset ? (byte?)null : preset;
+        if (chosen == _preset) return;
+        _preset = chosen;
+        RateGenera();
+    }
+    protected override void OnParametersSet()
+    {
+        // Choosing a genus or slot changes nothing here, so the cards are rated only for new rolls or values.
+        // The page hands over a new state object for every reading, the rolls in it stay the same object.
+        if (State.ProfileId != _profile) (_profile, _preset) = (State.ProfileId, null);
+        var next = (State.Rolls ?? (object)State, State.Preset, State.IsCurrent, Scores, Favorites);
+        if (_rated is { } rated && ReferenceEquals(rated.Rolls, next.Item1) && rated.Active == State.Preset && rated.IsCurrent == State.IsCurrent
+            && ReferenceEquals(rated.Scores, Scores) && ReferenceEquals(rated.Favorites, Favorites)) return;
+        _rated = next;
+        _presets = [.. GenusInsightProjection.Presets(State).Select(Card)];
+        if (_preset == State.Preset || _presets.All(card => card.Preset != _preset)) _preset = null;
+        RateGenera();
+    }
+    private PresetCard Card(byte preset)
+    {
+        var view = preset == State.Preset ? State : GenusInsightProjection.ForPreset(State, preset, Favorites);
+        var slots = view.Boards.SelectMany(board => board.Slots).ToArray();
+        var isEmpty = slots.Length > 0 && slots.All(slot => slot.IsNotAnalyzed);
+        if (!AreRollsKnown(view) || Wearing(view) is not { } worn) return new(preset, view, null, null, isEmpty);
+        return new(preset, view, worn.Removing(Effects(view)), preset == State.Preset ? null : Scores!.Replacing(Effects(view), Effects(State)), isEmpty);
+    }
+    private static CombatTitleDisplayEffect[] Effects(GenusInsightSnapshot view) => [.. view.Boards.SelectMany(board => board.Slots).SelectMany(Active)];
+    private static bool AreRollsKnown(GenusInsightSnapshot view) => view.Boards.Count == GenusInsightPresentation.Genera.Count && view.Boards.All(board => AreRollsKnown(board.Slots));
+    /// <summary>An active roll that is not confirmed would make every total too low.</summary>
+    private static bool AreRollsKnown(IReadOnlyList<GenusInsightSlotView> slots) =>
+        slots.Count == 9 && slots.All(slot => slot.IsNotAnalyzed || slot.IsActivated is false || slot is { IsActivated: true, RollFraction: not null });
+    private CharacterStatScores? Wearing(GenusInsightSnapshot view) => view.Preset == State.Preset ? Scores
+        : State.Preset is null || !AreRollsKnown(State) ? null
+        : Scores?.Wearing(Effects(view).Select(CharacterStatScores.Raw).Concat(Effects(State).Select(CharacterStatScores.Raw).Select(worn => (worn.StatId, -worn.Raw))));
+    private void RateGenera()
+    {
+        ShownScores = Wearing(Shown);
+        _genusShares = ShownScores is null ? [] : GenusInsightPresentation.Genera.ToDictionary(genus => genus, GenusShare, StringComparer.Ordinal);
+    }
+    /// <summary>What all active rolls of a genus give together. Unknown while one of them is not confirmed, so that no total is shown too low.</summary>
+    private (CombatScoreShare? Share, bool IsKnown) GenusShare(string genus)
+    {
+        var slots = Shown.Boards.FirstOrDefault(board => board.Genus == genus)?.Slots ?? [];
+        return !AreRollsKnown(slots) ? (null, false) : (ShownScores!.Removing(slots.SelectMany(Active)), true);
+    }
     private IReadOnlyList<CombatScoreSummaryItem> ScoreItems => Scores is null ? [] :
     [
         new("applied", UiText.T("Alle angewendeten Effekte"), State.AppliedEffectsStatus == CombatKnowledgeStatus.Complete
@@ -128,7 +214,7 @@
     private string _genus = "cogni";
     private byte? _slot;
     private GenusInsightCatalog Catalog => GenusInsightCatalog.Default;
-    private GenusInsightBoardView? CurrentBoard => State.Boards.FirstOrDefault(board => board.Genus == _genus);
+    private GenusInsightBoardView? CurrentBoard => Shown.Boards.FirstOrDefault(board => board.Genus == _genus);
     private GenusInsightSlotView Roll(byte slot) => CurrentBoard?.Slots.FirstOrDefault(row => row.Slot == slot) ?? new GenusInsightSlotView { Slot = slot };
     // The overlay meter only accepts live rolls; saved ones keep a fraction only if they were verified against the catalog.
     private static GenusInsightSlotView MeterRoll(GenusInsightSlotView roll) => roll.RollFraction is null ? roll : roll with { IsCurrent = true };

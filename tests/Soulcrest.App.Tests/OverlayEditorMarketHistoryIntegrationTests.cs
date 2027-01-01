@@ -13,7 +13,7 @@ public sealed class OverlayEditorMarketHistoryIntegrationTests
     private static readonly ExchangeMarketProfileSettings Model = new() { ServerId = 7, Region = "eu", Faction = "elyos" };
 
     [Fact]
-    public async Task MissingCurrentAndAverageNeverUsesLastHistoricalOffersAndWaitsTenMinutesBeforeRetry()
+    public async Task MissingCurrentAndAverageUsesTheLastKnownOfferAndWaitsTenMinutesBeforeRetry()
     {
         await using var fixture = new Fixture(4);
         await fixture.Cache.GetQuotesAsync(new LegacyClient(), 7, [1], CancellationToken.None);
@@ -22,8 +22,9 @@ public sealed class OverlayEditorMarketHistoryIntegrationTests
         var sessionBefore = JsonSerializer.Serialize(fixture.Session);
         using var lease = fixture.Service.Acquire();
         await fixture.Service.RefreshAsync();
-        Assert.Null(fixture.Service.Snapshot.NetKina);
-        Assert.Null(fixture.Service.Snapshot.KnownEstimateNetKina);
+        // User decision 2026-12-31 (weekly server scan) replaces the averages-only rule of 2026-11-10.
+        Assert.Equal((long)decimal.Floor(historyBefore!.UnitPrice * 4 * .88m), fixture.Service.Snapshot.NetKina);
+        Assert.Equal(1, fixture.Service.Snapshot.LastKnownRows);
         Assert.Equal(0, fixture.Service.Snapshot.HistoricalRows);
         Assert.False(fixture.Service.Snapshot.Uses24HourAverage);
         Assert.True(fixture.Service.Snapshot.AverageFallbackEnabled);
@@ -35,6 +36,7 @@ public sealed class OverlayEditorMarketHistoryIntegrationTests
         fixture.Clock.Advance(ExchangeMarketCache.FetchTtl);
         await fixture.Service.RefreshAsync();
         Assert.Equal(35, fixture.Service.Snapshot.NetKina);
+        Assert.Equal(0, fixture.Service.Snapshot.LastKnownRows);
         Assert.Equal(2, fixture.Client.Calls);
         Assert.Equal(currentBefore, fixture.Cache.GetQuote(7, 1));
         Assert.Equal(historyBefore, fixture.Cache.GetHistoricalQuote(7, 1));

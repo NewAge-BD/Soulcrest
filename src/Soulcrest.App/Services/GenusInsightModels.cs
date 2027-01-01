@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Soulcrest.Core.Combat;
 using Soulcrest.Core.GenusInsight;
+using Soulcrest.Core.Network;
 
 namespace Soulcrest.App.Services;
 
@@ -22,6 +23,8 @@ public sealed record GenusInsightSlotView
     public bool? IsLocked { get; init; }
     public bool? IsActivated { get; init; }
     public bool IsCurrent { get; init; }
+    /// <summary>Not analyzed in the game yet. The game reports such a slot as active, but it gives nothing.</summary>
+    public bool IsNotAnalyzed { get; init; }
 }
 
 public sealed record GenusInsightBoardView(string Genus, int? Level, IReadOnlyList<GenusInsightSlotView> Slots);
@@ -39,6 +42,8 @@ public sealed record GenusInsightSnapshot
     public byte? Preset { get; init; }
     public IReadOnlyList<GenusInsightBoardView> Boards { get; init; } = [];
     public IReadOnlyList<GenusInsightAppliedEffect> AppliedEffects { get; init; } = [];
+    /// <summary>The rolls of every preset, from which <see cref="GenusInsightProjection.ForPreset"/> shows another one.</summary>
+    internal ImmutableDictionary<byte, CharacterGenusBoard>? Rolls { get; init; }
     public CombatKnowledgeStatus AppliedEffectsStatus { get; init; } = CombatKnowledgeStatus.Unknown;
     public bool? MenuVisible { get; init; }
     public string? SelectedGenus { get; init; }

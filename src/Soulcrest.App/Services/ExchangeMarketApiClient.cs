@@ -10,7 +10,8 @@ namespace Soulcrest.App.Services;
 /// User request 2026-11-01: optional anonymous GET access to the documented Exchange API only.
 /// One shared application instance serializes requests; it never accesses a game/session API.
 /// </summary>
-public sealed class ExchangeMarketApiClient : IExchangeMarketDetailsClient, IExchangeMarketAverageClient, IDisposable
+public sealed class ExchangeMarketApiClient : IExchangeMarketDetailsClient, IExchangeMarketAverageClient,
+    IExchangeMarketReferenceClient, IExchangeMarketScanClient, IDisposable
 {
     public const string ApiBase = "https://aion2.exchange/api/";
     public static readonly TimeSpan MinimumInterval = TimeSpan.FromSeconds(5);
@@ -185,6 +186,72 @@ public sealed class ExchangeMarketApiClient : IExchangeMarketDetailsClient, IExc
             { throw Invalid(error); }
         }
         return result.ToImmutable();
+    }
+
+    public async Task<ImmutableArray<ExchangeMarketHistoricalQuote>> GetServerPricesAsync(int serverId, CancellationToken cancellationToken)
+    {
+        const int pageSize = 1000, maximumItems = 20_000;
+        if (serverId <= 0) throw new ArgumentOutOfRangeException(nameof(serverId));
+        var result = new Dictionary<int, ExchangeMarketHistoricalQuote>();
+        for (var offset = 0; ; offset += pageSize)
+        {
+            using var document = await GetAsync($"items?server={serverId.ToString(CultureInfo.InvariantCulture)}&sort=key&order=asc&limit="
+                + pageSize.ToString(CultureInfo.InvariantCulture) + "&offset=" + offset.ToString(CultureInfo.InvariantCulture),
+                cancellationToken).ConfigureAwait(false);
+            var fetchedAt = _clock.GetUtcNow();
+            try
+            {
+                var total = Required(document.RootElement, "total", JsonValueKind.Number).GetInt32();
+                var rows = Required(document.RootElement, "items", JsonValueKind.Array);
+                var count = rows.GetArrayLength();
+                if (total is < 0 or > maximumItems || count > pageSize) throw Invalid();
+                foreach (var row in rows.EnumerateArray())
+                {
+                    var id = PositiveInt(row, "item_key");
+                    // The list can shift by an item between two pages; the later page simply wins.
+                    if (HistoricalQuote(row, serverId, id, fetchedAt) is { } price) result[id] = price;
+                }
+                if (offset + count >= total) return [.. result.Values];
+                if (count < pageSize) throw Invalid();
+            }
+            catch (Exception error) when (error is InvalidOperationException or FormatException or KeyNotFoundException or OverflowException)
+            { throw Invalid(error); }
+        }
+    }
+
+    public async Task<ExchangeMarketReferencePrice> GetReferencePriceAsync(int serverId, int itemId, CancellationToken cancellationToken)
+    {
+        if (serverId <= 0) throw new ArgumentOutOfRangeException(nameof(serverId));
+        if (itemId <= 0) throw new ArgumentOutOfRangeException(nameof(itemId));
+        using var document = await GetAsync(_ => $"items/{itemId.ToString(CultureInfo.InvariantCulture)}/prices?server="
+            + serverId.ToString(CultureInfo.InvariantCulture) + "&range=30d&bucket=raw",
+            cancellationToken, allowMissingItem: true).ConfigureAwait(false);
+        var fetchedAt = _clock.GetUtcNow();
+        if (document is null) return new(serverId, itemId, 0, 0, fetchedAt, 0);
+        try
+        {
+            var root = document.RootElement;
+            if (PositiveInt(root, "item_key") != itemId || Text(root, "bucket", false) != "raw") throw Invalid();
+            var points = Required(root, "points", JsonValueKind.Array);
+            if (points.GetArrayLength() > 20_000) throw Invalid();
+            var prices = new List<decimal>(points.GetArrayLength());
+            var timestamps = new HashSet<DateTimeOffset>();
+            foreach (var point in points.EnumerateArray())
+            {
+                var at = Timestamp(point, "ts");
+                var low = Required(point, "low", JsonValueKind.Number).GetDecimal();
+                if (low <= 0 || !timestamps.Add(at) || at - fetchedAt > ExchangeMarketCache.FutureSkew) throw Invalid();
+                prices.Add(low);
+            }
+            if (prices.Count == 0) return new(serverId, itemId, 0, 0, fetchedAt, 0);
+            prices.Sort();
+            var middle = prices.Count / 2;
+            var median = prices.Count % 2 == 1 ? prices[middle] : (prices[middle - 1] + prices[middle]) / 2;
+            return new(serverId, itemId, median, prices.Count, fetchedAt, prices.Distinct().Count());
+        }
+        catch (Exception error) when (error is InvalidOperationException or FormatException or KeyNotFoundException
+            or OverflowException or ExchangeMarketApiException)
+        { throw new ExchangeMarketApiException("Exchange price history is invalid.", innerException: error) { ResourceOnly = true }; }
     }
 
     private async Task<JsonDocument> GetAsync(string relativePath, CancellationToken cancellationToken) =>

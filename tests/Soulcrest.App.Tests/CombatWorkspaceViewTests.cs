@@ -105,6 +105,8 @@ public sealed class CombatWorkspaceViewTests
         {
             Equipment = new(new([mace]), NetworkCombatSourceStatus.Partial, true, At, 1, "fixture")
         }, open: ["Attack"]));
+        Assert.DoesNotContain(piece, html);
+        html = await fixture.Expand("Attack");
 
         var row = Row(html, "Attack");
         Assert.Contains("data-breakdown-increase=\"Gear\"", row);
@@ -353,13 +355,142 @@ public sealed class CombatWorkspaceViewTests
                 .Where(row => catalog.Range("cogni", slot, row.StatId, 4) is not null).OrderByDescending(row => CombatScoreFormula.Default.Uses(row.StatId)).Skip(index % 3).First();
             var range = catalog.Range("cogni", slot, stat.StatId, 4)!;
             return new GenusInsightSlotView { Slot = slot, StatId = stat.StatId, LabelDe = stat.LabelDe, LabelEn = stat.LabelEn, Unit = stat.Unit, Rank = 4,
-                Value = range.Maximum, Minimum = range.Minimum, Maximum = range.Maximum, IsActivated = true };
+                Value = range.Maximum, Minimum = range.Minimum, Maximum = range.Maximum, RollFraction = 1, IsActivated = true };
         }).ToArray();
         return new()
         {
             IsCurrent = true, ObservedAt = At, Preset = 1, Boards = [new("cogni", 10, slots)], AppliedEffectsStatus = CombatKnowledgeStatus.Complete,
             AppliedEffects = slots.GroupBy(slot => slot.StatId!).Select(group => new GenusInsightAppliedEffect(group.Key, group.First().LabelDe, group.First().LabelEn, group.First().Unit!, group.Sum(slot => slot.Value))).ToArray()
         };
+    }
+    /// <summary>All five genera, so that every card has rolls of its own.</summary>
+    private static GenusInsightSnapshot ScoredGenera()
+    {
+        var catalog = Soulcrest.Core.GenusInsight.GenusInsightCatalog.Default;
+        var boards = GenusInsightPresentation.Genera.Select((genus, offset) => new GenusInsightBoardView(genus, 10, [.. Enumerable.Range(1, 9).Select(index =>
+        {
+            var slot = (byte)index; var rank = (byte)(1 + (index * (offset + 2) + offset) % 5);
+            var stat = Soulcrest.Core.GenusInsight.GenusInsightStatOrder.Rows(catalog, genus, slot, _ => false, row => row.LabelDe, StringComparer.Ordinal)
+                .Where(row => catalog.Range(genus, slot, row.StatId, rank) is not null).OrderByDescending(row => CombatScoreFormula.Default.Uses(row.StatId)).First();
+            var range = catalog.Range(genus, slot, stat.StatId, rank)!;
+            return new GenusInsightSlotView { Slot = slot, StatId = stat.StatId, LabelDe = stat.LabelDe, LabelEn = stat.LabelEn, Unit = stat.Unit, Rank = rank,
+                Value = range.Maximum, Minimum = range.Minimum, Maximum = range.Maximum, RollFraction = 1, IsActivated = true };
+        })])).ToArray();
+        return ScoredGenus() with { Boards = boards, AppliedEffects = [.. boards.SelectMany(board => board.Slots).GroupBy(slot => slot.StatId!)
+            .Select(group => new GenusInsightAppliedEffect(group.Key, group.First().LabelDe, group.First().LabelEn, group.First().Unit!, group.Sum(slot => slot.Value)))] };
+    }
+
+    [Fact]
+    public async Task EveryGenusCardShowsTheCombatScoreOfItsActiveSlots()
+    {
+        await using var fixture = new Fixture("en");
+        static string Card(string html, string genus) => Regex.Match(html, "<button[^>]*data-genus-category=\"" + genus + "\".*?</button>", RegexOptions.Singleline).Value;
+        static string Tag(string html, string genus) => Regex.Match(Card(html, genus), "data-score-tag=\"([^\"]*)\"").Groups[1].Value;
+        await fixture.Render("genus-insight", SourceSnapshot(), Factions.Asmodian);
+        var full = ScoredGenera();
+        var html = await fixture.Show(full);
+        Assert.All(GenusInsightPresentation.Genera, genus => Assert.True(int.Parse(Tag(html, genus), CultureInfo.InvariantCulture) > 0, genus));
+        var cogni = int.Parse(Tag(html, "cogni"), CultureInfo.InvariantCulture);
+
+        GenusInsightSnapshot With(Func<GenusInsightSlotView, GenusInsightSlotView> change) => full with { Boards = [.. full.Boards.Select(board => board.Genus != "cogni" ? board
+            : board with { Slots = [.. board.Slots.Select(change)] })] };
+        // An inactive roll does not count, without any active one the genus gives nothing.
+        var strongest = full.Boards[0].Slots.Where(slot => CombatScoreFormula.Default.Uses(slot.StatId!)).MaxBy(slot => SourceScores().Removing([(slot.StatId!, slot.Value!.Value * (slot.Unit == "Percent" ? 100 : 1))])?.Value)!.Slot;
+        html = await fixture.Show(With(slot => slot.Slot == strongest ? slot with { IsActivated = false } : slot));
+        Assert.InRange(int.Parse(Tag(html, "cogni"), CultureInfo.InvariantCulture), 0, cogni - 1);
+        Assert.Equal("0", Tag(await fixture.Show(With(slot => slot with { IsActivated = false })), "cogni"));
+        // One unconfirmed active roll leaves only its own genus open, instead of a total that is too low.
+        html = await fixture.Show(With(slot => slot.Slot == 1 ? slot with { RollFraction = null } : slot));
+        Assert.Equal("", Tag(html, "cogni")); Assert.Contains("Not all active slots", Card(html, "cogni"));
+        Assert.NotEqual("", Tag(html, "fera")); Assert.DoesNotContain("Not all active slots", Card(html, "fera"));
+
+        await fixture.Render("genus-insight", SourceSnapshot() with { NativeStats = NetworkCombatDomain<ImmutableDictionary<ushort, int>>.Unknown }, Factions.Asmodian);
+        Assert.DoesNotContain("data-score-tag", Card(await fixture.Show(full), "cogni"));
+    }
+    /// <summary>Five presets as the game sends them: three complete ones, one analyzed only for Cogni and an empty one.</summary>
+    private static GenusInsightSnapshot ScoredPresets(byte? active = 1, Func<byte, byte, CharacterGenusEffect, CharacterGenusEffect>? change = null)
+    {
+        var catalog = Soulcrest.Core.GenusInsight.GenusInsightCatalog.Default;
+        var native = Soulcrest.App.Services.GenusInsightNativeBindings.Stats.GroupBy(pair => pair.Value).ToDictionary(group => group.Key, group => group.First().Key);
+        CharacterGenusEffect Effect(string genus, int offset, byte preset, int index)
+        {
+            var slot = (byte)(index + Soulcrest.App.Services.GenusInsightNativeBindings.SlotOffset!.Value);
+            if (preset == 5 || preset == 4 && offset > 0) return new((byte)index, 0, 0, 0, false, true);
+            var rank = (byte)(1 + (slot * (offset + 2) + offset + 2 * preset) % 5);
+            var stat = Soulcrest.Core.GenusInsight.GenusInsightStatOrder.Rows(catalog, genus, slot, _ => false, row => row.LabelDe, StringComparer.Ordinal)
+                .Where(row => native.ContainsKey(row.StatId) && catalog.Range(genus, slot, row.StatId, rank) is not null).OrderByDescending(row => CombatScoreFormula.Default.Uses(row.StatId)).Skip(preset - 1).First();
+            var range = catalog.Range(genus, slot, stat.StatId, rank)!;
+            var share = (slot * 3 + preset + offset) % 5 / 4m;
+            return new((byte)index, rank, native[stat.StatId], (long)((range.Minimum + decimal.Truncate((range.Maximum - range.Minimum) * share)) * stat.RawDivisor), false, true);
+        }
+        var boards = GenusInsightPresentation.Genera.Select((genus, offset) => (Type: (byte)(offset + 2), Board: new CharacterGenusBoard((byte)(offset + 2), 10, 0,
+            Enumerable.Range(1, 5).ToImmutableDictionary(preset => (byte)preset, preset => Enumerable.Range(0, 9).Select(index => Effect(genus, offset, (byte)preset, index))
+                .Select(effect => change?.Invoke((byte)preset, (byte)(offset + 2), effect) ?? effect).ToImmutableArray())))).ToImmutableDictionary(pair => pair.Type, pair => pair.Board);
+        return GenusInsightProjection.Create(new CharacterCombatSnapshot
+        {
+            ProfileId = "example", Generation = 1, Sequence = 1, IsFresh = true,
+            Pets = new(new PetProgressSnapshot(ImmutableDictionary<int, int>.Empty, ImmutableDictionary<int, int>.Empty) { SelectedGenusPanel = active, GenusBoards = boards },
+                NetworkCombatSourceStatus.Complete, true, At, 1, "own-pet-genus-list")
+        });
+    }
+    private static string PresetCard(string html, int preset) => Regex.Match(html, "<button[^>]*data-genus-preset=\"" + preset + "\".*?</button>", RegexOptions.Singleline).Value;
+    private static int? PresetNumber(string html, int preset, string kind) =>
+        int.TryParse(Regex.Match(PresetCard(html, preset), "data-genus-preset-" + kind + "=\"([^\"]*)\"").Groups[1].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? number : null;
+    private static string ShownPreset(string html) => Regex.Match(html, "data-genus-shown-preset=\"(\\d)\"").Groups[1].Value;
+    private static string[] SlotValues(string html) => Regex.Matches(html, "<button[^>]*data-genus-slot=.*?</button>", RegexOptions.Singleline).Select(slot => Regex.Replace(slot.Value, "<[^>]+>", " ")).ToArray();
+
+    [Fact]
+    public async Task AClickOnAPresetShowsItsRollsAndComparesItWithTheActiveOne()
+    {
+        await using var fixture = new Fixture("en");
+        await fixture.Render("genus-insight", SourceSnapshot(), Factions.Asmodian);
+        var html = await fixture.Show(ScoredPresets());
+        Assert.Equal(["1", "2", "3", "4", "5"], Regex.Matches(html, "data-genus-preset=\"(\\d)\"").Select(card => card.Groups[1].Value));
+        Assert.Equal("1", ShownPreset(html)); Assert.Contains("data-genus-preset-active=\"true\"", PresetCard(html, 1)); Assert.Contains("All Applied Effects", html);
+        // The difference is the one between both totals, apart from the rounding of three shown numbers.
+        Assert.Null(PresetNumber(html, 1, "change"));
+        foreach (var preset in new[] { 2, 3, 4 })
+            Assert.InRange(PresetNumber(html, preset, "score")!.Value - PresetNumber(html, 1, "score")!.Value - PresetNumber(html, preset, "change")!.Value, -2, 2);
+        Assert.Contains("Not analyzed", PresetCard(html, 5)); Assert.Equal(0, PresetNumber(html, 5, "score"));
+
+        var first = SlotValues(html);
+        html = await fixture.Page.Click("[data-genus-preset='2']");
+        Assert.Equal("2", ShownPreset(html)); Assert.NotEqual(first, SlotValues(html));
+        Assert.Contains("aria-pressed=\"true\"", PresetCard(html, 2)); Assert.Contains("data-genus-preset-active=\"true\"", PresetCard(html, 1));
+        Assert.Contains("You are viewing preset 2. Preset 1 is active in the game.", html); Assert.Contains("Effects of this preset", html);
+        // Seen as the active one, the same preset gives the same rolls and the same scores.
+        await using (var other = new Fixture("en"))
+        {
+            await other.Render("genus-insight", SourceSnapshot(), Factions.Asmodian);
+            Assert.Equal(SlotValues(await other.Show(ScoredPresets(2))).Select(slot => Regex.Replace(slot, "\\S+ CP", "")), SlotValues(html).Select(slot => Regex.Replace(slot, "\\S+ CP", "")));
+        }
+        // New values of the same character keep the choice; the active preset follows the game again.
+        Assert.Equal("2", ShownPreset(await fixture.Show(ScoredPresets())));
+        html = await fixture.Page.Click("[data-genus-preset='1']");
+        Assert.Equal("1", ShownPreset(html)); Assert.Equal(first, SlotValues(html));
+        Assert.Equal("3", ShownPreset(await fixture.Show(ScoredPresets(3))));
+    }
+
+    [Fact]
+    public async Task PresetsStayVisibleWithoutAKnownActiveOneAndNeverShowATotalThatIsTooLow()
+    {
+        await using var fixture = new Fixture("en");
+        await fixture.Render("genus-insight", SourceSnapshot(), Factions.Asmodian);
+        var html = await fixture.Show(ScoredPresets(null));
+        Assert.All(Enumerable.Range(1, 5), preset => Assert.Null(PresetNumber(html, preset, "score")));
+        html = await fixture.Page.Click("[data-genus-preset='2']");
+        Assert.Contains("The active preset is still unknown", html); Assert.Contains("data-genus-rank=\"", html); Assert.DoesNotContain("data-score-tag", html);
+
+        // A roll out of its range blanks only its own preset.
+        html = await fixture.Show(ScoredPresets(1, (preset, genus, effect) => preset == 3 && genus == 2 && effect.Slot == 0 ? effect with { Value = long.MaxValue } : effect));
+        Assert.Null(PresetNumber(html, 3, "score")); Assert.NotNull(PresetNumber(html, 2, "score"));
+        html = await fixture.Page.Click("[data-genus-preset='3']");
+        Assert.Contains("some rolls of this preset are not confirmed yet", html);
+
+        await fixture.Render("genus-insight", SourceSnapshot() with { NativeStats = NetworkCombatDomain<ImmutableDictionary<ushort, int>>.Unknown }, Factions.Asmodian);
+        await fixture.Show(ScoredPresets());
+        html = await fixture.Page.Click("[data-genus-preset='2']");
+        Assert.Equal("2", ShownPreset(html)); Assert.DoesNotContain(" CP<", html);
     }
     private static PantheonSnapshot ScoredPantheon()
     {
@@ -607,6 +738,7 @@ public sealed class CombatWorkspaceViewTests
         await using var fixture = new Fixture("en");
         await fixture.Render(snapshot: snapshot, open: ["Might", "Justice", "Attack", "Time"]);
         await fixture.Show(ScoredPets());
+        await fixture.Expand("Might");
         var html = await fixture.Markup();
         var might = Row(html, "Might");
         foreach (var part in new[] { "Gear", "Pets" }) Assert.Contains("data-attribute-source=\"" + part + "\"", might);
@@ -655,7 +787,7 @@ public sealed class CombatWorkspaceViewTests
         await using var fixture = new Fixture("en");
         await fixture.Render(snapshot: SourceSnapshot(), open: AllValues);
         await fixture.Show(ScoredPets());
-        var html = WebUtility.HtmlDecode(await fixture.Html());
+        var html = await fixture.Expand("Attack", "Defense", "HPMax", "Might", "Time", "CombatSpeed", "RestHPRegen");
         static decimal Number(string text) => decimal.TryParse(Regex.Replace(text.Replace('−', '-'), "[^0-9.-]", ""), NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : 0;
         var groups = 0;
         foreach (Match match in Regex.Matches(html, "<tr[^>]*data-(?:breakdown-origin|breakdown-increase|attribute-source)=[^>]*>(?:(?!</tr>).)*</tr>\\s*((?:<tr class=\"source\".*?</tr>\\s*)+)", RegexOptions.Singleline))
@@ -683,6 +815,7 @@ public sealed class CombatWorkspaceViewTests
         (values[194], values[195]) = (300, 200);
         var html = WebUtility.HtmlDecode(await fixture.Render(snapshot: DemoSnapshot(values) with
         { TitleOwnership = new(ImmutableHashSet.Create(rated, unrated), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture") }, open: ["RestHPRegen"]));
+        html = await fixture.Expand("RestHPRegen");
         var row = Row(html, "RestHPRegen");
         double Line(int id) => Share(row, "data-breakdown-source=\"" + id + "\"");
         var group = Share(row, "data-breakdown-increase=\"OwnedTitle\"");
@@ -731,6 +864,68 @@ public sealed class CombatWorkspaceViewTests
     }
 
     [Fact]
+    public async Task GroupsOfABreakdownStartClosedAndOpenOnTheirOwn()
+    {
+        await using var fixture = new Fixture("en");
+        static string[] Folds(string html, bool open) => Regex.Matches(html, "data-fold=\"([^\"]+)\" aria-expanded=\"" + (open ? "true" : "false") + "\"").Select(fold => fold.Groups[1].Value).ToArray();
+        var html = await fixture.Render(snapshot: SourceSnapshot(), open: ["Attack"]);
+        // Closed groups keep their own numbers but list no sources.
+        Assert.DoesNotContain("data-breakdown-source", html); Assert.Empty(Folds(html, true));
+        Assert.Matches("data-breakdown-origin=\"Gear\".*?<td>\\+[0-9]", Row(html, "Attack"));
+        var gear = Folds(html, false).Where(key => key.EndsWith("/Gear", StringComparison.Ordinal)).ToArray();
+        Assert.True(gear.Length > 1, string.Join(' ', gear));
+
+        html = await fixture.Page.Click($"[data-fold='{gear[0]}']");
+        Assert.Equal([gear[0]], Folds(html, true)); Assert.Contains("data-breakdown-source", html);
+        // The whole line opens and closes as well; the name only opens its tab.
+        var line = "[data-breakdown-origin='Gear']";
+        Assert.Empty(Folds(await fixture.Page.ClickFirst(line), true));
+        Assert.Equal([gear[0]], Folds(await fixture.Page.ClickFirst(line), true));
+        // Another tab in between and closing the value keep what is open.
+        await fixture.Page.ClickFirst(line + " [data-source-link='gear']");
+        Assert.Equal("gear", fixture.ChangedSections[^1]);
+        Assert.Equal([gear[0]], Folds(await fixture.Choose("stat-overview"), true));
+        await fixture.Open("Attack");
+        Assert.Equal([gear[0]], Folds(await fixture.Open("Attack"), true));
+        Assert.Empty(Folds(await fixture.Page.Click($"[data-fold='{gear[0]}']"), true));
+    }
+
+    [Theory]
+    [InlineData("de")]
+    [InlineData("en")]
+    public async Task CalculationsAreShownInWordsInsteadOfInternalNumbers(string language)
+    {
+        await using var fixture = new Fixture(language);
+        var html = await fixture.Render(snapshot: DemoSnapshot(omitsZeroKeys: true), open: AllValues);
+        Assert.DoesNotContain("raw[", html); Assert.DoesNotContain("10000", html); Assert.DoesNotContain("roundEven", html);
+        var shown = RowIds(html).Distinct().Select(id => (Id: id, Text: Regex.Match(Row(html, id), "data-stat-calculation[^>]*>([^<]*)<").Groups[1].Value)).Where(row => row.Text != "").ToDictionary(row => row.Id, row => row.Text);
+        foreach (var id in new[] { "Attack", "Defense", "Cooldown", "CombatHPRegen", "RestMPRegen" }) Assert.Contains(id, shown.Keys);
+        Assert.Contains("+ 25 % = 375", shown["Attack"]); Assert.Contains("÷ 2", shown["Attack"]);
+        // Every part has a real name, not the internal one.
+        Assert.All(shown, row => Assert.DoesNotMatch("[a-z][A-Z]", row.Value));
+    }
+
+    [Fact]
+    public void ACalculationNamesTheRoundingAndIsLeftOutWithoutOne()
+    {
+        var previous = UiText.Language;
+        try
+        {
+            UiText.Language = "en";
+            CharacterDisplayStatRow Row(decimal value, decimal exact, params CharacterDisplayStatDependency[] inputs) => new() { Id = "Defense", Value = value, UnroundedValue = exact, Inputs = inputs };
+            var defense = new CharacterDisplayStatDependency(52, 1001, 1);
+            var ratio = new CharacterDisplayStatDependency(426, 1250, 1, CharacterDisplayInputRole.IncreaseBasisPoints);
+            var name = CombatEffectCatalog.Default.StatLabel("Defense", "en");
+            Assert.Equal(name + " + 12.5 % = 1,126.125, rounded down to 1,126", CharacterStatCalculation.Text(Row(1126, 1126.125m, defense, ratio)));
+            Assert.Equal(name + " + 12.5 % = 1,126.125, rounded up to 1,127", CharacterStatCalculation.Text(Row(1127, 1126.125m, defense, ratio)));
+            Assert.Null(CharacterStatCalculation.Text(Row(1001, 1001, defense)));
+            Assert.Null(CharacterStatCalculation.Text(Row(1001, 1001, defense, new CharacterDisplayStatDependency(65000, 1, 1))));
+            Assert.Null(CharacterStatCalculation.Text(Row(1001, 1001, defense, new CharacterDisplayStatDependency(307, null, 1))));
+        }
+        finally { UiText.Language = previous; }
+    }
+
+    [Fact]
     public void EverySourceExceptLevelAndFixedValuesHasAnExistingTab()
     {
         foreach (var kind in Enum.GetValues<CharacterStatSourceKind>())
@@ -748,8 +943,9 @@ public sealed class CombatWorkspaceViewTests
         await using var fixture = new Fixture("en");
         await fixture.Render(snapshot: TitledSnapshot(), faction: Factions.Asmodian, open: AllValues);
         await fixture.Show(ScoredPets());
-        var html = await fixture.Show(ScoredPantheon());
-        Assert.Matches("data-breakdown-origin=\"Pets\"[^>]*><th[^>]*><button[^>]*data-source-link=\"pets\"", Row(html, "HPMax"));
+        await fixture.Show(ScoredPantheon());
+        var html = await fixture.Expand("Attack", "HPMax", "Might");
+        Assert.Matches("data-breakdown-origin=\"Pets\"[^>]*><th[^>]*>(<button[^>]*data-fold[^>]*></button>)?<button[^>]*data-source-link=\"pets\"", Row(html, "HPMax"));
         // Sources without an own tab, such as the level, are plain text.
         Assert.Contains("data-breakdown-origin=\"Level\"", html);
         Assert.DoesNotMatch("data-(breakdown-origin|breakdown-increase|attribute-source)=\"(other|Level|Base|base)\"[^>]*><th[^>]*>\\s*<button", html);
@@ -1171,7 +1367,8 @@ public sealed class CombatWorkspaceViewTests
     public async Task ATitleGroupDoesNotReopenAnEarlierTitle()
     {
         await using var fixture = new Fixture("en");
-        var html = await fixture.Render(snapshot: TitledSnapshot(), faction: Factions.Asmodian, open: AllValues);
+        await fixture.Render(snapshot: TitledSnapshot(), faction: Factions.Asmodian, open: AllValues);
+        var html = await fixture.Expand("Attack", "HPMax");
         Assert.Single(SelectedTitles(await fixture.Page.ClickFirst($"[data-source-link='titles'][data-source-id='{FirstLink(html, "titles")}']")));
         await fixture.Choose("stat-overview");
         html = await fixture.Page.ClickFirst("[data-breakdown-increase='OwnedTitle'] [data-source-link='titles']");
@@ -1736,11 +1933,12 @@ public sealed class CombatWorkspaceViewTests
         var scores = SourceScores(GuardSnapshot());
         // The best exchange first, each compared with the worn guard at its own level.
         var changes = Regex.Matches(html, "data-picker-change=\"(-?\\d+)\"").Select(m => int.Parse(m.Groups[1].Value)).ToArray();
-        Assert.Equal(changes.OrderDescending(), changes); Assert.All(changes, change => Assert.True(change > 0));
+        Assert.Equal(changes.OrderDescending(), changes);
         Assert.Contains("gp-item heroic", html); Assert.Contains("gp-item unique", html);
         if (Environment.GetEnvironmentVariable("SOULCREST_TARGET_GEAR_HTML") is { Length: > 0 } picker) File.WriteAllText(picker + ".picker.html", html);
-        Assert.DoesNotContain("Tranquility Guard", Offered(html));
-        Assert.Contains("Tranquility Guard", Offered(await fixture.Page.Click("[data-picker-all]")));
+        // Every item can be chosen at once, also a weaker one.
+        Assert.Contains(changes, change => change < 0);
+        Assert.Equal(SkillGear.For("Cleric", "guard").Where(i => !i.Absent).Select(i => i.Name).Order(), Offered(html).Order());
 
         await fixture.Page.Click("[data-picker-level='full']");
         await fixture.Page.Click("[data-picker-item='Ancient Spirit Guard']");
@@ -1758,14 +1956,114 @@ public sealed class CombatWorkspaceViewTests
         Assert.NotEqual(total, Total(html, "gear")); Assert.Contains("Target pieces: 1 · +", html);
         Assert.Equal(("Ancient Spirit Guard", 20), (fixture.Arcana.Build.Gear["guard"].Item, fixture.Arcana.Build.Gear["guard"].Level));
 
-        // Live Gear keeps showing what is worn.
-        Assert.Contains("+15 Ebony Dragon Lord Guard", Card(await fixture.Page.Click("[data-mode-live]"), "guard"));
+        // The bottom line compares both pieces with their soulbinds at the highest roll; the numbers add up as shown.
+        int Number(string text, string name) => int.Parse(Regex.Match(text, name + "=\"(-?\\d+)\"").Groups[1].Value);
+        var live = Number(card, "data-gear-total-live");
+        Assert.Equal(Number(card, "data-gear-total"), live + Number(card, "data-gear-total-change"));
+        Assert.Equal(Math.Round(scores.Highest(WornGuard(), WornGuard())!.Value.Value), live);
+
+        // The switch adds up the cards of both modes and points at the better one without words.
+        int Cards(string page) => Regex.Matches(page, "data-gear-total=\"(-?\\d+)\"").Sum(m => int.Parse(m.Groups[1].Value));
+        var (target, own) = Switch(html);
+        Assert.InRange(target!.Value - Cards(html), -3, 3);
+        Assert.Equal("target", Regex.Match(html, "data-mode-better=\"(\\w+)\"").Groups[1].Value); Assert.True(target > own);
+
+        // Live Gear keeps showing what is worn, with the same total and without a comparison.
+        html = await fixture.Page.Click("[data-mode-live]");
+        if (Environment.GetEnvironmentVariable("SOULCREST_TARGET_GEAR_HTML") is { Length: > 0 } worn) File.WriteAllText(worn + ".live.html", html);
+        Assert.Contains("+15 Ebony Dragon Lord Guard", Card(html, "guard"));
+        Assert.Equal((target, own), Switch(html)); Assert.InRange(own!.Value - Cards(html), -3, 3);
+        Assert.Equal(live, Number(Card(html, "guard"), "data-gear-total")); Assert.DoesNotContain("data-gear-total-change", html);
         await fixture.Page.Click("[data-mode-target]");
         await fixture.Page.Click("[data-gear-undo='guard']");
         await Settle(fixture);
         while ((html = await fixture.Html()).Contains("data-gear-goal")) await Task.Delay(10);
         Assert.Contains("+15 Ebony Dragon Lord Guard", Card(html, "guard")); Assert.Equal(total, Total(html, "gear"));
         Assert.Null(fixture.Arcana.Build.Gear["guard"].Level);
+    }
+
+    private static (int? Target, int? Live) Switch(string html)
+    {
+        var numbers = Regex.Matches(html, "data-mode-score(?:=\"(-?\\d*)\")?").Select(m => int.TryParse(m.Groups[1].Value, out int value) ? value : (int?)null).ToArray();
+        Assert.Equal(2, numbers.Length);
+        return (numbers[0], numbers[1]);
+    }
+
+    [Theory]
+    [InlineData(1200, 1000, "target", "+200 CP")]
+    [InlineData(1000, 1200, "live", "+200 CP")]
+    [InlineData(1000, 1000, "even", "0 CP")]
+    [InlineData(1000, null, "none", "—")]
+    public async Task TheSwitchPointsAtTheBetterSetWithoutWords(int? target, int? live, string better, string lead)
+    {
+        await using var fixture = new Fixture("en");
+        CombatScoreShare? Share(int? value) => value is { } known ? new(known, 0) : null;
+        foreach (var compact in new[] { false, true })
+        {
+            var html = await (await fixture.RenderPart<GearModeSwitch>(null, (nameof(GearModeSwitch.Draft), fixture.Arcana), (nameof(GearModeSwitch.Compact), compact),
+                (nameof(GearModeSwitch.TargetScore), Share(target)), (nameof(GearModeSwitch.LiveScore), Share(live)))).Html();
+            Assert.Equal((target, live), Switch(html));
+            var middle = Regex.Match(html, "<div class=\"sp-delta.*?</div>", RegexOptions.Singleline).Value;
+            Assert.Contains($"data-mode-better=\"{better}\"", middle);
+            Assert.Equal(better != "none", middle.Contains("<svg"));
+            Assert.Equal(lead, WebUtility.HtmlDecode(Regex.Replace(middle, "<[^>]+>", "")).Trim());
+        }
+    }
+
+    [Fact]
+    public async Task EveryTabWithTheSwitchRatesBothModes()
+    {
+        const int Aura = 17150000;
+        await using var fixture = new Fixture("en");
+        fixture.Equipment = new(new Dictionary<int, int> { [Aura] = 1 }, [.. Enum.GetValues<ArcanaCard>().Select(card =>
+            new OwnedArcanaCard(card, ArcanaSet.For(card)[0].Id, [new(Aura, 1)], false))], 0, 0, true, DateTimeOffset.UnixEpoch);
+        var skills = DaevanionCatalog.Default.Skills.Where(s => s.ClassId == "Cleric").ToImmutableDictionary(s => s.Id, s => new OwnSkillLevel(s.Id, 10, 10, new(0, 0, 0, 0, 0)));
+        var snapshot = SourceSnapshot() with { Skills = skills, SkillStatus = NetworkCombatSourceStatus.Complete };
+        await fixture.Render("skill-planner", snapshot);
+        await fixture.Arcana.Edit(Aura, new(20));
+        fixture.BoardPlanner.SetTarget("normal", "Critical", 3);
+        async Task<(int? Target, int? Live)> Both()
+        {
+            for (int i = 0; i < 400; i++)
+            {
+                if (Switch(await fixture.Html()) is { Target: not null, Live: not null } both) return both;
+                await Task.Delay(25);
+            }
+            Assert.Fail(Regex.Match(await fixture.Html(), "<div class=\"sp-mode.*?data-mode-live.*?</button>", RegexOptions.Singleline).Value);
+            return default;
+        }
+        foreach (var section in new[] { "skill-planner", "arcana", "daevanion" })
+        {
+            await fixture.Choose(section);
+            if (section == "daevanion") fixture.BoardPlanner.SetTarget("normal", "Critical", 3);
+            var target = await Both();
+            await fixture.Page.Click("[data-mode-live]");
+            // Both modes say the same, whichever is open.
+            Assert.Equal(target, await Both());
+            if (Environment.GetEnvironmentVariable("SOULCREST_TARGET_GEAR_HTML") is { Length: > 0 } path) File.WriteAllText(path + ".switch-" + section + ".html", await fixture.Markup());
+            await fixture.Page.Click("[data-mode-target]");
+            Assert.Equal(target, await Both());
+        }
+        await fixture.Page.Click("[data-board-tab][data-family='nezekan']");
+        Assert.NotNull((await Both()).Live);
+        if (Environment.GetEnvironmentVariable("SOULCREST_TARGET_GEAR_HTML") is { Length: > 0 } board) File.WriteAllText(board + ".switch-board.html", await fixture.Markup());
+        await fixture.Choose("gear");
+        Assert.False(fixture.Arcana.Comparing);
+    }
+
+    [Fact]
+    public void ATotalIsOnlyRatedForNewInputs()
+    {
+        var kept = new KeptScore();
+        int ratings = 0;
+        var scores = new object();
+        var guard = WornGuard();
+        GearPresentation.Line[] Lines(string target) => [new(target, null, false, null)];
+        void Rate(object? input, string target) => kept.Of(() => { ratings++; return new(1, 0); }, input, 5, "set", new GearModeScores.Piece[] { new(guard, guard, Lines(target)) });
+        for (int i = 0; i < 5; i++) Rate(scores, "Might");
+        Assert.Equal(1, ratings);
+        Rate(scores, "Attack"); Assert.Equal(2, ratings);
+        Rate(new(), "Attack"); Assert.Equal(3, ratings);
     }
 
     [Fact]
@@ -1896,8 +2194,7 @@ public sealed class CombatWorkspaceViewTests
         var heroic = SkillGear.For("Cleric", "helm").Where(i => !i.Absent && i.Grade == "Heroic").Select(i => i.Name).ToArray();
         Assert.Contains("Ancient Spirit Helm", heroic); Assert.Subset(Offered(html).ToHashSet(), heroic.ToHashSet());
         Assert.Contains(Regex.Matches(html, "data-picker-change=\"(-?\\d+)\"").Select(m => int.Parse(m.Groups[1].Value)), change => change <= 0);
-        // Weaker items of a lower grade still wait behind the button.
-        Assert.DoesNotContain("Tranquility Helm", Offered(html)); Assert.Contains("data-picker-all", html);
+        Assert.Contains("Tranquility Helm", Offered(html));
     }
 
     private static CharacterEquipmentItem WornExtra(int id, byte slot, byte level) => new(id, WornGuard().Detail with
@@ -1920,7 +2217,7 @@ public sealed class CombatWorkspaceViewTests
             Assert.Single(Regex.Matches(html, "data-gear-picker="));
             var offered = Offered(html);
             Assert.NotEmpty(offered); Assert.All(offered, name => Assert.Contains(names, name.EndsWith));
-            if (slot is not (15 or 16)) Assert.Equal(SkillGear.ForSlot((byte)slot).Count(i => !i.Absent), offered.Length);
+            Assert.Equal(SkillGear.ForSlot((byte)slot).Count(i => !i.Absent), offered.Length);
         }
         if (Environment.GetEnvironmentVariable("SOULCREST_TARGET_GEAR_HTML") is { Length: > 0 } picker)
             File.WriteAllText(picker + ".extra.html", await fixture.Page.Click("[data-gear-exchange='slot-22']"));
@@ -1950,6 +2247,104 @@ public sealed class CombatWorkspaceViewTests
     }
 
     [Fact]
+    public async Task ABraceletThatReplacesOneWithoutSoulbindsCanBePlanned()
+    {
+        await using var fixture = new Fixture("en");
+        // Liberator Bracelet: a quest item that has no soulbind slots.
+        var liberator = WornExtra(310440018, 15, 10) with { Detail = WornExtra(310440018, 15, 10).Detail with { SubStats = [] } };
+        var html = await fixture.Render("gear", SourceSnapshot() with { Equipment = new(new([.. SourceSnapshot().Equipment.Value!.Items, liberator]), NetworkCombatSourceStatus.Complete, true, At, 1, "fixture") });
+        Assert.DoesNotContain("sg-line", Card(html, "slot-15"));
+        await fixture.Page.Click("[data-gear-exchange='slot-15']");
+        await fixture.Page.Click("[data-picker-id='310420003']");
+        html = await fixture.Page.Until("data-gear-goal");
+        Assert.Equal(4, Regex.Matches(Card(html, "slot-15"), "class=\"sg-line").Count);
+        await fixture.Page.Change("[data-gear-piece='slot-15'] select[aria-label='Slot 1']", "Death [Triniel]");
+        html = await fixture.Page.Change("[data-gear-piece='slot-15'] select[aria-label='Slot 4']", "Justice [Nezekan]");
+        var card = Card(html, "slot-15");
+        Assert.Matches("data-gear-total=\"\\d+\"", card);
+        Assert.Equal(2, Regex.Matches(card, "sg-line pending").Count); Assert.Equal(2, Regex.Matches(card, "data-soulbind-target").Count);
+    }
+
+    [Fact]
+    public void TheHighestTotalCountsEverySoulbindOnceAtItsBestRoll()
+    {
+        var scores = SourceScores(GuardSnapshot());
+        var guard = WornGuard();
+        double Total(CharacterEquipmentItem item, params GearPresentation.Line[] plan) => scores.Highest(guard, item, plan)!.Value.Value;
+        CharacterEquipmentItem With(params CharacterStatValue[] stats) => guard with { Detail = guard.Detail with { SubStats = [.. stats] } };
+        int High(string stat) => SoulbindForecast.RangeOf(guard.ItemId, stat)!.Value.High;
+        // A low roll counts like the best one.
+        var best = With(new(1, High("Might")), new(128, High("Critical Hit")));
+        Assert.Equal(Total(best), Total(With(new(1, 1), new(128, 1))), 6);
+        // The 60 of the worn one lie above the table and are not lowered.
+        Assert.True(High("Critical Hit") < 60);
+        Assert.Equal(scores.Adding(GearStats.Default.Fixed(guard)!.Select(s => (s.Key, (decimal)s.Value)).Append(("STR", High("Might"))).Append(("Critical", 60)),
+            GearStats.Default.Fixed(guard)!.Select(s => (s.Key, (decimal)s.Value)).Append(("STR", 12)).Append(("Critical", 60)))!.Value.Value, Total(guard), 6);
+        // A planned soulbind replaces the one in its slot, an empty slot gives nothing, and one that only moves counts once.
+        var rolls = GearPresentation.Rolls(guard.Detail).ToArray();
+        Assert.Equal(Total(With(new(128, 60), new(317, High("Attack")))), Total(guard, new GearPresentation.Line("Attack", rolls[0], false, null), new GearPresentation.Line("-", null, false, null)), 6);
+        Assert.Equal(Total(guard), Total(guard, new GearPresentation.Line("Might", null, false, null, true)), 6);
+        // Nothing is made up for an unknown range.
+        Assert.Null(scores.Highest(guard, guard, [new GearPresentation.Line("Other", null, false, null)]));
+    }
+
+    [Fact]
+    public void TheGearTotalRatesASkillOnSeveralPiecesOnce()
+    {
+        int skill = DaevanionCatalog.Default.Skills.First(s => s.ClassId == "Cleric" && s.Kind == DaevanionSkillKind.Active).Id;
+        CharacterStatScores At(int level) => SourceScores(GuardSnapshot() with { Skills = ImmutableDictionary<int, OwnSkillLevel>.Empty.Add(skill, new(skill, level, level, new(0, 0, 0, 0, 0))) });
+        double Steps(int from, int to) => CombatSkillShares.Between(skill, from, to)!.Value.Value;
+        var plain = WornGuard();
+        var carrying = plain with { Detail = plain.Detail with { SubSkills = [new(skill, 1)] } };
+        GearModeScores.Piece Piece(CharacterEquipmentItem item, params GearPresentation.Line[] lines) => new(item, item, lines);
+        double Gear(CharacterStatScores scores, params GearModeScores.Piece[] pieces) => GearModeScores.Gear(scores, pieces)!.Value.Value;
+
+        // Worn: three pieces hold the levels 14 to 16, not three times the step to 16.
+        var high = At(16);
+        var stats = Gear(high, Piece(plain), Piece(plain), Piece(plain));
+        Assert.Equal(stats + Steps(13, 16), Gear(high, Piece(carrying), Piece(carrying), Piece(carrying)), 6);
+        // Planned on three pieces: the levels 12 to 14, not three times the step to 12.
+        var low = At(11);
+        var planned = Piece(plain, new GearPresentation.Line(skill.ToString(CultureInfo.InvariantCulture), null, false, null));
+        Assert.Equal(Gear(low, Piece(plain), Piece(plain), Piece(plain)) + Steps(11, 14), Gear(low, planned, planned, planned), 6);
+        // One piece alone is rated like its card.
+        Assert.Equal(high.Highest(carrying, carrying)!.Value.Value, Gear(high, Piece(carrying)), 6);
+    }
+
+    [Fact]
+    public async Task TheTargetTotalWaitsForThePlanOfAutomaticSlots()
+    {
+        var draft = new ArcanaDraft();
+        draft.FollowCharacter("me", 1, "Cleric");
+        CharacterEquipmentItem[] items = [WornGuard()];
+        GearModeScores.Piece[]? Target() => GearModeScores.Target(draft, items, _ => "");
+        // Without automatic slots nothing waits.
+        Assert.Single(Target()!);
+        var binding = GearPresentation.Binding(draft, "guard", items[0]);
+        var edit = draft.Bind("guard", binding with { Lines = [.. binding.Lines.Select(_ => "")] });
+        Assert.True(draft.Checking);
+        Assert.Null(Target());
+        await edit;
+        while (draft.Checking) await Task.Delay(10);
+        Assert.NotNull(draft.Solution);
+        Assert.Single(Target()!);
+    }
+
+    [Fact]
+    public void AccessoryPlansFitTheSlotsOfTheItemAndKeepChosenTargets()
+    {
+        var bracelet = WornExtra(310420003, 15, 10);
+        Assert.Equal(["", "", "", ""], GearPresentation.AccessoryLines(null, bracelet));
+        Assert.Equal(["A", "", "", ""], GearPresentation.AccessoryLines(["A"], bracelet));
+        Assert.Equal(["A", "B"], GearPresentation.AccessoryLines(["A", "", "", "B", ""], bracelet)[..2]);
+        // The Philosopher slot comes on top of the four.
+        Assert.Equal(5, GearPresentation.AccessoryLines(null, bracelet with { Detail = bracelet.Detail with { SoulAdditionalSubStats = [new(7, 9)] } }).Length);
+        // A quest bracelet has no slots, so nothing moves to it.
+        var target = GearExchange.Target((310440018, 5), bracelet)!;
+        Assert.Empty(target.Detail.SubStats); Assert.Empty(GearPresentation.AccessoryLines(["A"], target));
+    }
+
+    [Fact]
     public async Task EqualReportsDoNotRateTheTargetPiecesAgain()
     {
         await using var fixture = new Fixture("en");
@@ -1960,9 +2355,11 @@ public sealed class CombatWorkspaceViewTests
         await fixture.Page.Click("[data-picker-id='310420003']");
         await fixture.Page.Click("[data-gear-exchange='guard']");
         var before = await fixture.Page.Renders<GearValues>();
+        var totals = await fixture.Page.Renders<GearTotal>();
         for (var i = 0; i < 20; i++) fixture.Source.Raise();
         await Task.Delay(700);
         Assert.Equal(before, await fixture.Page.Renders<GearValues>());
+        Assert.True(totals > 0); Assert.Equal(totals, await fixture.Page.Renders<GearTotal>());
     }
 
     [Fact]
@@ -2583,10 +2980,11 @@ public sealed class CombatWorkspaceViewTests
         await using (var scored = new Fixture(language))
         {
             scored.Arcana.Select("Cleric", null);
-            foreach (var (section, state) in new (string, object)[] { ("pets", ScoredPets()), ("genus-insight", ScoredGenus()), ("pantheon", ScoredPantheon()) })
+            foreach (var (section, state) in new (string, object)[] { ("pets", ScoredPets()), ("genus-insight", ScoredPresets()), ("pantheon", ScoredPantheon()) })
             {
                 await scored.Render(section, SourceSnapshot(), Factions.Asmodian);
                 await scored.Show(state);
+                if (section == "genus-insight") await scored.Page.Click("[data-genus-preset='2']");
                 File.WriteAllText(Path.Combine(folder, "score-" + section + "-" + language + ".html"), Page(await scored.Markup()));
             }
             await scored.Render(snapshot: SourceSnapshot(), open: AllValues);
@@ -2683,6 +3081,8 @@ public sealed class CombatWorkspaceViewTests
         await fixture.Render(snapshot: ExampleCharacter(), faction: Factions.Asmodian);
         foreach (var state in new object[] { ScoredPets(), ScoredPantheon(), ScoredGenus() }) await fixture.Show(state);
         await fixture.Open("Attack", "Defense");
+        // One value with its sources, one with the groups only.
+        await fixture.Expand("Attack");
         var html = await fixture.Markup();
         Assert.Contains("data-stat-breakdown=\"Attack\"", html); Assert.Contains("data-stat-breakdown=\"Defense\"", html);
         Assert.DoesNotContain("workspace-profile", html); Assert.DoesNotContain("FixtureHiddenIdentity", html);
@@ -2868,6 +3268,8 @@ public sealed class CombatWorkspaceViewTests
         public Source Source { get; } = new();
         /// <summary>Sets of the worn cards, as the saved profile lists them.</summary>
         public Dictionary<ArcanaCard, string>? WornSets { get; set; }
+        /// <summary>Worn gear and own cards for Live Gear.</summary>
+        public LiveEquipment? Equipment { get; set; }
         public ArcanaDraft Arcana { get; }
         public UiState Ui { get; } = new();
         public ProgressService? PetProgress { get; }
@@ -2880,7 +3282,7 @@ public sealed class CombatWorkspaceViewTests
         public Fixture(string language, bool withPetProgress = false, bool withAllSources = false)
         {
             LootTrackerCharacterSnapshot? Resolve(OwnCharacterContext _) => new(_profile, "Unused");
-            Arcana = new() { WornSets = (_, _) => WornSets };
+            Arcana = new() { WornSets = (_, _) => WornSets, LiveEquipmentOf = (_, _) => Equipment };
             _skills = new(Source, Resolve); _character = new(Source, _skills, Resolve, runProjection: work => work());
             var services = new ServiceCollection(); services.AddLogging(); services.AddSingleton(_character);
             services.AddSingleton<INetworkCharacterCombatSource>(Source);
@@ -2929,6 +3331,15 @@ public sealed class CombatWorkspaceViewTests
         public async Task<string> Open(params string[] values)
         {
             foreach (var value in values) await Page.Click($"[data-display-stat='{value}'] summary");
+            return await Page.Html();
+        }
+
+        /// <summary>Opens every closed group with single sources inside the named opened values.</summary>
+        public async Task<string> Expand(params string[] values)
+        {
+            foreach (var value in values)
+                foreach (Match group in Regex.Matches(Row(await Page.Html(), value), "data-fold=\"([^\"]+)\" aria-expanded=\"false\""))
+                    await Page.Click($"[data-fold='{group.Groups[1].Value}']");
             return await Page.Html();
         }
 
