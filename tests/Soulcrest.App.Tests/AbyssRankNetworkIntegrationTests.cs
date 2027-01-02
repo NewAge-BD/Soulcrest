@@ -389,8 +389,8 @@ public sealed class AbyssRankNetworkIntegrationTests
         var restored = Assert.Single(read.Sessions);
         Assert.Equal(id, restored.Id); Assert.Equal(LootTrackerSessionKind.Mixed, restored.Kind);
         Assert.Equal(5, restored.AbyssPoints); Assert.Equal(12, restored.RankPointsGained); Assert.Equal(15, restored.RankPointsLost);
-        Assert.Equal(session.TimelineEvents.Select(fact => fact.Id), restored.TimelineEvents.Select(fact => fact.Id));
-        Assert.All(restored.TimelineEvents, fact => Assert.Equal(LootTrackerActivityOrigin.Pve, fact.Origin));
+        SavedLootSession.AssertTotals(session, restored);
+        Assert.All(session.TimelineEvents, fact => Assert.Equal(LootTrackerActivityOrigin.Pve, fact.Origin));
     }
 
     [Fact]
@@ -502,8 +502,7 @@ public sealed class AbyssRankNetworkIntegrationTests
         Assert.Equal(farm.Remaining, f.Tracker.ProgressSnapshot.Remaining);
         var restored = Assert.Single(new UnifiedLootSessionStore(f.Sessions).Read().Sessions);
         Assert.Equal(after.Id, restored.Id); Assert.Equal(21, restored.AbyssPoints);
-        Assert.Equal(after.TimelineEvents.ToArray(), restored.TimelineEvents.ToArray());
-        Assert.Equal(after.MinuteIncome.ToArray(), restored.MinuteIncome.ToArray());
+        SavedLootSession.AssertTotals(after, restored);
     }
 
     [Theory]
@@ -535,9 +534,8 @@ public sealed class AbyssRankNetworkIntegrationTests
         Assert.Equal(farm.Remaining, f.Tracker.ProgressSnapshot.Remaining);
         var restored = Assert.Single(new UnifiedLootSessionStore(f.Sessions).Read().Sessions);
         Assert.Equal(after.Id, restored.Id); Assert.Equal(1_228, restored.AbyssPoints);
-        Assert.Equal(after.TimelineEvents.ToArray(), restored.TimelineEvents.ToArray());
-        Assert.Equal(after.MinuteIncome.ToArray(), restored.MinuteIncome.ToArray());
-        Assert.Empty(restored.CombatEvents);
+        SavedLootSession.AssertTotals(after, restored);
+        Assert.Empty(after.CombatEvents);
     }
 
     [Theory]
@@ -608,8 +606,7 @@ public sealed class AbyssRankNetworkIntegrationTests
         var restored = Assert.Single(new UnifiedLootSessionStore(f.Sessions).Read().Sessions);
         Assert.Equal(session.Id, restored.Id);
         Assert.Equal(48, restored.AbyssPoints);
-        Assert.Equal(session.TimelineEvents.ToArray(), restored.TimelineEvents.ToArray());
-        Assert.Equal(session.MinuteIncome.ToArray(), restored.MinuteIncome.ToArray());
+        SavedLootSession.AssertTotals(session, restored);
     }
 
     [Fact]
@@ -735,7 +732,7 @@ public sealed class AbyssRankNetworkIntegrationTests
                 streams[Connection] = (new TcpReassembler(), new GameMessageStream(requireVerifiedSync: true));
             }
             var settings = new SettingsService();
-            settings.Current.LootTrackerSmallSessionItemThreshold = 0; // Retention is covered independently.
+            settings.Current.LootTrackerSmallSessionItemThreshold = settings.Current.LootTrackerMinimumSessionMinutes = 0; // Retention is covered independently.
             settings.Current.AbyssTrackingEnabled = abyssTracking;
             settings.Current.LootTrackingEnabled = settings.Current.MonsterLootTrackingEnabled = true;
             Progress = new(Path.Combine(_root, "abyss-progress.json"));
@@ -743,7 +740,7 @@ public sealed class AbyssRankNetworkIntegrationTests
             WorldContextSnapshot World() => WorldSnapshot;
             Tracker = new(settings, Network, Bind, World, Progress, Clock);
             Loot = new(settings, Network, Network, Network, Network, Bind, World,
-                new(Sessions), Clock, dailyStore: new(Path.Combine(_root, "daily.json")));
+                new(Sessions), Clock, dailyStore: new(Path.Combine(_root, "daily.json")), startAfter: TimeSpan.Zero);
         }
 
         public async Task Enter(long total)

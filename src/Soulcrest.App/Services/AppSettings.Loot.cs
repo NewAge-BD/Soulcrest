@@ -11,7 +11,13 @@ public sealed partial class AppSettings
     public Dictionary<string, ExchangeMarketProfileSettings> ExchangeMarketProfiles { get; set; } = [];
 
     /// <summary>User request 2026-11-09: delete finished non-Abyss sessions below this known item quantity; zero disables cleanup.</summary>
-    public long LootTrackerSmallSessionItemThreshold { get; set; } = LootTrackerSessionSize.DefaultItemThreshold;
+    public long LootTrackerSmallSessionItemThreshold { get; set; } = LootRetentionPolicy.DefaultItemThreshold;
+
+    /// <summary>User request 2027-01-01: finished sessions shorter than this are deleted, Abyss included; zero disables it.</summary>
+    public int LootTrackerMinimumSessionMinutes { get; set; } = LootRetentionPolicy.DefaultMinimumMinutes;
+
+    /// <summary>User request 2027-01-01: only this many of the newest finished sessions are kept; zero keeps all.</summary>
+    public int LootTrackerMaximumSessions { get; set; } = LootRetentionPolicy.DefaultMaximumSessions;
 
     public LootTabFilter LootTab { get; set; } = new();
 

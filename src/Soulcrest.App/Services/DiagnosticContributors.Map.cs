@@ -58,10 +58,14 @@ public static partial class DiagnosticContributors
         private DiagnosticResult MinimapButtons()
         {
             if (Existing<MinimapButtonsService>() is not { } buttons || Settings is not { } settings) return Missing();
-            var (state, window, hud) = (buttons.State, buttons.Window, Existing<GameHudService>());
+            var (state, window, hud, progression) = (buttons.State, buttons.Window, Existing<GameHudService>(), buttons.Progression);
             return Result(!settings.MinimapButtonsEnabled ? DiagnosticStatus.Disabled : window.Visible ? DiagnosticStatus.Healthy : DiagnosticStatus.Waiting,
-                ("visible", window.Visible), ("routeMenuOpen", window.MenuOpen), ("tracking", EnumValue(state.Tracking)),
+                ("visible", window.Visible), ("routeMenuOpen", window.RouteMenu), ("progressionMenuOpen", window.ProgressionMenu), ("tracking", EnumValue(state.Tracking)),
                 ("trackingWanted", settings.MapTrackingActive), ("bossRush", state.BossRush), ("ownRouteRunning", state.RouteRunning),
+                ("progression", state.Progression), ("progressionTargets", progression.Count(ProgressionGroup.Target)),
+                ("progressionGenera", progression.Count(ProgressionGroup.Genus)), ("progressionGoal", ProgressionMode.GoalOf(settings)),
+                ("progressionHighestDensity", settings.ProgressionPetsHighestDensity),
+                ("progressionTargetKnown", Existing<MapTargetsService>() is { } targets ? targets.Progression is not null : null),
                 ("ownRoutes", buttons.Routes().Count), ("minimapKnown", hud?.Minimap.Area is not null), ("uiSizeKnown", hud?.UiScale is not null),
                 ("gameWindowOverMinimap", Existing<MapTrackingService>()?.FullWindowOpen));
         }

@@ -27,7 +27,7 @@ public sealed class AbyssSessionMarkerTests
         Assert.Null(session.AbyssPoints); Assert.Null(session.RankPointsGained); Assert.Null(session.RankPointsLost);
         Assert.Null(session.KinaUnbound); Assert.Empty(session.MinuteIncome); Assert.Empty(session.Loot);
         var read = new UnifiedLootSessionStore(f.SessionRoot).Read(); Assert.Empty(read.Issues);
-        Assert.Equal(session.CombatEvents.ToArray(), Assert.Single(read.Sessions).CombatEvents.ToArray());
+        Assert.Empty(Assert.Single(read.Sessions).CombatEvents);
         var journal = string.Join("", f.Journal);
         Assert.DoesNotContain("Synthetic opponent", journal); Assert.DoesNotContain("OpponentName", journal);
         Assert.DoesNotContain("RankPointDelta", journal); Assert.DoesNotContain("CharacterId", journal);
@@ -181,7 +181,7 @@ public sealed class AbyssSessionMarkerTests
         // Catalogue snapping belongs only to the marker. The walked path retains the actual visual fix.
         Assert.Equal(100, session.RouteSegments.SelectMany(segment => segment.Points).Last().X);
         Assert.Equal(200, session.RouteSegments.SelectMany(segment => segment.Points).Last().Y);
-        Assert.Equal(visit, Assert.Single(Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions).GatherVisits));
+        Assert.Equal(3, Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions).ItemCount);
         var journal = string.Join("", f.Journal); Assert.DoesNotContain("999123999", journal); Assert.DoesNotContain("999456999", journal);
     }
 
@@ -222,7 +222,7 @@ public sealed class AbyssSessionMarkerTests
     {
         await using var f = new Fixture(); await f.Ready(); f.FailAppend = true;
         f.Combat(1, NetworkAbyssCombatKind.Death); await f.Ready(); Assert.True(f.Service.StatusIsError);
-        Assert.Empty(Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions).CombatEvents);
+        Assert.Empty(Assert.Single(f.Service.Snapshot.Sessions).CombatEvents);
     }
 
     [Fact]
@@ -239,9 +239,8 @@ public sealed class AbyssSessionMarkerTests
         Assert.Null(session.CombatEvents[1].OpponentClassId); Assert.Null(session.CombatEvents[1].OpponentAbyssRankGrade);
         Assert.DoesNotContain(session.TimelineEvents, row => row.Kind != LootTrackerTimelineEventKind.Availability);
         var read = new UnifiedLootSessionStore(f.SessionRoot).Read(); Assert.Empty(read.Issues);
-        Assert.Equal(session.CombatEvents.ToArray(), Assert.Single(read.Sessions).CombatEvents.ToArray());
         var journal = string.Join("", f.Journal);
-        Assert.DoesNotContain("Synthetic opponent", journal); Assert.DoesNotContain("OpponentName", journal);
+        Assert.DoesNotContain("Assassin", journal); Assert.DoesNotContain("Synthetic opponent", journal); Assert.DoesNotContain("OpponentName", journal);
         Assert.DoesNotContain("RankPointDelta", journal); Assert.DoesNotContain("CharacterId", journal);
     }
 
@@ -266,15 +265,15 @@ public sealed class AbyssSessionMarkerTests
         internal Fixture(LifeskillGatherPointResolver? resolver = null)
         {
             Source = new(Clock); Settings.Current.AbyssTrackingEnabled = true; Settings.Current.LootTrackingEnabled = true;
-            Settings.Current.LootTrackerSmallSessionItemThreshold = 0; // Retention is covered independently.
+            Settings.Current.LootTrackerSmallSessionItemThreshold = Settings.Current.LootTrackerMinimumSessionMinutes = 0; // Retention is covered independently.
             Service = new(Settings, Source, Source, Source, Source,
                 _ => { BeforeBind?.Invoke(); return Bound ? new("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Synthetic character") : null; },
                 () => new(WorldStatus, WorldKind, 10, null, Category, null, "Abyss", "Abyss", WorldGeneration,
                     (WorldObservedAt ?? Clock.GetUtcNow()) + WorldOffset, "synthetic") { BindingGeneration = Source.OwnCharacter?.Generation + BindingOffset, SoulcrestMapId = "test-map" },
-                new(SessionRoot, (path, text) => { Interlocked.Exchange(ref BeforeAppend, null)?.Invoke(); if (FailAppend) throw new IOException("Synthetic marker append failure."); File.AppendAllText(path, text); Journal.Add(text); }, JsonFile.Save),
+                new(SessionRoot, (path, position, state) => { Interlocked.Exchange(ref BeforeAppend, null)?.Invoke(); if (FailAppend) throw new IOException("Synthetic marker append failure."); UnifiedLootSessionStore.WriteDurably(path, position, state); Journal.Add(System.Text.Encoding.UTF8.GetString(state)); }),
                 Clock,
                 () => Position, mapName: _ => "Test map", pointResolver: resolver,
-                dailyStore: new(Path.Combine(Root, "daily.json")));
+                dailyStore: new(Path.Combine(Root, "daily.json")), startAfter: TimeSpan.Zero);
         }
         internal RecorderPositionSnapshot Fix(double x, double y) => new(new("test-map", x, y, Clock.GetUtcNow()) { ContextGeneration = 1 },
             1, WorldGeneration, Source.OwnCharacter?.Generation, Clock.GetUtcNow(), 10, 0);

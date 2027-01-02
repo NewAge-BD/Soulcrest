@@ -90,7 +90,7 @@ public sealed partial class UnifiedLootTrackerService
             || _daily.Total is not { } total || total < LootTrackerDailyKinaPresentation.DailyLimit) return;
         // A pure cap fact must not commit provisional walking or advance the activity clock.
         var marked = durable with { Mode = LootTrackerSessionMode.LimitedKina };
-        _store.Append(marked); _durable = marked;
+        _store.Save(marked); _durable = marked;
         _active = active with { Mode = LootTrackerSessionMode.LimitedKina };
     }
 

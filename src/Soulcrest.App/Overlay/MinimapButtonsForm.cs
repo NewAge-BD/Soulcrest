@@ -6,7 +6,7 @@ using Soulcrest.App.Services;
 namespace Soulcrest.App.Overlay;
 
 /// <summary>
-/// The clickable buttons in the lower left corner of the in-game minimap and the route menu above them. The window never takes the
+/// The clickable buttons in the lower left corner of the in-game minimap and the menu of the pickaxe or the crest. The window never takes the
 /// focus, its transparent parts let the mouse through, and a new picture is drawn only when something visible has changed.
 /// </summary>
 public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
@@ -22,9 +22,11 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
     private readonly System.Windows.Forms.Timer _watch = new() { Interval = WatchMilliseconds };
     private readonly System.Windows.Forms.Timer _menuWatch = new() { Interval = MenuMilliseconds };
     private readonly ToolTip _tooltip = new() { InitialDelay = 450, ReshowDelay = 100, AutoPopDelay = 5000, ShowAlways = true };
-    private bool _started, _suppressed, _placementHidden, _foregroundSuppressed, _gameMenuOpen, _menu, _disposing;
+    private bool _started, _suppressed, _placementHidden, _foregroundSuppressed, _gameMenuOpen, _disposing;
     private int _queued, _checking, _scroll;
     private Rectangle? _window;
+    /// <summary>The button whose menu is open: the pickaxe, the crest or none. One field, so both can never be open.</summary>
+    private MinimapButtonsPart _menu;
     private MinimapButtonsHit _hover, _pressed;
     private MinimapButtonsPicture? _shown;
     private long _menuUsedAt;
@@ -46,7 +48,7 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
     }
 
     private protected override bool ClickThrough => false;
-    internal bool MenuShown => _menu;
+    internal MinimapButtonsPart MenuShown => _menu;
     internal MinimapButtonsPicture? Picture => _shown;
     /// <summary>Pictures drawn so far; the tests use it to rule out needless work.</summary>
     internal int Drawn { get; private set; }
@@ -75,7 +77,7 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
         RefreshButtons();
     }
 
-    private void RoutesChanged() { if (_menu) Queue(); }
+    private void RoutesChanged() { if (_menu == MinimapButtonsPart.Routes) Queue(); }
 
     // Tracking, settings and routes report from several threads; waiting messages share one update.
     private void Queue()
@@ -121,19 +123,20 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
         if (!Allowed) { _watch.Stop(); Conceal(); return; }
         if (!_watch.Enabled) { _watch.Start(); FollowWindow(); }
         ApplyRecordingVisibility();
-        var routes = _menu ? _buttons.Routes() : null;
+        var routes = _menu == MinimapButtonsPart.Routes ? _buttons.Routes() : null;
+        ProgressionOptions? progression = _menu == MinimapButtonsPart.Progression ? _buttons.Progression : null;
         if (_gameMenuOpen || _window is not { } window || _hud.Minimap.Area is not { } minimap
-            || MinimapButtonsLayout.Create(minimap, window, _hud.ControlScale(window.Size), routes?.Count) is not { } layout)
+            || MinimapButtonsLayout.Create(minimap, window, _hud.ControlScale(window.Size), routes?.Count, progression is not null) is not { } layout)
         { CloseMenu(); Conceal(); return; }
         _scroll = Math.Clamp(_scroll, 0, layout.MaximumScroll(routes?.Count ?? 0));
         var picture = new MinimapButtonsPicture(layout, _buttons.State, routes, _scroll, _hover, _pressed,
-            _settings.Current.LootNameLanguage == "de" ? "de" : "en");
+            _settings.Current.LootNameLanguage == "de" ? "de" : "en", progression);
         if (Visible && picture.Same(_shown)) return;
         if (Bounds != layout.Bounds) Bounds = layout.Bounds;
         if (!Draw(picture)) { Conceal(); return; }
         _shown = picture;
         if (!Visible) Show();
-        _buttons.Window = (true, _menu);
+        _buttons.Window = (true, _menu == MinimapButtonsPart.Routes, _menu == MinimapButtonsPart.Progression);
         UpdateTooltip();
     }
 
@@ -156,7 +159,7 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
     private void Conceal()
     {
         (_shown, _hover, _pressed) = (null, default, default);
-        _buttons.Window = (false, false);
+        _buttons.Window = default;
         if (!Visible) return;
         _tooltip.Hide(this);
         Hide();
@@ -172,23 +175,23 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
 
     private void CloseMenu()
     {
-        if (!_menu) return;
-        _menu = false;
+        if (_menu == MinimapButtonsPart.None) return;
+        _menu = MinimapButtonsPart.None;
         _menuWatch.Stop();
     }
 
-    private void ToggleMenu()
+    private void ToggleMenu(MinimapButtonsPart button)
     {
-        if (_menu) { CloseMenu(); return; }
-        (_menu, _scroll, _menuUsedAt) = (true, 0, Environment.TickCount64);
+        if (_menu == button) { CloseMenu(); return; }
+        (_menu, _scroll, _menuUsedAt) = (button, 0, Environment.TickCount64);
         _menuWatch.Start();
     }
 
     // The window has no focus that could be lost: a click beside the menu or a few seconds without the mouse close it.
     internal void WatchMenu(Point cursor, bool mouseDown)
     {
-        if (!_menu || _shown is not { } shown) return;
-        var inside = shown.Layout.Hit(new(cursor.X - Left, cursor.Y - Top), shown.Routes?.Count ?? 0, _scroll).Part != MinimapButtonsPart.None;
+        if (_menu == MinimapButtonsPart.None || _shown is not { } shown) return;
+        var inside = shown.Hit(new(cursor.X - Left, cursor.Y - Top), _scroll).Part != MinimapButtonsPart.None;
         var now = Environment.TickCount64;
         if (inside) { _menuUsedAt = now; return; }
         if (!mouseDown && now - _menuUsedAt < MenuIdle.TotalMilliseconds) return;
@@ -198,7 +201,7 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
 
     private static bool ButtonDown() => NativeMethods.GetAsyncKeyState(1) < 0 || NativeMethods.GetAsyncKeyState(2) < 0;
 
-    private MinimapButtonsHit HitAt(Point point) => _shown is { } shown ? shown.Layout.Hit(point, shown.Routes?.Count ?? 0, _scroll) : default;
+    private MinimapButtonsHit HitAt(Point point) => _shown?.Hit(point, _scroll) ?? default;
 
     private void SetHover(MinimapButtonsHit hit)
     {
@@ -240,7 +243,9 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
         {
             case MinimapButtonsPart.Tracking: _buttons.ToggleTracking(); break;
             case MinimapButtonsPart.BossRush: _buttons.ToggleBossRush(); break;
-            case MinimapButtonsPart.Routes: ToggleMenu(); break;
+            case MinimapButtonsPart.Routes or MinimapButtonsPart.Progression: ToggleMenu(hit.Part); break;
+            case MinimapButtonsPart.Choice: _buttons.ChooseProgression(hit.Row); break;
+            case MinimapButtonsPart.Switch: _buttons.ToggleProgression(); break;
             case MinimapButtonsPart.Row when _shown?.Routes is { } routes && hit.Row < routes.Count: _buttons.ToggleRoute(routes[hit.Row].Id); break;
         }
     }
@@ -248,7 +253,7 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
-        if (!_menu || _shown is not { Routes.Count: var count } shown) return;
+        if (_shown is not { Routes.Count: var count } shown) return;
         _scroll = Math.Clamp(_scroll - Math.Sign(e.Delta), 0, shown.Layout.MaximumScroll(count));
         _hover = HitAt(e.Location);
         RefreshButtons();
@@ -262,7 +267,7 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
 
     private void UpdateTooltip()
     {
-        var text = TooltipText(_hover.Part, _buttons.State, _shown?.Language ?? "en", _menu);
+        var text = TooltipText(_hover.Part, _buttons.State, _shown?.Language ?? "en", _menu == _hover.Part);
         if (text == _tooltipText) return;
         _tooltipText = text;
         _tooltip.SetToolTip(this, text);
@@ -286,6 +291,12 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
         (MinimapButtonsPart.BossRush, false) => state.BossRush ? "Turn off Boss Rush" : "Turn on Boss Rush",
         (MinimapButtonsPart.Routes, true) => menu ? "" : "Eigene Routen",
         (MinimapButtonsPart.Routes, false) => menu ? "" : "My Routes",
+        (MinimapButtonsPart.Progression, _) => menu ? "" : UiText.T("Progressionsmodus", language),
+        // The mode needs the player's position: say beforehand that it switches the tracking on, and afterwards why nothing is shown.
+        (MinimapButtonsPart.Switch, true) when state.Tracking == MinimapTrackingState.Off =>
+            state.Progression ? "Wartet: Das Player-Tracking ist aus." : "Schaltet auch das Player-Tracking ein.",
+        (MinimapButtonsPart.Switch, false) when state.Tracking == MinimapTrackingState.Off =>
+            state.Progression ? "Waiting: player tracking is off." : "Also turns on player tracking.",
         _ => "",
     };
 

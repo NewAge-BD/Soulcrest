@@ -145,6 +145,21 @@ public sealed class ExchangeLootValuationTests
     }
 
     [Theory]
+    [InlineData(2, true)] [InlineData(3, false)]
+    public async Task ADropShortlyBeforeARestartStillGetsItsPriceAlthoughOnlyTheSessionTotalIsSaved(long receiptQuantity, bool priced)
+    {
+        using var files = new Files(); var clock = new Clock(); var source = new Source(clock);
+        var fact = source.Commit(Material, 2, Model()); source.Restart(); var client = new Client(clock);
+        Assert.True(new ExchangeLootValuationStore(files.Root).Put(new ExchangeLootValuationEntry(source.Session.Id, source.ProfileId,
+            fact.Fact.Id, Material, receiptQuantity, At, Model(), ExchangeLootValueStatus.Pending)));
+        await using var service = new ExchangeLootValuationService(() => true, source, client, Cache(clock), new(files.Root), clock);
+        await service.FlushAsync();
+        Assert.Equal(new LootItemMarketValue(priced ? 17 : null, priced ? 0 : 2, priced ? LootValueGap.None : LootValueGap.NotRecorded),
+            service.GetSessionValues([source.Session])[source.Session.Id].Items["Item:" + Material]);
+        Assert.Equal(priced ? 1 : 0, client.Requests.Count);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task UnknownTradeCategoryIsRequestedAndPricedOnlyByAnExactOffer(bool offered)
@@ -159,6 +174,18 @@ public sealed class ExchangeLootValuationTests
         f.Clock.Advance(TimeSpan.FromMinutes(11)); await f.Service.FlushAsync();
         Assert.Equal(offered ? ExchangeLootValueStatus.Estimated : ExchangeLootValueStatus.Unknown,
             Assert.Single(f.Service.Snapshot.Entries).Status);
+    }
+
+    /// <summary>A session appears about ten seconds after its first find. Its prices must not wait: the app may be closed before.</summary>
+    [Fact]
+    public async Task ReceiptsOfASessionThatIsNotShownYetArePricedAtOnce()
+    {
+        await using var f = new Fixture(); f.Source.Hidden = true;
+        f.Source.Commit(Material, 2, Model()); await f.Service.FlushAsync();
+        Assert.Equal(0, f.Service.Snapshot.PendingCount); Assert.Single(f.Client.Requests);
+        f.Clock.Advance(TimeSpan.FromSeconds(10)); f.Source.Hidden = false; f.Source.Signal(); await f.Service.FlushAsync();
+        Assert.Single(f.Client.Requests);
+        Assert.NotNull(f.Service.GetSessionSummary(f.Source.Session).NetKina);
     }
 
     [Fact]
@@ -398,6 +425,102 @@ public sealed class ExchangeLootValuationTests
         Assert.Equal(17, f.Service.GetSessionSummary(f.Source.Session).NetKina);
     }
 
+    /// <summary>User decision 2027-01-01: expensive gear keeps the value it had when it dropped, also without an open overlay.</summary>
+    [Theory]
+    [InlineData(150_000, 100_000, 132_000)] // A usual offer counts as it was.
+    [InlineData(9_000_000, 200_000, 176_000)] // An absurd one counts the usual price of that day.
+    public async Task ExpensiveGearKeepsTheValueOfItsDropForGood(int offer, int usual, long net)
+    {
+        await using var f = new Fixture(); var usualNow = (decimal)usual; f.Client.UsualPrice = () => usualNow;
+        f.Client.Reply = (server, items, _) => Task.FromResult(items.Select(id => new ExchangeMarketQuote(server, id, offer, 2, f.Clock.GetUtcNow(), f.Clock.GetUtcNow())).ToImmutableArray());
+        f.Source.Commit(LootTabSessionsTests.UniqueGear, 1, Model()); await f.Service.FlushAsync();
+        LootItemMarketValue Shown(ExchangeLootValuationService service) => service.GetSessionValues([f.Source.Session])[f.Source.Session.Id].Items["Item:" + LootTabSessionsTests.UniqueGear];
+        Assert.Equal(new(net, 0, LootValueGap.None), Shown(f.Service));
+        Assert.Equal((7, LootTabSessionsTests.UniqueGear), Assert.Single(f.Client.UsualPriceRequests));
+        Assert.Equal(Math.Min(offer, usual * (offer > usual * 3 ? 1 : 3)), Assert.Single(f.Service.Snapshot.Entries).CheckedUnitPrice);
+
+        // The usual price changes later and is forgotten after its maximum age; neither touches the old drop.
+        usualNow = 1_000_000; f.Clock.Advance(TimeSpan.FromDays(8)); await f.Cache.GetReferencePriceAsync(f.Client, 7, LootTabSessionsTests.UniqueGear, CancellationToken.None);
+        await f.Service.FlushAsync(); Assert.Equal(new(net, 0, LootValueGap.None), Shown(f.Service));
+        f.Clock.Advance(TimeSpan.FromDays(60)); f.Source.Restart(); var requests = f.Client.UsualPriceRequests.Count;
+        await using var later = new ExchangeLootValuationService(() => true, f.Source, f.Client, Cache(f.Clock), new(f.Files.Root), f.Clock);
+        await later.FlushAsync(); Assert.Equal(new(net, 0, LootValueGap.None), Shown(later)); Assert.Equal(requests, f.Client.UsualPriceRequests.Count);
+    }
+
+    /// <summary>User request 2027-01-01: the Market-Kina of a deleted session stays counted, so it is deleted only with its final value.</summary>
+    [Fact]
+    public async Task ASessionHasItsFinalValueOnceNoPriceIsOpenAnyMore()
+    {
+        await using var f = new Fixture(); var reachable = false;
+        f.Client.UsualPrice = () => reachable ? 100_000m : throw new ExchangeMarketApiException("Synthetic history failure") { ResourceOnly = true };
+        f.Client.Reply = (server, items, _) => Task.FromResult(items.Select(id => new ExchangeMarketQuote(server, id, 150_000, 2, f.Clock.GetUtcNow(), f.Clock.GetUtcNow())).ToImmutableArray());
+        LootItemMarketValue? Final() => f.Service.FinalValue(f.Source.Session)?.Items["Item:" + LootTabSessionsTests.UniqueGear];
+        f.Source.Commit(LootTabSessionsTests.UniqueGear, 1, Model()); await f.Service.FlushAsync();
+        Assert.Null(Final()); // Its offer is known, the comparison with the usual price is not.
+        reachable = true; f.Clock.Advance(TimeSpan.FromHours(2)); await f.Service.FlushAsync();
+        Assert.Equal(new(132_000, 0, LootValueGap.None), Final());
+
+        f.Online = false; f.Source.Commit(Material, 3, Model()); await f.Service.FlushAsync(); Assert.Null(Final());
+        f.Clock.Advance(TimeSpan.FromMinutes(11)); await f.Service.FlushAsync(); // No price came in time; waiting longer would change nothing.
+        Assert.Equal(new(132_000, 0, LootValueGap.None), Final());
+        Assert.Equal(new(null, 3, LootValueGap.NoOffer), f.Service.FinalValue(f.Source.Session)!.Items["Item:" + Material]);
+    }
+
+    [Fact]
+    public async Task ASessionWhoseReceiptsCannotBeReadHasNoFinalValue()
+    {
+        await using var f = new Fixture(); f.Source.Commit(Material, 3, Model()); await f.Service.FlushAsync(); Assert.NotNull(f.Service.FinalValue(f.Source.Session));
+        File.WriteAllText(Path.Combine(f.Files.Root, f.Source.Session.Id + ".json"), "{ damaged");
+        await using var later = new ExchangeLootValuationService(() => true, f.Source, f.Client, Cache(f.Clock), new(f.Files.Root), f.Clock);
+        await later.FlushAsync(); f.Clock.Advance(TimeSpan.FromDays(30));
+        Assert.Null(later.FinalValue(f.Source.Session)); Assert.NotNull(later.FinalValue(f.Source.Session with { Id = Id() }));
+    }
+
+    [Fact]
+    public async Task AGearPriceWithoutAComparisonHoldsItsSessionForOneDayAtMost()
+    {
+        await using var f = new Fixture(); f.Client.UsualPrice = () => throw new ExchangeMarketApiException("Synthetic history failure") { ResourceOnly = true };
+        f.Client.Reply = (server, items, _) => Task.FromResult(items.Select(id => new ExchangeMarketQuote(server, id, 150_000, 2, f.Clock.GetUtcNow(), f.Clock.GetUtcNow())).ToImmutableArray());
+        f.Source.Commit(LootTabSessionsTests.UniqueGear, 1, Model()); await f.Service.FlushAsync();
+        f.Clock.Advance(TimeSpan.FromHours(23)); Assert.Null(f.Service.FinalValue(f.Source.Session));
+        f.Clock.Advance(TimeSpan.FromHours(2)); Assert.Equal(1, f.Service.FinalValue(f.Source.Session)!.Items.Values.Single().MissingQuantity);
+    }
+
+    [Fact]
+    public async Task AUsualPriceIsAskedForOnlyOnTheDayOfTheDropAndAFailureWaits()
+    {
+        await using var f = new Fixture(); var reachable = false;
+        f.Client.UsualPrice = () => reachable ? 100_000m : throw new ExchangeMarketApiException("Synthetic history failure") { ResourceOnly = true };
+        f.Client.Reply = (server, items, _) => Task.FromResult(items.Select(id => new ExchangeMarketQuote(server, id, 150_000, 2, f.Clock.GetUtcNow(), f.Clock.GetUtcNow())).ToImmutableArray());
+        f.Source.Commit(LootTabSessionsTests.UniqueGear, 1, Model()); f.Source.Commit(Material, 1, Model()); await f.Service.FlushAsync(); await f.Service.FlushAsync();
+        Assert.Equal((7, LootTabSessionsTests.UniqueGear), Assert.Single(f.Client.UsualPriceRequests)); // Materials need none.
+        Assert.All(f.Service.Snapshot.Entries, entry => Assert.Null(entry.CheckedUnitPrice));
+        var facts = DiagnosticContributors.Create(new Services(f.Service)).Single(row => row.FeatureIds.Contains("loot-market")).Collect("loot-market").Facts;
+        Assert.Equal((0, 1), ((int)facts["gearPricesFrozen"]!, (int)facts["gearPricesUnchecked"]!));
+        f.Clock.Advance(TimeSpan.FromHours(2)); await f.Service.FlushAsync(); Assert.Equal(2, f.Client.UsualPriceRequests.Count);
+        reachable = true; f.Clock.Advance(TimeSpan.FromHours(23)); await f.Service.FlushAsync(); Assert.Equal(2, f.Client.UsualPriceRequests.Count);
+        Assert.All(f.Service.Snapshot.Entries, entry => Assert.Null(entry.CheckedUnitPrice));
+    }
+
+    [Fact]
+    public void AReceiptAcceptsItsComparisonOnceAndNothingElse()
+    {
+        using var files = new Files(); var store = new ExchangeLootValuationStore(files.Root);
+        var pending = new ExchangeLootValuationEntry(Id(), Id(), Id(), LootTabSessionsTests.UniqueGear, 1, At, Model(), ExchangeLootValueStatus.Pending);
+        var priced = ExchangeLootValuation.Evaluate(pending, new(7, pending.ItemId, 150_000, 2, At, At), At)!;
+        Assert.True(store.Put(pending)); Assert.True(store.Put(priced));
+        Assert.DoesNotContain("CheckedUnitPrice", File.ReadAllText(Path.Combine(files.Root, pending.SessionId + ".json")));
+        Assert.Throws<InvalidDataException>(() => store.Put(priced with { CheckedUnitPrice = 150_001 }));
+        Assert.Throws<InvalidDataException>(() => store.Put(priced with { CheckedUnitPrice = 0 }));
+        Assert.Throws<InvalidDataException>(() => store.Put(priced with { CheckedUnitPrice = 90_000, NetKina = 1 }));
+        Assert.True(store.Put(priced with { CheckedUnitPrice = 90_000 }));
+        Assert.Throws<InvalidDataException>(() => store.Put(priced with { CheckedUnitPrice = 80_000 })); Assert.Throws<InvalidDataException>(() => store.Put(priced));
+        Assert.Equal(90_000, Assert.Single(new ExchangeLootValuationStore(files.Root).ReadAll()).CheckedUnitPrice);
+    }
+
+    private sealed class Services(ExchangeLootValuationService service) : IServiceProvider
+    { public object? GetService(Type type) => type == typeof(ExchangeLootValuationService) ? service : null; }
+
     private static ExchangeMarketCache Cache(Clock clock)
     {
         var cache = new ExchangeMarketCache(clock);
@@ -420,7 +543,8 @@ public sealed class ExchangeLootValuationTests
         public string ProfileId { get; } = Id();
         public LootTrackerSession Session { get; private set; } = new()
         { Id = Id(), TimelineVersion = 1, UnifiedVersion = 1, StartedAt = At, Loot = [] };
-        public LootTrackerSnapshot Snapshot => new([Session], clock.GetUtcNow());
+        public bool Hidden { get; set; }
+        public LootTrackerSnapshot Snapshot => new(Hidden ? [] : [Session], clock.GetUtcNow()) { NotShownYet = Hidden ? Session : null };
         public event Action? Changed;
         public event Action<CommittedLootFact>? LootFactCommitted;
         public event Action<string>? SessionDeleted;
@@ -434,10 +558,18 @@ public sealed class ExchangeLootValuationTests
             var committed = new CommittedLootFact(Session.Id, ProfileId, fact, model); LootFactCommitted?.Invoke(committed); Signal(); return committed;
         }
         public void Delete() => SessionDeleted?.Invoke(Session.Id);
+        public void Restart() => Session = UnifiedLootSessionStore.FinalState(Session);
         public void Signal() => Changed?.Invoke();
     }
-    private sealed class Client(Clock clock) : IExchangeMarketClient, IExchangeMarketAverageClient
+    private sealed class Client(Clock clock) : IExchangeMarketClient, IExchangeMarketAverageClient, IExchangeMarketReferenceClient
     {
+        public List<(int Server, int Item)> UsualPriceRequests { get; } = [];
+        public Func<decimal>? UsualPrice;
+        public Task<ExchangeMarketReferencePrice> GetReferencePriceAsync(int serverId, int itemId, CancellationToken cancellationToken)
+        {
+            UsualPriceRequests.Add((serverId, itemId));
+            return Task.FromResult(new ExchangeMarketReferencePrice(serverId, itemId, UsualPrice?.Invoke() ?? 50_000m, 100, clock.GetUtcNow(), 10));
+        }
         public System.Collections.Concurrent.ConcurrentQueue<(int Server, int[] Items)> AverageRequests { get; } = new();
         public Task<ImmutableArray<ExchangeMarketAveragePrice>> GetAveragePricesAsync(int server, IReadOnlyCollection<int> items, CancellationToken ct)
         {

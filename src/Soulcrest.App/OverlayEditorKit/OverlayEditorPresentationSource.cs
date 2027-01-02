@@ -24,6 +24,7 @@ public sealed class OverlayEditorPresentationSource : IOverlayEditorPresentation
     private IDisposable? _genusLease;
     private bool _acquiringGenus;
     private readonly HashSet<Consumer> _consumers = [];
+    private readonly OverlayProgressPaces _paces = new();
     private Action? _detach;
     private ITimer? _timer;
     private bool _disposed;
@@ -100,7 +101,7 @@ public sealed class OverlayEditorPresentationSource : IOverlayEditorPresentation
         // One market projection, one session and one instant serve every module in this frame.
         var market = session is null ? null : _market(session, now);
         return OverlayEditorPresentation.Project(state, market, _notice(), now, _time.LocalTimeZone, selectedLanguage, names, _abyss?.Invoke(),
-            _network?.DailyGatheringLimit?.Count)
+            _network?.DailyGatheringLimit?.Count, _paces)
             with { ItemAnimationsEnabled = itemAnimationsEnabled, ThemeId = themeId, GenusInsight = _genus?.Invoke() ?? GenusInsightSnapshot.Empty };
     }
 

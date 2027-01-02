@@ -26,17 +26,23 @@ public static class OverlayEditorLivePolicy
     }
 
     /// <summary>
-    /// With the player tracking off, no exclusion can rest on a map or menu, as for the other HUDs: otherwise the switch
-    /// would also hide the loot windows. A required map or menu stays unmet; nothing about the screen is assumed.
+    /// With the player tracking off, the shared menu check supplies map, menu and minimap. Where it has no answer (no picture,
+    /// unknown UI size), no exclusion can rest on it, as for the other HUDs: otherwise the switch would also hide the loot
+    /// windows. A required map or menu stays unmet; nothing about the screen is assumed.
     /// </summary>
     internal static OverlayTriggerRules? AppliedRules(OverlaySettings settings, MapVisualContextSnapshot visual)
     {
-        static OverlayTriggerRequirement Observable(OverlayTriggerRequirement rule) =>
-            rule == OverlayTriggerRequirement.Excluded ? OverlayTriggerRequirement.Any : rule;
+        static OverlayTriggerRequirement Observable(OverlayTriggerRequirement rule, bool? observed) =>
+            rule == OverlayTriggerRequirement.Excluded && observed is null ? OverlayTriggerRequirement.Any : rule;
         return settings.EffectiveTriggerRules is { } rules && visual.TrackingOff
-            ? rules with { WorldMap = Observable(rules.WorldMap), EscMenu = Observable(rules.EscMenu), MinimapMissing = Observable(rules.MinimapMissing) }
+            ? rules with { WorldMap = Observable(rules.WorldMap, visual.WorldMap), EscMenu = Observable(rules.EscMenu, visual.EscMenu),
+                MinimapMissing = Observable(rules.MinimapMissing, visual.MinimapMissing) }
             : settings.EffectiveTriggerRules;
     }
+
+    /// <summary>A switched-on window has a condition for world map, ESC menu or minimap, so somebody has to look.</summary>
+    internal static bool NeedsView(OverlaySettings settings) => settings.Enabled && settings.EffectiveTriggerRules is { } rules
+        && (rules.WorldMap != OverlayTriggerRequirement.Any || rules.EscMenu != OverlayTriggerRequirement.Any || rules.MinimapMissing != OverlayTriggerRequirement.Any);
 
     public static OverlayTriggerArea? Area(bool networkEnabled, WorldContextSnapshot world) =>
         !networkEnabled || world.Status != WorldContextStatus.Confirmed ? null : world.Kind switch

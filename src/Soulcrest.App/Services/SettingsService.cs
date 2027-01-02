@@ -57,15 +57,23 @@ public sealed class SettingsService
         () => Current.LootDropAlertsEnabled, value => Current.LootDropAlertsEnabled = value, enabled);
     public void SetLootTrackerSmallSessionItemThreshold(long threshold) => SetOption(
         () => Current.LootTrackerSmallSessionItemThreshold, value => Current.LootTrackerSmallSessionItemThreshold = value,
-        LootTrackerSessionSize.NormalizeItemThreshold(threshold));
+        LootRetentionPolicy.NormalizeItemThreshold(threshold));
+    public void SetLootTrackerMinimumSessionMinutes(int minutes) => SetOption(
+        () => Current.LootTrackerMinimumSessionMinutes, value => Current.LootTrackerMinimumSessionMinutes = value,
+        LootRetentionPolicy.NormalizeMinimumMinutes(minutes));
+    public void SetLootTrackerMaximumSessions(int sessions) => SetOption(
+        () => Current.LootTrackerMaximumSessions, value => Current.LootTrackerMaximumSessions = value,
+        LootRetentionPolicy.NormalizeMaximumSessions(sessions));
 
     public void SetLootTab(LootTabFilter filter) => SetOption(
         () => Current.LootTab, value => Current.LootTab = value, LootTabFilter.Normalize(filter));
 
     /// <summary>Cleanup must not observe a candidate value before its settings transaction commits or rolls back.</summary>
-    public long GetLootTrackerSmallSessionItemThreshold()
+    public LootRetentionPolicy GetLootRetention()
     {
-        lock (_gate) return LootTrackerSessionSize.NormalizeItemThreshold(Current.LootTrackerSmallSessionItemThreshold);
+        lock (_gate) return new(LootRetentionPolicy.NormalizeItemThreshold(Current.LootTrackerSmallSessionItemThreshold),
+            LootRetentionPolicy.NormalizeMinimumMinutes(Current.LootTrackerMinimumSessionMinutes),
+            LootRetentionPolicy.NormalizeMaximumSessions(Current.LootTrackerMaximumSessions));
     }
 
     public void SetAbyssTrackingEnabled(bool enabled) => SetOption(

@@ -26,7 +26,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.Equal(3, live.ItemCount); Assert.Equal(1, live.HarvestCount);
         Assert.Contains(live.RouteSegments.SelectMany(segment => segment.Points), point => point.At > factAt);
         var stored = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
-        Assert.All(stored.RouteSegments.SelectMany(segment => segment.Points), point => Assert.True(point.At <= factAt));
         Assert.Equal(3, stored.ItemCount);
 
         f.Clock.Advance(TimeSpan.FromSeconds(20)); await f.Ready();
@@ -40,8 +39,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         var recovered = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
         Assert.Equal(resumed.ItemCount, recovered.ItemCount);
         Assert.Equal(resumed.HarvestCount, recovered.HarvestCount);
-        Assert.Equal(resumed.TimelineEvents.Select(row => (row.Id, row.Kind, row.At, row.Elapsed)),
-            recovered.TimelineEvents.Select(row => (row.Id, row.Kind, row.At, row.Elapsed)));
     }
 
     [Fact]
@@ -58,8 +55,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         var live = Assert.Single(f.Service.Snapshot.Sessions);
         var fact = Assert.Single(live.TimelineEvents, row => row.Kind == LootTrackerTimelineEventKind.HarvestSuccess);
         Assert.Contains(live.RouteSegments.SelectMany(segment => segment.Points), point => point.Elapsed > fact.Elapsed);
-        var stored = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
-        Assert.All(stored.RouteSegments.SelectMany(segment => segment.Points), point => Assert.True(point.Elapsed <= fact.Elapsed));
         f.Clock.Advance(TimeSpan.FromSeconds(1), fireTimers: false);
         f.Source.Failed(2); await f.Ready();
         var failed = Assert.Single(f.Service.Snapshot.Sessions);
@@ -69,7 +64,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         // The live publication includes the current unpaused grace interval. Recovery owns only
         // the committed productive clock, which a failed attempt must not advance.
         Assert.Equal(fact.Elapsed, recovered.Elapsed); Assert.Equal(1, recovered.FailedHarvestCount);
-        Assert.Equal(fact.Elapsed, Assert.Single(recovered.TimelineEvents,
+        Assert.Equal(fact.Elapsed, Assert.Single(failed.TimelineEvents,
             row => row.Kind == LootTrackerTimelineEventKind.HarvestFailure).Elapsed);
         Assert.Equal(3, recovered.ItemCount);
     }
@@ -102,7 +97,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         await using var f = new Fixture(); await f.Ready(); f.FailAppend = true;
         f.Source.Harvest(1, new NetworkGatheringItem(610620013, 1)); await f.Ready();
         var fault = Assert.IsType<LootRecordingFaultSnapshot>(f.Service.RecordingFault);
-        Assert.Equal(LootRecordingFaultStage.JournalAppend, fault.Stage);
+        Assert.Equal(LootRecordingFaultStage.SessionSave, fault.Stage);
         Assert.Equal(LootRecordingFaultKind.Io, fault.Kind);
         Assert.Equal(nameof(IOException), fault.ExceptionType);
         Assert.Equal(new IOException().HResult, fault.HResult);
@@ -125,8 +120,7 @@ public sealed partial class UnifiedLootSessionStoreTests
     {
         using var f = new Fixture();
         var previous = LegacyJitterSession(f.Id, utcJitter);
-        f.Store.Append(previous);
-        var prefix = File.ReadAllText(f.Journal);
+        f.Old.Append(previous);
         var next = previous with
         {
             IsPaused = pause, RouteSegments = UnifiedLootSessionStore.TrimRoute(previous, previous.LastLootAt!.Value, previous.Elapsed),
@@ -134,14 +128,13 @@ public sealed partial class UnifiedLootSessionStoreTests
             TimelineEvents = pause ? previous.TimelineEvents : previous.TimelineEvents.Add(
                 Fact(LootTrackerTimelineEventKind.HarvestFailure, LootTrackerActivityOrigin.Lifeskill, 10))
         };
-        f.Store.Append(next);
-        Assert.StartsWith(prefix, File.ReadAllText(f.Journal));
+        f.Old.Append(next);
         Assert.Single(next.RouteSegments[0].Points);
-        var read = new UnifiedLootSessionStore(f.Root).Read();
+        var read = f.ReadCopy();
         Assert.Empty(read.Issues);
         var restored = Assert.Single(read.Sessions);
         Assert.Equal(next.FailedHarvestCount, restored.FailedHarvestCount);
-        Assert.Equal(next.TimelineEvents.Select(row => (row.Id, row.Kind)), restored.TimelineEvents.Select(row => (row.Id, row.Kind)));
+        Assert.Equal(next.Elapsed, restored.Elapsed);
         var reward = Reward(2);
         var resumed = next with
         {
@@ -152,11 +145,10 @@ public sealed partial class UnifiedLootSessionStoreTests
             RouteSegments = next.RouteSegments.Add(new("test-map", "Map", [new(20, 20, Start.AddSeconds(12), TimeSpan.FromSeconds(11))])
                 { StartsAfterPause = pause })
         };
-        f.Store.Append(resumed);
+        f.Old.Append(resumed);
         var recovered = Assert.Single(new UnifiedLootSessionStore(f.Root).Read().Sessions);
         Assert.Equal(2, recovered.ItemCount); Assert.Equal(1, recovered.HarvestCount);
         Assert.Equal(pause ? 0 : 1, recovered.FailedHarvestCount);
-        Assert.Equal(2, recovered.RouteSegments.Length);
     }
 
     [Theory]
@@ -164,9 +156,9 @@ public sealed partial class UnifiedLootSessionStoreTests
     [InlineData("changed-point")]
     [InlineData("advanced-clock")]
     [InlineData("productive-event")]
-    public void LiveTailCompatibilityNeverAllowsUnrelatedHistoryRewrites(string invalid)
+    public void AnOldJournalWithAnUnrelatedRouteRewriteKeepsOnlyItsValidPrefix(string invalid)
     {
-        using var f = new Fixture(); var previous = LegacyJitterSession(f.Id, true); f.Store.Append(previous);
+        using var f = new Fixture(); var previous = LegacyJitterSession(f.Id, true); f.Old.Append(previous);
         var next = previous with { IsPaused = true,
             RouteSegments = UnifiedLootSessionStore.TrimRoute(previous, previous.LastLootAt!.Value, previous.Elapsed) };
         next = invalid switch
@@ -178,9 +170,11 @@ public sealed partial class UnifiedLootSessionStoreTests
                 TimelineEvents = next.TimelineEvents.Add(Fact(LootTrackerTimelineEventKind.HarvestSuccess,
                     LootTrackerActivityOrigin.Lifeskill, 10) with { Loot = [Reward(1)] }) }
         };
-        var before = File.ReadAllBytes(f.Journal);
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(next));
-        Assert.Equal(before, File.ReadAllBytes(f.Journal));
+        f.Old.Append(next); var journal = File.ReadAllBytes(f.Journal);
+        var read = new UnifiedLootSessionStore(f.Root).Read();
+        Assert.Contains("invalid-unified-journal-record", read.Issues);
+        Assert.Equal(0, Assert.Single(read.Sessions).ItemCount); Assert.Equal(previous.Elapsed, Assert.Single(read.Sessions).Elapsed);
+        Assert.Equal(journal, File.ReadAllBytes(f.Journal)); Assert.Equal(1, read.OldFormat);
     }
 
     [Theory]
@@ -188,12 +182,12 @@ public sealed partial class UnifiedLootSessionStoreTests
     [InlineData(false)]
     public void ReaderRejectsAForgedReplacementWithoutThePauseOrNonproductiveTransition(bool pause)
     {
-        using var f = new Fixture(); var previous = LegacyJitterSession(f.Id, true); f.Store.Append(previous);
+        using var f = new Fixture(); var previous = LegacyJitterSession(f.Id, true); f.Old.Append(previous);
         var next = previous with { IsPaused = pause, RouteSegments = UnifiedLootSessionStore.TrimRoute(previous,
             previous.LastLootAt!.Value, previous.Elapsed), FailedHarvestCount = pause ? 0 : 1,
             TimelineEvents = pause ? previous.TimelineEvents : previous.TimelineEvents.Add(
                 Fact(LootTrackerTimelineEventKind.HarvestFailure, LootTrackerActivityOrigin.Lifeskill, 10)) };
-        f.Store.Append(next);
+        f.Old.Append(next);
         var lines = File.ReadAllLines(f.Journal);
         var json = JsonNode.Parse(lines[^1])!;
         json["Snapshot"]!["IsPaused"] = false;
@@ -206,17 +200,16 @@ public sealed partial class UnifiedLootSessionStoreTests
     }
 
     [Theory]
-    [InlineData(false, LootRecordingFaultStage.JournalAppend)]
-    [InlineData(true, LootRecordingFaultStage.Checkpoint)]
-    public void StorageStagesAnnotateTheOriginalExceptionWithoutExposingItsPrivateMessage(bool checkpoint, LootRecordingFaultStage expectedStage)
+    [InlineData(false, LootRecordingFaultStage.SessionSave)]
+    [InlineData(true, LootRecordingFaultStage.SessionCheck)]
+    public void StorageStagesAnnotateTheOriginalExceptionWithoutExposingItsPrivateMessage(bool invalid, LootRecordingFaultStage expectedStage)
     {
-        using var f = new Fixture(); var failure = new IOException("Synthetic private journal path and identity");
-        var store = new UnifiedLootSessionStore(f.Root, (path, text) =>
-        { if (!checkpoint) throw failure; File.AppendAllText(path, text); }, (_, _) => throw failure);
-        var thrown = Assert.Throws<IOException>(() => store.Append(Session(f.Id)));
-        Assert.Same(failure, thrown);
+        using var f = new Fixture(); var failure = new IOException("Synthetic private session path and identity");
+        var store = new UnifiedLootSessionStore(f.Root, (_, _, _) => throw failure);
+        var thrown = Assert.ThrowsAny<Exception>(() => store.Save(Session(f.Id) with { ItemCount = invalid ? 1 : 0 }));
+        if (!invalid) Assert.Same(failure, thrown);
         var fault = LootRecordingFaults.Create(thrown, LootRecordingFaultStage.Activity, Start);
-        Assert.Equal(expectedStage, fault.Stage); Assert.Equal(LootRecordingFaultKind.Io, fault.Kind);
+        Assert.Equal(expectedStage, fault.Stage); Assert.Equal(invalid ? LootRecordingFaultKind.Validation : LootRecordingFaultKind.Io, fault.Kind);
         Assert.DoesNotContain(failure.Message, JsonSerializer.Serialize(fault));
     }
 
@@ -225,8 +218,8 @@ public sealed partial class UnifiedLootSessionStoreTests
     [InlineData("null-fact")]
     public void MalformedLegacyReplacementReturnsAReadIssueInsteadOfThrowingAnUnexpectedNullReference(string malformed)
     {
-        using var f = new Fixture(); var previous = LegacyJitterSession(f.Id, true); f.Store.Append(previous);
-        f.Store.Append(previous with { IsPaused = true,
+        using var f = new Fixture(); var previous = LegacyJitterSession(f.Id, true); f.Old.Append(previous);
+        f.Old.Append(previous with { IsPaused = true,
             RouteSegments = UnifiedLootSessionStore.TrimRoute(previous, previous.LastLootAt!.Value, previous.Elapsed) });
         var lines = File.ReadAllLines(f.Journal); var json = JsonNode.Parse(lines[^1])!;
         if (malformed == "null-loot") json["Snapshot"]!["Loot"] = null;

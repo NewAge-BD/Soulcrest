@@ -249,6 +249,7 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
             if (stream == "*" || _walletContinuity?.Stream == stream) RevokeWalletContinuity();
             var titleOwnershipAffected = InvalidateTitleOwnershipForGap(stream);
             InvalidateUnprefixedGatheringEntry(stream);
+            InvalidateAbyssFarmEntry(stream);
             InvalidateLoginLists(stream);
             var characterAffected = stream == "*" || _identityStream == stream || _entryCandidate?.Stream == stream;
             var characterGeneration = _progressGeneration;
@@ -439,6 +440,7 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
                 var lists = candidate == null && _loginLists is { Prepared: null } held && held.Stream == stream &&
                     at >= held.Last && at - held.Last <= LoginListGap ? held with { Prepared = at } : null;
                 var unprefixedGathering = PrepareUnprefixedGatheringEntry(stream, at);
+                var abyssFarm = PrepareAbyssFarmEntry(stream, at);
                 var unprefixedSkills = candidate is null ? PrepareUnprefixedSkillEntry(stream, at, login: lists is not null) : null;
                 var continuity = PrepareWalletContinuity(stream, at);
                 ResetProgressContextCore("world-entry-preparation", at, continuity,
@@ -449,6 +451,7 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
                 if (Capture.Generation != captureGeneration || _progressGeneration != preparedGeneration || _identity is not null) return;
                 _loginLists = lists;
                 _unprefixedSkillEntry = unprefixedSkills;
+                _abyssFarmEntry = abyssFarm;
                 if (candidate is { Prepared: false })
                 {
                     if (_kinaMessageRevision != kinaRevision)
@@ -482,6 +485,7 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
             if (opcode is 0x3633 or 0x3621)
             {
                 InvalidateUnprefixedGatheringEntry(stream);
+                InvalidateAbyssFarmEntry(stream);
                 InvalidateLoginLists(stream);
                 if (_identityStream == stream || _entryCandidate?.Stream == stream || _walletContinuity?.Stream == stream)
                 {
@@ -880,6 +884,7 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
                 gatheringLimit = ReadUnprefixedGatheringBaseline(stream, identity, at);
             var skillRevision = _skillMessageRevision;
             var skillEntry = transaction is null && combatObservation is not null ? _unprefixedSkillEntry : null;
+            var abyssFarm = ReadAbyssFarmEntry(stream, identity, at);
             var continuity = BeginWalletRebind(stream, identity, at);
             ResetProgressContextCore("world-entry", at, continuity, new(stream, identity.CharacterId, identity.ServerId));
             CompleteWalletTransitionReset(continuity);
@@ -911,6 +916,7 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
             if (transaction is not { FarmInventoryRejected: true }) BindAbyssBaseline(wallets?.List, wallets?.At, stream);
             BindWalletContinuity(continuity, stream, at);
             BindAbyssRankBaseline(abyssRankPoints, at);
+            BindAbyssFarmBaseline(abyssFarm);
             BindFarmDropBaseline(transaction is { KinaRejected: false, FarmInventoryRejected: false } ? transaction.KinaList : null);
             if (transaction is not null && _dailyKinaMessageRevision != dailyKinaRevision)
             {

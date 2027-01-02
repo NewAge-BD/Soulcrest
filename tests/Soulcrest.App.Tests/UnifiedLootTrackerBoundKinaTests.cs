@@ -32,8 +32,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
 
         var restored = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
         Assert.Equal(75, restored.KinaBound); Assert.Equal(25, restored.KinaUnbound);
-        var restoredFact = Assert.Single(restored.TimelineEvents, row => row.Kind == LootTrackerTimelineEventKind.KinaBound);
-        Assert.Equal(bound.Id, restoredFact.Id); Assert.Equal(bound.Amount, restoredFact.Amount);
+        SavedLootSession.AssertTotals(current, restored);
     }
 
     [Theory]
@@ -110,7 +109,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         var restored = new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions;
         var old = Assert.Single(restored, session => session.Id == oldId);
         Assert.Null(old.KinaBound); Assert.Equal(35, old.KinaUnbound);
-        Assert.DoesNotContain(old.TimelineEvents, row => row.Kind == LootTrackerTimelineEventKind.KinaBound);
         Assert.Equal(55, Assert.Single(restored, session => session.Id != oldId).KinaBound);
     }
 
@@ -124,7 +122,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         f.Source.BoundKina(90, 1); await f.Ready();
         Assert.True(f.Service.StatusIsError);
         var restored = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
-        Assert.Equal(0, restored.KinaBound); Assert.Empty(restored.MinuteIncome);
-        Assert.DoesNotContain(restored.TimelineEvents, row => row.Kind == LootTrackerTimelineEventKind.KinaBound);
+        Assert.Equal(0, restored.KinaBound);
     }
 }

@@ -184,6 +184,7 @@ public static partial class DiagnosticContributors
             { "widget-rank-lost", "Overlays", "Widget: Verlorene Rangpunkte", reader => reader.Widget(), "overlay-editor", "loot-abyss" },
             { "widget-daily-gathering-limit", "Overlays", "Widget: Tägliches Sammellimit", reader => reader.Widget(), "overlay-editor", "network" },
             { "widget-daily-kina", "Overlays", "Widget: Tages-Kina", reader => reader.Widget(), "overlay-editor", "loot-pve" },
+            { "widget-abyss-points-limit", "Overlays", "Widget: Abyss-Punkte-Limit", reader => reader.Widget(), "overlay-editor", "loot-abyss" },
             { "widget-market-kina-hour", "Overlays", "Widget: Market-Kina pro Stunde", reader => reader.Widget(), "overlay-editor", "loot-market" },
             { "widget-dropped-kina-hour", "Overlays", "Widget: Kina pro Stunde", reader => reader.Widget(), "overlay-editor", "loot-pve" },
             { "widget-bound-kina-hour", "Overlays", "Widget: Gebundene Kina pro Stunde", reader => reader.Widget(), "overlay-editor", "loot-pve", "loot-abyss", "loot-sessions" },
@@ -339,6 +340,21 @@ public static partial class DiagnosticContributors
                     : snapshot is { Count: null } ? DiagnosticStatus.Warning
                     : status != DiagnosticStatus.Healthy || snapshot is null ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy;
             }
+            if (kind == "abyss-points-limit")
+            {
+                var service = Existing<AbyssProgressService>();
+                var progress = service?.ProgressSnapshot;
+                var confirmed = progress?.FarmedAbyssPointsConfirmed == true;
+                facts.AddRange([("limit", progress?.Cap), ("limitSource", progress?.Cap is null ? null : progress.CapFromGame ? "game" : "schedule"),
+                    ("totalKnown", progress?.FarmedAbyssPoints is not null), ("totalConfirmed", confirmed),
+                    ("bookingsPerBarStep", OverlayProgressPaces.BookingsPerStep),
+                    ("goalReached", progress is { FarmedAbyssPoints: { } total, Cap: { } cap } ? total >= cap : null),
+                    ("observedAtUtc", progress?.FarmedAbyssPointsObservedAt?.ToUniversalTime())]);
+                status = Settings?.LootTrackingEnabled == false || status == DiagnosticStatus.Disabled ? DiagnosticStatus.Disabled
+                    : status == DiagnosticStatus.Error || service?.StatusIsError == true ? DiagnosticStatus.Error
+                    : service is null ? DiagnosticStatus.Unavailable
+                    : status != DiagnosticStatus.Healthy || !confirmed ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy;
+            }
             if (kind == "daily-kina")
             {
                 var tracker = Existing<UnifiedLootTrackerService>();
@@ -349,6 +365,8 @@ public static partial class DiagnosticContributors
                 var available = tracker?.SourceAvailable == true && state?.TrackingAvailable == true;
                 var confirmed = known && available && tracker?.DailyMonsterKinaConfirmed == true;
                 facts.AddRange([("currency", "bound"), ("dailyLimit", 1_000_000), ("dailyKnown", known),
+                    ("bookingsPerBarStep", OverlayProgressPaces.BookingsPerStep),
+                    ("goalReached", known ? state!.CachedDaily!.Total >= LootTrackerDailyKinaPresentation.DailyLimit : null),
                     ("dailyConfirmed", confirmed), ("sourceAvailable", available)]);
                 status = Settings?.LootTrackingEnabled == false || Settings?.MonsterLootTrackingEnabled == false
                     || status == DiagnosticStatus.Disabled ? DiagnosticStatus.Disabled

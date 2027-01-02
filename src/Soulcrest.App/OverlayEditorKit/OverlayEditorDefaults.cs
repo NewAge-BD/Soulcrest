@@ -67,19 +67,20 @@ public static class OverlayEditorDefaults
 
     private static OverlaySettings AbyssSettings() => new()
     {
-        Width = 360, Height = 400, Scale = .967741935483871,
+        Width = 360, Height = 448, Scale = .967741935483871,
         TriggerRules = Rules(OverlayTriggerArea.Abyss),
         // Preserve the configured viewport, including eight pixels clipped at the right and bottom.
         Widgets = Array.AsReadOnly(new[]
         {
-            Widget("bound-kina", 0, 184, 184, 72, 168, 72, font: 1.2),
-            Widget("bound-kina-hour", 184, 184, 184, 72, 168, 72, font: 1.2),
-            Widget("abyss-points-hour", 184, 136, 184, 72, 168, 72, font: 1.2),
-            Widget("rank-net-hour", 184, 80, 184, 72, 168, 72, label: true),
-            Widget("abyss-points", 0, 136, 184, 72, 168, 72, font: 1.2),
-            Widget("rank-net", 0, 80, 184, 72, 168, 72, label: true),
-            Widget("abyss-killfeed", 0, 232, 368, 176, null, null, label: true),
+            Widget("bound-kina", 0, 232, 184, 72, 168, 72, font: 1.2),
+            Widget("bound-kina-hour", 184, 232, 184, 72, 168, 72, font: 1.2),
+            Widget("abyss-points-hour", 184, 184, 184, 72, 168, 72, font: 1.2),
+            Widget("rank-net-hour", 184, 128, 184, 72, 168, 72, label: true),
+            Widget("abyss-points", 0, 184, 184, 72, 168, 72, font: 1.2),
+            Widget("rank-net", 0, 128, 184, 72, 168, 72, label: true),
+            Widget("abyss-killfeed", 0, 280, 368, 176, null, null, label: true),
             Widget("abyss-rank-progress", 0, 0, 368, 112, 360, 112),
+            Widget("abyss-points-limit", 0, 76, 360, 48, 360, 48, font: 1.2),
         }),
     };
 

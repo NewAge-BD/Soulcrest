@@ -13,7 +13,8 @@ public sealed class DailyMonsterKinaMessageTests
     {
         Assert.Equal(1234, DailyMonsterKinaMessage.TryParseInitial(Convert.FromHexString("A6FFD2040000000000000102030405060708"))!.Total);
         Assert.Equal(0, DailyGatheringLimitMessage.TryParse(Convert.FromHexString("A8FF00000000000000000102030405060708")));
-        Assert.Equal(1_234_567, AbyssFarmTotalMessage.TryParse(Convert.FromHexString("ACFF87D6120000000000808D5B0000000000"))!.Total);
+        Assert.Equal(new AbyssFarmTotalObservation(1_234_567, 6_000_000),
+            AbyssFarmTotalMessage.TryParse(Convert.FromHexString("ACFF87D6120000000000808D5B0000000000")));
         // The opcodes of the previous season no longer carry these totals.
         Assert.Null(DailyMonsterKinaMessage.TryParseInitial(Convert.FromHexString("A5FFD2040000000000000102030405060708")));
         Assert.Null(DailyGatheringLimitMessage.TryParse(Convert.FromHexString("A7FF00000000000000000102030405060708")));

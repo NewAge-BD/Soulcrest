@@ -178,7 +178,13 @@ public sealed partial class UnifiedLootTrackerService
         if (productive) ResumeForLoot(activity.Stamp);
         if (_active is not { } active || activity.At < active.StartedAt) return;
         var elapsed = productive ? Elapsed(activity.Stamp) : TimeSpan.FromTicks(_lastActivityElapsedTicks);
+        // The hint of a rare find lasts a few seconds and needs its session, so such a find shows the session at once.
+        ShowSession(!rewards.IsDefaultOrEmpty && rewards.Any(reward => HasRareHint(reward.Id)));
         if (abyss) Presence(activity.At, activity.Stamp);
+        // Pauses do not count, so finds far apart are no session yet. Finds that keep it open beyond the closing time are one,
+        // otherwise slow farming with a pause between all finds would never appear.
+        else if (productive) ShowSession(elapsed >= _startAfter
+            || _time.GetElapsedTime(_startStamp, activity.Stamp) >= TimeSpan.FromSeconds(LootTrackerPresentation.IdleCloseSeconds));
         if (productive) RecordPosition(activity.Position, world, activity.Own, activity.At, activity.Stamp, true);
         active = _active!;
         var origin = activity.Channel == GainChannel.Harvest ? LootTrackerActivityOrigin.Lifeskill
@@ -239,9 +245,12 @@ public sealed partial class UnifiedLootTrackerService
             _lastActivityStamp = Math.Max(_lastActivityStamp, activity.Stamp);
             _lastActivityElapsedTicks = Math.Max(_lastActivityElapsedTicks, elapsed.Ticks);
         }
-        if (!abyss) Expire(_time.GetUtcNow(), _time.GetTimestamp());
+        if (!abyss) ExpireNow();
         foreach (var drop in accepted) SafeEvent.Raise(DropAccepted, drop, "Neue Loot-Beute");
     }
+
+    private bool HasRareHint(string lootKey) => MonsterLootItemCatalog.Default.DropRarity(lootKey) is var rarity
+        && MonsterLootItemCatalog.IsExceptional(rarity) && _settings.GetLootDropRarityAlert(rarity).Enabled;
 
     private ImmutableArray<LootTrackerLoot> Rewards(Activity activity)
     {

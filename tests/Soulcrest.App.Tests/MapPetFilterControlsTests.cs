@@ -261,6 +261,81 @@ public sealed class MapPetFilterControlsTests
         Assert.Equal(0, fixture.Provider.GetRequiredService<GameCaptureService>().Diagnostics.Grabs);
     }
 
+    [Fact] // The Map tab was never opened: the page is there all the same and supplies the target for the minimap.
+    public async Task ChoicesAtTheMinimapReachTheHiddenMapPageAtOnceAndOnlyOnce()
+    {
+        await using var fixture = new Fixture();
+        await fixture.Render(active: false);
+        using var buttons = fixture.Buttons();
+        for (var i = 0; i < ProgressionMode.Choices.Count; i++)
+        {
+            var (before, choice) = (fixture.Pushes(), ProgressionMode.Choices[i]);
+            var same = choice.Group == ProgressionGroup.Goal && buttons.Progression.Has(i);
+            buttons.ChooseProgression(i);
+            await fixture.Html();
+            Assert.Equal(same ? before : before + 1, fixture.Pushes());
+            var sent = fixture.ProgressionCall().Arguments;
+            var settings = fixture.Settings.Current;
+            Assert.Equal((settings.ProgressionEnabled, settings.ProgressionGoal, settings.ProgressionPetsClosest, settings.ProgressionPetsHighestDensity), ((bool)sent[0]!, (int)sent[1]!, (bool)sent[4]!, (bool)sent[7]!));
+            Assert.Equal(settings.ProgressionKinds, JsonSerializer.Deserialize<string[]>((string)sent[3]!)!);
+            Assert.Equal(ProgressionMode.Genera.Where(genus => settings.ProgressionIncludesGenus(genus.Id)).Select(genus => genus.Id), fixture.AllowedPets().Where(Genera.Contains).OrderBy(id => Array.IndexOf(Genera, id)));
+        }
+        var pushes = fixture.Pushes();
+        for (var i = 0; i < 20; i++) fixture.Settings.Update(s => s.OverlayX++);
+        ProgressionMode.Switch(fixture.Settings, true); // it is on already
+        await fixture.Html();
+        Assert.Equal(pushes, fixture.Pushes());
+    }
+
+    [Fact]
+    public async Task TheMapTabAndTheMinimapShowTheSameChoices()
+    {
+        await using var fixture = new Fixture();
+        await fixture.Render();
+        using var buttons = fixture.Buttons();
+        var fera = ProgressionMode.IndexOf(ProgressionGroup.Genus, "fera");
+        buttons.ChooseProgression(fera);
+        Assert.DoesNotContain("checked", Input(await fixture.Html(), "progression-genus-fera"));
+        await fixture.Change("progression-genus-fera", true);
+        Assert.True(buttons.Progression.Has(fera));
+        buttons.ChooseProgression(ProgressionMode.IndexOf(ProgressionGroup.Goal, "closest"));
+        Assert.Matches("<option value=\"closest\" selected", await fixture.Html());
+        await fixture.View.Change(".tile-field select", "105");
+        Assert.Equal("105", ProgressionMode.GoalOf(fixture.Settings.Current));
+        Assert.True(buttons.Progression.Has(ProgressionMode.IndexOf(ProgressionGroup.Goal, "105")));
+        buttons.ToggleProgression();
+        Assert.False(buttons.State.Progression);
+        await fixture.Html();
+        await fixture.View.Change("input[role='switch']", true, UiText.T("Progressionsmodus"));
+        Assert.True(buttons.State.Progression);
+    }
+
+    [Theory]
+    [InlineData("cogni", ProgressionGroup.Genus, "cogni")]
+    [InlineData("cogni", ProgressionGroup.Target, "pets")]
+    [InlineData("dungeon-fixture", ProgressionGroup.Target, "dungeon")]
+    [InlineData("stronghold-fixture", ProgressionGroup.Target, "stronghold")]
+    [InlineData("cogni", null, null)]
+    [InlineData("dungeon-fixture", null, null)]
+    public async Task UnselectingAtTheMinimapRemovesTheTargetAndAnotherChoiceKeepsIt(string targetId, ProgressionGroup? group, string? id)
+    {
+        await using var fixture = new Fixture();
+        fixture.Settings.Update(s => s.ProgressionKinds = ["pets", "dungeon", "stronghold"]);
+        await fixture.Render(active: false);
+        using var buttons = fixture.Buttons();
+        await fixture.Callback(targetId, 200, 300);
+        var target = Assert.IsType<MapTarget>(fixture.Targets.Progression);
+        buttons.ChooseProgression(ProgressionMode.IndexOf(ProgressionGroup.Genus, "fera"));
+        await fixture.Html();
+        Assert.Same(target, fixture.Targets.Progression);
+        if (group is { } known) buttons.ChooseProgression(ProgressionMode.IndexOf(known, id!));
+        else buttons.ToggleProgression();
+        await fixture.Html();
+        Assert.Null(fixture.Targets.Progression);
+        if (group is null) await fixture.Callback(targetId, 201, 301); // a late answer of the page
+        Assert.Null(fixture.Targets.Progression);
+    }
+
     private static string Input(string html, string id)
     {
         var match = Regex.Match(html, "<input\\b[^>]*id=\"" + Regex.Escape(id) + "\"[^>]*>");
@@ -344,7 +419,10 @@ public sealed class MapPetFilterControlsTests
             _renderer = new ViewRenderer(Provider, Provider.GetRequiredService<ILoggerFactory>(), afterRender: true);
         }
 
-        public async Task Render() => View = await _renderer.RenderAsync<MapView>((nameof(MapView.Active), true));
+        public async Task Render(bool active = true) => View = await _renderer.RenderAsync<MapView>((nameof(MapView.Active), active));
+
+        public MinimapButtonsService Buttons() => new(Provider.GetRequiredService<MapTrackingService>(), Targets, Provider.GetRequiredService<TrackerService>(), Settings);
+        public int Pushes() => Js.Calls.Count(call => call.Name == "soulcrestMap.setProgression");
 
         public async Task Remount()
         {

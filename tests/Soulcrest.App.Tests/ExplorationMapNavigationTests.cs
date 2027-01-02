@@ -142,6 +142,32 @@ public sealed class ExplorationMapNavigationTests
         Assert.Equal(0, scenario.Provider.GetRequiredService<GameCaptureService>().Diagnostics.Grabs);
     }
 
+    [Theory] // The player last opened another map in Soulcrest and then starts the mode in the game.
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StartingProgressionAtTheMinimapLeadsTheHiddenPageToThePlayersMap(bool positionKnown)
+    {
+        await using var scenario = new Scenario();
+        var settings = scenario.Provider.GetRequiredService<SettingsService>();
+        var tracking = scenario.Provider.GetRequiredService<MapTrackingService>();
+        (settings.Current.LastMap, settings.Current.FollowPlayer, settings.Current.ProgressionEnabled) = ("altgard", false, false);
+        using var buttons = new MinimapButtonsService(tracking, scenario.Provider.GetRequiredService<MapTargetsService>(), scenario.Provider.GetRequiredService<TrackerService>(), settings);
+        var view = await scenario.Render(active: false);
+        await view.Run(() => tracking.Observe(AbyssPlace.Map));
+        if (!positionKnown) await view.Run(() => tracking.Observe(AbyssPlace.Map, DateTimeOffset.UtcNow.AddSeconds(-20)));
+        Assert.Equal("altgard", await view.ShownMap());
+        buttons.ToggleProgression();
+        if (!positionKnown)
+        {
+            Assert.Equal("altgard", await view.ShownMap()); // nothing is guessed
+            await view.Run(() => tracking.Observe(AbyssPlace.Map));
+        }
+        Assert.Equal(AbyssPlace.Map, await view.ShownMap());
+        Assert.Equal(true, scenario.Js.Calls.Last(call => call.Name == "soulcrestMap.setProgression").Arguments[0]);
+        Assert.False(settings.Current.FollowPlayer);
+        Assert.Equal(0, scenario.Provider.GetRequiredService<GameCaptureService>().Diagnostics.Grabs);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

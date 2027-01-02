@@ -2,6 +2,24 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.30.0 – 2027-01-02
+
+- **Changed:** Soulcrest now permanently deletes older and short loot sessions, starting with the first launch after the update. The newest 100
+  sessions of at least 5 minutes are kept. Items and Kina of deleted sessions still count towards the totals. You can change the rules in the
+  Loot tab under “Settings”. To keep older sessions, close Soulcrest and copy the folder `%LOCALAPPDATA%\Soulcrest` before you update.
+- **Changed:** A loot session only appears after about 10 seconds. A single drop no longer opens an overlay, but it still counts. A rare drop
+  with a drop alert shows the session at once.
+- **New:** A fourth button on the minimap opens progression mode. You set it up in the game and start or stop it there.
+- **New:** A bar for the Abyss Points limit. It is part of the default Abyss layout; you can add it to your own layouts in the Overlay Editor.
+- **New:** The session list in the Loot tab also shows Abyss Points and rank points, in total and per hour.
+- **Improved:** Layouts from the Overlay Editor need much less processing power. In return, the bars for daily Kina and rank only move about
+  every tenth change.
+- **Improved:** Saved loot sessions are much smaller. The first launch converts old sessions in the background.
+- **Improved:** The market value of expensive gear is fixed when it drops and no longer changes afterwards.
+- **Fixed:** Without player tracking, overlays stayed visible over the world map, the ESC menu and other game windows.
+- **Fixed:** Quick changes to the filters in the Loot tab were lost.
+- **Fixed:** The Loot and Alerts tabs had a second scrollbar. In the Loot tab, it cut off the settings at the bottom.
+
 ## 0.29.0 – 2027-01-01
 
 - **New:** Three buttons on the in-game minimap: player tracking on and off, Boss Rush on and off, and your own routes. You can hide them in

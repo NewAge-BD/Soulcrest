@@ -122,6 +122,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.Equal(DiagnosticStatus.Waiting, unknown.Status);
         Assert.Equal("bound", unknown.Facts["currency"]);
         Assert.Equal(false, unknown.Facts["dailyKnown"]);
+        Assert.Null(unknown.Facts["goalReached"]);
         fixture.Source.Daily(0); await fixture.Ready();
         var journalCount = fixture.Journal.Count;
         var zero = contributor.Collect("widget-daily-kina");
@@ -129,6 +130,8 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.Equal(true, zero.Facts["dailyKnown"]);
         Assert.Equal(true, zero.Facts["dailyConfirmed"]);
         Assert.Equal(1_000_000, zero.Facts["dailyLimit"]);
+        Assert.Equal(10L, zero.Facts["bookingsPerBarStep"]);
+        Assert.Equal(false, zero.Facts["goalReached"]);
         Assert.Empty(fixture.Service.Snapshot.Sessions);
         Assert.Equal(journalCount, fixture.Journal.Count);
         fixture.Settings.Current.MonsterLootTrackingEnabled = false;

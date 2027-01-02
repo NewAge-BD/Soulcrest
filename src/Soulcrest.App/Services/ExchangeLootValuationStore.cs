@@ -65,7 +65,10 @@ public sealed class ExchangeLootValuationStore
             {
                 var existing = rows[index];
                 if (existing == entry) return true;
-                if (existing.Status != ExchangeLootValueStatus.Pending || !SameReceipt(existing, entry))
+                // The comparison with the usual price is added once; nothing else of a frozen receipt ever changes.
+                var addsCheck = existing.CheckedUnitPrice is null && entry.CheckedUnitPrice is not null
+                    && existing == entry with { CheckedUnitPrice = null };
+                if (!addsCheck && (existing.Status != ExchangeLootValueStatus.Pending || !SameReceipt(existing, entry)))
                     throw new InvalidDataException("A frozen external market receipt cannot be rewritten.");
                 rows = rows.SetItem(index, entry);
             }
@@ -160,6 +163,7 @@ public sealed class ExchangeLootValuationStore
             if (!row.Model.HasServerSelection || row.UnitPrice is not > 0 || row.GrossKina is null or < 0
                 || row.Listings is not > 0 || row.SourceCapturedAt is null || row.SourceCapturedAt == default
                 || row.FetchedAt is null || row.ValuedAt is null || row.ValuedAt < row.DroppedAt
+                || row.CheckedUnitPrice <= 0 || row.CheckedUnitPrice > row.UnitPrice
                 || row.UnknownReason is not null || row.NextAttemptAt is not null)
                 throw new InvalidDataException("Invalid external market price proof.");
             var gross = checked(row.UnitPrice.Value * row.Quantity);
@@ -175,7 +179,7 @@ public sealed class ExchangeLootValuationStore
         }
         else if (row.UnitPrice is not null || row.GrossKina is not null || row.NetKina is not null
             || row.SourceCapturedAt is not null || row.FetchedAt is not null || row.ValuedAt is not null
-            || row.Listings is not null || row.ServerName is not null)
+            || row.Listings is not null || row.ServerName is not null || row.CheckedUnitPrice is not null)
             throw new InvalidDataException("An unknown market receipt cannot contain a price.");
     }
 

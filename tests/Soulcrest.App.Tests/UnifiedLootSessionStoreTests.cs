@@ -18,38 +18,34 @@ public sealed partial class UnifiedLootSessionStoreTests
     }
 
     [Fact]
-    public void PveAndHarvestOfTheSameItemRecoverTogetherWithTheirExactOrigins()
+    public void PveAndHarvestOfTheSameItemAreSavedAsOneTotalWithoutTheirSingleFacts()
     {
         using var fixture = new Fixture();
         var first = Session(fixture.Id);
-        fixture.Store.Append(first);
+        fixture.Store.Save(first);
         var drops = new[] { Reward(4), Reward(7) };
-        var second = first with
+        fixture.Store.Save(first with
         {
             LastLootAt = Start.AddSeconds(2), Elapsed = TimeSpan.FromSeconds(2),
             ItemCount = 11, HarvestCount = 1, Loot = [Reward(11)],
             TimelineEvents = [Fact(LootTrackerTimelineEventKind.Drop, LootTrackerActivityOrigin.Pve, 1) with { Loot = [drops[0]] },
                 Fact(LootTrackerTimelineEventKind.HarvestSuccess, LootTrackerActivityOrigin.Lifeskill, 2) with { Loot = [drops[1]] }]
-        };
-        fixture.Store.Append(second);
+        });
         var read = new UnifiedLootSessionStore(fixture.Root).Read();
         Assert.Empty(read.Issues);
         var recovered = Assert.Single(read.Sessions);
         Assert.Equal(LootTrackerSessionStatus.Interrupted, recovered.Status);
-        Assert.Equal(11, recovered.ItemCount); Assert.Equal(1, recovered.HarvestCount);
-        Assert.Equal(new[] { LootTrackerActivityOrigin.Pve, LootTrackerActivityOrigin.Lifeskill },
-            recovered.TimelineEvents.Select(row => row.Origin!.Value));
-        Assert.Equal(2, File.ReadAllLines(fixture.Journal).Length);
-        using var checkpoint = JsonDocument.Parse(File.ReadAllBytes(fixture.Checkpoint));
-        Assert.Equal(2, checkpoint.RootElement.GetProperty("ThroughSequence").GetInt32());
+        Assert.Equal(11, recovered.ItemCount); Assert.Equal(1, recovered.HarvestCount); Assert.Equal(Reward(11), Assert.Single(recovered.Loot));
+        Assert.Equal(0, recovered.TimelineVersion); Assert.Empty(recovered.TimelineEvents);
+        Assert.Equal(fixture.State, Assert.Single(Directory.GetFiles(Path.Combine(fixture.Root, fixture.Id))));
     }
 
     [Fact]
-    public void AbyssPointsDeathAndFailedHarvestAreAnAtomicDeltaWithoutInventedPositions()
+    public void AbyssPointsAndFailedHarvestsKeepTheirTotalsAndTheObservedStay()
     {
         using var fixture = new Fixture();
         var first = Session(fixture.Id, abyss: true);
-        fixture.Store.Append(first);
+        fixture.Store.Save(first);
         var next = first with
         {
             LastPresenceAt = Start.AddSeconds(3), LastLootAt = Start.AddSeconds(3), Elapsed = TimeSpan.FromSeconds(3),
@@ -59,19 +55,19 @@ public sealed partial class UnifiedLootSessionStoreTests
             TimelineEvents = [Fact(LootTrackerTimelineEventKind.AbyssPoints, LootTrackerActivityOrigin.Abyss, 1) with { Amount = 200 },
                 Fact(LootTrackerTimelineEventKind.HarvestFailure, LootTrackerActivityOrigin.Lifeskill, 3)]
         };
-        fixture.Store.Append(next);
-        fixture.Store.Append(next with { LastPresenceAt = Start.AddSeconds(4), Elapsed = TimeSpan.FromSeconds(4) });
+        fixture.Store.Save(next);
+        fixture.Store.Save(next with { LastPresenceAt = Start.AddSeconds(4), Elapsed = TimeSpan.FromSeconds(4) });
         var recovered = Assert.Single(new UnifiedLootSessionStore(fixture.Root).Read().Sessions);
         Assert.Equal(200, recovered.AbyssPoints); Assert.Equal(1, recovered.FailedHarvestCount);
-        Assert.Null(Assert.Single(recovered.CombatEvents).Position); Assert.Empty(recovered.GatherVisits);
-        Assert.Equal(2, recovered.TimelineEvents.Length);
+        Assert.Equal(TimeSpan.FromSeconds(4), recovered.Elapsed); Assert.Equal(Start.AddSeconds(4), recovered.EndedAt);
+        Assert.Empty(recovered.CombatEvents); Assert.Empty(recovered.GatherVisits);
     }
 
     [Fact]
-    public void MixedPointIncomeRecoversWithPveOriginsWithoutCombatOrResidenceMetadata()
+    public void MixedPointIncomeKeepsGainsAndLossesApartWithoutCombatOrResidenceMetadata()
     {
         using var fixture = new Fixture();
-        fixture.Store.Append(Session(fixture.Id));
+        fixture.Store.Save(Session(fixture.Id));
         var ap = Fact(LootTrackerTimelineEventKind.AbyssPoints, LootTrackerActivityOrigin.Pve, 1) with { Amount = 14 };
         var gained = Fact(LootTrackerTimelineEventKind.RankPoints, LootTrackerActivityOrigin.Pve, 2) with { Amount = 20 };
         var lost = Fact(LootTrackerTimelineEventKind.RankPoints, LootTrackerActivityOrigin.Pve, 3) with { Amount = -50 };
@@ -82,16 +78,12 @@ public sealed partial class UnifiedLootSessionStoreTests
             TimelineEvents = [ap, gained, lost],
             MinuteIncome = [new(0, null, null) { AbyssPoints = 14, RankPointsGained = 20, RankPointsLost = 50 }]
         };
-        fixture.Store.Append(snapshot);
+        fixture.Store.Save(snapshot);
         var read = new UnifiedLootSessionStore(fixture.Root).Read();
         Assert.Empty(read.Issues); var recovered = Assert.Single(read.Sessions);
         Assert.Equal(LootTrackerSessionKind.Mixed, recovered.Kind); Assert.Equal(14, recovered.AbyssPoints);
         Assert.Equal(20, recovered.RankPointsGained); Assert.Equal(50, recovered.RankPointsLost);
         Assert.Equal(-30, LootTrackerPresentation.NetRankPoints(recovered));
-        Assert.Equal(snapshot.MinuteIncome.ToArray(), recovered.MinuteIncome.ToArray());
-        Assert.Equal(new[] { ap.Id, gained.Id, lost.Id }, recovered.TimelineEvents.Select(row => row.Id));
-        Assert.Equal(new long?[] { 14, 20, -50 }, recovered.TimelineEvents.Select(row => row.Amount));
-        Assert.All(recovered.TimelineEvents, row => Assert.Equal(LootTrackerActivityOrigin.Pve, row.Origin));
         Assert.Empty(recovered.CombatEvents); Assert.Null(recovered.LastPresenceAt);
     }
 
@@ -124,8 +116,8 @@ public sealed partial class UnifiedLootSessionStoreTests
             _ => snapshot with { TimelineEvents = [fact, Fact(LootTrackerTimelineEventKind.PointsStageReached,
                 LootTrackerActivityOrigin.Pve, 2) with { FromStageId = "rank-19", ToStageId = "rank-18" }] }
         };
-        Assert.Throws<InvalidDataException>(() => fixture.Store.Append(snapshot));
-        Assert.False(File.Exists(fixture.Journal));
+        Assert.Throws<InvalidDataException>(() => fixture.Store.Save(snapshot));
+        Assert.False(File.Exists(fixture.State));
     }
 
     [Theory]
@@ -138,8 +130,8 @@ public sealed partial class UnifiedLootSessionStoreTests
             ItemCount = 1, Loot = [Reward(1)], LastLootAt = Start.AddSeconds(1), Elapsed = TimeSpan.FromSeconds(1),
             TimelineEvents = [Fact(LootTrackerTimelineEventKind.Drop, LootTrackerActivityOrigin.Pve, 1) with { Origin = origin, Loot = [Reward(1)] }]
         };
-        Assert.Throws<InvalidDataException>(() => fixture.Store.Append(snapshot));
-        Assert.False(File.Exists(fixture.Journal));
+        Assert.Throws<InvalidDataException>(() => fixture.Store.Save(snapshot));
+        Assert.False(File.Exists(fixture.State));
     }
 
     [Fact]
@@ -147,10 +139,10 @@ public sealed partial class UnifiedLootSessionStoreTests
     {
         using var fixture = new Fixture();
         var empty = Session(fixture.Id);
-        Assert.Throws<InvalidDataException>(() => fixture.Store.Append(empty with { ItemCount = 1, Loot = [Reward(1)] }));
-        Assert.Throws<InvalidDataException>(() => fixture.Store.Append(empty with { HarvestCount = 1 }));
-        Assert.Throws<InvalidDataException>(() => fixture.Store.Append(empty with { KinaUnbound = 13 }));
-        Assert.Throws<InvalidDataException>(() => fixture.Store.Append(empty with { UnifiedVersion = 0 }));
+        Assert.Throws<InvalidDataException>(() => fixture.Store.Save(empty with { ItemCount = 1, Loot = [Reward(1)] }));
+        Assert.Throws<InvalidDataException>(() => fixture.Store.Save(empty with { HarvestCount = 1 }));
+        Assert.Throws<InvalidDataException>(() => fixture.Store.Save(empty with { KinaUnbound = 13 }));
+        Assert.Throws<InvalidDataException>(() => fixture.Store.Save(empty with { UnifiedVersion = 0 }));
     }
 
     [Fact]
@@ -158,10 +150,10 @@ public sealed partial class UnifiedLootSessionStoreTests
     {
         using var fixture = new Fixture();
         var first = Session(fixture.Id);
-        fixture.Store.Append(first);
+        fixture.Store.Save(first);
         var capped = first with { Mode = LootTrackerSessionMode.LimitedKina };
-        fixture.Store.Append(capped);
-        Assert.Throws<InvalidDataException>(() => fixture.Store.Append(first));
+        fixture.Store.Save(capped);
+        Assert.Throws<InvalidDataException>(() => fixture.Store.Save(first));
         var recovered = Assert.Single(fixture.Store.Read().Sessions);
         Assert.Equal(first.Id, recovered.Id); Assert.Equal(first.StartedAt, recovered.StartedAt);
         Assert.Equal(LootTrackerSessionMode.LimitedKina, recovered.Mode);
@@ -176,31 +168,36 @@ public sealed partial class UnifiedLootSessionStoreTests
             KinaUnbound = 10, Elapsed = TimeSpan.FromSeconds(1), LastLootAt = Start.AddSeconds(1),
             TimelineEvents = [Fact(LootTrackerTimelineEventKind.KinaUnbound, LootTrackerActivityOrigin.Pve, 1) with { Amount = 10 }]
         };
-        fixture.Store.Append(first);
-        Assert.Throws<InvalidDataException>(() => fixture.Store.Append(first with
+        fixture.Store.Save(first);
+        Assert.Throws<InvalidDataException>(() => fixture.Store.Save(first with
         { KinaUnbound = 11, TimelineEvents = [first.TimelineEvents[0] with { Amount = 11 }] }));
-        fixture.Store.Append(first with { Status = LootTrackerSessionStatus.Completed, EndedAt = first.LastLootAt });
-        Assert.Throws<InvalidDataException>(() => fixture.Store.Append(first));
+        fixture.Store.Save(first with { Status = LootTrackerSessionStatus.Completed, EndedAt = first.LastLootAt });
+        Assert.Throws<InvalidDataException>(() => fixture.Store.Save(first));
     }
 
     [Fact]
-    public void IncompleteTailKeepsOnlyTheLastCompleteTransaction()
+    public void AnOldJournalWithAnIncompleteTailKeepsItsLastCompleteStateAndAllItsFiles()
     {
         using var fixture = new Fixture();
-        fixture.Store.Append(Session(fixture.Id));
+        fixture.Old.Append(Session(fixture.Id));
         File.AppendAllText(fixture.Journal, "{\"SchemaVersion\":1");
+        File.WriteAllText(fixture.Old.Positions(fixture.Id), "old track");
+        var before = File.ReadAllBytes(fixture.Journal);
         var read = new UnifiedLootSessionStore(fixture.Root).Read();
         Assert.NotEmpty(read.Issues); Assert.True(Assert.Single(read.Sessions).CoverageLimited);
         Assert.Equal(0, Assert.Single(read.Sessions).ItemCount);
+        Assert.Equal((0, 1), (read.Converted, read.OldFormat));
+        Assert.False(File.Exists(fixture.State)); Assert.Equal(before, File.ReadAllBytes(fixture.Journal));
+        Assert.True(File.Exists(fixture.Checkpoint)); Assert.True(File.Exists(fixture.Old.Positions(fixture.Id)));
     }
 
     [Fact]
     public void ARecordContradictingItsFactsKeepsOnlyTheValidPrefix()
     {
         using var fixture = new Fixture();
-        var first = Session(fixture.Id); fixture.Store.Append(first);
-        var second = Kina(first, 1, 12); fixture.Store.Append(second);
-        fixture.Store.Append(Kina(second, 2, 5));
+        var first = Session(fixture.Id); fixture.Old.Append(first);
+        var second = Kina(first, 1, 12); fixture.Old.Append(second);
+        fixture.Old.Append(Kina(second, 2, 5));
         var lines = File.ReadAllLines(fixture.Journal);
         Assert.Contains("\"KinaUnbound\":17", lines[2]);
         lines[2] = lines[2].Replace("\"KinaUnbound\":17", "\"KinaUnbound\":18", StringComparison.Ordinal);
@@ -208,14 +205,15 @@ public sealed partial class UnifiedLootSessionStoreTests
         var read = new UnifiedLootSessionStore(fixture.Root).Read();
         Assert.Contains("invalid-unified-journal-record", read.Issues);
         var recovered = Assert.Single(read.Sessions);
-        Assert.True(recovered.CoverageLimited); Assert.Equal(12, recovered.KinaUnbound); Assert.Single(recovered.TimelineEvents);
+        Assert.True(recovered.CoverageLimited); Assert.Equal(12, recovered.KinaUnbound);
+        Assert.True(File.Exists(fixture.Journal)); Assert.False(File.Exists(fixture.State));
     }
 
     [Fact]
-    public void JoinedRecordsKeepEveryFactAndTheGrowingAndShortenedRoute()
+    public void AnOldJournalWithAGrowingAndShortenedRouteIsReadWithoutIssuesAndKeepsItsTotals()
     {
         using var fixture = new Fixture();
-        var session = Session(fixture.Id); fixture.Store.Append(session);
+        var session = Session(fixture.Id); fixture.Old.Append(session);
         for (var i = 1; i <= 40; i++)
         {
             var point = new LootTrackerRoutePoint(i, i, Start.AddSeconds(i), TimeSpan.FromSeconds(i));
@@ -224,29 +222,27 @@ public sealed partial class UnifiedLootSessionStoreTests
                 : session.RouteSegments.SetItem(session.RouteSegments.Length - 1,
                     session.RouteSegments[^1] with { Points = session.RouteSegments[^1].Points.Add(point) });
             session = Kina(session, i, i) with { RouteSegments = route };
-            fixture.Store.Append(session);
+            fixture.Old.Append(session);
         }
         var walked = session with { Elapsed = TimeSpan.FromSeconds(45), RouteSegments = session.RouteSegments.SetItem(3,
             session.RouteSegments[3] with { Points = session.RouteSegments[3].Points.Add(new(41, 41, Start.AddSeconds(44), TimeSpan.FromSeconds(44))) }) };
-        fixture.Store.Append(walked);
-        fixture.Store.Append(walked with { Status = LootTrackerSessionStatus.Completed, EndedAt = session.LastLootAt,
+        fixture.Old.Append(walked);
+        fixture.Old.Append(walked with { Status = LootTrackerSessionStatus.Completed, EndedAt = session.LastLootAt,
             RouteSegments = session.RouteSegments });
         var read = new UnifiedLootSessionStore(fixture.Root).Read();
         Assert.Empty(read.Issues); var recovered = Assert.Single(read.Sessions);
         Assert.Equal(LootTrackerSessionStatus.Completed, recovered.Status); Assert.Equal(820, recovered.KinaUnbound);
-        Assert.Equal(session.TimelineEvents.Select(row => (row.Id, row.Amount)), recovered.TimelineEvents.Select(row => (row.Id, row.Amount)));
-        Assert.Equal(session.RouteSegments.Select(row => row.MapId), recovered.RouteSegments.Select(row => row.MapId));
-        Assert.Equal(session.RouteSegments.SelectMany(row => row.Points), recovered.RouteSegments.SelectMany(row => row.Points));
+        Assert.Equal(session.Elapsed + TimeSpan.FromSeconds(5), recovered.Elapsed); Assert.Equal((1, 0), (read.Converted, read.OldFormat));
     }
 
     [Fact]
-    public void ClosingCancelsTheHistoryReadWithoutTouchingTheJournal()
+    public void ClosingCancelsTheHistoryReadWithoutTouchingTheOldJournal()
     {
         using var fixture = new Fixture();
-        fixture.Store.Append(Session(fixture.Id)); var before = File.ReadAllBytes(fixture.Journal);
+        fixture.Old.Append(Session(fixture.Id)); var before = File.ReadAllBytes(fixture.Journal);
         using var closing = new CancellationTokenSource(); closing.Cancel();
         Assert.Throws<OperationCanceledException>(() => new UnifiedLootSessionStore(fixture.Root).Read(closing.Token));
-        Assert.Equal(before, File.ReadAllBytes(fixture.Journal));
+        Assert.Equal(before, File.ReadAllBytes(fixture.Journal)); Assert.False(File.Exists(fixture.State));
         Assert.Single(new UnifiedLootSessionStore(fixture.Root).Read().Sessions);
     }
 
@@ -258,36 +254,28 @@ public sealed partial class UnifiedLootSessionStoreTests
     };
 
     [Fact]
-    public void CheckpointFailureNeverAddsCheckpointTotalsDuringRecovery()
+    public void TheOldJournalOwnsTheTotalsWhenItsCheckpointIsOlder()
     {
         using var fixture = new Fixture();
-        var fail = false;
-        var store = new UnifiedLootSessionStore(fixture.Root, Append, (path, value) =>
-        { if (fail) throw new IOException("Synthetic checkpoint failure."); JsonFile.Save(path, value); });
-        var first = Session(fixture.Id); store.Append(first); fail = true;
-        var next = first with
-        {
-            KinaUnbound = 12, Elapsed = TimeSpan.FromSeconds(1), LastLootAt = Start.AddSeconds(1),
-            TimelineEvents = [Fact(LootTrackerTimelineEventKind.KinaUnbound, LootTrackerActivityOrigin.Pve, 1) with { Amount = 12 }]
-        };
-        Assert.Throws<IOException>(() => store.Append(next));
-        var recovered = Assert.Single(new UnifiedLootSessionStore(fixture.Root).Read().Sessions);
-        Assert.Equal(12, recovered.KinaUnbound); Assert.Single(recovered.TimelineEvents);
+        var first = Session(fixture.Id); fixture.Old.Append(first);
+        fixture.Old.Append(Kina(first, 1, 12), checkpoint: false);
+        var read = new UnifiedLootSessionStore(fixture.Root).Read();
+        Assert.Empty(read.Issues); Assert.Equal(12, Assert.Single(read.Sessions).KinaUnbound);
     }
 
     [Fact]
-    public void UncertainAppendBlocksFurtherWritesAndDeletionDoesNotResurrect()
+    public void AFailedSaveKeepsThePreviousStateBlocksFurtherSavesAndDeletionDoesNotResurrect()
     {
-        using var fixture = new Fixture();
-        var store = new UnifiedLootSessionStore(fixture.Root,
-            (_, _) => throw new IOException("Synthetic append failure."), (_, _) => { });
-        var failedId = Guid.NewGuid().ToString("N");
-        Assert.Throws<IOException>(() => store.Append(Session(failedId)));
-        Assert.Throws<IOException>(() => store.Append(Session(failedId)));
-        fixture.Store.Append(Session(fixture.Id));
-        Assert.False(fixture.Store.Delete(fixture.Id));
+        using var fixture = new Fixture(); var fail = false;
+        var store = new UnifiedLootSessionStore(fixture.Root, (path, position, state) =>
+        { if (fail) throw new IOException("Synthetic save failure."); UnifiedLootSessionStore.WriteDurably(path, position, state); });
+        var first = Session(fixture.Id); store.Save(first);
+        fail = true; Assert.Throws<IOException>(() => store.Save(Kina(first, 1, 12)));
+        fail = false; Assert.Throws<IOException>(() => store.Save(Kina(first, 1, 12)));
+        Assert.Equal(0, Assert.Single(new UnifiedLootSessionStore(fixture.Root).Read().Sessions).KinaUnbound);
+        Assert.False(store.Delete(fixture.Id));
         Assert.Empty(new UnifiedLootSessionStore(fixture.Root).Read().Sessions);
-        Assert.Throws<InvalidOperationException>(() => fixture.Store.Append(Session(fixture.Id)));
+        Assert.Throws<InvalidOperationException>(() => store.Save(first));
     }
 
     [Theory]
@@ -304,47 +292,33 @@ public sealed partial class UnifiedLootSessionStoreTests
                 abyss ? LootTrackerActivityOrigin.Abyss : LootTrackerActivityOrigin.Pve, 1) with
                 { Elapsed = elapsed, Loot = [Reward(4)] }]
         };
-        fixture.Store.Append(session);
+        fixture.Store.Save(session);
         var recovered = Assert.Single(new UnifiedLootSessionStore(fixture.Root).Read().Sessions);
-        Assert.Equal(elapsed, recovered.Elapsed); Assert.Single(recovered.TimelineEvents);
+        Assert.Equal(elapsed, recovered.Elapsed);
         Assert.Equal(4, Assert.Single(recovered.Loot).Quantity);
     }
 
-    [Fact]
-    public void MinuteIncomeIsJournaledAsChangedBinsAndRecoversExactly()
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void OldJournalsWithChangedOrFullMinuteIncomeAreConverted(bool fullList)
     {
         using var fixture = new Fixture();
         var session = Session(fixture.Id, abyss: true);
-        fixture.Store.Append(session);
+        fixture.Old.Append(session);
         for (var minute = 0; minute < 120; minute++) session = AppendAbyssMinute(fixture, session, minute);
-        var lines = File.ReadAllLines(fixture.Journal);
-        using (var last = JsonDocument.Parse(lines[^1]))
+        if (fullList)
         {
-            Assert.Equal(0, last.RootElement.GetProperty("Snapshot").GetProperty("MinuteIncome").GetArrayLength());
-            Assert.Equal(1, last.RootElement.GetProperty("MinuteIncomeDelta").GetArrayLength());
+            // The original layout had the whole list in the snapshot and no delta.
+            var lines = File.ReadAllLines(fixture.Journal);
+            var node = System.Text.Json.Nodes.JsonNode.Parse(lines[^1])!.AsObject();
+            node.Remove("MinuteIncomeDelta");
+            node["Snapshot"]!["MinuteIncome"] = JsonSerializer.SerializeToNode(session.MinuteIncome);
+            lines[^1] = node.ToJsonString();
+            File.WriteAllText(fixture.Journal, string.Join("\n", lines) + "\n");
         }
-        var recovered = Assert.Single(new UnifiedLootSessionStore(fixture.Root).Read().Sessions);
-        Assert.Equal(session.MinuteIncome.ToArray(), recovered.MinuteIncome.ToArray());
-        Assert.Equal(1200, recovered.AbyssPoints);
-    }
-
-    [Fact]
-    public void RecordsWithAFullIncomeListRemainReadable()
-    {
-        using var fixture = new Fixture();
-        var session = Session(fixture.Id, abyss: true);
-        fixture.Store.Append(session);
-        for (var minute = 0; minute < 3; minute++) session = AppendAbyssMinute(fixture, session, minute);
-        var lines = File.ReadAllLines(fixture.Journal);
-        // Rewrite the last record in the original layout: the whole list in the snapshot, no delta.
-        var node = System.Text.Json.Nodes.JsonNode.Parse(lines[^1])!.AsObject();
-        node.Remove("MinuteIncomeDelta");
-        node["Snapshot"]!["MinuteIncome"] = JsonSerializer.SerializeToNode(session.MinuteIncome);
-        lines[^1] = node.ToJsonString();
-        File.WriteAllText(fixture.Journal, string.Join("\n", lines) + "\n");
         var read = new UnifiedLootSessionStore(fixture.Root).Read();
-        Assert.Empty(read.Issues);
-        Assert.Equal(session.MinuteIncome.ToArray(), Assert.Single(read.Sessions).MinuteIncome.ToArray());
+        Assert.Empty(read.Issues); Assert.Equal(1, read.Converted);
+        Assert.Equal(1200, Assert.Single(read.Sessions).AbyssPoints);
     }
 
     private static LootTrackerSession AppendAbyssMinute(Fixture fixture, LootTrackerSession session, int minute)
@@ -357,7 +331,7 @@ public sealed partial class UnifiedLootSessionStoreTests
             TimelineEvents = session.TimelineEvents.Add(new LootTrackerTimelineEvent(Guid.NewGuid().ToString("N"),
                 LootTrackerTimelineEventKind.AbyssPoints, Start + at, at) { Origin = LootTrackerActivityOrigin.Abyss, Amount = 10 })
         };
-        fixture.Store.Append(next);
+        fixture.Old.Append(next);
         return next;
     }
 
@@ -365,7 +339,7 @@ public sealed partial class UnifiedLootSessionStoreTests
     public void SessionPathsRemainLocalGuidsAndCannotEscapeTheStore()
     {
         using var fixture = new Fixture();
-        Assert.Throws<InvalidDataException>(() => fixture.Store.Append(Session("../escape")));
+        Assert.Throws<InvalidDataException>(() => fixture.Store.Save(Session("../escape")));
         Assert.Throws<InvalidDataException>(() => fixture.Store.Delete("../escape"));
     }
 
@@ -381,15 +355,27 @@ public sealed partial class UnifiedLootSessionStoreTests
         Elapsed = TimeSpan.Zero, ItemCount = 0, SoulCount = 0, HarvestCount = 0, FailedHarvestCount = 0,
         KinaUnbound = 0, AbyssPoints = abyss ? 0 : null
     };
-    private static void Append(string path, string text) => File.AppendAllText(path, text);
     private sealed class Fixture : IDisposable
     {
         public string Root { get; } = Path.Combine(Path.GetTempPath(), "Soulcrest-unified-" + Guid.NewGuid().ToString("N"));
         public string Id { get; } = Guid.NewGuid().ToString("N");
         public string Journal => Path.Combine(Root, Id, "events-0001.jsonl");
         public string Checkpoint => Path.Combine(Root, Id, "summary-v1.json");
+        public string State => Path.Combine(Root, Id, UnifiedLootSessionStore.StateFile);
         public UnifiedLootSessionStore Store { get; }
-        public Fixture() => Store = new(Root);
+        public OldLootJournal Old { get; }
+        public Fixture() { Store = new(Root); Old = new(Root); }
+        /// <summary>Reads a copy, because reading converts an old journal that the test still continues.</summary>
+        public UnifiedLootStoreRead ReadCopy()
+        {
+            var copy = Root + "-copy"; Directory.CreateDirectory(Path.Combine(copy, Id));
+            try
+            {
+                foreach (var file in Directory.GetFiles(Path.Combine(Root, Id))) File.Copy(file, Path.Combine(copy, Id, Path.GetFileName(file)));
+                return new UnifiedLootSessionStore(copy).Read();
+            }
+            finally { Directory.Delete(copy, true); }
+        }
         public void Dispose() { if (Directory.Exists(Root)) Directory.Delete(Root, true); }
     }
 }

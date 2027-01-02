@@ -5,7 +5,7 @@
 @inject ExplorationService Exploration
 @inject SettingsService Settings
 
-<LootTrackerSimpleView Snapshot="_snapshot" Market="_market" Filter="_filter" FilterChanged="SaveFilter" FilterError="@_filterError"
+<LootTrackerSimpleView Snapshot="_snapshot" Market="_market" Filter="_filter" FilterChanged="SaveFilter" FilterError="@_filterError" DeletedBelowMinutes="Settings.Current.LootTrackerMinimumSessionMinutes"
                        SourceStatus="@Unified.Status" SourceStatusIsError="Unified.StatusIsError">
     <SettingsContent>
         <LootTrackerSettingsPanel>

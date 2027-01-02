@@ -25,6 +25,7 @@ public sealed class AbyssProgressService : IDisposable, IAsyncDisposable
     private LootTrackerCharacterSnapshot? _character;
     private OwnCharacterContext? _own;
     private SavedAbyssProgress? _cached;
+    private (long Limit, DateTimeOffset At)? _limit;
     private NetworkAbyssSnapshot _absolute = NetworkAbyssSnapshot.Empty;
     private NetworkAbyssSnapshot _acceptedAbsolute = NetworkAbyssSnapshot.Empty;
     private WorldContextSnapshot? _observedWorld;
@@ -129,7 +130,7 @@ public sealed class AbyssProgressService : IDisposable, IAsyncDisposable
         var character = ValidCharacter(observation.Character);
         if (character?.ProfileId != _character?.ProfileId)
         {
-            _cached = null;
+            _cached = null; _limit = null;
             if (character is not null)
             {
                 try { _cached = _progressStore.Read(character.ProfileId!); }
@@ -152,6 +153,7 @@ public sealed class AbyssProgressService : IDisposable, IAsyncDisposable
                 Value(_absolute.FarmedAbyssPoints, _absolute.FarmedAbyssPointsObservedAt ?? at, _cached?.FarmedAbyssPoints),
                 Value(_absolute.RankPoints, _absolute.RankPointsObservedAt ?? at, _cached?.RankPoints));
             _cached = next;
+            if (_absolute.AbyssPointLimit is > 0 and var limit) _limit = (limit, _absolute.FarmedAbyssPointsObservedAt ?? at);
             // The cache is auxiliary: a failed write keeps the confirmed values and must not stop rank tracking.
             try { _progressStore.Save(next); }
             catch (Exception error) when (StorageFailure(error)) { _storageError = true; }
@@ -226,12 +228,13 @@ public sealed class AbyssProgressService : IDisposable, IAsyncDisposable
             .Where(value => value is not null).DefaultIfEmpty().Max();
         Volatile.Write(ref _progressSnapshot, new(_character?.ProfileId,
             _cached?.AbyssPointBalance?.Value, _cached?.FarmedAbyssPoints?.Value, _cached?.RankPoints?.Value,
-            AbyssCapSchedule.CapAt(now), observedAt, confirmed)
+            AbyssCapSchedule.Current(_limit?.Limit, _limit?.At, now), observedAt, confirmed)
         { BindingGeneration = _own?.Generation,
             AbyssPointBalanceConfirmed = confirmed && ConfirmedFact(_cached?.AbyssPointBalance,
                 _absolute.AbyssPointBalance, _absolute.AbyssPointBalanceObservedAt, _absolute.At),
             FarmedAbyssPointsConfirmed = confirmed && ConfirmedFact(_cached?.FarmedAbyssPoints,
                 _absolute.FarmedAbyssPoints, _absolute.FarmedAbyssPointsObservedAt, _absolute.At),
+            FarmedAbyssPointsObservedAt = _cached?.FarmedAbyssPoints?.ObservedAt, CapFromGame = _limit is not null,
             RankPointsConfirmed = rankConfirmed,
             RankObservationSequence = rankConfirmed ? _rankObservationSequence : 0,
             RankTrackingActive = rankTrackingActive,

@@ -5,12 +5,15 @@ internal static class LootTrackerDailyKinaPresentation
 {
     internal const long DailyLimit = 1_000_000;
 
+    /// <summary>Whether a receipt of this session can ever become a part of the bar; its kind never changes.</summary>
+    internal static bool CanContribute(LootTrackerSession? session, bool confirmed, bool trackingAvailable) => confirmed && trackingAvailable
+        && session is { Status: LootTrackerSessionStatus.Live, EndedAt: null, Kind: not (LootTrackerSessionKind.Abyss or LootTrackerSessionKind.Lifeskill) };
+
     internal static long? SessionContribution(LootTrackerSession? session, long? daily, bool confirmed,
         bool trackingAvailable, DateTimeOffset now)
     {
-        if (!confirmed || !trackingAvailable || now == default || daily is not (> 0 and < DailyLimit)
-            || session is not { Status: LootTrackerSessionStatus.Live, EndedAt: null }
-            || session.Kind is LootTrackerSessionKind.Abyss or LootTrackerSessionKind.Lifeskill) return null;
+        if (session is null || !CanContribute(session, confirmed, trackingAvailable) || now == default
+            || daily is not (> 0 and < DailyLimit)) return null;
         var total = 0L;
         foreach (var fact in session.TimelineEvents)
         {

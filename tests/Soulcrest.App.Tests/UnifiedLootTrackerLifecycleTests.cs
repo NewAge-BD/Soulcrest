@@ -98,12 +98,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.Empty(session.GatherVisits); Assert.Empty(session.RouteSegments);
         var recovered = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
         Assert.Equal(2, recovered.HarvestCount); Assert.Equal(5, recovered.ItemCount);
-        var restored = recovered.TimelineEvents.Where(row => row.Kind == LootTrackerTimelineEventKind.HarvestSuccess).ToArray();
-        Assert.Equal(attempts.Select(row => (row.Id, row.Kind, row.At, row.Elapsed, row.Origin, row.GatherableId)),
-            restored.Select(row => (row.Id, row.Kind, row.At, row.Elapsed, row.Origin, row.GatherableId)));
-        Assert.Equal(attempts.SelectMany(row => row.Loot).Select(row => (row.Id, row.Kind, row.Name, row.Quantity)),
-            restored.SelectMany(row => row.Loot).Select(row => (row.Id, row.Kind, row.Name, row.Quantity)));
-        Assert.All(restored, row => Assert.Null(row.GatherVisit));
+        SavedLootSession.AssertTotals(session, recovered);
     }
 
     [Fact]
@@ -195,6 +190,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.Equal(2, current.TimelineEvents.Count(row => row.Kind == LootTrackerTimelineEventKind.PointsStageReached));
         Assert.Equal(20, current.RankPointsLost); Assert.Equal(5, current.RankPointsGained); Assert.Equal(12, current.AbyssPoints);
         var restored = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
-        Assert.Equal(current.TimelineEvents.ToArray(), restored.TimelineEvents.ToArray()); Assert.Equal(current.RankPointsLost, restored.RankPointsLost);
+        SavedLootSession.AssertTotals(current, restored);
     }
 }

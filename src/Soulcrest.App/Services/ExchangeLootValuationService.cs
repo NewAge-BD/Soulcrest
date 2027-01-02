@@ -11,6 +11,9 @@ namespace Soulcrest.App.Services;
 public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
 {
     private static readonly TimeSpan ReceiptWindow = TimeSpan.FromMinutes(10);
+    /// <summary>The usual price of an expensive drop is asked for only this long after it, so it belongs to its time.</summary>
+    internal static readonly TimeSpan UsualPriceWindow = TimeSpan.FromHours(24);
+    private static readonly TimeSpan FailedUsualPriceDelay = TimeSpan.FromHours(1);
     private readonly Func<bool> _online;
     private readonly ICommittedLootFactSource _source;
     private readonly IExchangeMarketClient _client;
@@ -29,6 +32,9 @@ public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
     private ExchangeLootValuationSnapshot _snapshot = new([], "Marktpreise bereit.", false, true, 0);
     private int _refreshQueued, _disposed;
     private bool _loading, _requestError, _storageError;
+    private readonly Dictionary<(int Server, int Item), DateTimeOffset> _nextUsualPrices = [];
+    private volatile bool _awaitsUsualPrice = true;
+    private (long Entries, long References)? _comparedVersions;
     private long _entriesVersion, _publishedEntriesVersion = -1, _serversVersion, _publishedServersVersion = -1;
 
     private abstract record Command;
@@ -52,7 +58,7 @@ public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
         _sessionValues = new(cache.GetReferencePrice);
         source.LootFactCommitted += Committed; source.SessionDeleted += Deleted; source.Changed += SourceChanged;
         _worker = Task.Run(Run);
-        _timer = time.CreateTimer(_ => { if (Snapshot.PendingCount > 0) SourceChanged(); }, null,
+        _timer = time.CreateTimer(_ => { if (Snapshot.PendingCount > 0 || _awaitsUsualPrice) SourceChanged(); }, null,
             TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
         SourceChanged();
     }
@@ -119,6 +125,7 @@ public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { _storageError = true; }
             _entriesVersion++;
             Publish();
+            _source.UseFinalMarketValues(FinalValue);
             await foreach (var command in _commands.Reader.ReadAllAsync(_lifetime.Token).ConfigureAwait(false))
             {
                 try
@@ -131,6 +138,7 @@ public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
                     }
                     if (command is Refresh) Interlocked.Exchange(ref _refreshQueued, 0);
                     await ProcessPending().ConfigureAwait(false);
+                    await FreezeUsualPrices().ConfigureAwait(false);
                     Publish();
                     if (command is Refresh { Completion: { } done }) done.TrySetResult();
                 }
@@ -173,7 +181,14 @@ public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
 
     private bool MatchesCurrentHistory(ExchangeLootValuationEntry entry)
     {
-        var session = _source.Snapshot.Sessions.FirstOrDefault(s => s.Id == entry.SessionId);
+        var snapshot = _source.Snapshot;
+        // The price belongs to the time of the find, so it does not wait until the session appears.
+        var session = snapshot.NotShownYet is { } hidden && hidden.Id == entry.SessionId ? hidden
+            : snapshot.Sessions.FirstOrDefault(s => s.Id == entry.SessionId);
+        // Receipts only ever come from committed facts; a session read from disk still proves the item and its amount.
+        if (session is { TimelineVersion: 0 })
+            return session.Character?.ProfileId == entry.ProfileId && session.Loot.Any(row => row.Quantity >= entry.Quantity
+                && ExchangeLootValuation.TryItemId(row.Id, out var id) && id == entry.ItemId && ExchangeLootValuation.Eligible(row));
         var fact = session?.TimelineEvents.FirstOrDefault(f => f.Id == entry.FactId);
         return session?.Character?.ProfileId == entry.ProfileId && fact?.At == entry.DroppedAt
             && fact.Loot.Any(row => ExchangeLootValuation.TryItemId(row.Id, out var id)
@@ -252,6 +267,51 @@ public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// User decision 2027-01-01: expensive equipment keeps the value it had when it dropped. Its offer is frozen anyway; the
+    /// comparison with the usual price is added to the receipt once, so neither a later nor a forgotten usual price changes it.
+    /// </summary>
+    private async Task FreezeUsualPrices()
+    {
+        var now = _time.GetUtcNow();
+        // Without a new receipt or usual price only a request that is still due can change anything.
+        var versions = (_entriesVersion, _cache.ReferenceVersion);
+        if (_comparedVersions == versions && !_awaitsUsualPrice) return;
+        var open = _entries.Values.Where(NeedsUsualPrice).ToArray();
+        foreach (var group in open.Where(entry => now - entry.DroppedAt <= UsualPriceWindow)
+            .GroupBy(entry => (Server: entry.Model.ServerId!.Value, Item: entry.ItemId)))
+            await RequestUsualPrice(group.Key).ConfigureAwait(false);
+        foreach (var entry in open)
+            if (!_deleted.ContainsKey(entry.SessionId) && ExchangeMarketOutlierFilter.Check(true, entry.UnitPrice!.Value,
+                _cache.GetReferencePrice(entry.Model.ServerId!.Value, entry.ItemId)).UnitPrice is { } price)
+                Put(entry with { CheckedUnitPrice = price });
+        _awaitsUsualPrice = _entries.Values.Any(entry => NeedsUsualPrice(entry) && now - entry.DroppedAt <= UsualPriceWindow);
+        _comparedVersions = (_entriesVersion, _cache.ReferenceVersion);
+    }
+
+    private bool NeedsUsualPrice(ExchangeLootValuationEntry entry) =>
+        LacksUsualPrice(entry) && !_deleted.ContainsKey(entry.SessionId) && !_store.IsBlocked(entry.SessionId);
+
+    /// <summary>Expensive equipment whose offer was not yet compared with its usual price; its value is not final.</summary>
+    internal static bool LacksUsualPrice(ExchangeLootValuationEntry entry) => entry is { UnitPrice: { } offer, CheckedUnitPrice: null }
+        && offer >= ExchangeMarketOutlierFilter.MinimumCheckedPrice
+        && ExchangeMarketOutlierFilter.NeedsReference(OverlayEditorMarketItemFacts.ForItem(entry.ItemId).Equipment, offer);
+
+    private async Task RequestUsualPrice((int Server, int Item) key)
+    {
+        var now = _time.GetUtcNow();
+        if (!_online() || _client is not IExchangeMarketReferenceClient client || _cache.IsReferencePriceFresh(key.Server, key.Item)
+            || _cache.IsDeferred(now) || _nextUsualPrices.GetValueOrDefault(key) > now) return;
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        lock (_requestGate) { _requests.Add(request); if (!_online()) request.Cancel(); }
+        try { await _cache.GetReferencePriceAsync(client, key.Server, key.Item, request.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception error) when (error is ExchangeMarketApiException or HttpRequestException or TaskCanceledException
+            or IOException or InvalidDataException or ArgumentException)
+        { _nextUsualPrices[key] = now + FailedUsualPriceDelay; }
+        finally { lock (_requestGate) _requests.Remove(request); }
+    }
+
     private bool Freeze(ExchangeLootValuationEntry entry, ExchangeMarketQuote quote, DateTimeOffset now)
     {
         if (_deleted.ContainsKey(entry.SessionId) || !_entries.TryGetValue(FullKey(entry), out var current)
@@ -295,6 +355,22 @@ public sealed class ExchangeLootValuationService : IDisposable, IAsyncDisposable
     /// <summary>Per session and item, with the rules of Market-Kina applied to the frozen receipts. Starts no request.</summary>
     public IReadOnlyDictionary<string, LootSessionMarketValue> GetSessionValues(ImmutableArray<LootTrackerSession> sessions) =>
         _sessionValues.Read(sessions, Snapshot.Entries, _cache.ReferenceVersion);
+
+    /// <summary>
+    /// What a session that is about to be deleted was worth. Null if its receipts cannot be read, or while a young drop may
+    /// still get its price or, as expensive equipment, its comparison with the usual price.
+    /// </summary>
+    internal LootSessionMarketValue? FinalValue(LootTrackerSession session)
+    {
+        if (_store.IsBlocked(session.Id)) return null;
+        ExchangeLootValuationEntry[] receipts = [.. Snapshot.Entries.Where(entry => entry.SessionId == session.Id)];
+        var value = _sessionValues.Project(session, receipts);
+        var now = _time.GetUtcNow();
+        var unpriced = receipts.Any(receipt => receipt.Status == ExchangeLootValueStatus.Pending)
+            || value.Items.Values.Any(item => item.Gap == LootValueGap.NotRecorded);
+        return unpriced && now - (session.LastLootAt ?? session.StartedAt) <= ReceiptWindow
+            || receipts.Any(receipt => LacksUsualPrice(receipt) && now - receipt.DroppedAt <= UsualPriceWindow) ? null : value;
+    }
 
     public ExchangeLootValuationSummary GetSessionSummary(LootTrackerSession session) => Summarize(session);
 

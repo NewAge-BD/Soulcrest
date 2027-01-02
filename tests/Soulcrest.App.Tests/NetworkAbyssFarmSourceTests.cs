@@ -55,7 +55,7 @@ public sealed class NetworkAbyssFarmSourceTests
     }
 
     [Fact]
-    public void PreOwnAndUnqualifiedInitialOpcodeNeverBufferOrConfirmAFarmCounter()
+    public void TotalsWithoutAPreparedEntryAndFormerOpcodesNeverConfirmAFarmCounter()
     {
         using var f = new Fixture(); f.Farm(717_422, -1); f.Send(FarmPacket(717_422, opcode: 0xFFAB));
         f.Own(); var before = f.Network.AbyssSnapshot;
@@ -63,6 +63,92 @@ public sealed class NetworkAbyssFarmSourceTests
         f.Send(FarmPacket(717_422, opcode: 0xFFAB), At.AddSeconds(1));
         Assert.Equal(before, f.Network.AbyssSnapshot);
         f.Farm(717_427, 2); Assert.Equal(717_427, f.Network.AbyssSnapshot.FarmedAbyssPoints);
+        Assert.Empty(f.ApGains);
+    }
+
+    [Fact]
+    public void AWorldEntryBindsTheTotalAndLimitThatPrecedeTheOwnCharacter()
+    {
+        using var f = new Fixture(); f.Prepare(0); f.Entry(5_912_300, 7_000_000, 1); f.Own(seconds: 2);
+        var entry = f.Network.AbyssSnapshot;
+        Assert.Same(f.Network.OwnCharacter, entry.Character);
+        Assert.Equal((5_912_300L, 7_000_000L, At.AddSeconds(1)), (entry.FarmedAbyssPoints!.Value, entry.AbyssPointLimit!.Value, entry.FarmedAbyssPointsObservedAt!.Value));
+        Assert.True(entry.Sequence > 0);
+        // Gains continue from that total; a limit the game leaves out is unknown, never an older one.
+        f.Entry(5_912_400, 7_000_000, 3); Assert.Equal((5_912_400L, 7_000_000L), (f.Network.AbyssSnapshot.FarmedAbyssPoints!.Value, f.Network.AbyssSnapshot.AbyssPointLimit!.Value));
+        f.Farm(5_912_500, 4); Assert.Null(f.Network.AbyssSnapshot.AbyssPointLimit);
+        Assert.Empty(f.ApGains); Assert.Empty(f.RankGains); Assert.Equal(0, f.CombatEvents);
+    }
+
+    [Theory]
+    [InlineData("before-preparation")]
+    [InlineData("foreign")]
+    [InlineData("gap")]
+    [InlineData("gap-everywhere")]
+    [InlineData("unknown-own")]
+    [InlineData("reset")]
+    [InlineData("truncated")]
+    [InlineData("backward")]
+    [InlineData("expired")]
+    [InlineData("stopped")]
+    public void AnEntryTotalNeedsOneFreshUnbrokenEntryOfItsOwnStream(string broken)
+    {
+        using var f = new Fixture(); var own = 3;
+        if (broken == "before-preparation") f.Entry(717_422, 7_000_000, -1);
+        f.Prepare(0);
+        if (broken == "foreign") f.Send(FarmPacket(717_422), At.AddSeconds(1), Foreign);
+        else if (broken == "backward") f.Entry(717_422, 7_000_000, -1);
+        else if (broken == "stopped") { f.Network.Running = false; f.Entry(717_422, 7_000_000, 1); f.Network.Running = true; }
+        else if (broken != "before-preparation") f.Entry(717_422, 7_000_000, 1);
+        if (broken == "gap") f.Network.ProcessProgressGap(Game);
+        if (broken == "gap-everywhere") f.Network.ProcessProgressGap("*");
+        if (broken == "unknown-own") f.Send(OwnPacket(1_000)[..^1], At.AddSeconds(2));
+        if (broken == "reset") f.Network.ResetProgressContext("manual", At.AddSeconds(2));
+        if (broken == "truncated") f.Send(FarmPacket(717_423)[..^1], At.AddSeconds(2));
+        if (broken == "expired") own = 121;
+        f.Own(seconds: own);
+        Assert.NotNull(f.Network.OwnCharacter);
+        Assert.Null(f.Network.AbyssSnapshot.FarmedAbyssPoints); Assert.Null(f.Network.AbyssSnapshot.AbyssPointLimit);
+        // The next own total of this binding still counts.
+        f.Farm(717_430, own + 1); Assert.Equal(717_430, f.Network.AbyssSnapshot.FarmedAbyssPoints);
+    }
+
+    [Theory]
+    [InlineData(101L, true)]
+    [InlineData(102L, false)]
+    public void AMapChangeWithoutANewTotalKeepsTheFactOfTheSameCharacterOnly(long next, bool kept)
+    {
+        using var f = new Fixture(); f.Own(); f.Entry(717_422, 7_000_000, 1);
+        f.Prepare(10); Assert.Null(f.Network.AbyssSnapshot.FarmedAbyssPoints);
+        f.Send(OwnPacket(1_000, next), At.AddSeconds(12));
+        var after = f.Network.AbyssSnapshot;
+        Assert.Equal(kept ? 717_422L : null, after.FarmedAbyssPoints); Assert.Equal(kept ? 7_000_000L : null, after.AbyssPointLimit);
+        Assert.Equal(kept ? At.AddSeconds(1) : null, after.FarmedAbyssPointsObservedAt);
+        // A total sent during the change replaces the carried one.
+        f.Prepare(20); f.Entry(50, 7_500_000, 21); f.Send(OwnPacket(1_000, next), At.AddSeconds(22));
+        Assert.Equal((50L, 7_500_000L), (f.Network.AbyssSnapshot.FarmedAbyssPoints!.Value, f.Network.AbyssSnapshot.AbyssPointLimit!.Value));
+        Assert.Empty(f.ApGains);
+    }
+
+    [Theory]
+    [InlineData("entry", true)]
+    [InlineData("map-change", true)]
+    [InlineData("other-character", false)]
+    [InlineData("gap", false)]
+    [InlineData("truncated", false)]
+    [InlineData("expired", false)]
+    public void ARepeatedPreparationContinuesTheSameEntryOnly(string kind, bool kept)
+    {
+        using var f = new Fixture();
+        if (kind is "map-change" or "other-character") { f.Own(); f.Entry(717_422, 7_000_000, 1); f.Prepare(10); }
+        else { f.Prepare(0); f.Entry(717_422, 7_000_000, 1); }
+        if (kind == "gap") f.Network.ProcessProgressGap(Game);
+        if (kind == "truncated") f.Send(FarmPacket(717_423)[..^1], At.AddSeconds(2));
+        var second = kind == "expired" ? 121 : 12;
+        f.Prepare(second); Assert.Null(f.Network.AbyssSnapshot.FarmedAbyssPoints);
+        f.Send(OwnPacket(1_000, kind == "other-character" ? 102 : 101), At.AddSeconds(second + 1));
+        var after = f.Network.AbyssSnapshot;
+        Assert.Equal((kept ? 717_422L : null, kept ? 7_000_000L : (long?)null), (after.FarmedAbyssPoints, after.AbyssPointLimit));
         Assert.Empty(f.ApGains);
     }
 
@@ -241,6 +327,12 @@ public sealed class NetworkAbyssFarmSourceTests
         }
         internal void Send(byte[] message, DateTimeOffset? at = null, string? stream = null) => Network.ProcessProgressMessage(stream ?? Game, message, at ?? At);
         internal void Own(long? rank = 1_000, int seconds = 0) => Send(OwnPacket(rank), At.AddSeconds(seconds));
+        internal void Prepare(int seconds) => Send(Packet(0x3621, w => w.Write(new byte[46])), At.AddSeconds(seconds));
+        internal void Entry(long total, long limit, int seconds)
+        {
+            var packet = FarmPacket(total); BinaryPrimitives.WriteInt64LittleEndian(packet.AsSpan(10), limit);
+            Send(packet, At.AddSeconds(seconds));
+        }
         internal void Farm(long total, int seconds, byte tail = 0) => Send(FarmPacket(total, tail), At.AddSeconds(seconds));
         internal void Ap(long total, int seconds) => Send(ApPacket(total), At.AddSeconds(seconds));
         internal void Rank(long total, int seconds) => Send(Packet(0xE273, w => { w.Write((byte)0); w.Write(total); }), At.AddSeconds(seconds));
@@ -252,13 +344,13 @@ public sealed class NetworkAbyssFarmSourceTests
         var bytes = new byte[18]; BinaryPrimitives.WriteUInt16LittleEndian(bytes, opcode);
         BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(2), total); bytes.AsSpan(10).Fill(tail); return bytes;
     }
-    private static byte[] OwnPacket(long? rank) => Packet(0x3633, w =>
+    private static byte[] OwnPacket(long? rank, long character = 101) => Packet(0x3633, w =>
     {
         V(w, 300); w.Write(rank.HasValue ? 65536 : 0); w.Write((byte)1); var name = Encoding.UTF8.GetBytes("SyntheticFarmCounter");
         V(w, name.Length); w.Write(name); w.Write((ushort)501); w.Write(29); w.Write(new byte[36]);
         V(w, 0); V(w, 0); w.Write(new byte[16]); w.Write((byte)0); w.Write((ushort)0); w.Write(new byte[18]); w.Write((byte)1);
         V(w, 0); V(w, 0); w.Write(new byte[52]); V(w, 0); V(w, 0); V(w, 0);
-        w.Write(0L); w.Write(20); w.Write(101L); V(w, 0); w.Write((byte)1);
+        w.Write(0L); w.Write(20); w.Write(character); V(w, 0); w.Write((byte)1);
         if (rank.HasValue) w.Write(rank.Value); w.Write(new byte[32]); V(w, 0); V(w, 0);
     });
     private static byte[] ApPacket(long total, byte increase = 11) => Packet(0x561B, w =>

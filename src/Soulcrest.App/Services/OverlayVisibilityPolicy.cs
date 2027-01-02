@@ -10,6 +10,11 @@ public readonly record struct OverlayContext(bool TrackingRunning, bool MinimapF
     public bool VisualObservationSuspended { get; init; }
     /// <summary>A full window of the game covers the minimap.</summary>
     public bool FullWindowOpen { get; init; }
+    /// <summary>Player tracking is off and the shared menu check has seen the game instead.</summary>
+    public bool MenuCheck { get; init; }
+
+    internal static OverlayContext FromMenuCheck(GameView view, bool inInstance, bool? networkInInstance) =>
+        new(false, !view.MinimapMissing, view.WorldMap, view.EscMenu || view.OtherWindow, inInstance, networkInInstance) { MenuCheck = true };
 }
 
 /// <summary>Independent, overlapping context permissions for each freely placed HUD.</summary>
@@ -41,12 +46,16 @@ public static class OverlayVisibilityPolicy
         settings.OverlayVisibility = rules;
     }
 
+    /// <summary>A switched-on HUD hides over the world map, in menus or without a minimap, so somebody has to look.</summary>
+    internal static bool NeedsView(AppSettings settings) => OverlayRegistry.All.Any(item => item.CanPlace
+        && OverlayRegistry.IsEnabled(settings, item.Id) && Get(settings, item.Id) is not { WorldMap: true, Menu: true, MissingMinimap: true });
+
     public static bool IsSuppressed(AppSettings settings, string id, OverlayContext context) =>
         IsSuppressed(Get(settings, id), context);
 
     public static bool IsSuppressed(OverlayVisibilityRules rules, OverlayContext context)
     {
-        if (!context.TrackingRunning || context.VisualObservationSuspended)
+        if (!context.MenuCheck && (!context.TrackingRunning || context.VisualObservationSuspended))
             return context.NetworkInInstance == true && !rules.Instances;
         var inInstance = context.NetworkInInstance ?? context.InInstance;
         var missing = !context.MinimapFound && !context.WorldMapOpen;

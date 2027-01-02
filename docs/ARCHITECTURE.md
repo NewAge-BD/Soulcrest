@@ -460,8 +460,8 @@ Erneutes Own derselben nativen Karte sowie reine Inhaltsverfeinerungen erzwingen
 
 Der Loot-Tab zeigt seit dem 25.12.2026 nur noch `LootTrackerPresentation.ItemTotals` und die letzten Sessions
 (`LootTrackerSimpleView`). Replay, Timeline, Statistik, Laufwegkarte, Routenübernahme und die hochfrequente Positionsspur
-sind entfernt und stehen im Git-Tag `archiv/loot-tracker-tab`. Die Sessionaufzeichnung schreibt ihre Fakten unverändert
-weiter, weil die Overlays sie nutzen. Alte `positions-v1.bin`-Dateien bleiben liegen, bis ihre Session gelöscht wird.
+sind entfernt und stehen im Git-Tag `archiv/loot-tracker-tab`. Die laufende Session führt ihre Fakten weiter im Speicher,
+weil die Overlays sie nutzen. Auf der Platte steht seit dem 01.01.2027 nur noch ihr Endstand.
 
 `UnifiedLootTrackerService` ist der einzige aktive Writer für neue Loot-Sessions.
 Er serialisiert die bestehenden qualifizierten Farm-, Kina-, Sammel- und Abyss-Fakten
@@ -495,15 +495,27 @@ entsteht ausschließlich aus kontinuierlichen absoluten eigenen Rangfakten und b
 weiteren RP. Erste Bestände, Wiederanbindung und Quellenlücken erzeugen kein Einkommen.
 Verfügbarkeitswechsel unterscheiden unqualifizierte Kanäle von bestätigten Nullwerten.
 
-`UnifiedLootSessionStore` schreibt ein separates Journal unter
-`loot-tracker/unified-sessions/<id>/`: Schema 1 mit absoluten Sessionwerten und
-angehängten Timeline-, Routen-, Kampf- und Sammeldeltas in `events-0001.jsonl`,
-dazu `summary-v1.json` als atomarer Checkpoint. Der letzte vollständige Journalrecord
-ist maßgeblich; Checkpointtotals werden nie dazuaddiert. Der Validator prüft Mengen
-und bekannte Kanal-/Versuchszähler gegen die exakten Fakten. Recovery erhält die
-committete monotone Dauer und Fakten auch bei kleinen Abweichungen zur UTC-Spanne;
-fehlende Daten werden nicht ergänzt. Ein unklarer Schreibzustand unterbricht die
+`UnifiedLootSessionStore` schreibt je Session genau eine Datei `session-v2.jsonl` unter
+`loot-tracker/unified-sessions/<id>/` (Format in `UnifiedLootSessionStore.State.cs`). Die erste Zeile ist
+ein vollständiger Stand mit Summen, Items und Dauer. Solange die Session läuft, hängt jedes Speichern eine
+Zeile mit ausschließlich geänderten Werten an: `null` für einen entfallenen Wert, bei Listen nur die geänderten
+Zeilen nach Position. Alle Werte sind absolut, doppeltes Zählen ist dadurch ausgeschlossen. Am Ende und ab
+64 KB ersetzt eine vollständige Zeile die Datei atomar (bei echten Sessions bis etwa 4 KB). Eine Zeile ohne
+Zeilenende stammt von einem abgebrochenen, nie bestätigten Speichern und zählt nicht; das nächste Speichern
+überschreibt sie. Nach einer beschädigten Zeile gilt der Stand davor, die Session wird als unvollständig
+markiert und die Datei bleibt unverändert. Vor jedem Speichern prüft der Validator im Speicher, dass Mengen und bekannte
+Kanal-/Versuchszähler den exakten Fakten entsprechen und frühere Fakten unverändert sind. Die Fakten
+selbst werden nicht gespeichert; gelesene Sessions tragen `TimelineVersion=0` und lassen sich nicht
+fortsetzen. Recovery erhält die committete monotone Dauer auch bei kleinen Abweichungen zur
+UTC-Spanne; fehlende Daten werden nicht ergänzt. Ein unklarer Schreibzustand unterbricht die
 Aufzeichnung, statt halbe Rewards oder weitere Fundhinweise zu veröffentlichen.
+
+Das frühere Format (`events-0001.jsonl` mit angehängten Ständen, `summary-v1.json`, `positions-v1.bin`)
+liest nur noch `UnifiedLootSessionStore.Journal.cs`. Der erste Start legt neben jedes unbeschädigte Journal
+seinen Endstand: schreiben, zurücklesen, Byte für Byte vergleichen. Danach wird das Journal nicht mehr geöffnet,
+außer der Endstand ist unlesbar. Es bleibt für Version 0.29.0 liegen; nur `positions-v1.bin` wird gelöscht.
+Misslingt das Schreiben oder der Vergleich, zählt weiter das Journal. Passt eine angehängte Zeile nicht zu den Summen, gilt der letzte stimmige Stand davor. Marktwerte gelesener Sessions ordnet `LootSessionMarketValues` über die Preisbelege zu;
+Mengen ohne Beleg gelten als nicht aufgezeichnet.
 
 `UnifiedLootLegacyHistory` lädt die bisherigen Farm-/Abyss-Journale bis Schema 5 und
 Lifeskill-Journale bis Schema 4 im Hintergrund als Historie. Es gibt keine Migration
@@ -723,7 +735,11 @@ entstand jedes Animationsbild als einzelner Abzug nacheinander für alle Fenster
   Decoder übernimmt sie deshalb unverändert; sonst wären durchscheinende Flächen zu dunkel.
 - Unveränderte Inhalte behalten ihren DOM; Mount und Texteinpassung laufen nur nach Änderungen.
 - Chromium verwirft 250 ms lang alle Bilder, wenn sich der bewegte Bereich ändert. Eine
-  unsichtbare, dauernd animierte Vollflächenebene hält ihn konstant, solange Inhalte animiert sind.
+  unsichtbare Vollflächenebene hält ihn konstant, solange Inhalte animiert sind. Sie ändert sich
+  bei jedem Animationsschritt und bei jeder Inhaltsänderung.
+- Seit 2027-01-01 rechnet auch die Seite selbst nur 30-mal je Sekunde statt mit der Bildrate des
+  Monitors: `placement-render.js` hält endlose Animationen an und setzt sie mit einem gemeinsamen
+  Takt weiter (`step`). Tempo und Phase bleiben gleich, neue Werte erscheinen sofort.
 - Startet der Strom nicht, bleiben Einzelabzüge mit höchstens zehn Bildern pro Sekunde.
 - Diagnose: `animationFramesPerSecond` im Beitrag `overlay-editor`.
   Messung: `OverlayEditorLiveFramePacingDiagnostic` (manuell).

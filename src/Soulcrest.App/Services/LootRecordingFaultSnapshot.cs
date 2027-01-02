@@ -4,7 +4,7 @@ namespace Soulcrest.App.Services;
 
 public enum LootRecordingFaultStage
 {
-    CommandQueue, Observation, Activity, JournalPrepare, JournalAppend, Checkpoint, Publication, Shutdown
+    CommandQueue, Observation, Activity, SessionCheck, SessionSave, Publication, Shutdown
 }
 
 public enum LootRecordingFaultKind

@@ -68,6 +68,61 @@ public sealed class OverlayEditorLivePolicyTests
         Assert.Equal(OverlayLiveFailedGates.WorldMapRule, OverlayEditorLiveDiagnostics.Inputs(onMap, frame, context, false).FailedGates);
     }
 
+    [Theory] // User report 2027-01-01: "No minimap detected", "ESC menu open" and "World map open" did nothing with the tracking off.
+    [InlineData(OverlayEditorDefaults.OpenWorld, OverlayTriggerArea.OpenWorld)]
+    [InlineData(OverlayEditorDefaults.Abyss, OverlayTriggerArea.Abyss)]
+    public void WithoutTrackingTheSharedMenuCheckAnswersAllThreeConditions(string preset, OverlayTriggerArea area)
+    {
+        using var capture = new Soulcrest.App.Capture.GameCaptureService();
+        using var tracking = new MapTrackingService(new(), new ProgressService(), capture);
+        var settings = OverlayEditorDefaults.CreateSettings(preset) with { Enabled = true };
+        settings = settings with { TriggerRules = settings.TriggerRules! with { WorldMap = OverlayTriggerRequirement.Excluded,
+            EscMenu = OverlayTriggerRequirement.Excluded, MinimapMissing = OverlayTriggerRequirement.Excluded } };
+        var frame = new OverlaySnapshot { TrackingAvailable = true, SessionActive = true };
+        OverlayEditorLiveContext Seeing(GameView? view) => Context with { Area = area, Visual = tracking.OverlayVisualContext.With(view) };
+        OverlayLiveFailedGates Gates(OverlaySettings window, GameView? view)
+        {
+            var visible = OverlayEditorLivePolicy.IsVisible(window, frame, Seeing(view));
+            var gates = OverlayEditorLiveDiagnostics.Inputs(window, frame, Seeing(view), visible).FailedGates;
+            Assert.Equal(visible, gates == OverlayLiveFailedGates.None);
+            return gates;
+        }
+        GameView play = new(false, false, false), map = new(true, false, false), esc = new(false, true, false), pets = new(false, false, true);
+
+        Assert.Equal(OverlayLiveFailedGates.None, Gates(settings, play));
+        Assert.Equal(OverlayLiveFailedGates.WorldMapRule, Gates(settings, map)); // as with tracking: the map is a map, not a missing minimap
+        Assert.Equal(OverlayLiveFailedGates.EscMenuRule | OverlayLiveFailedGates.MinimapRule, Gates(settings, esc));
+        Assert.Equal(OverlayLiveFailedGates.MinimapRule, Gates(settings, pets));
+        Assert.Equal(OverlayLiveFailedGates.None, Gates(settings, null));
+
+        // "Required" works as well, and without an answer it stays unmet.
+        var onMap = settings with { TriggerRules = new() { WorldMap = OverlayTriggerRequirement.Required } };
+        var inMenu = settings with { TriggerRules = new() { EscMenu = OverlayTriggerRequirement.Required } };
+        var covered = settings with { TriggerRules = new() { MinimapMissing = OverlayTriggerRequirement.Required } };
+        foreach (var (window, shown) in new[] { (onMap, new[] { map }), (inMenu, [esc]), (covered, [esc, pets]) })
+        {
+            foreach (var view in new[] { play, map, esc, pets }) Assert.Equal(shown.Contains(view), Gates(window, view) == OverlayLiveFailedGates.None);
+            Assert.NotEqual(OverlayLiveFailedGates.None, Gates(window, null));
+        }
+
+        // Running tracking speaks for itself, also when it has no fresh picture.
+        Assert.Equal(new(), new MapVisualContextSnapshot().With(pets));
+        Assert.Equal(new(false, false, false), new MapVisualContextSnapshot(false, false, false).With(pets));
+    }
+
+    [Fact]
+    public void OnlySwitchedOnWindowsWithAConditionForMapMenuOrMinimapNeedALook()
+    {
+        Assert.False(OverlayEditorLivePolicy.NeedsView(Enabled));
+        Assert.False(OverlayEditorLivePolicy.NeedsView(Enabled with { TriggerRules = new() { Foreground = OverlayTriggerRequirement.Required } }));
+        foreach (var rules in new OverlayTriggerRules[] { new() { WorldMap = OverlayTriggerRequirement.Excluded },
+            new() { EscMenu = OverlayTriggerRequirement.Required }, new() { MinimapMissing = OverlayTriggerRequirement.Excluded } })
+        {
+            Assert.True(OverlayEditorLivePolicy.NeedsView(Enabled with { TriggerRules = rules }));
+            Assert.False(OverlayEditorLivePolicy.NeedsView(Enabled with { TriggerRules = rules, Enabled = false }));
+        }
+    }
+
     [Theory]
     [InlineData(WorldContextStatus.Confirmed, WorldContextKind.Instance, "Abyss", OverlayTriggerArea.Abyss)]
     [InlineData(WorldContextStatus.Confirmed, WorldContextKind.Instance, "Dungeon", OverlayTriggerArea.Instances)]

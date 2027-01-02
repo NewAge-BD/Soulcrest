@@ -47,7 +47,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.Equal(DiagnosticStatus.Error, result.Status);
         Assert.Equal(true, result.Facts["recordingFaultPresent"]);
         Assert.Equal(fault.At.ToUniversalTime(), result.Facts["recordingFaultAtUtc"]);
-        Assert.Equal("JournalAppend", result.Facts["recordingFaultStage"]);
+        Assert.Equal("SessionSave", result.Facts["recordingFaultStage"]);
         Assert.Equal("Io", result.Facts["recordingFaultKind"]);
         Assert.Equal(nameof(IOException), result.Facts["recordingFaultExceptionType"]);
         Assert.Equal(fault.HResult, result.Facts["recordingFaultHResult"]);

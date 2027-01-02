@@ -8,7 +8,8 @@
     const inspect = records => {
         if (records.some(record => record.target !== watched || record.attributeName !== "data-render-token")) touched = true;
     };
-    const observer = new MutationObserver(inspect);
+    // Runs before the changed content is drawn, so that this image covers the whole surface as well.
+    const observer = new MutationObserver(records => { inspect(records); cover(); });
     const watch = root => {
         if (watched === root) { inspect(observer.takeRecords()); return; }
         observer.disconnect(); watched = root; touched = true;
@@ -16,17 +17,39 @@
     };
     // Chromium's capturer follows one damaged area. Whenever several animations change which area
     // that is, it drops every frame for 250 ms. A transparent layer over the whole surface keeps
-    // the area constant. It exists only while the content itself is animated.
-    const clockId = "overlay-frame-clock";
-    let clock = null;
+    // the area constant: it changes in every image. It exists only while the content itself is animated.
+    // Only 30 images per second reach the overlay (user decision 2026-12-29). Left alone, the animations and this
+    // layer run with the monitor's refresh rate, eight times as often at 240 Hz. So endless animations
+    // are paused and one timer moves all of them on; their speed and phase stay the same.
+    const period = 1000 / 30;
+    const driven = new Map();
+    let clock = null, timer = 0, shade = 0;
+    // Counts on instead of switching between two values: two changes before the same image would cancel each other out.
+    const cover = () => { if (clock) clock.style.opacity = String(.5 + (shade = (shade + 1) % 50) / 100); };
+    const step = () => {
+        const now = performance.now();
+        driven.forEach((start, animation) => { animation.currentTime = now - start; });
+        cover();
+    };
     const followAnimations = () => {
-        const animated = document.getAnimations().some(animation => animation.id !== clockId && animation.playState === "running");
+        const present = new Set(document.getAnimations());
+        driven.forEach((_, animation) => { if (!present.has(animation)) driven.delete(animation); });
+        let animated = driven.size > 0;
+        present.forEach(animation => {
+            if (animation.playState !== "running") return;
+            animated = true;
+            if (animation.effect.getTiming().iterations !== Infinity) return;
+            driven.set(animation, performance.now() - (animation.currentTime ?? 0));
+            animation.pause();
+        });
         if (animated && !clock) {
             clock = document.createElement("div");
-            clock.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:linear-gradient(transparent,rgba(0,0,0,.001))";
+            clock.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none;will-change:opacity;background:linear-gradient(transparent,rgba(0,0,0,.001))";
             document.body.append(clock);
-            clock.animate([{ opacity: .5 }, { opacity: 1 }], { id: clockId, duration: 1000, iterations: Infinity });
-        } else if (!animated && clock) { clock.remove(); clock = null; }
+            timer = setInterval(step, period);
+        } else if (!animated && clock) { clearInterval(timer); clock.remove(); clock = null; }
+        // New values must not wait for the next beat.
+        if (clock) step();
         return animated;
     };
     const frame = () => new Promise(resolve => requestAnimationFrame(resolve));

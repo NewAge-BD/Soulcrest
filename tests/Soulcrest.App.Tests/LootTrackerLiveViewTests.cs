@@ -64,6 +64,7 @@ public sealed class LootTrackerLiveViewTests
 
         var facts = DiagnosticContributors.Create(fixture.Services).Single(row => row.FeatureIds.Contains("loot-statistics")).Collect("loot-statistics").Facts;
         Assert.Equal(false, facts["greenGearCounted"]); Assert.Equal(true, facts["blueGearCounted"]); Assert.Equal(15, facts["minimumLengthMinutes"]);
+        Assert.Equal(0L, facts["deletedSessions"]); Assert.Null(facts["abyssPointsOfDeletedSessions"]); Assert.Null(facts["kinaOfDeletedSessions"]);
         Assert.Equal(0, fixture.Client.Requests);
     }
 

@@ -30,11 +30,12 @@ public sealed class AbyssFarmTotalMessageTests
     }
 
     [Theory]
-    [InlineData((byte)0)] [InlineData((byte)0x7F)] [InlineData(byte.MaxValue)]
-    public void ReadsEveryOpaqueTailByteWithoutAssigningSemantics(byte fill)
+    [InlineData(0L, 7_000_000L, 7_000_000L)] [InlineData(6_999_999L, 7_000_000L, 7_000_000L)] [InlineData(7_000_000L, 7_000_000L, 7_000_000L)]
+    [InlineData(100L, 99L, null)] [InlineData(0L, 0L, null)] [InlineData(100L, 0L, null)] [InlineData(100L, -1L, null)]
+    public void ReadsTheLimitAfterTheTotalAndKeepsTheTotalIfTheLimitIsImplausible(long total, long limit, long? expected)
     {
-        var message = Message(100); message.AsSpan(10, 8).Fill(fill);
-        Assert.Equal(100, Assert.IsType<AbyssFarmTotalObservation>(AbyssFarmTotalMessage.TryParse(message)).Total);
+        var message = Message(total); BinaryPrimitives.WriteInt64LittleEndian(message.AsSpan(10), limit);
+        Assert.Equal(new AbyssFarmTotalObservation(total, expected), AbyssFarmTotalMessage.TryParse(message));
     }
 
     private static byte[] Message(long total)

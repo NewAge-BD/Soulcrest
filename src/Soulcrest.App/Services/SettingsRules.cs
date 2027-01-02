@@ -66,7 +66,9 @@ internal static class SettingsRules
 
     private static void Loot(AppSettings settings)
     {
-        settings.LootTrackerSmallSessionItemThreshold = LootTrackerSessionSize.NormalizeItemThreshold(settings.LootTrackerSmallSessionItemThreshold);
+        settings.LootTrackerSmallSessionItemThreshold = LootRetentionPolicy.NormalizeItemThreshold(settings.LootTrackerSmallSessionItemThreshold);
+        settings.LootTrackerMinimumSessionMinutes = LootRetentionPolicy.NormalizeMinimumMinutes(settings.LootTrackerMinimumSessionMinutes);
+        settings.LootTrackerMaximumSessions = LootRetentionPolicy.NormalizeMaximumSessions(settings.LootTrackerMaximumSessions);
         settings.LootTab = LootTabFilter.Normalize(settings.LootTab);
         settings.ExchangeMarketProfiles = (settings.ExchangeMarketProfiles ?? [])
             .Where(pair => ExchangeMarketProfileSettings.IsProfileId(pair.Key))

@@ -45,10 +45,11 @@ public sealed partial class NetworkLootService
                 if (kinaCurrent && (at is null || _abyssKinaAt > at)) at = _abyssKinaAt;
                 if (boundKinaCurrent && (at is null || _abyssBoundKinaAt > at)) at = _abyssBoundKinaAt;
                 return new(current ? own : null, walletCurrent ? _abyssWallet?.Count : null,
-                    farmCurrent ? _abyssFarmTotal : null, rankCurrent ? _abyssRankPoints : null, at, current ? _abyssSequence : 0)
+                    farmCurrent ? _abyssFarm?.Total : null, rankCurrent ? _abyssRankPoints : null, at, current ? _abyssSequence : 0)
                 {
                     AbyssPointBalanceObservedAt = walletCurrent ? _abyssAt : null,
                     FarmedAbyssPointsObservedAt = farmCurrent ? _abyssFarmAt : null,
+                    AbyssPointLimit = farmCurrent ? _abyssFarm?.Limit : null,
                     KinaGainsObservedAt = kinaCurrent ? _abyssKinaAt : null,
                     KinaGainsQualified = kinaCurrent && _abyssKinaGainsQualified,
                     BoundKinaGainsObservedAt = boundKinaCurrent ? _abyssBoundKinaAt : null,

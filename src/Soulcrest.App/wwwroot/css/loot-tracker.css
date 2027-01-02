@@ -1,5 +1,6 @@
 /* Loot tracker workspace. Data comes from a presentation snapshot. */
-.loot-page { --loot-gold: #efd096; --loot-teal: #78dccc; height: 100%; overflow: auto; padding: 1.65rem 1.8rem 2rem; background: radial-gradient(ellipse at 85% 0, #1d34372b, transparent 48%), var(--bg); }
+/* Positioned, so that the hidden labels scroll along here; otherwise they lengthen the whole window and add a second scrollbar. */
+.loot-page { --loot-gold: #efd096; --loot-teal: #78dccc; position: relative; height: 100%; overflow: auto; padding: 1.65rem 1.8rem 2rem; background: radial-gradient(ellipse at 85% 0, #1d34372b, transparent 48%), var(--bg); }
 
 .loot-page button:focus-visible, .loot-page input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (min-width: 1151px) { .loot-page { padding-top: 1.3rem; padding-bottom: 1.2rem; } }
@@ -113,43 +114,58 @@
 .loot-simple-list { margin: 0; padding: 0; list-style: none; }
 .loot-simple-list > li { border-top: 1px solid var(--line); }
 .loot-simple-list > li.live { background: #20372f55; }
-.loot-simple-columns, .loot-simple-row { display: grid; grid-template-columns: minmax(16rem, 1.5fr) minmax(13.2rem, .8fr) minmax(5.6rem, .45fr) minmax(32rem, 1.5fr) minmax(5rem, .45fr) minmax(13.5rem, .8fr) minmax(11rem, .7fr) 1rem; align-items: center; gap: 1.2rem; width: 100%; padding: .55rem 1.2rem; }
+/* One edge and one surface from the line to its last item: an opened session reads as one card. */
+.loot-simple-list > li.open { anchor-scope: --loot-why; box-shadow: inset 3px 0 0 var(--accent); }
+.loot-simple-list > li.open:not(.live) { background: #ffffff0a; }
+.loot-simple-columns, .loot-simple-row { display: grid; grid-template-columns: minmax(12rem, 1.3fr) 13rem 5.6rem 18.4rem minmax(6rem, .7fr) minmax(11.5rem, 1fr) minmax(10.5rem, 1fr) minmax(8rem, .85fr) minmax(8rem, .85fr) 1rem; align-items: center; gap: 1.1rem; width: 100%; padding: .55rem 1.2rem; }
 .loot-simple-columns { padding-block: .7rem; color: var(--muted); font-size: 1.03rem; }
 .loot-simple-columns > ::first-letter { text-transform: uppercase; }
 .loot-simple-columns > :nth-child(3), .loot-simple-columns > :nth-child(n+5) { text-align: right; }
 .loot-simple-row { min-height: 4.7rem; border: 0; background: none; color: inherit; font: inherit; font-size: 1.29rem; text-align: left; cursor: pointer; }
 .loot-simple-row:hover { background: #ffffff08; }
 .loot-simple-list .loot-simple-row:focus-visible { outline-offset: -2px; }
-.loot-simple-row > time, .loot-row-duration { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.loot-row-duration, .loot-simple-items, .loot-row-unbound, .loot-row-bound { text-align: right; font-variant-numeric: tabular-nums; }
-.loot-row-unbound b, .loot-row-bound b { color: var(--loot-gold); font-weight: 600; }
+.loot-simple-row > time, .loot-row-duration { color: var(--muted); font-variant-numeric: tabular-nums; }
+.loot-row-duration { text-align: right; }
+.loot-cell { display: grid; justify-items: end; gap: .1rem; min-width: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.loot-cell b { display: inline-flex; align-items: center; gap: .3em; font-weight: 600; }
+.loot-cell > b img { width: 1.15em; height: 1.15em; object-fit: contain; }
+.loot-cell .loot-kina:not(.unknown) b { color: var(--loot-gold); }
 .loot-simple-row .loot-kina.unknown b { color: var(--muted); font-weight: 400; }
-.loot-simple-name { display: flex; align-items: baseline; gap: .9rem; min-width: 0; white-space: nowrap; }
-.loot-simple-name strong { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-.loot-simple-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 1.1rem; }
+.loot-cell small { color: var(--muted); font-size: 1.1rem; }
+.loot-cell-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.loot-simple-name { display: grid; gap: .1rem; min-width: 0; white-space: nowrap; }
+.loot-simple-name strong { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.loot-simple-name span { overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 1.1rem; }
 .loot-simple-strip { display: flex; align-items: center; gap: .35rem; min-width: 0; overflow: hidden; }
 .loot-simple-strip .loot-tile.compact .loot-tile-icon { width: 48px; height: 48px; }
 .loot-simple-strip .loot-tile.compact b { font-size: .93rem; }
 .loot-strip-more { color: var(--muted); font-size: 1.1rem; }
-.loot-simple-items b { font-weight: 600; }
-.loot-simple-items span { display: none; }
 .loot-simple-chevron { width: .7rem; height: .7rem; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .loot-simple-row[aria-expanded="true"] .loot-simple-chevron { transform: rotate(225deg); }
-.loot-simple-detail { padding: .9rem 1.2rem 1.4rem; }
-.loot-simple-detail dl { display: flex; flex-wrap: wrap; gap: .8rem 3rem; margin: 0 0 1.2rem; }
-.loot-simple-detail dt { color: var(--muted); font-size: 1.05rem; }
-.loot-simple-detail dd { margin: 0; font-size: 1.4rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.loot-simple-detail dl small { color: var(--muted); font-size: 1rem; }
+.loot-simple-detail { padding: .35rem 1.2rem 1.4rem; }
+.loot-simple-detail dl { display: flex; flex-wrap: wrap; gap: .2rem 2.2rem; margin: 0 0 .9rem; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.loot-simple-detail dl > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .7rem; }
+.loot-simple-detail dt, .loot-simple-detail dl small { color: var(--muted); }
+.loot-simple-detail dd { margin: 0; font-weight: 600; }
+.loot-simple-detail dl small { font-size: 1.05rem; font-weight: 400; }
+.loot-simple-detail dl .loot-kina + small { margin-left: .6rem; }
+.loot-simple-detail dl .loot-kina:not(.unknown) b { color: var(--loot-gold); font-weight: 600; }
+.loot-why { anchor-name: --loot-why; display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; padding: 0; border: 1px solid var(--muted); border-radius: 50%; background: none; color: var(--muted); font: inherit; font-size: .85em; font-weight: 600; line-height: 1; cursor: pointer; }
+.loot-why:hover { color: var(--text); border-color: var(--accent); }
+.loot-why:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .loot-simple-detail p { margin: 0; color: var(--muted); font-size: 1.08rem; }
 .loot-simple-detail .loot-price-note { margin-top: .8rem; font-size: 1rem; }
 .loot-price-note a { color: var(--accent); }
-.loot-gaps { display: grid; gap: .5rem; margin: 0 0 .9rem; padding: .9rem 1.1rem; border: 1px solid var(--line); border-left: 3px solid var(--loot-gold); border-radius: 8px; }
-.loot-gaps h4 { margin: 0; font-size: 1.2rem; }
-.loot-gaps strong { font-size: 1.08rem; font-weight: 600; }
-.loot-gaps ul { display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; margin: .3rem 0 0; padding: 0; list-style: none; }
-.loot-gaps li { display: inline-flex; align-items: center; gap: .45rem; font-size: 1.08rem; }
-.loot-gaps .loot-tile.compact .loot-tile-icon { width: 44px; height: 44px; }
-.loot-gaps .loot-tile.compact b { font-size: .86rem; }
+/* Lies above the list, so it moves nothing and the list does not cut it off; a click next to it closes it. */
+.loot-gaps { position: fixed; position-anchor: --loot-why; position-try-fallbacks: flip-block; inset: auto; top: calc(anchor(bottom) + .5rem); left: calc(anchor(left) - 1.2rem); max-width: 36rem; max-height: 70vh; margin: 0; padding: 1rem 1.2rem; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); box-shadow: 0 12px 32px #000a; }
+.loot-gaps h4 { margin: 0 0 .35rem; font-size: 1.15rem; }
+.loot-gaps p { margin: 0 0 .7rem; font-size: 1.05rem; }
+.loot-gaps div + div { margin-top: .8rem; }
+.loot-gaps strong { font-size: 1.05rem; font-weight: 600; }
+.loot-gaps ul { display: grid; gap: .35rem; margin: .4rem 0 0; padding: 0; list-style: none; }
+.loot-gaps li { display: flex; align-items: center; gap: .5rem; font-size: 1.08rem; }
+.loot-gaps .loot-tile.compact .loot-tile-icon { width: 36px; height: 36px; }
+.loot-gaps .loot-tile.compact b { font-size: .78rem; }
 .loot-simple-more { margin-top: .8rem; }
 .loot-simple-empty { margin: 0; padding: 1.6rem; font-size: 1.05rem; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; }
 .loot-simple-settings { padding: .9rem 1.1rem; border: 1px solid var(--line); border-radius: 12px; }
@@ -159,25 +175,23 @@
 .loot-simple-options label { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; font-size: .85rem; }
 .loot-simple-options input[type="number"] { width: 5.8rem; }
 .loot-simple-options p { margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
-@media (max-width: 1620px) {
-    .loot-simple-columns, .loot-simple-row { grid-template-columns: minmax(12rem, 1.2fr) 13.2rem 5.2rem minmax(15rem, 1fr) 4.6rem 13rem 10.8rem 1rem; gap: .8rem; }
-    .loot-simple-strip > .loot-tile:nth-child(n+5), .loot-simple-strip > .loot-strip-more { display: none; }
-}
-@media (max-width: 1200px) {
-    .loot-simple-columns, .loot-simple-row { grid-template-columns: minmax(8.8rem, 1.2fr) 11.1rem 4.4rem minmax(11.6rem, 1fr) 3.9rem 10.9rem 9rem .8rem; gap: .7rem; padding-inline: 1rem; }
+@media (max-width: 1600px) {
+    .loot-simple-columns, .loot-simple-row { grid-template-columns: minmax(8rem, 1.3fr) 6.4rem 4.4rem 14rem minmax(4.6rem, .6fr) minmax(8.8rem, 1fr) minmax(8rem, 1fr) minmax(6.2rem, .8fr) minmax(6.2rem, .8fr) .8rem; gap: .7rem; padding-inline: 1rem; }
     .loot-simple-row { min-height: 3.8rem; font-size: 1.07rem; }
     .loot-simple-columns { font-size: .93rem; }
-    .loot-simple-name span { font-size: .95rem; }
+    .loot-simple-name span, .loot-cell small { font-size: .95rem; }
     .loot-simple-strip .loot-tile.compact .loot-tile-icon { width: 36px; height: 36px; }
     .loot-simple-strip .loot-tile.compact b { font-size: .78rem; }
 }
 @media (max-width: 820px) { .loot-simple-totals { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 1060px) {
+@media (max-width: 1180px) {
     .loot-simple-columns { display: none; }
-    .loot-simple-row { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding-block: .6rem; }
+    .loot-simple-row { display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; padding-block: .6rem; }
     .loot-simple-name { flex: 1 1 100%; }
     .loot-simple-strip { order: 1; }
     .loot-simple-chevron { order: 2; margin-left: auto; }
-    .loot-simple-items span { display: inline; color: var(--muted); }
+    .loot-cell { align-self: stretch; align-content: start; justify-items: start; }
+    .loot-cell:empty { display: none; }
+    .loot-cell-label { position: static; width: auto; height: auto; clip-path: none; color: var(--muted); font-size: .9rem; }
 }
 @media (max-width: 420px) { .loot-tiles { grid-template-columns: minmax(0, 1fr); } }

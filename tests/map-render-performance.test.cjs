@@ -85,7 +85,7 @@ function fixture() {
     const context = { window: { SoulcrestMaps: { first, second } }, L, document: { visibilityState: 'visible' },
         Date, setTimeout, clearTimeout, setInterval, clearInterval, performance, counters };
     let source = fs.readFileSync(process.env.SOULCREST_MAP_SCRIPT || path.join(__dirname, '../src/Soulcrest.App/wwwroot/js/soulcrest-map.js'), 'utf8');
-    source = source.replace('function updateProgression() {', 'function updateProgression() { counters.progression++;');
+    source = source.replace('function updateProgression(answer = false) {', 'function updateProgression(answer = false) { counters.progression++;');
     source = source.replace('return { debugState, init, show,', `return {
         layers: () => targetLayer.getLayers(), playerLayer: () => player,
         debugState, init, show,`);

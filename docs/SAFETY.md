@@ -220,7 +220,8 @@ Wallet-/Totaldifferenzen und Nähe zu einem Tod bleiben unabhängig und unbekann
 ### Anonyme Sessionstatistik und synchroner Replay (Nutzerentscheidung 2026-10-27)
 
 **Seit dem 25.12.2026** gibt es Statistikansicht, Replay und Positionsspur nicht mehr (Git-Tag `archiv/loot-tracker-tab`). Die Regeln zu anonymen
-Sessionfakten gelten für die weiterlaufende Aufzeichnung unverändert.
+Sessionfakten gelten für die weiterlaufende Aufzeichnung unverändert. **Seit dem 01.01.2027** bleiben einzelne Fakten, Gegnerkategorien und
+Positionen nur im Speicher der laufenden App; gespeichert werden allein die Summen und Items einer Session.
 
 Bestätigte eigene Kills und Tode dürfen ihre beim Ereignis eingefrorene validierte
 Gegnerklasse und den expliziten tatsächlichen Ranggrad im lokalen Sessionjournal tragen.
@@ -286,7 +287,8 @@ Client und Cache die Preise der festen Materialliste (versiegelte Flügel, Odyle
 Items mit aktuellem gültigem Preis benötigen keinen Verlaufsabruf. Übertragen werden dabei
 nur öffentliche Markt-/Itemkennungen und das feste UTC-Preisfenster, keine Sessionzeit.
 Seit Nutzerentscheid vom 31.12.2026 zusätzlich höchstens einmal je Woche und Markt die ganze Preisliste des Servers sowie für
-Ausrüstung ab 100.000 Kina der Preisverlauf der letzten 30 Tage. Auch dabei werden nur Markt- und Itemkennungen übertragen.
+Ausrüstung ab 100.000 Kina der Preisverlauf der letzten 30 Tage. Seit Nutzerentscheid vom 01.01.2027 geschieht das auch ohne
+geöffnetes Overlay für Ausrüstung, die in den letzten 24 Stunden gedroppt wurde. Auch dabei werden nur Markt- und Itemkennungen übertragen.
 Es werden keine Charakter-, Profil-, Sitzungs-, Kampf- oder Verbindungsdaten und
 keine Lootmengen übertragen. Keine Cookies, Zugangsdaten, Spielanmeldung oder
 Anfragen an Spieldienste; keine Weiterleitung an fremde Hosts.

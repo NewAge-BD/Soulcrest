@@ -28,8 +28,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.Equal(before + 1, f.Journal.Count); Assert.Single(f.Starts); Assert.Empty(f.Accepted);
         var recovered = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
         Assert.Equal(40, recovered.KinaBound); Assert.Null(recovered.KinaUnbound);
-        Assert.Equal(fact.Id, Assert.Single(recovered.TimelineEvents, row => row.Kind == LootTrackerTimelineEventKind.KinaBound).Id);
-        Assert.Equal(40, Assert.Single(recovered.MinuteIncome).KinaBound);
+        SavedLootSession.AssertTotals(current, recovered);
     }
 
     [Fact]
@@ -71,7 +70,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
     }
 
     [Fact]
-    public async Task NewPveBoundSessionsLeaveStoredUnboundHistoryAndItsJournalBytesUntouched()
+    public async Task NewPveBoundSessionsLeaveStoredUnboundHistoryAndItsFileUntouched()
     {
         var at = new DateTimeOffset(2026, 10, 27, 10, 0, 0, TimeSpan.Zero);
         var fact = new LootTrackerTimelineEvent(Guid.NewGuid().ToString("N"), LootTrackerTimelineEventKind.KinaUnbound,
@@ -86,15 +85,14 @@ public sealed partial class UnifiedLootTrackerServiceTests
             TimelineEvents = [fact], MinuteIncome = [new(0, null, 50)]
         };
         await using var f = new Fixture(storedHistory: [old]); await f.Ready();
-        var journal = Path.Combine(f.SessionRoot, old.Id, "events-0001.jsonl"); var original = File.ReadAllBytes(journal);
+        var file = Path.Combine(f.SessionRoot, old.Id, UnifiedLootSessionStore.StateFile); var original = File.ReadAllBytes(file);
         f.Source.Daily(0); f.Source.Kina(25, 1); await f.Ready();
         var historical = Assert.Single(f.Service.Snapshot.Sessions, session => session.Id == old.Id);
         Assert.Equal(50, historical.KinaUnbound); Assert.Null(historical.KinaBound);
-        Assert.Equal(original, File.ReadAllBytes(journal));
+        Assert.Equal(original, File.ReadAllBytes(file));
         var restored = new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions;
         var restoredOld = Assert.Single(restored, session => session.Id == old.Id);
         Assert.Equal(50, restoredOld.KinaUnbound); Assert.Null(restoredOld.KinaBound);
-        Assert.Equal(fact.Id, Assert.Single(restoredOld.TimelineEvents).Id);
         var current = Assert.Single(restored, session => session.Id != old.Id);
         Assert.Equal(25, current.KinaBound); Assert.Null(current.KinaUnbound);
     }
@@ -108,7 +106,5 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.True(f.Service.StatusIsError);
         var restored = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
         Assert.Equal(1, restored.ItemCount); Assert.Null(restored.KinaBound); Assert.Null(restored.KinaUnbound);
-        Assert.Empty(restored.MinuteIncome);
-        Assert.DoesNotContain(restored.TimelineEvents, row => row.Kind == LootTrackerTimelineEventKind.KinaBound);
     }
 }

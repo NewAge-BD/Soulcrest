@@ -1,5 +1,5 @@
 @* One Kina amount with the icon of its kind behind it (user request 2027-01-01). Unbound includes the market estimate. *@
-<span class="loot-kina @(Value is null ? "unknown" : "")" title="@Title">@if (Label is not null) { <span class="visually-hidden">@Label: </span> }<b>@Text</b>@if (Incomplete && Value is not null) { <em>+ ?</em> }<i class="loot-kina-icon" aria-hidden="true">@if (Value is not null && MonsterLootIconCatalog.Default.ItemAsset(Bound ? Soulcrest.Core.Network.CurrencyInventoryMessage.BoundKinaItemId : Soulcrest.Core.Network.CurrencyInventoryMessage.UnboundKinaItemId) is { } path) { <img src="@path" alt="" /> }</i></span>
+<span class="loot-kina @(Value is null ? "unknown" : "")" title="@Title">@if (Label is not null) { <span class="visually-hidden">@Label: </span> }<b>@Text</b>@if (Incomplete && Value is not null) { <em>@(Why is null ? "+ ?" : "+")</em> }@Why<i class="loot-kina-icon" aria-hidden="true">@if (Value is not null && MonsterLootIconCatalog.Default.ItemAsset(Bound ? Soulcrest.Core.Network.CurrencyInventoryMessage.BoundKinaItemId : Soulcrest.Core.Network.CurrencyInventoryMessage.UnboundKinaItemId) is { } path) { <img src="@path" alt="" /> }</i></span>
 
 @code {
     /// <summary>Null is an unknown amount, never zero.</summary>
@@ -7,6 +7,8 @@
     [Parameter] public bool Bound { get; set; }
     /// <summary>A part of the amount is unknown, so the real one is higher.</summary>
     [Parameter] public bool Incomplete { get; set; }
+    /// <summary>Takes the place of the plain "?" where the missing part can be explained.</summary>
+    [Parameter] public RenderFragment? Why { get; set; }
     [Parameter] public string? Title { get; set; }
     /// <summary>Names the amount for screen readers where a column header does it visually.</summary>
     [Parameter] public string? Label { get; set; }

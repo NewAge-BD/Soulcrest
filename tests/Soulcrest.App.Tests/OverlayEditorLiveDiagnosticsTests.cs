@@ -195,6 +195,8 @@ public sealed class OverlayEditorLiveDiagnosticsTests
         Assert.Equal(OverlayLiveAuthorityChanges.SessionIdChanged | OverlayLiveAuthorityChanges.SessionActiveChanged
             | OverlayLiveAuthorityChanges.TrackingChanged | OverlayLiveAuthorityChanges.AbyssProfileChanged
             | OverlayLiveAuthorityChanges.BindingChanged | OverlayLiveAuthorityChanges.WorldVisibleChanged, changes);
+        Assert.Equal(OverlayLiveAuthorityChanges.LimitProfileChanged,
+            OverlayEditorLiveDiagnostics.AuthorityChanges(after, after with { AbyssLimitProfileId = "private-profile" }));
         var buffer = new OverlayLiveDiagnosticBuffer();
         buffer.Add(Settings, "hide", "authority-changed", "post-capture", 4, changes);
         var json = OverlayEditorLiveDiagnostics.Serialize(buffer.Capture());

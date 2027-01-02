@@ -61,10 +61,15 @@ public static partial class DiagnosticContributors
         {
             if (Existing<GameMenuWatch>() is not { } menus) return Missing();
             var health = menus.Health;
+            var rules = Existing<GameViewService>();
+            var view = rules?.Current;
             return Result(health.Open is null ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy,
                 ("looks", health.Looks), ("answersShared", health.Shared), ("looksWithoutPicture", health.WithoutPicture),
                 ("windowOpen", health.Open), ("uiSizeKnown", health.SizeKnown),
-                ("lastMilliseconds", health.LastMilliseconds), ("maximumMilliseconds", health.MaximumMilliseconds));
+                ("lastMilliseconds", health.LastMilliseconds), ("maximumMilliseconds", health.MaximumMilliseconds),
+                // Answers for the visibility rules; they exist only while player tracking is off.
+                ("visibilityChecks", rules?.Checks), ("visibilityKnown", view is not null), ("visibilityWorldMap", view?.WorldMap),
+                ("visibilityEscMenu", view?.EscMenu), ("visibilityMinimapMissing", view?.MinimapMissing));
         }
 
         private DiagnosticResult AppThemes()

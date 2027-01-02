@@ -24,6 +24,9 @@ public sealed record OverlaySnapshot
     public long DailyLimit { get; init; } = 1_000_000;
     public OverlayDailyLimitProgress DailyProgress { get; init; } = new("—", "", "—", null);
     public OverlayDailyLimitProgress? GatheringProgress { get; init; }
+    public OverlayDailyLimitProgress? AbyssLimitProgress { get; init; }
+    /// <summary>The character of <see cref="AbyssLimitProgress"/>. Unlike <see cref="Abyss"/> it is known outside the Abyss too.</summary>
+    public string? AbyssLimitProfileId { get; init; }
     public OverlayRareNotice? RareNotice { get; init; }
     public GenusInsightSnapshot GenusInsight { get; init; } = GenusInsightSnapshot.Empty;
     public AbyssRankOverlaySnapshot Abyss { get; init; } = AbyssRankOverlaySnapshot.Empty;

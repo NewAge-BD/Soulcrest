@@ -1397,7 +1397,7 @@ public sealed class OriginalKitOverlayEditorTests
             < originalHtml.IndexOf("class=\"oe-workbench\"", StringComparison.Ordinal));
         Assert.Equal(OverlayCatalog.Widgets.Count, LibraryKinds(originalHtml).Distinct().Count());
         var collected = new List<string>();
-        foreach (var (category, count) in new[] { ("drops", 3), ("kina", 7), ("ap", 2), ("rank", 8), ("time", 2), ("gathering", 1), ("notices", 1), ("pets", 1) })
+        foreach (var (category, count) in new[] { ("drops", 3), ("kina", 7), ("ap", 3), ("rank", 8), ("time", 2), ("gathering", 1), ("notices", 1), ("pets", 1) })
         {
             await fixture.View.Click($"[data-library-category='{category}']");
             var kinds = LibraryKinds(await fixture.Html());

@@ -3,9 +3,9 @@
         <fieldset class="loot-gear-bar" data-loot-gear>
             <legend class="visually-hidden">@UiText.T("Gear-Drops werten")</legend>
             <strong aria-hidden="true">@UiText.T("Gear-Drops werten")</strong>
-            <label class="switch" style="@Style(LootItemRarity.Legend)"><input type="checkbox" role="switch" data-gear="legend" @bind:get="Filter.LegendGear" @bind:set="value => Save(Filter with { LegendGear = value })" /><span class="switch-track" aria-hidden="true"></span><span>@UiText.T("Blau")</span></label>
-            <label class="switch" style="@Style(LootItemRarity.Rare)"><input type="checkbox" role="switch" data-gear="rare" @bind:get="Filter.RareGear" @bind:set="value => Save(Filter with { RareGear = value })" /><span class="switch-track" aria-hidden="true"></span><span>@UiText.T("Grün")</span></label>
-            <label class="switch" style="@Style(LootItemRarity.Common)"><input type="checkbox" role="switch" data-gear="common" @bind:get="Filter.CommonGear" @bind:set="value => Save(Filter with { CommonGear = value })" /><span class="switch-track" aria-hidden="true"></span><span>@UiText.T("Common")</span></label>
+            <label class="switch" style="@Style(LootItemRarity.Legend)"><input type="checkbox" role="switch" data-gear="legend" @bind:get="Wanted.LegendGear" @bind:set="value => Save(Wanted with { LegendGear = value })" /><span class="switch-track" aria-hidden="true"></span><span>@UiText.T("Blau")</span></label>
+            <label class="switch" style="@Style(LootItemRarity.Rare)"><input type="checkbox" role="switch" data-gear="rare" @bind:get="Wanted.RareGear" @bind:set="value => Save(Wanted with { RareGear = value })" /><span class="switch-track" aria-hidden="true"></span><span>@UiText.T("Grün")</span></label>
+            <label class="switch" style="@Style(LootItemRarity.Common)"><input type="checkbox" role="switch" data-gear="common" @bind:get="Wanted.CommonGear" @bind:set="value => Save(Wanted with { CommonGear = value })" /><span class="switch-track" aria-hidden="true"></span><span>@UiText.T("Common")</span></label>
             <small>@UiText.T("Ausgeschaltetes Gear zählt auf dieser Seite nicht mit. Gespeichert bleibt alles.")</small>
         </fieldset>
         @if (FilterError is not null) { <p class="loot-simple-status error" role="alert">@UiText.T(FilterError)</p> }
@@ -16,7 +16,8 @@
                 <strong data-testid="loot-total-items">@(Loaded ? Number(_totals.Items) : "—")</strong>
                 @if (Loaded)
                 {
-                    <p>@(_totals.Sessions == 1 ? UiText.T("aus 1 gespeicherten Session") : UiText.F("aus {0} gespeicherten Sessions", Number(_totals.Sessions)))@if (_totals.Unknown > 0) { <span> · @UiText.F("{0} ohne bekannte Itemmenge", Number(_totals.Unknown))</span> }</p>
+                    <p>@(_totals.DeletedSessions > 0 ? UiText.F("aus {0} Sessions, {1} davon gespeichert", Number(_totals.Sessions + _totals.DeletedSessions), Number(_totals.Sessions))
+                        : _totals.Sessions == 1 ? UiText.T("aus 1 gespeicherten Session") : UiText.F("aus {0} gespeicherten Sessions", Number(_totals.Sessions)))@if (_totals.Unknown > 0) { <span> · @UiText.F("{0} ohne bekannte Itemmenge", Number(_totals.Unknown))</span> }</p>
                     @if (_rarities.Length > 0)
                     {
                         <div class="loot-rarity-bar" aria-hidden="true">
@@ -81,12 +82,12 @@
                     <div class="loot-length" role="group" aria-label="@UiText.T("Mindestlänge")">
                         <span>@UiText.T("Mindestlänge")</span>
                         <span class="loot-length-choices">
-                            @foreach (var minutes in Lengths)
+                            @foreach (var minutes in Lengths.Where(minutes => minutes == 0 || minutes > DeletedBelowMinutes))
                             {
-                                <button type="button" data-length="@minutes" aria-pressed="@(Filter.MinimumMinutes == minutes ? "true" : "false")" @onclick="() => Save(Filter with { MinimumMinutes = minutes })">@(minutes == 0 ? UiText.T("Alle") : UiText.F("{0} Min.", minutes))</button>
+                                <button type="button" data-length="@minutes" aria-pressed="@(Wanted.MinimumMinutes == minutes ? "true" : "false")" @onclick="() => Save(Wanted with { MinimumMinutes = minutes })">@(minutes == 0 ? UiText.T("Alle") : UiText.F("{0} Min.", minutes))</button>
                             }
                         </span>
-                        <label><input id="loot-minimum-length" type="number" min="0" max="@LootTabFilter.MaximumMinutes" step="1" @bind:get="Filter.MinimumMinutes" @bind:set="value => Save(Filter with { MinimumMinutes = value })" /> @UiText.T("Min.")</label>
+                        <label><input id="loot-minimum-length" type="number" min="0" max="@LootTabFilter.MaximumMinutes" step="1" @bind:get="Wanted.MinimumMinutes" @bind:set="value => Save(Wanted with { MinimumMinutes = value })" /> @UiText.T("Min.")</label>
                     </div>
                 }
             </div>
@@ -94,7 +95,7 @@
             {
                 <div class="loot-simple-sessions">
                     <div class="loot-simple-columns" aria-hidden="true">
-                        <span>@UiText.T("Session")</span><span>@UiText.T("Start")</span><span>@UiText.T("Dauer")</span><span>@UiText.T("Beute")</span><span>@UiText.T("Items")</span><span>@UiText.T("Ungebunden/h")</span><span>@UiText.T("Gebunden/h")</span>
+                        <span>@UiText.T("Session")</span><span>@UiText.T("Start")</span><span>@UiText.T("Dauer")</span><span>@UiText.T("Beute")</span><span>@UiText.T("Items")</span><span>@UiText.T("Ungebundene Kina")</span><span>@UiText.T("Gebundene Kina")</span><span>@UiText.T("Abyss-Punkte")</span><span>@UiText.T("Rangpunkte")</span>
                     </div>
                     <ol class="loot-simple-list">
                         @foreach (var row in _listed.Take(_shown)) { <LootSessionRow @key="row.Session.Id" Row="row" Open="_open.Contains(row.Session.Id)" OnToggle="Toggle" /> }
@@ -122,7 +123,7 @@
 @code {
     internal const int PageSize = 20;
     internal const int ItemLimit = 24;
-    internal const int StripLimit = 8;
+    internal const int StripLimit = 4;
     private static readonly int[] Lengths = [0, 1, 5, 15, 30];
     /// <summary>An empty snapshot without a time means the saved history is still being read, not zero items.</summary>
     [Parameter] public LootTrackerSnapshot Snapshot { get; set; } = LootTrackerSnapshot.Empty;
@@ -130,6 +131,8 @@
     [Parameter] public IReadOnlyDictionary<string, LootSessionMarketValue>? Market { get; set; }
     [Parameter] public LootTabFilter Filter { get; set; } = new();
     [Parameter] public EventCallback<LootTabFilter> FilterChanged { get; set; }
+    /// <summary>Shorter sessions are deleted anyway, so these lengths are no choice of their own.</summary>
+    [Parameter] public int DeletedBelowMinutes { get; set; }
     [Parameter] public string? FilterError { get; set; }
     [Parameter] public string? SourceStatus { get; set; }
     [Parameter] public bool SourceStatusIsError { get; set; }
@@ -146,6 +149,10 @@
     private KinaBar[] _chart = [];
     private int _shown = PageSize;
     private bool _allItems;
+    /// <summary>The last choice while it is being saved; Filter follows only after the settings file was written.</summary>
+    private LootTabFilter? _wanted;
+    private bool _saving;
+    private LootTabFilter Wanted => _wanted ?? Filter;
     private LootTrackerItemTotals _totals => _tab.ItemTotals;
     private LootTrackerKinaTotals _kina => _tab.KinaTotals;
     private bool Loaded => Snapshot.At is not null;
@@ -177,7 +184,22 @@
             + row.Session.StartedAt.ToLocalTime().ToString("g", Culture) + " · " + Number(row.Kina) + " Kina"))];
     }
 
-    private Task Save(LootTabFilter filter) => FilterChanged.InvokeAsync(LootTabFilter.Normalize(filter));
+    /// <summary>One save at a time; a choice made meanwhile contains the one before it and is saved next.</summary>
+    private async Task Save(LootTabFilter filter)
+    {
+        _wanted = LootTabFilter.Normalize(filter);
+        if (_saving) return;
+        _saving = true;
+        try
+        {
+            while (_wanted is { } next)
+            {
+                await FilterChanged.InvokeAsync(next);
+                if (ReferenceEquals(_wanted, next)) _wanted = null;
+            }
+        }
+        finally { _wanted = null; _saving = false; }
+    }
     protected void ShowMore() => _shown += PageSize;
     protected void ToggleItems() => _allItems = !_allItems;
     protected void Toggle(string id) { if (!_open.Remove(id)) _open.Add(id); }

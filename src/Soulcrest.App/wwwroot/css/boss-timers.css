@@ -51,7 +51,7 @@
 .boss-timers-compact .boss-timer-options[open] .boss-timer-options-chevron { transform: rotate(180deg); }
 .boss-timers-compact .boss-timer-options > .event-reminder { margin-top: 10px; }
 .boss-timer-search-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 13px 0 0; }
-.boss-timer-search { flex: 1; display: flex; align-items: center; gap: 8px; min-width: min(100%, 220px); min-height: 38px; padding: 7px 10px; border: 1px solid #37475a; border-radius: 7px; background: var(--bg); color: var(--muted); }
+.boss-timer-search { position: relative; flex: 1; display: flex; align-items: center; gap: 8px; min-width: min(100%, 220px); min-height: 38px; padding: 7px 10px; border: 1px solid #37475a; border-radius: 7px; background: var(--bg); color: var(--muted); }
 .boss-timer-search > svg { flex: none; }
 .boss-timer-search input { flex: 1; width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; }
 .boss-timer-search input::placeholder { color: var(--muted); opacity: 1; }

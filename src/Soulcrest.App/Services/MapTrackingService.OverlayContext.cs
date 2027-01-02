@@ -5,8 +5,12 @@ namespace Soulcrest.App.Services;
 /// <summary>Fresh results of the existing visual detectors; null is not an observed absence.</summary>
 public sealed record MapVisualContextSnapshot(bool? WorldMap = null, bool? EscMenu = null, bool? MinimapMissing = null)
 {
-    /// <summary>The player tracking is off: nobody looks for a map or menu, which is not the same as a missing result.</summary>
+    /// <summary>The player tracking is off: it has no result, which is not the same as a missing one.</summary>
     public bool TrackingOff { get; init; }
+
+    /// <summary>Without tracking the shared menu check answers; running tracking always speaks for itself.</summary>
+    internal MapVisualContextSnapshot With(GameView? view) => !TrackingOff || view is null ? this
+        : this with { WorldMap = view.WorldMap, EscMenu = view.EscMenu, MinimapMissing = view.MinimapMissing };
 }
 
 public sealed partial class MapTrackingService

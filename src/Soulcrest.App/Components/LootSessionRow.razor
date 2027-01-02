@@ -1,5 +1,5 @@
 @* One line of the session list; its items, their values and the reasons for "+ ?" are built only while it is open. *@
-<li data-session="@Session.Id" class="@(Session.Status == LootTrackerSessionStatus.Live ? "live" : "")">
+<li data-session="@Session.Id" class="@Classes">
     <button type="button" class="loot-simple-row" aria-expanded="@(Open ? "true" : "false")" @onclick="() => OnToggle.InvokeAsync(Session.Id)">
         <span class="loot-simple-name"><strong>@(LootTrackerPresentation.SessionName(Session) ?? UiText.T("Unbenannte Session"))</strong><span>@Details(Session)</span></span>
         <time datetime="@Session.StartedAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture)">@Session.StartedAt.ToLocalTime().ToString("g", LootTrackerSimpleView.Culture)</time>
@@ -8,26 +8,37 @@
             @foreach (var item in Row.Items.Take(LootTrackerSimpleView.StripLimit)) { <LootItemTile @key="item.Id" Item="item" Compact="true" /> }
             @if (Row.Items.Length > LootTrackerSimpleView.StripLimit) { <span class="loot-strip-more">+@LootTrackerSimpleView.Number(Row.Items.Length - LootTrackerSimpleView.StripLimit)</span> }
         </span>
-        <span class="loot-simple-items"><b>@LootTrackerSimpleView.Number(Row.ItemCount)</b> <span>@UiText.T("Items")</span></span>
-        <span class="loot-row-unbound" data-session-unbound-hour><LootKina Value="@PerHour(Row.UnboundKina)" Incomplete="Row.Gaps.Length > 0" Label="@UiText.T("Ungebundene Kina pro Stunde")" Title="@UnboundHint" /></span>
-        <span class="loot-row-bound" data-session-bound-hour><LootKina Value="@PerHour(Session.KinaBound)" Bound="true" Label="@UiText.T("Gebundene Kina pro Stunde")" /></span>
+        <span class="loot-cell" data-session-items><span class="loot-cell-label">@UiText.T("Items")</span><b>@LootTrackerSimpleView.Number(Row.ItemCount)</b>@Hourly(PerHour(Row.ItemCount))</span>
+        <span class="loot-cell" data-session-unbound><span class="loot-cell-label">@UiText.T("Ungebundene Kina")</span><LootKina Value="Row.UnboundKina" Incomplete="Row.Gaps.Length > 0" Title="@UnboundHint" />@Hourly(PerHour(Row.UnboundKina))</span>
+        <span class="loot-cell" data-session-bound><span class="loot-cell-label">@UiText.T("Gebundene Kina")</span><LootKina Value="Session.KinaBound" Bound="true" />@Hourly(PerHour(Session.KinaBound))</span>
+        <span class="loot-cell" data-session-abyss-points>@if (Row.ShowsAbyssPoints) { <span class="loot-cell-label">@UiText.T("Abyss-Punkte")</span><b>@LootTrackerSimpleView.Number(Session.AbyssPoints)@if (Session.AbyssPoints is not null) { <img src="@AbyssPointsIcon" alt="" /> }</b>@Hourly(PerHour(Session.AbyssPoints)) }</span>
+        <span class="loot-cell" data-session-rank-points>@if (Row.ShowsRankPoints) { <span class="loot-cell-label">@UiText.T("Rangpunkte")</span><b>@Signed(Row.RankPoints)@if (Row.RankPoints is not null) { <img src="@RankPointsIcon" alt="" /> }</b>@Hourly(LootTrackerPresentation.NetPerHour(Row.RankPoints, Session.Elapsed), signed: true) }</span>
         <span class="loot-simple-chevron" aria-hidden="true"></span>
     </button>
     @if (Open)
     {
         <div class="loot-simple-detail">
-            <dl>
-                <div data-detail="unbound"><dt>@UiText.T("Ungebundene Kina")</dt><dd><LootKina Value="Row.UnboundKina" Incomplete="Row.Gaps.Length > 0" /></dd>
-                    @if (Row.MarketKina is { } market) { <small>@UiText.F("davon Market-Kina {0} (geschätzt)", LootTrackerSimpleView.Number(market))</small> }</div>
-                <div data-detail="bound"><dt>@UiText.T("Gebundene Kina")</dt><dd><LootKina Value="Session.KinaBound" Bound="true" /></dd></div>
-                <div data-detail="unbound-hour"><dt>@UiText.T("Ungebundene Kina pro Stunde")</dt><dd><LootKina Value="@PerHour(Row.UnboundKina)" Incomplete="Row.Gaps.Length > 0" /></dd></div>
-                <div data-detail="bound-hour"><dt>@UiText.T("Gebundene Kina pro Stunde")</dt><dd><LootKina Value="@PerHour(Session.KinaBound)" Bound="true" /></dd></div>
-                <div data-detail="items-hour"><dt>@UiText.T("Items pro Stunde")</dt><dd>@(PerHour(Row.ItemCount) is { } rate ? rate.ToString("N0", LootTrackerSimpleView.Culture) : "—")</dd></div>
-            </dl>
+            @* The row above already shows every total and hourly value; here is only what they consist of. *@
+            @if (Row.MarketKina is not null || Row.Gaps.Length > 0 || Row.ShowsRankPoints && Row.RankPoints is not null)
+            {
+                <dl>
+                    @if (Row.MarketKina is not null || Row.Gaps.Length > 0)
+                    {
+                        <div data-detail="market"><dt>@UiText.T("Market-Kina")</dt><dd><LootKina Value="Row.MarketKina" Incomplete="Row.Gaps.Length > 0" Why="@WhyButton" />@Hourly(PerHour(Row.MarketKina))</dd>
+                            @if (Row.MarketKina is not null) { <dd><small>@UiText.T("Geschätzt, in den ungebundenen Kina enthalten")</small></dd> }</div>
+                    }
+                    @if (Row.ShowsRankPoints && Row.RankPoints is not null)
+                    {
+                        <div data-detail="rank-gained"><dt>@UiText.T("Erhaltene Rangpunkte")</dt><dd>@LootTrackerSimpleView.Number(Session.RankPointsGained)</dd></div>
+                        <div data-detail="rank-lost"><dt>@UiText.T("Verlorene Rangpunkte")</dt><dd>@LootTrackerSimpleView.Number(Session.RankPointsLost)</dd></div>
+                    }
+                </dl>
+            }
             @if (Row.Gaps.Length > 0)
             {
-                <section class="loot-gaps" data-session-gaps>
-                    <h4>@(Row.UnboundKina is null ? UiText.T("Warum der Wert fehlt") : UiText.T("Warum „+ ?“"))</h4>
+                @* User decision 2027-01-01: behind a small "?", because a box here tore the opened session apart. *@
+                <section class="loot-gaps" id="@GapsId" popover="auto" data-session-gaps>
+                    <h4>@WhyTitle</h4>
                     <p>@UiText.T("Diese Drops haben keinen bekannten Wert und sind nicht eingerechnet. Dein Gewinn kann also höher sein.")</p>
                     @foreach (var reason in Row.Gaps.GroupBy(gap => gap.Reason).OrderByDescending(group => group.Key))
                     {
@@ -77,8 +88,19 @@
         return true;
     }
 
+    private static readonly string? AbyssPointsIcon = MonsterLootIconCatalog.Default.ItemAsset(930100003);
+    private const string RankPointsIcon = "abyss-rank-icons/rank-10.png";
     private double? PerHour(long? amount) => LootTrackerPresentation.PerHour(amount, Session.Elapsed);
-    private string? UnboundHint => Row.Gaps.Length > 0 ? UiText.T("Für einige Items fehlt ein Wert. Aufgeklappt steht, für welche und warum.")
+    private static string Signed(double? value) => value?.ToString("+#,0;−#,0;0", LootTrackerSimpleView.Culture) ?? "—";
+    /// <summary>The second line of an amount; an unknown one has none.</summary>
+    private static RenderFragment? Hourly(double? rate, bool signed = false) => rate is null ? null
+        : @<small>@(signed ? Signed(rate) : rate.Value.ToString("N0", LootTrackerSimpleView.Culture)) /h</small>;
+    private string Classes => string.Join(' ', new[] { Session.Status == LootTrackerSessionStatus.Live ? "live" : null, Open ? "open" : null }.Where(name => name is not null));
+    private string GapsId => "loot-gaps-" + Session.Id;
+    private string WhyTitle => Row.MarketKina is null ? UiText.T("Warum der Wert fehlt") : UiText.T("Warum „+ ?“");
+    private RenderFragment? WhyButton => Row.Gaps.Length == 0 ? null
+        : @<button type="button" class="loot-why" popovertarget="@GapsId" title="@WhyTitle" aria-label="@WhyTitle">?</button>;
+    private string? UnboundHint => Row.Gaps.Length > 0 ? UiText.T("Für einige Items fehlt ein Wert. Aufgeklappt zeigt das kleine Fragezeichen, für welche und warum.")
         : Row.MarketKina is { } market ? UiText.F("davon Market-Kina {0} (geschätzt)", LootTrackerSimpleView.Number(market)) : null;
     private static string At(DateTimeOffset at) => at.ToLocalTime().ToString("g", LootTrackerSimpleView.Culture);
     internal static string Reason(LootValueGap gap) => gap switch

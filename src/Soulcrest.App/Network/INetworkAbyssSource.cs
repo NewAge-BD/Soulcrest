@@ -24,6 +24,8 @@ public sealed record NetworkAbyssSnapshot(OwnCharacterContext? Character, long? 
     /// <summary>Per-fact evidence times; absent metadata falls back to At for existing sources.</summary>
     public DateTimeOffset? AbyssPointBalanceObservedAt { get; init; }
     public DateTimeOffset? FarmedAbyssPointsObservedAt { get; init; }
+    /// <summary>The farm limit the game sent together with <see cref="FarmedAbyssPoints"/>.</summary>
+    public long? AbyssPointLimit { get; init; }
     public DateTimeOffset? RankPointsObservedAt { get; init; }
     /// <summary>Own observation time of the independently qualified Abyss combat-Kina comparison.</summary>
     public DateTimeOffset? KinaGainsObservedAt { get; init; }

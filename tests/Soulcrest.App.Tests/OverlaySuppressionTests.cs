@@ -264,6 +264,38 @@ public sealed class OverlaySuppressionTests : IDisposable
         Assert.True(pet.Visible); Assert.True(leveling.Visible); Assert.True(boss.Visible);
     });
 
+    [Fact] // User report 2027-01-01: with the tracking switched off, overlays stayed over the world map and every menu.
+    public Task WithoutTrackingTheSharedMenuCheckAppliesTheVisibilityRules() => RunSta(() =>
+    {
+        using var host = new MainForm();
+        _ = host.Handle;
+        var map = host.Services.GetRequiredService<MapTrackingService>();
+        var view = host.Services.GetRequiredService<GameViewService>();
+        var settings = host.Services.GetRequiredService<SettingsService>();
+        var pet = Panel<PetOverlayForm>(host, "loot");
+        SeedSoulNotification(host, pet);
+        settings.Current.OverlayVisibility["loot"] = new(false, false, true, false);
+        host.UpdateOverlayState();
+        pet.Show();
+        Assert.False(map.Running);
+        bool Shown(GameView? seen) { view.Publish(seen); Application.DoEvents(); return pet.Visible; }
+
+        Assert.True(Shown(new(false, false, false)));
+        Assert.False(Shown(new(true, false, false)));
+        Assert.True(Shown(new(false, false, false)));
+        Assert.False(Shown(new(false, true, false)));
+        Assert.False(Shown(new(false, false, true)));
+        Assert.True(Shown(null)); // nothing seen is no open menu
+        settings.Current.OverlayVisibility["loot"] = new(true, false, true, false);
+        Assert.True(Shown(new(true, false, false))); // allowed over the world map
+        Assert.False(Shown(new(false, false, true)));
+
+        // Running tracking speaks for itself again.
+        map.Running = true; map.Found = true;
+        host.UpdateOverlayState();
+        Assert.True(pet.Visible);
+    });
+
     [Fact]
     public Task InteractionTickDoesNotPollContextButMapEventsApplyVisibility() => RunSta(() =>
     {

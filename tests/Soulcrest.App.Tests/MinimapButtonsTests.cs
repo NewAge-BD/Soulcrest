@@ -36,8 +36,8 @@ public sealed class MinimapButtonsLayoutTests
         Assert.InRange(layout.Bounds.Left - minimap.Left, 8 * control, 9 * control + 1);
         Assert.InRange(minimap.Bottom - layout.Bounds.Bottom, 1, 4 * control + 1);
         Assert.True(minimap.Contains(layout.Bounds));
-        Assert.True(layout.Tracking.Right < layout.BossRush.Left && layout.BossRush.Right < layout.Routes.Left);
-        Assert.Equal(layout.Bounds.Width, layout.Routes.Right);
+        Assert.True(layout.Tracking.Right < layout.BossRush.Left && layout.BossRush.Right < layout.Routes.Left && layout.Routes.Right < layout.Progression.Left);
+        Assert.Equal(layout.Bounds.Width, layout.Progression.Right);
 
         var open = MinimapButtonsLayout.Create(minimap, window, control, 20)!;
         Assert.Equal(MinimapButtonsLayout.MaximumRows, open.VisibleRows);
@@ -45,6 +45,43 @@ public sealed class MinimapButtonsLayoutTests
         var moved = open.Tracking; moved.Offset(open.Bounds.Location);
         Assert.Equal(new Rectangle(layout.Bounds.Location, layout.Tracking.Size), moved); // the buttons stay where they are
         Assert.True(open.Menu.Bottom < open.Tracking.Top);
+    }
+
+    [Theory] // The picture of 2026-10-03 (390 x 300 units, 116 from the top) shows the smallest known minimap; its clock starts 110 units before the right edge.
+    [MemberData(nameof(Windows))]
+    public void TheButtonsLeaveTheClockOfTheGameFreeAndTheirMenuStaysInTheWindow(int width, int height, double size)
+    {
+        var (control, unit) = (height / 1440.0 * size, .8 * height / 1440 * size);
+        var window = new Rectangle(-width, 40, width, height);
+        Rectangle Minimap(double left, double top, double across, double down) => new(window.Left + (int)left, window.Top + (int)top, (int)(across * unit), (int)(down * unit));
+        var small = Minimap(width - 425 * unit, 157 * unit, 390, 259);
+        Assert.True(MinimapButtonsLayout.Create(small, window, control, null)!.Bounds.Right < small.Right - 110 * unit);
+        foreach (var minimap in new[] { small, Minimap(width - 555 * unit, 117 * unit, 555, 609), Minimap(0, 41 * unit, 390, 259),
+            Minimap(0, height - 259 * unit, 390, 259), Minimap(width - 390 * unit, height - 259 * unit, 390, 259) })
+        {
+            var closed = MinimapButtonsLayout.Create(minimap, window, control, null)!;
+            var open = MinimapButtonsLayout.Create(minimap, window, control, null, progression: true)!;
+            Assert.True(window.Contains(open.Bounds));
+            Assert.False(open.Menu.IntersectsWith(Rectangle.Union(open.Tracking, open.Progression)));
+            // The buttons stay where they are, whether the menu opens above or below them.
+            Assert.Equal(closed.Bounds.Location, new Point(open.Bounds.X + open.Tracking.X, open.Bounds.Y + open.Tracking.Y));
+        }
+    }
+
+    [Fact]
+    public void EveryChoiceOfTheProgressionModeHasItsOwnPlace()
+    {
+        var layout = MinimapButtonsLayout.Create(new(2144, 88, 416, 457), new(0, 0, 2560, 1440), .9375, null, progression: true)!;
+        var inside = new RectangleF(0, 0, MinimapProgressionMenu.Width, MinimapProgressionMenu.Height);
+        var places = Enumerable.Range(0, ProgressionMode.Choices.Count).Select(MinimapProgressionMenu.Place).Append(MinimapProgressionMenu.Switch).ToArray();
+        for (var i = 0; i < places.Length; i++)
+        {
+            Assert.True(inside.Contains(places[i]));
+            Assert.All(places.Take(i), other => Assert.False(other.IntersectsWith(places[i])));
+            var point = new Point((int)(layout.Menu.X + places[i].X + places[i].Width / 2), (int)(layout.Menu.Y + places[i].Y + places[i].Height / 2));
+            Assert.Equal(i < places.Length - 1 ? new MinimapButtonsHit(MinimapButtonsPart.Choice, i) : new(MinimapButtonsPart.Switch), layout.Hit(point, 0, 0));
+        }
+        Assert.Equal(new(MinimapButtonsPart.Menu), layout.Hit(new(layout.Menu.X + 20, layout.Menu.Y + 8), 0, 0));
     }
 
     [Fact]
@@ -56,6 +93,7 @@ public sealed class MinimapButtonsLayoutTests
         Assert.Equal(MinimapButtonsPart.Tracking, layout.Hit(Centre(layout.Tracking), 12, 0).Part);
         Assert.Equal(MinimapButtonsPart.BossRush, layout.Hit(Centre(layout.BossRush), 12, 0).Part);
         Assert.Equal(MinimapButtonsPart.Routes, layout.Hit(Centre(layout.Routes), 12, 0).Part);
+        Assert.Equal(MinimapButtonsPart.Progression, layout.Hit(Centre(layout.Progression), 12, 0).Part);
         Assert.Equal(default, layout.Hit(new(layout.Tracking.Right + 3, layout.Tracking.Top + 5), 12, 0));
         Assert.Equal(new(MinimapButtonsPart.Row, 5), layout.Hit(Centre(layout.Row(2)), 12, 3));
         Assert.Equal(new(MinimapButtonsPart.Menu), layout.Hit(new(layout.Menu.X + 20, layout.Menu.Y + 8), 12, 0));
@@ -79,10 +117,11 @@ public sealed class MinimapButtonsLayoutTests
     {
         using var renderer = new MinimapButtonsRenderer(null);
         var layout = MinimapButtonsLayout.Create(new(2144, 88, 416, 457), new(0, 0, 2560, 1440), .9375, null)!;
-        var off = new MinimapButtonsPicture(layout, new(MinimapTrackingState.Off, false, false), null, 0, default, default, "en");
-        MinimapButtonsPicture[] pictures = [off, off with { State = new(MinimapTrackingState.Searching, false, false) },
-            off with { State = new(MinimapTrackingState.Found, false, false) }, off with { State = new(MinimapTrackingState.Off, true, false) },
-            off with { State = new(MinimapTrackingState.Off, false, true) }, off with { Hover = new(MinimapButtonsPart.Tracking) },
+        var off = new MinimapButtonsPicture(layout, new(MinimapTrackingState.Off, false, false, false), null, 0, default, default, "en");
+        MinimapButtonsPicture[] pictures = [off, off with { State = new(MinimapTrackingState.Searching, false, false, false) },
+            off with { State = new(MinimapTrackingState.Found, false, false, false) }, off with { State = new(MinimapTrackingState.Off, true, false, false) },
+            off with { State = new(MinimapTrackingState.Off, false, true, false) }, off with { State = new(MinimapTrackingState.Off, false, false, true) },
+            off with { Hover = new(MinimapButtonsPart.Progression) }, off with { Hover = new(MinimapButtonsPart.Tracking) },
             off with { Hover = new(MinimapButtonsPart.Tracking), Pressed = new(MinimapButtonsPart.Tracking) }];
         var seen = new HashSet<string>();
         foreach (var picture in pictures)
@@ -103,6 +142,31 @@ public sealed class MinimapButtonsLayoutTests
             using var image = renderer.Render(picture);
             Assert.True(seen.Add(Hash(image)));
         }
+    }
+
+    [Fact]
+    public void EveryChoiceIsVisibleInTheMenuAndEqualOnesNeedNoNewPicture()
+    {
+        using var renderer = new MinimapButtonsRenderer(null);
+        var layout = MinimapButtonsLayout.Create(new(2144, 88, 416, 457), new(0, 0, 2560, 1440), .9375, null, progression: true)!;
+        var (off, all) = (new ProgressionOptions(false, 0), (1 << ProgressionMode.Choices.Count) - 1);
+        var menu = new MinimapButtonsPicture(layout, new(MinimapTrackingState.Off, false, false, false), null, 0, default, default, "en", new ProgressionOptions(false, all));
+        var pictures = Enumerable.Range(0, ProgressionMode.Choices.Count).Select(i => menu with { Progression = new(false, all & ~(1 << i)) })
+            .Concat([menu, menu with { Progression = off }, menu with { Progression = new(true, all) }, menu with { Language = "de" }, menu with { Progression = new(false, all & ~(0b1111 << 3)) },
+                menu with { Hover = new(MinimapButtonsPart.Choice, 4) }, menu with { Hover = new(MinimapButtonsPart.Switch) },
+                menu with { Hover = new(MinimapButtonsPart.Switch), Pressed = new(MinimapButtonsPart.Switch) }]).ToArray();
+        var seen = new HashSet<string>();
+        foreach (var picture in pictures)
+        {
+            using var image = renderer.Render(picture);
+            Assert.True(seen.Add(Hash(image)));
+            Assert.Single(pictures, other => other.Same(picture with { Progression = picture.Progression!.Value with { } }));
+        }
+        // Without pets their choices rest, the targets and the switch do not.
+        var place = MinimapProgressionMenu.Place(4);
+        var point = new Point((int)(layout.Menu.X + place.X + 20), (int)(layout.Menu.Y + place.Y + 10));
+        Assert.Equal(new(MinimapButtonsPart.Choice, 4), menu.Hit(point, 0));
+        Assert.Equal(new(MinimapButtonsPart.Menu), (menu with { Progression = new(false, all & ~1) }).Hit(point, 0));
     }
 
     private static string Hash(Bitmap image)
@@ -164,6 +228,54 @@ public sealed class MinimapButtonsServiceTests
     }
 
     [Fact]
+    public void TheProgressionModeStartsWithTheTrackingItNeedsAndKeepsItsSettings()
+    {
+        using var f = new Fixture();
+        f.Settings.Update(s => (s.ProgressionGoal, s.ProgressionPetsHighestDensity, s.ProgressionPetGenera) = (30, true, ["varian"]));
+        var before = f.Buttons.Progression;
+        f.Buttons.ToggleProgression();
+        Assert.True(f.Settings.Current.ProgressionEnabled); Assert.True(f.Buttons.State.Progression);
+        Assert.True(f.Tracking.Running); // the nearest target needs the player's position
+        Assert.Equal(before with { Enabled = true }, f.Buttons.Progression);
+        f.Buttons.ToggleProgression();
+        Assert.False(f.Settings.Current.ProgressionEnabled); Assert.False(f.Buttons.State.Progression);
+        Assert.True(f.Tracking.Running); // it serves more than this mode
+        f.Buttons.ToggleTracking();
+        f.Buttons.ChooseProgression(0);
+        Assert.False(f.Tracking.Running); // a setting alone starts nothing
+        Assert.Equal(0, f.Source.Starts);
+    }
+
+    [Fact]
+    public void EveryChoiceChangesExactlyItsSettingAndIsSaved()
+    {
+        using var f = new Fixture();
+        for (var i = 0; i < ProgressionMode.Choices.Count; i++)
+        {
+            var (before, choice) = (f.Buttons.Progression, ProgressionMode.Choices[i]);
+            f.Buttons.ChooseProgression(i);
+            var after = f.Buttons.Progression;
+            if (choice.Group == ProgressionGroup.Goal)
+            {
+                Assert.True(after.Has(i)); Assert.Equal(1, after.Count(ProgressionGroup.Goal)); Assert.Equal(choice.Id, ProgressionMode.GoalOf(f.Settings.Current));
+                f.Buttons.ChooseProgression(i); // one goal is always chosen
+                Assert.Equal(after, f.Buttons.Progression);
+            }
+            else
+            {
+                Assert.Equal(before.Chosen ^ 1 << i, after.Chosen);
+                f.Buttons.ChooseProgression(i);
+                Assert.Equal(before, f.Buttons.Progression);
+                f.Buttons.ChooseProgression(i);
+            }
+            Assert.Equal(f.Buttons.Progression, ProgressionOptions.Of(new SettingsService().Current));
+        }
+        Assert.Equal(["dungeon", "stronghold"], f.Settings.Current.ProgressionKinds);
+        Assert.Empty(f.Settings.Current.ProgressionPetGenera);
+        Assert.False(f.Settings.Current.ProgressionEnabled);
+    }
+
+    [Fact]
     public void AnOwnRouteRunsOnRepeatUntilItIsClickedAgain()
     {
         using var f = new Fixture();
@@ -216,7 +328,7 @@ public sealed class MinimapButtonsServiceTests
         Assert.True(f.Tracking.Running);
         Click(form, layout.BossRush);
         Assert.True(f.Settings.Current.BossRushEnabled);
-        Assert.Equal(new(MinimapTrackingState.Searching, true, false), form.Picture!.State);
+        Assert.Equal(new(MinimapTrackingState.Searching, true, false, false), form.Picture!.State);
 
         var drawn = form.Drawn;
         for (var i = 0; i < 50; i++) { f.Report(); f.Settings.Update(s => s.OverlayX++); form.WatchGame(); Pump(); }
@@ -237,22 +349,106 @@ public sealed class MinimapButtonsServiceTests
         form.Start(); Pump();
         var closed = form.Bounds;
         Click(form, form.Picture!.Layout.Routes);
-        Assert.True(form.MenuShown);
+        Assert.Equal(MinimapButtonsPart.Routes, form.MenuShown);
         Assert.Equal(["ore", "herbs"], form.Picture!.Routes!.Select(route => route.Id));
         Assert.Equal((closed.Left, closed.Bottom), (form.Bounds.Left, form.Bounds.Bottom));
         Click(form, form.Picture.Layout.Row(0));
         Assert.Equal(["ore"], f.Targets.ActiveRoutes);
-        Assert.True(form.MenuShown); // the lit row is the answer to the click
+        Assert.Equal(MinimapButtonsPart.Routes, form.MenuShown); // the lit row is the answer to the click
         Assert.True(form.Picture!.Routes![0].Running); Assert.True(form.Picture.State.RouteRunning);
         form.WatchMenu(new(form.Left + 5, form.Top + 40), mouseDown: true);
-        Assert.True(form.MenuShown);
+        Assert.Equal(MinimapButtonsPart.Routes, form.MenuShown);
         form.WatchMenu(new(form.Right + 200, form.Top), mouseDown: false);
-        Assert.True(form.MenuShown);
+        Assert.Equal(MinimapButtonsPart.Routes, form.MenuShown);
         form.WatchMenu(new(form.Right + 200, form.Top), mouseDown: true);
-        Assert.False(form.MenuShown);
+        Assert.Equal(MinimapButtonsPart.None, form.MenuShown);
         Assert.Equal(closed, form.Bounds);
         Assert.Contains("ore", f.Targets.ActiveRoutes); // closing the menu does not end the route
     });
+
+    [Fact]
+    public Task TheCrestOpensTheSettingsAndOnlyTheirButtonSwitchesTheMode() => RunOnSta(() =>
+    {
+        using var f = new Fixture();
+        using var form = f.Form();
+        form.Start(); Pump();
+        var closed = form.Bounds;
+        RightClick(form, form.Picture!.Layout.Progression);
+        Assert.Equal(MinimapButtonsPart.None, form.MenuShown);
+        Click(form, form.Picture!.Layout.Progression);
+        Assert.Equal(MinimapButtonsPart.Progression, form.MenuShown);
+        Assert.Equal((false, true), (f.Buttons.Window.RouteMenu, f.Buttons.Window.ProgressionMenu));
+        Assert.False(f.Settings.Current.ProgressionEnabled);
+        Click(form, InMenu(form, MinimapProgressionMenu.Place(1))); // Sealed Dungeons
+        Assert.Equal(["pets", "dungeon"], f.Settings.Current.ProgressionKinds);
+        Assert.False(f.Settings.Current.ProgressionEnabled); // a setting does not start the mode
+        Assert.True(form.Picture!.Progression!.Value.Has(1));
+        RightClick(form, InMenu(form, MinimapProgressionMenu.Switch));
+        Assert.False(f.Settings.Current.ProgressionEnabled);
+        Click(form, InMenu(form, MinimapProgressionMenu.Switch));
+        Assert.True(f.Settings.Current.ProgressionEnabled); Assert.True(f.Tracking.Running);
+        Assert.Equal(MinimapButtonsPart.Progression, form.MenuShown); // like the list of routes: the lit button is the answer
+        Assert.True(form.Picture!.State.Progression); Assert.True(form.Picture.Progression!.Value.Enabled);
+        Click(form, form.Picture.Layout.Progression);
+        Assert.Equal(MinimapButtonsPart.None, form.MenuShown);
+        Assert.Equal(closed, form.Bounds);
+        Assert.True(form.Picture!.State.Progression); // lit with the menu closed too
+        Click(form, form.Picture.Layout.Progression);
+        Click(form, InMenu(form, MinimapProgressionMenu.Switch));
+        Assert.False(f.Settings.Current.ProgressionEnabled);
+        form.WatchMenu(new(form.Right + 200, form.Top), mouseDown: true);
+        Assert.Equal(MinimapButtonsPart.None, form.MenuShown);
+        Assert.Equal(closed, form.Bounds);
+    });
+
+    [Fact]
+    public Task OnlyOneMenuIsOpen() => RunOnSta(() =>
+    {
+        using var f = new Fixture();
+        using var form = f.Form();
+        form.Start(); Pump();
+        Click(form, form.Picture!.Layout.Routes);
+        Click(form, form.Picture!.Layout.Progression);
+        Assert.Equal(MinimapButtonsPart.Progression, form.MenuShown);
+        Assert.Null(form.Picture!.Routes); Assert.NotNull(form.Picture.Progression);
+        Click(form, form.Picture.Layout.Routes);
+        Assert.Equal(MinimapButtonsPart.Routes, form.MenuShown);
+        Assert.NotNull(form.Picture!.Routes); Assert.Null(form.Picture.Progression);
+    });
+
+    [Fact]
+    public Task TheOpenSettingsFollowTheMapTabAndEqualMessagesDrawNothing() => RunOnSta(() =>
+    {
+        using var f = new Fixture();
+        using var form = f.Form();
+        form.Start(); Pump();
+        Click(form, form.Picture!.Layout.Progression);
+        var drawn = form.Drawn;
+        for (var i = 0; i < 50; i++) { f.Report(); f.Settings.Update(s => s.OverlayX++); ProgressionMode.Choose(f.Settings, ProgressionMode.Targets[0]); form.WatchGame(); Pump(); }
+        Assert.Equal(drawn, form.Drawn);
+        ProgressionMode.Choose(f.Settings, ProgressionMode.Density); Pump(); // what the Map tab does
+        Assert.Equal(drawn + 1, form.Drawn);
+        Assert.True(form.Picture!.Progression!.Value.Has(ProgressionMode.Choices.Count - 1));
+        ProgressionMode.Switch(f.Settings, true); Pump();
+        Assert.Equal(drawn + 2, form.Drawn);
+        Assert.True(form.Picture!.State.Progression);
+        Click(form, form.Picture.Layout.Progression);
+        drawn = form.Drawn;
+        ProgressionMode.Choose(f.Settings, ProgressionMode.Density, on: false); Pump(); // the menu is closed
+        Assert.Equal(drawn, form.Drawn);
+    });
+
+    [Theory]
+    [InlineData(false, false, "Also turns on player tracking.")]
+    [InlineData(true, false, "Waiting: player tracking is off.")]
+    [InlineData(true, true, "")]
+    public void TheButtonOfTheModeSaysWhenTheTrackingIsMissing(bool mode, bool tracking, string expected)
+    {
+        var state = new MinimapButtonsState(tracking ? MinimapTrackingState.Searching : MinimapTrackingState.Off, false, false, mode);
+        Assert.Equal(expected, MinimapButtonsForm.TooltipText(MinimapButtonsPart.Switch, state, "en", false));
+        Assert.Equal("Progression mode", MinimapButtonsForm.TooltipText(MinimapButtonsPart.Progression, state, "en", false));
+        Assert.Equal("Progressionsmodus", MinimapButtonsForm.TooltipText(MinimapButtonsPart.Progression, state, "de", false));
+    }
 
     [Fact]
     public Task TheButtonsGoWithTheMinimapAndAreNotDrawnWhileHidden() => RunOnSta(() =>
@@ -332,12 +528,19 @@ public sealed class MinimapButtonsServiceTests
     public void DiagnosisNamesTheStatesAndNoRoute()
     {
         using var f = new Fixture();
-        var contributor = DiagnosticContributors.Create(new Provider(f.Buttons, f.Settings, f.Hud, f.Tracking)).Single(item => item.FeatureIds.Contains("minimap-buttons"));
+        var contributor = DiagnosticContributors.Create(new Provider(f.Buttons, f.Settings, f.Hud, f.Tracking, f.Targets)).Single(item => item.FeatureIds.Contains("minimap-buttons"));
         Assert.Equal(DiagnosticStatus.Waiting, contributor.Collect("minimap-buttons").Status);
-        f.Buttons.Window = (true, false);
+        f.Buttons.Window = (true, false, true);
         var result = contributor.Collect("minimap-buttons");
         Assert.Equal(DiagnosticStatus.Healthy, result.Status);
         Assert.Equal((true, 2, false), (result.Facts["visible"], result.Facts["ownRoutes"], result.Facts["bossRush"]));
+        Assert.Equal((false, true, false), (result.Facts["routeMenuOpen"], result.Facts["progressionMenuOpen"], result.Facts["progression"]));
+        Assert.Equal((1, 4, "5", false, false), (result.Facts["progressionTargets"], result.Facts["progressionGenera"], result.Facts["progressionGoal"],
+            result.Facts["progressionHighestDensity"], result.Facts["progressionTargetKnown"]));
+        f.Targets.SetProgression(new("progression", "altgard", 1, 2, "Private pet name", "Pet", null, PetId: "pet"));
+        result = contributor.Collect("minimap-buttons");
+        Assert.Equal(true, result.Facts["progressionTargetKnown"]);
+        Assert.DoesNotContain("Private", System.Text.Json.JsonSerializer.Serialize(result));
         Assert.DoesNotContain("Ore", System.Text.Json.JsonSerializer.Serialize(result));
         Assert.False(f.Tracking.Running); // looking starts nothing
         f.Settings.Update(s => s.MinimapButtonsEnabled = false);
@@ -349,6 +552,16 @@ public sealed class MinimapButtonsServiceTests
     {
         SendMessage(form.Handle, 0x0200, 0, At(area)); SendMessage(form.Handle, 0x0201, 1, At(area)); SendMessage(form.Handle, 0x0202, 0, At(area));
         Pump();
+    }
+    private static void RightClick(Form form, RectangleF area)
+    {
+        SendMessage(form.Handle, 0x0200, 0, At(area)); SendMessage(form.Handle, 0x0204, 2, At(area)); SendMessage(form.Handle, 0x0205, 0, At(area));
+        Pump();
+    }
+    private static RectangleF InMenu(MinimapButtonsForm form, RectangleF place)
+    {
+        var layout = form.Picture!.Layout;
+        return new(layout.Menu.X + place.X * layout.Scale, layout.Menu.Y + place.Y * layout.Scale, place.Width * layout.Scale, place.Height * layout.Scale);
     }
     private static void Pump() { for (var i = 0; i < 3; i++) Application.DoEvents(); }
     private static bool WaitFor(Func<bool> done)
@@ -422,6 +635,7 @@ public sealed class MinimapButtonsServiceTests
             RouteStop[] stops = [new("altgard", 100, 100, "A", "resource", null), new("altgard", 200, 200, "B", "resource", null)];
             RouteFile.Save(AppPaths.RoutesFile, new SavedRoute[] { new("ore", "Ore loop", stops, Color: "#facc15"),
                 new("episode", "Episode 1", stops, Category: LevelingRouteStyle.Category), new("herbs", "Herb run", stops, Color: "#4ade80") });
+            (Settings.Current.ProgressionEnabled, Settings.Current.ProgressionKinds, Settings.Current.ProgressionGoal) = (false, ["pets"], 5);
             (Settings.Current.MapTrackingActive, Settings.Current.BossRushEnabled, Settings.Current.MinimapButtonsEnabled, Settings.Current.MapRegion) = (false, false, true, null);
             Hud = new(Settings, new ExplorationService(Path.Combine(_folder, "exploration.json"), []), () => GameHudFile.Settings(-2, (11, GameHudFile.Character(GameHudFile.Hud()))), () => Window);
             Hud.Mark(new(Screen.X + 2144, Screen.Y + 88, 416, 457));

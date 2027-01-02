@@ -36,6 +36,7 @@ public sealed class MainForm : Form
     private readonly AchievementStateService _achievementState;
     private readonly UnifiedLootTrackerService _lootSessions;
     private readonly MapTrackingService _map;
+    private readonly GameViewService _gameView;
     private readonly WorldContextService _worldContext;
     private readonly Capture.GameCaptureService _gameCapture;
     internal IDisposable? _watchdog;
@@ -127,6 +128,7 @@ public sealed class MainForm : Form
         services.AddSingleton<ExplorationService>();
         services.AddSingleton<GameHudService>();
         services.AddSingleton<GameMenuWatch>();
+        services.AddSingleton<GameViewService>();
         services.AddSingleton<MapTrackingService>();
         services.AddSingleton<MapTargetsService>();
         services.AddSingleton<MinimapButtonsService>();
@@ -216,6 +218,8 @@ public sealed class MainForm : Form
         var progress = _services.GetRequiredService<ProgressService>();
         var hud = _services.GetRequiredService<GameHudService>();
         var menus = _services.GetRequiredService<GameMenuWatch>();
+        _gameView = _services.GetRequiredService<GameViewService>();
+        _gameView.Changed += ScheduleOverlayContext;
         var merchantOverlay = new MerchantOverlayForm(_services.GetRequiredService<MerchantService>(), _settings, _gameCapture, hud.UiScaleFor, menus);
         var arcanaOverlay = new ArcanaOverlayForm(_gameCapture, _services.GetRequiredService<Network.NetworkLootService>(),
             _services.GetRequiredService<ArcanaDraft>(), _settings,
@@ -516,9 +520,10 @@ public sealed class MainForm : Form
         var source = _worldContext.Snapshot;
         var networkInInstance = networkEnabled ? EffectiveFeaturePolicy.ConfirmedInstance(source) : null;
         var mode = EffectiveFeaturePolicy.TrackingMode(networkEnabled, source);
-        var context = new OverlayContext(_map.Running, _map.Found, _map.WorldMapOpen, _map.EscMenuOpen,
-            networkInInstance ?? (!networkEnabled && _map.InInstance), networkInInstance)
-            { VisualObservationSuspended = mode == MapTrackingMode.NetworkSuspended, FullWindowOpen = _map.FullWindowOpen };
+        var inInstance = networkInInstance ?? (!networkEnabled && _map.InInstance);
+        var context = (!_map.Running && _gameView.Current is { } view ? OverlayContext.FromMenuCheck(view, inInstance, networkInInstance)
+            : new OverlayContext(_map.Running, _map.Found, _map.WorldMapOpen, _map.EscMenuOpen, inInstance, networkInInstance))
+            with { VisualObservationSuspended = mode == MapTrackingMode.NetworkSuspended, FullWindowOpen = _map.FullWindowOpen };
         _lootContextSuppressed = OverlayVisibilityPolicy.IsSuppressed(_settings.Current, "loot", context);
         _overlays.ApplyContext(_settings.Current, context);
         UpdateEditorLiveContext();
@@ -538,6 +543,8 @@ public sealed class MainForm : Form
                 _editorGameBounds = foreground ?? Soulcrest.App.Capture.MonitorCapture.GameWindowBounds();
                 _gameWindowAvailable = _editorGameBounds is not null;
                 _foregroundCheckedAt = now;
+                _gameView.Update(_editorGameBounds, !_map.Running && _editorLive is not null && VisibilityRulesNeedView(),
+                    _gameInForeground || _settings.Current.OverlayShowMode == "always");
             }
             UpdateForegroundVisibility(_gameInForeground);
             UpdateEditorLiveContext();
@@ -553,6 +560,10 @@ public sealed class MainForm : Form
             LogFile.Append("overlay-input.log", $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} overlay modifiers: alt={alt}, shift={shift}, suppressed={_lootContextSuppressed}; {OverlayInteraction.State}{Environment.NewLine}");
         }
     }
+
+    private bool VisibilityRulesNeedView() => OverlayVisibilityPolicy.NeedsView(_settings.Current)
+        || _services.GetRequiredService<Soulcrest.App.OverlayEditorKit.IOverlayService>().Overlays
+            .Any(window => Soulcrest.App.OverlayEditorKit.OverlayEditorLivePolicy.NeedsView(window.Settings));
 
     private void UpdateOverlayAudioContext(bool placementHidden = false) => _overlayAudio.SetContextAllowed(
         _overlaysStarted && !_closing && !_cleanupStarted && !SmokeTest.Enabled
@@ -571,7 +582,7 @@ public sealed class MainForm : Form
         var next = new Soulcrest.App.OverlayEditorKit.OverlayEditorLiveContext(_gameWindowAvailable, _gameInForeground,
             _settings.Current.OverlayShowMode == "always",
             Soulcrest.App.OverlayEditorKit.OverlayEditorLivePolicy.Area(_settings.Current.LootTrackingEnabled && _worldContext.HasLocationFacts, _worldContext.Snapshot),
-            _map.OverlayVisualContext);
+            _map.OverlayVisualContext.With(_gameView.Current));
         if (next == _editorContext) return;
         _editorContext = next;
         _editorLive?.Invalidate();
@@ -857,6 +868,7 @@ public sealed class MainForm : Form
         _settings.Changed -= _abyssRankSounds.ApplySettings;
         _settings.Changed -= _overlayAudio.ApplySettings;
         _map.Changed -= ScheduleOverlayContext;
+        _gameView.Changed -= ScheduleOverlayContext;
         _worldContext.Changed -= ScheduleOverlayContext;
         _stigmaLevels?.Dispose();
         _hotkeys.Invoked -= ExecuteOverlayHotkey;

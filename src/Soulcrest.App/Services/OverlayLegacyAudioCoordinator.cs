@@ -94,8 +94,8 @@ public sealed class OverlayLegacyAudioCoordinator : IDisposable
         var snapshot = _rankSource.Snapshot;
         var input = new AbyssRankMotionInput(snapshot.ProfileId, snapshot.BindingGeneration,
             snapshot.RankObservationSequence, snapshot.RankPointsObservedAt, snapshot.RankPoints,
-            snapshot.Confirmed, snapshot.CharacterBound, snapshot.RankTrackingActive,
-            _contextAllowed && snapshot.WorldContextVisible, snapshot.RankContinuityRevision);
+            snapshot.Confirmed, snapshot.CharacterBound, snapshot.RankTrackingActive || snapshot.RankSoundBeforeSession,
+            _contextAllowed && (snapshot.WorldContextVisible || snapshot.RankSoundBeforeSession), snapshot.RankContinuityRevision);
         if (!input.Visible || _lastInput is { } previous &&
             (!StringComparer.Ordinal.Equals(previous.ProfileId, input.ProfileId)
                 || previous.BindingGeneration != input.BindingGeneration

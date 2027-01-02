@@ -19,6 +19,8 @@ public static partial class DiagnosticContributors
             ("countedItems", tab.ItemTotals.Items), ("marketKina", tab.KinaTotals.Market),
             ("sessionsWithMarketValue", tab.Sessions.Count(row => row.MarketKina is not null)),
             ("sessionsWithValueGaps", tab.Sessions.Count(row => row.Gaps.Length > 0)),
+            ("sessionsShowingAbyssPoints", tab.Sessions.Count(row => row.ShowsAbyssPoints)),
+            ("sessionsShowingRankPoints", tab.Sessions.Count(row => row.ShowsRankPoints)),
             .. Enum.GetValues<LootValueGap>().Where(reason => reason != LootValueGap.None)
                 .Select(reason => ("itemsWithoutValue" + reason, (object?)gaps.Count(gap => gap == reason)))];
     }
@@ -27,15 +29,16 @@ public static partial class DiagnosticContributors
         statusIsError ? DiagnosticStatus.Error : snapshot.At is null ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy;
 
     internal static DiagnosticResult LootSessionSnapshot(LootTrackerSnapshot snapshot, bool sourceAvailable,
-        bool statusError, long? itemThreshold, long automaticallyDeleted, bool cleanupIncomplete, DateTimeOffset now,
-        bool? trackingEnabled, bool? waitingForWorldContext = null, LootRecordingFaultSnapshot? recordingFault = null)
+        bool statusError, LootRetentionPolicy? retention, long automaticallyDeleted, bool cleanupIncomplete, DateTimeOffset now,
+        bool? trackingEnabled, bool? waitingForWorldContext = null, LootRecordingFaultSnapshot? recordingFault = null,
+        LootHistoryStorage? storage = null, bool? startPending = null, long emptyAbyssVisits = 0)
     {
         var sessions = snapshot.Sessions;
         var age = snapshot.At is { } observed ? now - observed : (TimeSpan?)null;
         var fresh = age is { } elapsed ? elapsed >= TimeSpan.Zero && elapsed <= TimeSpan.FromSeconds(5) : (bool?)null;
         var status = statusError || cleanupIncomplete || recordingFault is not null ? DiagnosticStatus.Error
             : trackingEnabled == false ? DiagnosticStatus.Disabled
-            : trackingEnabled is null || !sourceAvailable || fresh != true || itemThreshold is null
+            : trackingEnabled is null || !sourceAvailable || fresh != true || retention is null
                 ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy;
         return new("loot-sessions", status,
             now.ToUniversalTime(), status == DiagnosticStatus.Error ? "Ein Fehler wurde erkannt; Details prüfen."
@@ -53,13 +56,21 @@ public static partial class DiagnosticContributors
                 ["waitingForWorldContext"] = waitingForWorldContext,
                 ["snapshotFresh"] = fresh,
                 ["snapshotAgeMilliseconds"] = age?.Ticks / TimeSpan.TicksPerMillisecond,
+                ["sessionStartSeconds"] = LootTrackerPresentation.SessionStartSeconds,
+                ["sessionStartPending"] = startPending,
+                ["emptyAbyssVisitsNotKept"] = Math.Max(0, emptyAbyssVisits),
                 ["idlePauseSeconds"] = LootTrackerPresentation.IdlePauseSeconds,
                 ["idleCloseSeconds"] = LootTrackerPresentation.IdleCloseSeconds,
-                ["smallSessionItemThreshold"] = itemThreshold is { } threshold ? LootTrackerSessionSize.NormalizeItemThreshold(threshold) : null,
-                ["automaticSmallSessionDeletionEnabled"] = itemThreshold is { } configured ? configured > 0 : null,
-                ["automaticallyDeletedSmallSessions"] = Math.Max(0, automaticallyDeleted),
-                ["smallSessionCleanupIncomplete"] = cleanupIncomplete,
-                ["abyssSessionsExcludedFromIdleAndAutomaticDeletion"] = true,
+                ["smallSessionItemThreshold"] = retention?.ItemThreshold,
+                ["minimumSessionMinutes"] = retention?.MinimumMinutes,
+                ["maximumSavedSessions"] = retention?.MaximumSessions,
+                ["automaticDeletionEnabled"] = retention is { } policy ? !policy.DeletesNothing : null,
+                ["automaticallyDeletedSessions"] = Math.Max(0, automaticallyDeleted),
+                ["sessionCleanupIncomplete"] = cleanupIncomplete,
+                ["abyssSessionsExcludedFromItemRule"] = true,
+                ["historyRead"] = storage is not null,
+                ["sessionsConvertedThisStart"] = storage?.Converted,
+                ["sessionsInOldFormat"] = storage?.OldFormat,
                 ["observedAtUtc"] = snapshot.At?.ToUniversalTime(),
                 ["recordingFaultPresent"] = recordingFault is not null,
                 ["recordingFaultAtUtc"] = recordingFault?.At.ToUniversalTime(),
@@ -97,15 +108,20 @@ public static partial class DiagnosticContributors
                 ("sessionsWithUnknownItems", LootTrackerPresentation.ItemTotals(sessions).Unknown), ("sessionsWithUnknownKina", LootTrackerPresentation.KinaTotals(sessions).Unknown),
                 ("totalKina", LootTrackerPresentation.KinaTotals(sessions).Total), ("distinctItems", items.Length),
                 ("itemsWithoutIcon", items.Count(item => MonsterLootIconCatalog.Default.DropAsset(item.Id) is null)),
+                ("deletedSessions", snapshot.Deleted.Sessions), ("itemsOfDeletedSessions", snapshot.Deleted.Items),
+                ("kinaOfDeletedSessions", LootTrackerPresentation.AddKnown(snapshot.Deleted.KinaUnbound, snapshot.Deleted.KinaBound)),
+                ("abyssPointsOfDeletedSessions", snapshot.Deleted.AbyssPoints),
+                ("distinctItemsOfDeletedSessions", snapshot.Deleted.Loot.Length),
                 ("timelineEvents", sessions.Sum(session => session.TimelineEvents.Length)),
                 ("minuteBins", sessions.Sum(session => session.MinuteIncome.Length)),
                 ("routeSegments", sessions.Sum(session => session.RouteSegments.Length)),
                 ("limitedCoverageSessions", sessions.Count(session => session.CoverageLimited)), ("observedAtUtc", snapshot.At?.ToUniversalTime()),
                 .. LootTabFacts(sessions, Existing<ExchangeLootValuationService>()?.GetSessionValues(sessions), Settings?.LootTab ?? new())]);
             if (FeatureId == "loot-sessions") return LootSessionSnapshot(snapshot, tracker.SourceAvailable,
-                tracker.StatusIsError, Existing<SettingsService>()?.GetLootTrackerSmallSessionItemThreshold(),
-                tracker.AutomaticallyDeletedSmallSessionCount, tracker.SmallSessionCleanupIncomplete, DateTimeOffset.UtcNow,
-                Settings?.LootTrackingEnabled, tracker.OverlayState.WaitingForWorldContext, fault);
+                tracker.StatusIsError, Existing<SettingsService>()?.GetLootRetention(),
+                tracker.AutomaticallyDeletedSessionCount, tracker.SessionCleanupIncomplete, DateTimeOffset.UtcNow,
+                Settings?.LootTrackingEnabled, tracker.OverlayState.WaitingForWorldContext, fault, tracker.HistoryStorage,
+                tracker.SessionStartPending, tracker.EmptyAbyssVisitCount);
             var enabled = FeatureId == "loot-pve" ? Settings?.MonsterLootTrackingEnabled : Settings?.LifeskillTrackingEnabled;
             return Result(enabled == false ? DiagnosticStatus.Disabled : tracker.StatusIsError ? DiagnosticStatus.Error
                 : tracker.SourceAvailable ? DiagnosticStatus.Healthy : DiagnosticStatus.Waiting,
@@ -133,7 +149,7 @@ public static partial class DiagnosticContributors
                 ("enabled", Settings?.AbyssTrackingEnabled), ("confirmed", snapshot.Confirmed),
                 ("balanceConfirmed", snapshot.AbyssPointBalanceConfirmed), ("farmConfirmed", snapshot.FarmedAbyssPointsConfirmed),
                 ("rankConfirmed", snapshot.RankPointsConfirmed), ("rankTrackingActive", snapshot.RankTrackingActive),
-                ("capKnown", snapshot.Cap is not null), ("remainingBudgetKnown", snapshot.Remaining is not null),
+                ("capKnown", snapshot.Cap is not null), ("capFromGame", snapshot.CapFromGame), ("remainingBudgetKnown", snapshot.Remaining is not null),
                 ("apSourceRunning", source?.Running), ("apGainsQualified", currency?.AbyssPointGainsQualified),
                 ("apBalanceObservedAtUtc", currency?.AbyssPointBalanceObservedAt?.ToUniversalTime()),
                 ("boundKinaSourceRunning", source?.Running), ("boundKinaGainsQualified", currency?.BoundKinaGainsQualified),
@@ -170,6 +186,8 @@ public static partial class DiagnosticContributors
                 ("estimated", snapshot?.Entries.Count(entry => entry.Status == ExchangeLootValueStatus.Estimated)),
                 ("referenceOnly", snapshot?.Entries.Count(entry => entry.Status == ExchangeLootValueStatus.ReferenceOnly)),
                 ("unknown", snapshot?.Entries.Count(entry => entry.Status == ExchangeLootValueStatus.Unknown)),
+                ("gearPricesFrozen", snapshot?.Entries.Count(entry => entry.CheckedUnitPrice is not null)),
+                ("gearPricesUnchecked", snapshot?.Entries.Count(ExchangeLootValuationService.LacksUsualPrice)),
                 ("automaticSelectionAvailable", automatic is not null), ("detectedOwnProfileAvailable", automatic?.OwnCharacterKnown),
                 ("automaticServerSelection", automatic?.Automatic), ("automaticServerMapped", automatic?.MappingKnown),
                 ("automaticServerLoading", automatic?.Loading), ("automaticServerError", automatic?.IsError),

@@ -24,7 +24,7 @@ internal static class OverlayEditorPresentation
 
     internal static OverlaySnapshot Project(UnifiedLootOverlayState state, OverlayEditorMarketSnapshot? market,
         RareDropNotice? notice, DateTimeOffset now, TimeZoneInfo localZone, string language, string? nameLanguage = null,
-        AbyssRankOverlaySnapshot? abyss = null, int? dailyGathering = null)
+        AbyssRankOverlaySnapshot? abyss = null, int? dailyGathering = null, OverlayProgressPaces? paces = null)
     {
         var german = language == "de";
         var culture = CultureInfo.GetCultureInfo(german ? "de-DE" : "en-US");
@@ -107,19 +107,23 @@ internal static class OverlayEditorPresentation
             && (session is null || saved.ProfileId == session.Character?.ProfileId) ? saved.Total : (long?)null;
         var dailyConfirmed = daily is not null && state.DailyConfirmed && state.TrackingAvailable;
         const long limit = LootTrackerDailyKinaPresentation.DailyLimit;
-        var fraction = daily is { } total ? Math.Clamp(total / (double)limit, 0, 1) : (double?)null;
-        double? sessionStartFraction = null, sessionFraction = null;
         // The parent can also contain other activities; only its proven PvE Bound receipts belong to this bar.
-        if (LootTrackerDailyKinaPresentation.SessionContribution(session, daily, dailyConfirmed,
-                state.TrackingAvailable, now) is { } contribution)
+        long? Contribution() => LootTrackerDailyKinaPresentation.SessionContribution(session, daily, dailyConfirmed, state.TrackingAvailable, now);
+        // A reached goal reads the same from then on, even if the source counts further.
+        OverlayProgressPaces.DailyKina? shown = daily is not { } total ? null : paces is null ? new(Math.Min(total, limit), Contribution())
+            : paces.Daily(state, session?.Id, dailyConfirmed, now, Contribution,
+                LootTrackerDailyKinaPresentation.CanContribute(session, dailyConfirmed, state.TrackingAvailable));
+        var fraction = shown is { } bar ? Math.Clamp(bar.Total / (double)limit, 0, 1) : (double?)null;
+        double? sessionStartFraction = null, sessionFraction = null;
+        if (shown is { Contribution: { } contribution } split)
         {
-            sessionStartFraction = (daily!.Value - contribution) / (double)limit;
+            sessionStartFraction = (split.Total - contribution) / (double)limit;
             sessionFraction = contribution / (double)limit;
         }
         var dailyDetail = T(daily is null ? "Tagesstand unbekannt" : !dailyConfirmed ? "Gespeicherter Tagesstand"
             : daily >= limit ? "Tageslimit erreicht" : "Bestätigter Tagesstand");
-        var dailyProgress = new OverlayDailyLimitProgress(daily is { } dailyValue
-            ? dailyValue.ToString("N0", culture) + " / " + limit.ToString("N0", culture) : "— / " + limit.ToString("N0", culture),
+        var dailyProgress = new OverlayDailyLimitProgress(shown is { } value
+            ? value.Total.ToString("N0", culture) + " / " + limit.ToString("N0", culture) : "— / " + limit.ToString("N0", culture),
             dailyDetail, fraction?.ToString("P0", culture) ?? "—", fraction, sessionStartFraction, sessionFraction);
         metrics["daily-kina"] = new(T("Tages-Kina"), dailyProgress.Value, dailyDetail);
         const int gatheringLimit = DailyGatheringLimitMessage.Limit;
@@ -131,6 +135,8 @@ internal static class OverlayEditorPresentation
             (gathering?.ToString("N0", culture) ?? "—") + " / " + gatheringLimit.ToString("N0", culture),
             gatheringDetail, gatheringFraction?.ToString("P0", culture) ?? "—", gatheringFraction);
         metrics["daily-gathering-limit"] = new(T("Tägliches Sammellimit"), gatheringProgress.Value, gatheringDetail);
+        var abyssLimit = ProjectAbyssLimit(abyss?.PointLimit, session, paces, now, culture, T);
+        metrics["abyss-points-limit"] = new(T("Abyss-Punkte-Limit"), abyssLimit.Value, abyssLimit.Detail);
         foreach (var (kind, label) in new[] { ("drop-grid", "Drop-Raster"), ("drop-strip", "Drop-Leiste"), ("drop-list", "Drop-Liste") })
             metrics[kind] = new(T(label), drops.Count.ToString("N0", culture), T("Aktuelle Sessionbeute"));
         OverlayRareNotice? visual = session is not null
@@ -147,8 +153,9 @@ internal static class OverlayEditorPresentation
             SessionActive = session is not null, TrackingAvailable = state.TrackingAvailable,
             WaitingForWorldContext = state.WaitingForWorldContext && !state.TrackingAvailable && state.At != default && state.At <= now,
             SessionElapsed = elapsed, Drops = drops, ItemCatalog = choices, DailyKina = daily,
-            DailyConfirmed = dailyConfirmed, DailyLimit = limit, DailyProgress = dailyProgress, GatheringProgress = gatheringProgress, RareNotice = visual,
-            Abyss = ProjectAbyss(abyss),
+            DailyConfirmed = dailyConfirmed, DailyLimit = limit, DailyProgress = dailyProgress, GatheringProgress = gatheringProgress, AbyssLimitProgress = abyssLimit,
+            AbyssLimitProfileId = abyss?.PointLimit?.ProfileId, RareNotice = visual,
+            Abyss = paces?.Rank(ProjectAbyss(abyss), now) ?? ProjectAbyss(abyss),
             Metrics = new ReadOnlyDictionary<string, OverlayMetric>(metrics),
         };
     }
@@ -202,6 +209,22 @@ internal static class OverlayEditorPresentation
         };
     }
 
+    /// <summary>The cumulative farm total is known outside the Abyss too, so unlike the rank it needs only the bound character.</summary>
+    private static OverlayDailyLimitProgress ProjectAbyssLimit(AbyssPointLimitSnapshot? limit, LootTrackerSession? session,
+        OverlayProgressPaces? paces, DateTimeOffset now, CultureInfo culture, Func<string, string> text)
+    {
+        if (limit is not { Limit: > 0 } || session is not null && LootTrackerPresentation.CharacterProfileId(session) != limit.ProfileId)
+            return new("—", text("Punktestand unbekannt"), "—", null);
+        var maximum = limit.Limit.ToString("N0", culture);
+        if (limit.Farmed is not (>= 0 and var farmed)) return new("— / " + maximum, text("Punktestand unbekannt"), "—", null);
+        var shown = paces?.Farm(limit, farmed, session?.Id, now) ?? new(Math.Min(farmed, limit.Limit), limit.SessionShare);
+        var fraction = shown.Total / (double)limit.Limit;
+        var share = session is not null && limit.Confirmed && shown.Share is > 0 and var gained ? Math.Min(gained, shown.Total) : (long?)null;
+        return new(shown.Total.ToString("N0", culture) + " / " + maximum,
+            text(!limit.Confirmed ? "Gespeicherter Punktestand" : farmed >= limit.Limit ? "Punktelimit erreicht" : "Bestätigter Punktestand"),
+            fraction.ToString("P0", culture), fraction, (shown.Total - share) / (double)limit.Limit, share / (double)limit.Limit);
+    }
+
     private static AbyssRankOverlaySnapshot ExampleAbyss(DateTimeOffset now, string profile) =>
         new(999_572, CharacterBound: true, Confirmed: true)
         {
@@ -210,6 +233,7 @@ internal static class OverlayEditorPresentation
             RankTrackingActive = true, RankContinuityRevision = 1,
             SessionId = "overlay-editor-example-abyss", SessionActive = true,
             SessionNetRankPoints = 1_220, SessionRankPointsPerHour = 1_220 / TimeSpan.FromMinutes(42.5).TotalHours,
+            PointLimit = new(profile, 5_912_300, Confirmed: true, now.AddSeconds(-1), 7_000_000, SessionShare: 684_500),
             KillFeedEnabled = true, ShowKills = true, ShowDeaths = true, ShowAssists = true,
             KillFeed =
             [
@@ -374,6 +398,8 @@ internal static class OverlayEditorPresentation
         ["Keine laufende Session"] = "No active session", ["Aktuelle Session"] = "Current session", ["pro Stunde"] = "per hour",
         ["Lokale Uhrzeit"] = "Local time", ["Tages-Kina"] = "Daily Kina", ["Tagesstand unbekannt"] = "Daily total unknown",
         ["Gespeicherter Tagesstand"] = "Saved daily total", ["Tageslimit erreicht"] = "Daily limit reached", ["Bestätigter Tagesstand"] = "Confirmed daily total",
+        ["Abyss-Punkte-Limit"] = "Abyss Points Limit", ["Punktestand unbekannt"] = "Total unknown", ["Gespeicherter Punktestand"] = "Saved total",
+        ["Punktelimit erreicht"] = "Limit reached", ["Bestätigter Punktestand"] = "Confirmed total",
         ["Drop-Raster"] = "Drop grid", ["Drop-Leiste"] = "Drop strip", ["Drop-Liste"] = "Drop list", ["Aktuelle Sessionbeute"] = "Current session loot",
         ["Aktueller Fundhinweis"] = "Current drop notice", ["Kein aktueller Fundhinweis"] = "No current drop notice",
         ["Itemarten bewertet"] = "item types priced", ["Bekannter Teilwert"] = "Known partial value",

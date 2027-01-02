@@ -127,7 +127,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
                 }
             };
             Buttons = new(Tracking, new MapTargetsService(), null!, Settings); // the network source serves Boss Rush only
-            Loot = new(Settings, Source, Source, Source, Source, _exploration, World, Tracking, progress);
+            Loot = new(Settings, Source, Source, Source, Source, _exploration, World, Tracking, progress, startAfter: TimeSpan.Zero);
         }
 
         /// <summary>Waits for the recording and lets the source continue at the recording's own clock.</summary>

@@ -2,6 +2,24 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.30.0 – 2027-01-02
+
+- **Geändert:** Soulcrest löscht jetzt ältere und kurze Loot-Sessions endgültig, schon beim ersten Start nach dem Update. Es bleiben die
+  neuesten 100 Sessions ab 5 Minuten. Items und Kina der gelöschten zählen in den Gesamtzahlen weiter. Die Regeln änderst du im Loot-Tab unter
+  „Einstellungen“. Willst du ältere Sessions aufheben, beende Soulcrest und kopiere vor dem Update den Ordner `%LOCALAPPDATA%\Soulcrest`.
+- **Geändert:** Eine Loot-Session erscheint erst nach etwa 10 Sekunden. Ein einzelner Fund öffnet kein Overlay mehr, gezählt wird er trotzdem.
+  Bei einem seltenen Fund mit Fundhinweis erscheint sie sofort.
+- **Neu:** Ein vierter Knopf auf der Minimap öffnet den Progressionsmodus. Du stellst ihn im Spiel ein und startest oder stoppst ihn dort.
+- **Neu:** Ein Balken für das Abyss-Punkte-Limit. Er steht im Standardlayout für den Abyss, in eigene Layouts fügst du ihn im Overlay Editor ein.
+- **Neu:** Die Sessionliste im Loot-Tab zeigt auch Abyss- und Rangpunkte, jeweils gesamt und pro Stunde.
+- **Verbessert:** Die Layouts aus dem Overlay Editor brauchen deutlich weniger Rechenleistung. Die Balken für Tages-Kina und Rang bewegen sich
+  dafür nur noch etwa bei jeder zehnten Änderung.
+- **Verbessert:** Gespeicherte Loot-Sessions sind viel kleiner. Der erste Start wandelt alte Sessions im Hintergrund um.
+- **Verbessert:** Der Marktwert teurer Ausrüstung wird beim Drop festgehalten und ändert sich danach nicht mehr.
+- **Behoben:** Ohne Player-Tracking blieben Overlays über Weltkarte, ESC-Menü und anderen Spielfenstern stehen.
+- **Behoben:** Schnelle Änderungen an den Filtern im Loot-Tab gingen verloren.
+- **Behoben:** Im Loot- und Alerts-Tab gab es eine zweite Scrollbar. Im Loot-Tab waren dadurch unten die Einstellungen abgeschnitten.
+
 ## 0.29.0 – 2027-01-01
 
 - **Neu:** Drei Knöpfe auf der Minimap im Spiel: Player-Tracking an und aus, Boss Rush an und aus, und deine eigenen Routen. In den Optionen

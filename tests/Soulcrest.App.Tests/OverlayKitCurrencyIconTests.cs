@@ -18,7 +18,7 @@ public sealed class OverlayKitCurrencyIconTests : IDisposable
     private readonly string _language = UiText.Language;
     private static readonly string[] Kina = ["market-kina", "market-kina-hour", "dropped-kina", "dropped-kina-hour"];
     private static readonly string[] BoundKina = ["bound-kina", "bound-kina-hour", "daily-kina"];
-    private static readonly string[] Ap = ["abyss-points", "abyss-points-hour"];
+    private static readonly string[] Ap = ["abyss-points", "abyss-points-hour", "abyss-points-limit"];
 
     public static IEnumerable<object[]> IconModes() => Kina.Concat(BoundKina).Concat(Ap).SelectMany(kind =>
         new[] { false, true }.SelectMany(label => new[] { false, true }.Select(icon => new object[] { kind, label, icon })));
@@ -56,7 +56,7 @@ public sealed class OverlayKitCurrencyIconTests : IDisposable
                 Assert.True(html.IndexOf(asset, StringComparison.Ordinal) < html.IndexOf("overlay-hourly-suffix", StringComparison.Ordinal));
         }
         if (!icon) Assert.DoesNotContain("overlay-currency-icon", html);
-        if (kind == "daily-kina")
+        if (kind is "daily-kina" or "abyss-points-limit")
         {
             Assert.Equal(icon, html.Contains("overlay-daily-icon", StringComparison.Ordinal));
             Assert.Contains("overlay-daily-number", html);
@@ -98,6 +98,7 @@ public sealed class OverlayKitCurrencyIconTests : IDisposable
     [InlineData("rank-gained")]
     [InlineData("rank-lost")]
     [InlineData("daily-kina")]
+    [InlineData("abyss-points-limit")]
     public async Task SessionTotalsAndDailyProgressDoNotReceiveAnHourlySuffix(string kind)
     {
         Assert.DoesNotContain("overlay-hourly-suffix", await WidgetHtml(OverlayCatalog.CreateWidget(kind)));

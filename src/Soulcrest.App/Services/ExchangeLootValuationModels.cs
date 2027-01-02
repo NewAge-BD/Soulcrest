@@ -12,6 +12,8 @@ public interface ICommittedLootFactSource
     event Action? Changed;
     event Action<CommittedLootFact>? LootFactCommitted;
     event Action<string>? SessionDeleted;
+    /// <summary>Called once as soon as all saved receipts are read. Before that no session may be deleted automatically.</summary>
+    void UseFinalMarketValues(Func<LootTrackerSession, LootSessionMarketValue?> value) { }
 }
 
 public enum ExchangeLootValueStatus { Pending, Estimated, ReferenceOnly, Unknown }
@@ -25,6 +27,12 @@ public sealed record ExchangeLootValuationEntry(string SessionId, string Profile
     public string Source { get; init; } = Provider;
     public string? ServerName { get; init; }
     public decimal? UnitPrice { get; init; }
+    /// <summary>
+    /// What an expensive equipment offer counts after the comparison with its usual price, frozen once (user decision 2027-01-01).
+    /// Null before the comparison and for everything that needs none; such receipts keep their former file format.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? CheckedUnitPrice { get; init; }
     public long? GrossKina { get; init; }
     public long? NetKina { get; init; }
     public int? Listings { get; init; }

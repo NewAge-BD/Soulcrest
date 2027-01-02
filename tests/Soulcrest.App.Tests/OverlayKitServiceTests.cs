@@ -11,7 +11,7 @@ public sealed class OverlayKitServiceTests
     [InlineData("en", "Example value", "1,234", "Sample data")]
     public void CatalogContainsApprovedModulesAndKeepsNeutralExampleLayoutsCompatible(string language, string label, string value, string detail)
     {
-        Assert.Equal(25, OverlayCatalog.Widgets.Count);
+        Assert.Equal(26, OverlayCatalog.Widgets.Count);
         Assert.Equal(OverlayCatalog.Widgets.Count, OverlayCatalog.Widgets.Select(module => module.Kind).Distinct().Count());
         Assert.DoesNotContain(OverlayCatalog.Widgets, module => module.Kind == "preview-metric");
         Assert.DoesNotContain(OverlayCatalog.Widgets, module => module.Kind is "silver" or "trash" or "experience" or "spot" or "controls");

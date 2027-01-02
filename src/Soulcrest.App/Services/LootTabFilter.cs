@@ -19,7 +19,7 @@ public sealed record LootTabFilter
     public static LootTabFilter Normalize(LootTabFilter? value) => value is null ? new()
         : value with { MinimumMinutes = Math.Clamp(value.MinimumMinutes, 0, MaximumMinutes) };
 
-    /// <summary>The running session stays visible from its first drop.</summary>
+    /// <summary>A running session stays visible as soon as it is shown at all, however small it still is.</summary>
     public bool Lists(LootTrackerSession session) => session.Status == LootTrackerSessionStatus.Live
         || session.Elapsed >= TimeSpan.FromMinutes(MinimumMinutes);
 

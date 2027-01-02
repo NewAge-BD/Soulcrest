@@ -254,7 +254,7 @@
         <div class="tile">
             <div class="tile-head">
                 <label class="tile-title switch" title="@UiText.T("Progressionsmodus ein- oder ausschalten")">
-                    <input type="checkbox" role="switch" checked="@Settings.Current.ProgressionEnabled" @onchange="ToggleProgression" />
+                    <input type="checkbox" role="switch" checked="@Settings.Current.ProgressionEnabled" @onchange="@(e => ProgressionMode.Switch(Settings, (bool)e.Value!))" />
                     <span class="switch-track" aria-hidden="true"></span>
                     @UiText.T("Progressionsmodus")
                 </label>
@@ -268,9 +268,9 @@
                 </InfoTip>
             </div>
             <div class="tile-field progression-kinds" role="group" aria-label="@UiText.T("Progressionsziele")">
-                @foreach (var (kind, label) in ProgressionKindLabels)
+                @foreach (var choice in ProgressionMode.Targets)
                 {
-                    <label class="chip-check"><input type="checkbox" checked="@Settings.Current.ProgressionIncludes(kind)" @onchange="@(e => SetProgressionKind(kind, (bool)e.Value!))" /> @label</label>
+                    <label class="chip-check"><input type="checkbox" checked="@ProgressionMode.IsChosen(Settings.Current, choice)" @onchange="@(e => ProgressionMode.Choose(Settings, choice, (bool)e.Value!))" /> @choice.Label</label>
                 }
             </div>
             @if (Settings.Current.ProgressionKinds.Length == 0) {
@@ -280,9 +280,9 @@
             <div class="progression-genus-field">
                 <span class="field-label">@UiText.T("Pet-Gattungen")</span>
                 <div class="progression-genera" role="group" aria-label="@UiText.T("Pet-Gattungen für die Progression")">
-                    @foreach (var (genus, label) in ProgressionGenusLabels)
+                    @foreach (var choice in ProgressionMode.Genera)
                     {
-                        <label class="chip-check"><input id="@("progression-genus-" + genus)" type="checkbox" checked="@Settings.Current.ProgressionIncludesGenus(genus)" @onchange="@(e => SetProgressionPetGenus(genus, (bool)e.Value!))" />@if (PetGenusIcons.IconUrl(genus) is { } progressionGenusIcon) { <img class="pet-genus-icon" src="@progressionGenusIcon" alt="" /> }<span>@label</span></label>
+                        <label class="chip-check"><input id="@("progression-genus-" + choice.Id)" type="checkbox" checked="@ProgressionMode.IsChosen(Settings.Current, choice)" @onchange="@(e => ProgressionMode.Choose(Settings, choice, (bool)e.Value!))" />@if (PetGenusIcons.IconUrl(choice.Id) is { } progressionGenusIcon) { <img class="pet-genus-icon" src="@progressionGenusIcon" alt="" /> }<span>@choice.Label</span></label>
                     }
                 </div>
             </div>
@@ -292,15 +292,15 @@
             }
             <div class="tile-field">
                 <span class="field-label">@UiText.T("Ziel je Pet")</span>
-                <select value="@(Settings.Current.ProgressionPetsClosest ? "closest" : Settings.Current.ProgressionGoal.ToString())" @onchange="SetProgressionGoal">
-                    <option value="5">@UiText.T("5 Souls · freigeschaltet")</option>
-                    <option value="30">@UiText.T("30 Souls · Stufe 2")</option>
-                    <option value="105">@UiText.T("105 Souls · max")</option>
-                    <option value="closest">@UiText.T("Am nächsten an der vollen Stufe")</option>
+                <select value="@ProgressionMode.GoalOf(Settings.Current)" @onchange="SetProgressionGoal">
+                    @foreach (var goal in ProgressionMode.Goals)
+                    {
+                        <option value="@goal.Id">@UiText.T(goal.Label)</option>
+                    }
                 </select>
             </div>
             <div class="tile-field progression-kinds">
-                <label class="chip-check" for="progression-highest-density"><input id="progression-highest-density" type="checkbox" checked="@Settings.Current.ProgressionPetsHighestDensity" @onchange="SetProgressionHighestDensity" /> @UiText.T("Höchste Mob-Dichte zuerst")</label>
+                <label class="chip-check" for="progression-highest-density"><input id="progression-highest-density" type="checkbox" checked="@ProgressionMode.IsChosen(Settings.Current, ProgressionMode.Density)" @onchange="@(e => ProgressionMode.Choose(Settings, ProgressionMode.Density, (bool)e.Value!))" /> @UiText.T(ProgressionMode.Density.Label)</label>
             </div>
             }
             @if (ExplorationMode) {
@@ -599,6 +599,7 @@
         _nameLanguage = Settings.Current.NameLanguage;
         _networkFollowEnabled = Settings.Current.FollowPlayer;
         _networkProgressionEnabled = Settings.Current.ProgressionEnabled;
+        _progression = ProgressionOptions.Of(Settings.Current);
         _networkSourceEnabled = Settings.Current.LootTrackingEnabled;
         if (ObserveNetworkMap() is { } initialMap)
         {
@@ -690,10 +691,15 @@
         _ = InvokeAsync(async () =>
         {
             if (_disposed) return;
+            var progression = ProgressionOptions.Of(Settings.Current);
+            var (progressionChanged, switchedOn) = (progression != _progression, progression.Enabled && !_progression.Enabled);
+            _progression = progression;
+            if (progressionChanged) DropRejectedProgression();
             if (_ready && targetsChanged) await ShowMap();
             else if (_ready && layersChanged) await RestoreCategories();
             _relayout |= Ui.ObserveExclusivePetFilter(Settings.Current.ExclusivePetsOnly);
             if (synchronizeMap) await FollowNetworkMap(force: true);
+            if (progressionChanged) await ApplyProgression(switchedOn);
             if (languageChanged && _ready)
             {
                 await PushDone();
@@ -731,65 +737,49 @@
     private void ToggleOnlyAlertBosses(ChangeEventArgs e) =>
         Settings.Update(s => s.BossRushOnlyAlertBosses = e.Value is true);
 
-    private async Task ToggleProgression(ChangeEventArgs e)
+    // The mode is also set at the crest on the minimap, often while this tab is hidden (user request 2027-01-01). Both only
+    // write the settings; what follows from a change happens once, in OnSettingsChanged.
+    private ProgressionOptions _progression;
+    private ProgressionOptions? _sentProgression;
+
+    private async Task ApplyProgression(bool switchedOn)
     {
-        var enabled = (bool)e.Value!;
-        Settings.Update(s => s.ProgressionEnabled = enabled);
-        var player = ExplorationOverview.FreshPosition(ExplorationOverview.Capture(Tracking), DateTimeOffset.UtcNow);
-        if (enabled && player is not null && player.MapId != _mapId && _maps.Any(m => m.Id == player.MapId))
+        if (!_ready || _disposed) return; // the first render sends the latest choices
+        if (switchedOn)
         {
-            // Enabling progression while browsing another map starts on the actual player map,
-            // even when that map was already observed and ordinary player following is off.
-            _trackedMap = player.MapId;
-            Targets.SetProgression(null);
-            await SwitchMap(player.MapId, keepAt: player);
-            return;
+            var player = ExplorationOverview.FreshPosition(ExplorationOverview.Capture(Tracking), DateTimeOffset.UtcNow);
+            if (player is not null && player.MapId != _mapId && _maps.Any(m => m.Id == player.MapId))
+            {
+                // Enabling progression while browsing another map starts on the actual player map,
+                // even when that map was already observed and ordinary player following is off.
+                _trackedMap = player.MapId;
+                Targets.SetProgression(null);
+                await SwitchMap(player.MapId, keepAt: player);
+                return;
+            }
+            // Without a position, the next one decides in the same way, even on a map seen before.
+            if (player is null && _trackedMap != _mapId) _trackedMap = null;
         }
-        await PushProgression();
+        if (_sentProgression != ProgressionOptions.Of(Settings.Current)) await PushProgression();
     }
 
-    private async Task SetProgressionGoal(ChangeEventArgs e)
+    /// <summary>An unselected target goes at once, before JS answers and also while location-based navigation is suspended.</summary>
+    private void DropRejectedProgression()
     {
-        var value = e.Value?.ToString();
-        if (value == "closest")
-            Settings.Update(s => s.ProgressionPetsClosest = true);
-        else if (int.TryParse(value, out var goal))
-            Settings.Update(s => { s.ProgressionGoal = goal; s.ProgressionPetsClosest = false; });
-        await PushProgression();
+        if (Targets.Progression is not { } target) return;
+        var wanted = Settings.Current.ProgressionEnabled && (target.PetId is { } petId
+            ? PetMode && Progress.Catalog.Find(petId) is { } pet && Settings.Current.ProgressionIncludesGenus(pet.Genus)
+            : Settings.Current.ProgressionIncludes(target.Kind == DungeonTarget ? "dungeon" : "stronghold"));
+        if (wanted) return;
+        Targets.SetProgression(null);
+        _sentProgression = null; // ask again even if the choice is taken back before it was sent
     }
 
-    private async Task SetProgressionHighestDensity(ChangeEventArgs e)
+    private const string DungeonTarget = "Sealed Dungeon";
+
+    private void SetProgressionGoal(ChangeEventArgs e)
     {
-        Settings.Update(s => s.ProgressionPetsHighestDensity = (bool)e.Value!);
-        await PushProgression();
-    }
-
-    private static readonly (string Genus, string Label)[] ProgressionGenusLabels =
-        [("cogni", "Cogni"), ("natura", "Natura"), ("varian", "Varian"), ("fera", "Fera")];
-
-    private bool ProgressionPetAllowed(string petId) => Progress.Catalog.Find(petId) is { } pet
-        && Settings.Current.ProgressionIncludesGenus(pet.Genus);
-
-    private async Task SetProgressionPetGenus(string genus, bool enabled)
-    {
-        Settings.Update(s => s.ProgressionPetGenera = enabled
-            ? [.. s.ProgressionPetGenera.Append(genus)]
-            : [.. s.ProgressionPetGenera.Where(value => value != genus)]);
-        // Revoke the old target before awaiting JS, including while location-based navigation is suspended.
-        if (Targets.Progression is { PetId: { } petId } && !ProgressionPetAllowed(petId))
-            Targets.SetProgression(null);
-        await PushProgression();
-    }
-
-    private static readonly (string Kind, string Label)[] ProgressionKindLabels =
-        [("pets", "Pets"), ("dungeon", "Sealed Dungeons"), ("stronghold", "Strongholds")];
-
-    private async Task SetProgressionKind(string kind, bool on)
-    {
-        Settings.Update(s => s.ProgressionKinds = on
-            ? [.. s.ProgressionKinds.Append(kind).Distinct(StringComparer.Ordinal)]
-            : [.. s.ProgressionKinds.Where(k => k != kind)]);
-        await PushProgression();
+        if (ProgressionMode.Goals.FirstOrDefault(goal => goal.Id == e.Value?.ToString()) is { } chosen) ProgressionMode.Choose(Settings, chosen);
     }
 
     private void SetArrivalRadius(ChangeEventArgs e)
@@ -832,6 +822,7 @@
         var allowedPets = Progress.Catalog.Pets.Where(p => Settings.Current.ProgressionIncludesGenus(p.Genus))
             .Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         var allowedPetIds = allowedPets.Concat(Progress.Catalog.Aliases.Where(pair => allowedPets.Contains(pair.Value)).Select(pair => pair.Key));
+        _sentProgression = ProgressionOptions.Of(Settings.Current);
         await JS.InvokeVoidAsync("soulcrestMap.setProgression", Settings.Current.ProgressionEnabled, Settings.Current.ProgressionGoal, JsonSerializer.Serialize(souls), JsonSerializer.Serialize(Settings.Current.ProgressionKinds), Settings.Current.ProgressionPetsClosest, profile.CharacterId, JsonSerializer.Serialize(missing), Settings.Current.ProgressionPetsHighestDensity, JsonSerializer.Serialize(spawnCounts), JsonSerializer.Serialize(allowedPetIds));
         if (Current() && !Settings.Current.ProgressionEnabled)
             Targets.SetProgression(null);
@@ -858,7 +849,7 @@
         var place = Exploration.Places.FirstOrDefault(p => p.Id == petId && p.Map == mapId);
         if (place is not null)
         {
-            Tracking.TrySetProgression(Targets, new MapTarget("progression", mapId, x, y, place.Name(Settings.Current.NameLanguage), place.Kind == "dungeon" ? "Sealed Dungeon" : "Stronghold", null), mapId, contextGeneration);
+            Tracking.TrySetProgression(Targets, new MapTarget("progression", mapId, x, y, place.Name(Settings.Current.NameLanguage), place.Kind == "dungeon" ? DungeonTarget : "Stronghold", null), mapId, contextGeneration);
             return;
         }
         var pet = Progress.Catalog.Find(petId);
@@ -1198,6 +1189,8 @@
                 await ShowMap();
             } while (!_disposed && requestedMap != _mapId);
             _ready = !_disposed;
+            // The minimap can change the mode after the first map has been sent and before it counts as ready.
+            await ApplyProgression(switchedOn: false);
         }
         if (_relayout && _ready)
         {

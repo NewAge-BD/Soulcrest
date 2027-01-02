@@ -328,6 +328,9 @@ public sealed class OverlayEditorLiveHostCoordinator : IDisposable
         // must not blank an unrelated Kina/clock/drop window while its session stays valid.
         || previous.Abyss.WorldContextVisible != current.Abyss.WorldContextVisible
             && settings.Widgets.Any(widget => widget.Kind is "abyss-killfeed" or "abyss-rank-progress")
+        // The limit bar also lives outside the Abyss, where the rank has no character to compare.
+        || previous.AbyssLimitProfileId != current.AbyssLimitProfileId
+            && settings.Widgets.Any(widget => widget.Kind == "abyss-points-limit")
         || settings.Widgets.Any(widget => widget.Kind == "genus-insight") && (
             previous.GenusInsight.ProfileId != current.GenusInsight.ProfileId
             || previous.GenusInsight.Generation != current.GenusInsight.Generation

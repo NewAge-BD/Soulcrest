@@ -71,10 +71,8 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.Equal(LootTrackerSessionStatus.Completed, ended.Status); Assert.False(ended.IsPaused);
         Assert.Equal(TimeSpan.FromSeconds(10), ended.Elapsed); Assert.Equal(loss.At, ended.EndedAt);
         var restored = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
-        Assert.Equal(ended.TimelineEvents.Select(row => (row.Id, row.Kind, row.At, row.Elapsed, row.Origin, row.Amount)),
-            restored.TimelineEvents.Select(row => (row.Id, row.Kind, row.At, row.Elapsed, row.Origin, row.Amount)));
-        Assert.Equal(ended.TimelineEvents.SelectMany(row => row.Loot).Select(row => (row.Id, row.Quantity)),
-            restored.TimelineEvents.SelectMany(row => row.Loot).Select(row => (row.Id, row.Quantity)));
+        SavedLootSession.AssertTotals(ended, restored);
+        Assert.Equal((ended.Status, ended.EndedAt, ended.Elapsed), (restored.Status, restored.EndedAt, restored.Elapsed));
         Assert.Equal(1, restored.FailedHarvestCount); Assert.Equal(5, restored.RankPointsLost);
     }
 
@@ -176,9 +174,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.All(resumed.RouteSegments.Take(2), row => Assert.False(row.StartsAfterPause));
         Assert.True(resumed.RouteSegments[^1].StartsAfterPause);
         Assert.Equal(TimeSpan.FromSeconds(10), resumed.RouteSegments[^1].Points[0].Elapsed);
-        var restored = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
-        Assert.True(restored.RouteSegments[^1].StartsAfterPause);
-        Assert.Equal(new[] { 10d, 20d, 90d }, restored.RouteSegments.SelectMany(row => row.Points).Select(row => row.X));
+        Assert.Equal(new[] { 10d, 20d, 90d }, resumed.RouteSegments.SelectMany(row => row.Points).Select(row => row.X));
     }
 
     [Theory]

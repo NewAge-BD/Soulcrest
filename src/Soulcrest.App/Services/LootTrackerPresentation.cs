@@ -10,11 +10,15 @@ public enum LootTrackerSessionMode { Normal, LimitedKina }
 public enum LootTrackerLootKind { Item, Soul }
 public enum LootTrackerCombatKind { Kill = 0, Death = 1, Assist = 2 }
 
-/// <summary>Item total over saved sessions; Unknown counts sessions whose item amount was never confirmed.</summary>
-public sealed record LootTrackerItemTotals(long Items, int Sessions, int Unknown);
+/// <summary>Item total over saved and deleted sessions; Unknown counts sessions whose item amount was never confirmed.</summary>
+public sealed record LootTrackerItemTotals(long Items, int Sessions, long Unknown)
+{
+    /// <summary>Sessions the automatic cleanup removed; their items are part of the total.</summary>
+    public long DeletedSessions { get; init; }
+}
 
-/// <summary>Known Kina gains over saved sessions; Unknown counts sessions without any confirmed Kina value.</summary>
-public sealed record LootTrackerKinaTotals(long? Unbound, long? Bound, int Unknown)
+/// <summary>Known Kina gains over saved and deleted sessions; Unknown counts sessions without any confirmed Kina value.</summary>
+public sealed record LootTrackerKinaTotals(long? Unbound, long? Bound, long Unknown)
 {
     public long? Total => LootTrackerPresentation.AddKnown(Unbound, Bound);
     /// <summary>The estimated market share already contained in Unbound.</summary>
@@ -28,6 +32,10 @@ public sealed record LootTrackerKinaTotals(long? Unbound, long? Bound, int Unkno
 public sealed record LootTrackerSnapshot(ImmutableArray<LootTrackerSession> Sessions, DateTimeOffset? At)
 {
     public static LootTrackerSnapshot Empty { get; } = new([], null);
+    /// <summary>The recorded session before it appears. Prices and the rank sound follow it at once; lists and overlays ignore it.</summary>
+    public LootTrackerSession? NotShownYet { get; init; }
+    /// <summary>Sums of the sessions the automatic cleanup has deleted; never part of <see cref="Sessions"/>.</summary>
+    public LootLifetimeTotals Deleted { get; init; } = LootLifetimeTotals.Empty;
 }
 
 /// <summary>
@@ -157,6 +165,8 @@ public sealed record LootTrackerIncomeBin(int Minute, long? KinaBound, long? Kin
 /// <summary>Pure UI projection; no source, session engine, persistence, or timer is activated here.</summary>
 public static class LootTrackerPresentation
 {
+    /// <summary>A session counts from its first gain, but appears only after this time, so a single find opens no window.</summary>
+    public const int SessionStartSeconds = 10;
     public const int IdlePauseSeconds = 20;
     public const int IdleCloseSeconds = 120;
 
@@ -237,6 +247,10 @@ public static class LootTrackerPresentation
 
     public static double? PerHour(long? amount, TimeSpan elapsed) =>
         amount is >= 0 && elapsed > TimeSpan.Zero ? amount.Value / elapsed.TotalHours : null;
+
+    /// <summary>Unlike an income, the net amount of a session can be negative.</summary>
+    public static double? NetPerHour(long? amount, TimeSpan elapsed) =>
+        amount is { } known && elapsed > TimeSpan.Zero ? known / elapsed.TotalHours : null;
 
     public static long? NetRankPoints(LootTrackerSession session) =>
         session.RankPointsGained is >= 0 and var gained && session.RankPointsLost is >= 0 and var lost

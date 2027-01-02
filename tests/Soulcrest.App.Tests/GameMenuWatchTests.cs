@@ -17,13 +17,13 @@ public sealed class GameMenuWatchTests
         internal long Now = Stopwatch.Frequency;
         internal bool? Open = false;
         internal double? UiScale = 1;
-        internal bool EscMenu;
+        internal bool EscMenu, WorldMap;
         internal long Session = 1;
-        internal int Corners, EscRows;
+        internal int Corners, EscRows, MapSymbols;
         private long _frame;
         internal GameMenuWatch Watch { get; }
         internal Game() => Watch = new((_, uiScale) => { Corners++; return Open is { } open ? new(open, uiScale is not null, Now, Session, ++_frame) : new(null, uiScale is not null); },
-            _ => UiScale, () => Now, (_, _) => { EscRows++; return EscMenu; });
+            _ => UiScale, () => Now, (_, _) => { EscRows++; return EscMenu; }, (_, _) => { MapSymbols++; return WorldMap; });
         internal void Wait(double seconds) => Now += (long)(Stopwatch.Frequency * seconds);
     }
 
@@ -78,6 +78,30 @@ public sealed class GameMenuWatchTests
         Assert.Null(game.Watch.MenuOpen(Window, 1)); Assert.Equal(1, game.EscRows);
         game.Open = false; game.EscMenu = false;
         Assert.False(game.Watch.MenuOpen(Window, 1));
+    }
+
+    [Fact]
+    public void TheKindOfWindowIsReadOncePerAnswerForAllAskers()
+    {
+        var game = new Game { EscMenu = true };
+        // The minimap buttons and the visibility rules ask at the same time.
+        Assert.True(game.Watch.MenuOpen(Window, 1));
+        Assert.Equal(new(false, true, false), game.Watch.View(Window)); Assert.Equal(new(false, true, false), game.Watch.View(Window));
+        Assert.Equal((1, 1, 0), (game.Corners, game.EscRows, game.MapSymbols));
+        game.Wait(1); game.Open = true; game.WorldMap = true;
+        Assert.Equal(new(true, false, false), game.Watch.View(Window)); Assert.Equal(new(true, false, false), game.Watch.View(Window));
+        Assert.True(game.Watch.MenuOpen(Window, 1));
+        Assert.Equal((2, 1, 1), (game.Corners, game.EscRows, game.MapSymbols));
+        game.Wait(1); game.WorldMap = false;
+        Assert.Equal(new(false, false, true), game.Watch.View(Window));
+        game.Wait(1); (game.Open, game.EscMenu) = (false, false);
+        Assert.Equal(new(false, false, false), game.Watch.View(Window));
+        // No picture or an unknown UI size is no answer, and without the size nothing is read at all.
+        game.Wait(1); game.Open = null;
+        Assert.Null(game.Watch.View(Window));
+        var corners = game.Corners;
+        (game.Open, game.UiScale) = (true, null);
+        Assert.Null(game.Watch.View(Window)); Assert.Equal(corners, game.Corners);
     }
 
     [Fact]

@@ -142,7 +142,7 @@ zusätzlich Graustufen + CLAHE, damit HDR/SDR dieselben Features liefern.
 
 ## Knöpfe auf der Minimap (2027-01-01)
 
-Unten links auf der Minimap liegen drei kleine Knöpfe im Stil des Spiels. Sie wachsen mit der UI-Größe und folgen der Minimap-Position
+Unten links auf der Minimap liegen vier kleine Knöpfe im Stil des Spiels. Sie wachsen mit der UI-Größe und folgen der Minimap-Position
 des Charakters (`MinimapButtonsForm`, `MinimapButtonsLayout`, `MinimapButtonsRenderer`; Bedienlogik in `MinimapButtonsService`).
 
 - **Fadenkreuz:** schaltet das Player-Tracking aus und wieder ein. Aus heißt: keine laufende Bildauswertung der Minimap, der größte Posten
@@ -152,6 +152,14 @@ des Charakters (`MinimapButtonsForm`, `MinimapButtonsLayout`, `MinimapButtonsRen
 - **Spitzhacke:** öffnet die eigenen Routen. Ein Klick startet eine Route auf Wiederholung, ein zweiter beendet sie und blendet sie aus. Es läuft
   immer nur eine eigene Route; wie im Karten-Tab ersetzt sie markierte Ziele. Das Tracking geht dafür wieder an. Das Menü schließt bei einem Klick
   daneben oder nach 4 Sekunden ohne Maus.
+- **Soulcrest-Zeichen:** klappt die Einstellungen des Progressionsmodus auf und wieder zu. Der Klick auf das Zeichen schaltet den Modus nicht um; das
+  macht nur „Starten“ bzw. „Stopp“ unten im Menü. Rechtsklick hat keine Funktion. Das Menü bleibt nach dem Einschalten offen und schließt wie das der
+  Spitzhacke; es ist immer nur eines von beiden offen. Blau leuchtet das Zeichen, solange der Modus an ist, auch bei geschlossenem Menü.
+  - Auswahl, Reihenfolge und Texte sind die des Karten-Tabs (`ProgressionMode`). Beide Stellen ändern dieselben Werte in `AppSettings`, eine Änderung
+    gilt sofort auch an der anderen. Ohne das Ziel „Pets“ verblassen die Pet-Einstellungen, statt zu verschwinden: Nichts verschiebt sich unter der Maus.
+  - Der Modus führt von der Spielerposition aus. „Starten“ schaltet deshalb wie eine eigene Route auch das Player-Tracking ein. Einstellungen allein
+    starten es nicht, und „Stopp“ lässt es an. Wird das Tracking danach ausgeschaltet, wartet der Modus; das Tooltip am Knopf nennt den Grund.
+  - Das Menü öffnet nach oben. Reicht der Platz über einer kleinen Minimap nicht, öffnet es unter den Knöpfen (`MinimapProgressionMenu`).
 - **Sichtbar** sind sie mit dem Spiel im Vordergrund. Bei Weltkarte, ESC-Menü, Vollbildfenstern und in bestätigten Instanzen verschwinden sie. Läuft das
   Tracking, kommt das Signal von dort. Ist es aus, antwortet die gemeinsame Menüprüfung (nächster Abschnitt), dazu liest sie die Zeilen des ESC-Menüs. Ohne
   bekannte UI-Größe entfällt diese Prüfung, dann bleiben die Knöpfe auch über Menüs stehen.
@@ -169,7 +177,14 @@ und nur, wenn ein Overlay fragt. Eine Antwort gilt 450 ms für alle.
   zweimal je Sekunde (`GameMenuSearch`). Nach einem Treffer bleibt der volle Takt 10 Sekunden, damit ein Tooltip keine Zeit kostet.
 - **UI-Größe unbekannt:** Ein fehlendes Symbol beweist dann nichts. Händler, Daevanion und Genus Insight suchen trotzdem alle 2 Sekunden.
 - **Kein Bild:** Es wird nichts gemerkt, jedes Overlay entscheidet wie bisher.
-- Diagnose: `game-windows` mit Zahl der Blicke, geteilten Antworten und Dauer.
+- **Sichtbarkeitsregeln ohne Player-Tracking:** Dieselbe Prüfung versorgt die Regeln für Weltkarte, ESC-Menü und fehlende Minimap, für die Layouts des
+  Overlay-Editors und für die festen HUDs (`GameViewService`). Bei offenem Fenster entscheidet ein zweiter kleiner Ausschnitt (rund 0,2 %), ob es die
+  Weltkarte ist: Nur sie zeigt unten rechts das Filtersymbol (`WorldMapControls`, unabhängig von der Spielsprache). Sonst liest sie die Zeilen des
+  ESC-Menüs. Jede andere Ansicht mit Fensterkopf gilt als Menü und als fehlende Minimap. Die offene Weltkarte gilt wie beim Tracking nicht als fehlende
+  Minimap. Die Overlays reagieren nach höchstens rund einer halben Sekunde.
+- Gefragt wird nur, wenn das Tracking aus ist, das Spiel vorn liegt (oder „Immer“ gilt) und ein eingeschaltetes Overlay eine solche Regel hat. Läuft das
+  Tracking, antwortet wie bisher nur dieses. Ohne bekannte UI-Größe gibt es keine Antwort, dann bleiben die Overlays sichtbar.
+- Diagnose: `game-windows` mit Zahl der Blicke, geteilten Antworten, Dauer und der aktuellen Antwort für die Sichtbarkeitsregeln.
 
 ## Gemeinsames Verhalten
 
@@ -499,7 +514,7 @@ Er erzeugt keine Fachereignisse und verlängert keine laufenden Erinnerungs-/Auf
 Bei Rückkehr zählt der aktuelle Inhalt, die normalen Kontextregeln und gesperrte Interaktion.
 
 Vier überlappende Freigaben je HUD: Weltkarte, Menü, Instanzen, fehlende Minimap.
-Nur laufendes Tracking darf Kontexte feststellen. Menü umfasst ESC und Minimapverlust
+Kontexte stellt das laufende Tracking fest, bei ausgeschaltetem Tracking seit 01.01.2027 die gemeinsame Menüprüfung. Menü umfasst ESC und Minimapverlust
 außerhalb einer Instanz; fehlende Minimap gilt auch innerhalb einer Instanz, außer bei
 geöffneter Weltkarte. Alle aktiven Bedingungen benötigen ihre Freigabe. Boss-Spawns und
 Benachrichtigungen sind initial überall freigegeben. Loot/Leveling initial nirgends;

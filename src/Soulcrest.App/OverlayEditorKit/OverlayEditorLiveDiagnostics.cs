@@ -19,7 +19,7 @@ public enum OverlayLiveAuthorityChanges
 {
     None = 0, SessionIdChanged = 1, SessionActiveChanged = 2, TrackingChanged = 4,
     AbyssProfileChanged = 8, BindingChanged = 16, WorldVisibleChanged = 32,
-    GenusBindingChanged = 64, GenusMenuChanged = 128,
+    GenusBindingChanged = 64, GenusMenuChanged = 128, LimitProfileChanged = 256,
 }
 
 public sealed record OverlayLivePolicyInputs(bool Enabled, int WidgetCount, string Visibility,
@@ -135,6 +135,7 @@ public static class OverlayEditorLiveDiagnostics
         if (previous.SessionActive != current.SessionActive) changes |= OverlayLiveAuthorityChanges.SessionActiveChanged;
         if (previous.TrackingAvailable != current.TrackingAvailable) changes |= OverlayLiveAuthorityChanges.TrackingChanged;
         if (previous.Abyss.ProfileId != current.Abyss.ProfileId) changes |= OverlayLiveAuthorityChanges.AbyssProfileChanged;
+        if (previous.AbyssLimitProfileId != current.AbyssLimitProfileId) changes |= OverlayLiveAuthorityChanges.LimitProfileChanged;
         if (previous.Abyss.BindingGeneration != current.Abyss.BindingGeneration) changes |= OverlayLiveAuthorityChanges.BindingChanged;
         if (previous.Abyss.WorldContextVisible != current.Abyss.WorldContextVisible) changes |= OverlayLiveAuthorityChanges.WorldVisibleChanged;
         if (previous.GenusInsight.ProfileId != current.GenusInsight.ProfileId || previous.GenusInsight.Generation != current.GenusInsight.Generation

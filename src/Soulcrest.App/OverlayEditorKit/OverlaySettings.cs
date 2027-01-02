@@ -71,7 +71,7 @@ public static class OverlayCatalog
         "market-kina" or "market-kina-hour" or "dropped-kina" or "dropped-kina-hour" =>
             Services.MonsterLootIconCatalog.Default.ItemAsset(930100031),
         "bound-kina" or "bound-kina-hour" or "daily-kina" => Services.MonsterLootIconCatalog.Default.ItemAsset(930100001),
-        "abyss-points" or "abyss-points-hour" => Services.MonsterLootIconCatalog.Default.ItemAsset(930100003),
+        "abyss-points" or "abyss-points-hour" or "abyss-points-limit" => Services.MonsterLootIconCatalog.Default.ItemAsset(930100003),
         _ => null,
     };
 
@@ -98,6 +98,7 @@ public static class OverlayCatalog
         new OverlayWidgetDefinition("rank-net-hour", "Netto-Rangpunkte pro Stunde", "Rangpunkte netto pro Sessionstunde", "trend", 168, 72),
         new OverlayWidgetDefinition("rank-gained-hour", "Erhaltene Rangpunkte pro Stunde", "Rangpunkte-Gewinne pro Sessionstunde", "trend", 168, 72),
         new OverlayWidgetDefinition("rank-lost-hour", "Verlorene Rangpunkte pro Stunde", "Rangpunkte-Verluste pro Sessionstunde", "trend", 168, 72),
+        new OverlayWidgetDefinition("abyss-points-limit", "Abyss-Punkte-Limit", "Gesamter Farmstand bis zum aktuellen Limit, das jede Woche steigt", "trend", 360, 96),
         new OverlayWidgetDefinition("abyss-killfeed", "Killfeed", "Kills, Tode und Assists mit Gegnerrängen", "shield", 368, 176),
         new OverlayWidgetDefinition("abyss-rank-progress", "Abyss-Rangfortschritt", "Fortschritt der eigenen Rangpunktestufe", "trend", 360, 112),
         new OverlayWidgetDefinition("genus-insight", "Gattungsverständnis", "Neun aktuelle Genus-Slots mit Rollbereichen und Favoriten", "spark", 440, 390),

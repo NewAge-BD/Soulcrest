@@ -10,7 +10,7 @@
     @if (Widget.ShowLabel)
     {
         <div class="overlay-widget-label" data-overlay-fit>
-            @if (Widget.ShowIcon && Widget.Kind is not ("daily-kina" or "daily-gathering-limit" or "genus-insight")) { <OverlayModuleIcon Kind="@Widget.Kind" /> }
+            @if (Widget.ShowIcon && Widget.Kind is not ("daily-kina" or "daily-gathering-limit" or "abyss-points-limit" or "genus-insight")) { <OverlayModuleIcon Kind="@Widget.Kind" /> }
             <span>@T(IsLoot ? Loot.Label : Widget.Kind == "clock" ? "Lokale Uhrzeit" : Metric.Label)</span>
         </div>
     }
@@ -67,9 +67,14 @@
             </div>
         </div>
     }
-    else if (Widget.Kind is "daily-kina" or "daily-gathering-limit")
+    else if (Widget.Kind is "daily-kina" or "daily-gathering-limit" or "abyss-points-limit")
     {
-        var progress = Widget.Kind == "daily-kina" ? Snapshot.DailyProgress : Snapshot.GatheringProgress ?? UnknownGatheringProgress;
+        var progress = Widget.Kind switch
+        {
+            "daily-kina" => Snapshot.DailyProgress,
+            "abyss-points-limit" => Snapshot.AbyssLimitProgress ?? new("—", T("Punktestand unbekannt"), "—", null),
+            _ => Snapshot.GatheringProgress ?? UnknownGatheringProgress,
+        };
         <OverlayDailyLimitBar Snapshot="Snapshot" Progress="progress" Kind="@Widget.Kind" ShowIcon="Widget.ShowIcon" />
         @if (Widget.ShowLabel) { <span class="overlay-widget-detail" data-overlay-fit>@progress.Detail</span> }
     }

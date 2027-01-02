@@ -1,6 +1,9 @@
 namespace Soulcrest.App.Services;
 
-/// <summary>User decision 2026-10-26: cumulative per-character cap; spending never restores budget.</summary>
+/// <summary>
+/// User decision 2026-10-26: cumulative per-character cap; spending never restores budget. Since 2027-01-01 the limit sent by
+/// the game counts (<see cref="Current"/>); the schedule only fills in until the first own total arrives.
+/// </summary>
 public static class AbyssCapSchedule
 {
     public static DateTimeOffset Anchor { get; } = new(2026, 10, 21, 7, 0, 0, TimeSpan.Zero);
@@ -10,6 +13,11 @@ public static class AbyssCapSchedule
     /// <summary>No earlier seasonal cap is inferred from the current user-confirmed anchor.</summary>
     public static long? CapAt(DateTimeOffset at) => at < Anchor ? null
         : checked(AnchorCap + (at.UtcTicks - Anchor.UtcTicks) / TimeSpan.TicksPerDay / 7 * WeeklyIncrease);
+
+    /// <summary>The limit read from the game, raised by the weekly step for every reset since; without one the schedule.</summary>
+    public static long? Current(long? limit, DateTimeOffset? observedAt, DateTimeOffset now) =>
+        limit is > 0 and var read && observedAt is { } at && at != default && at <= now
+            ? read + (NextReset(now) - NextReset(at)).Days / 7 * WeeklyIncrease : CapAt(now);
 
     public static DateTimeOffset NextReset(DateTimeOffset at)
     {
@@ -28,6 +36,9 @@ public sealed record AbyssProgressSnapshot(string? ProfileId, long? AbyssPointBa
     public long? BindingGeneration { get; init; }
     public bool AbyssPointBalanceConfirmed { get; init; }
     public bool FarmedAbyssPointsConfirmed { get; init; }
+    public DateTimeOffset? FarmedAbyssPointsObservedAt { get; init; }
+    /// <summary><see cref="Cap"/> was read from the game for this character, not taken from the schedule.</summary>
+    public bool CapFromGame { get; init; }
     public bool RankPointsConfirmed { get; init; }
     public DateTimeOffset? RankPointsObservedAt { get; init; }
     public long RankObservationSequence { get; init; }

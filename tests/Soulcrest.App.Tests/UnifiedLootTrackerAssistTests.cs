@@ -32,7 +32,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
             || line.Contains("CharacterId", StringComparison.Ordinal) || line.Contains("Damage", StringComparison.Ordinal));
         var read = new UnifiedLootSessionStore(f.SessionRoot).Read();
         Assert.Empty(read.Issues);
-        Assert.Equal(assist, Assert.Single(Assert.Single(read.Sessions).CombatEvents));
+        SavedLootSession.AssertTotals(session, Assert.Single(read.Sessions));
     }
 
     [Theory]

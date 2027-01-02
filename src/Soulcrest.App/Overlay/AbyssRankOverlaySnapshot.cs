@@ -28,6 +28,8 @@ public sealed record AbyssRankOverlaySnapshot(long? RankPoints, bool CharacterBo
     public long RankObservationSequence { get; init; }
     public DateTimeOffset? RankPointsObservedAt { get; init; }
     public bool RankTrackingActive { get; init; }
+    /// <summary>The Open World session with own gains is recorded but not shown yet: no HUD, only the rank sound follows it.</summary>
+    public bool RankSoundBeforeSession { get; init; }
     /// <summary>RAM-only epoch changes across invalidation, including boundaries hidden by UI event coalescing.</summary>
     public long RankContinuityRevision { get; init; }
     public string? SessionId { get; init; }
@@ -35,12 +37,19 @@ public sealed record AbyssRankOverlaySnapshot(long? RankPoints, bool CharacterBo
     /// <summary>Observed gains minus losses in the matching current Abyss session; null is unknown.</summary>
     public long? SessionNetRankPoints { get; init; }
     public double? SessionRankPointsPerHour { get; init; }
+    /// <summary>Cumulative farm total of the bound character against the weekly rising limit, independent of the area.</summary>
+    public AbyssPointLimitSnapshot? PointLimit { get; init; }
     public IReadOnlyList<AbyssKillFeedEntry> KillFeed { get; init; } = [];
     public bool KillFeedEnabled { get; init; } = true;
     public bool ShowKills { get; init; } = true;
     public bool ShowDeaths { get; init; }
     public bool ShowAssists { get; init; } = true;
 }
+
+/// <param name="Farmed">Null is unknown; a saved total is not <paramref name="Confirmed"/>.</param>
+/// <param name="SessionShare">The part of the total farmed in the running session; null is unknown.</param>
+public sealed record AbyssPointLimitSnapshot(string ProfileId, long? Farmed, bool Confirmed, DateTimeOffset? ObservedAt, long Limit,
+    long? SessionShare = null);
 
 public interface IAbyssRankOverlaySource
 {

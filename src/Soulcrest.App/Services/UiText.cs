@@ -17,10 +17,12 @@ public static class UiText
         get => Volatile.Read(ref _language);
         set => Volatile.Write(ref _language, value == "de" ? "de" : "en");
     }
-    public static string T(string? text)
+    public static string T(string? text) => T(text, Language);
+    /// <summary>For windows with a language of their own, such as overlays in the language of the game.</summary>
+    public static string T(string? text, string language)
     {
         if (text is null) return "";
-        if (Language != "en") return text;
+        if (language != "en") return text;
         if (English.TryGetValue(text, out var translated)) return translated;
         foreach (var template in Templates)
         {

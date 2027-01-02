@@ -2,7 +2,7 @@
 @using Soulcrest.App.Services
 
 <div class="overlay-daily-bar @(Progress.Fraction is null ? "is-unknown" : "") @(Progress.Fraction >= 1 ? "is-complete" : "") @(!Snapshot.ItemAnimationsEnabled ? "is-motion-disabled" : "")"
-     style="@BarStyle" role="progressbar" aria-label="@T(Kind == "daily-kina" ? "Fortschritt Tages-Kina" : "Fortschritt tägliches Sammellimit")"
+     style="@BarStyle" role="progressbar" aria-label="@T(Kind switch { "daily-kina" => "Fortschritt Tages-Kina", "abyss-points-limit" => "Fortschritt Abyss-Punkte-Limit", _ => "Fortschritt tägliches Sammellimit" })"
      aria-valuenow="@(Progress.Fraction is { } fraction ? Css(fraction * 100) : null)" aria-valuemin="0" aria-valuemax="100" aria-valuetext="@Progress.Value">
     @if (Progress.Fraction is not null)
     {
@@ -15,7 +15,7 @@
     <span class="overlay-daily-caption">
         @if (ShowIcon)
         {
-            @if (Kind == "daily-kina") { <AssetImage Src="@KinaIcon" Alt="" Class="overlay-daily-icon" /> }
+            @if (OverlayCatalog.GameIconAsset(Kind) is { } icon) { <AssetImage Src="@icon" Alt="" Class="overlay-daily-icon" /> }
             else { <KitIcon Name="loot" Class="overlay-daily-icon" /> }
         }
         <span class="overlay-daily-number" data-overlay-fit>@Progress.Value</span>
@@ -27,7 +27,6 @@
     [Parameter] public bool ShowIcon { get; set; } = true;
     [Parameter, EditorRequired] public OverlayDailyLimitProgress Progress { get; set; } = new("—", "", "—", null);
     [Parameter, EditorRequired] public string Kind { get; set; } = "";
-    private static readonly string? KinaIcon = MonsterLootIconCatalog.Default.ItemAsset(930100001);
     private double? _phase;
     protected override void OnParametersSet() => _phase ??= Math.Max(0, Snapshot.ClockUtcNow.ToUnixTimeMilliseconds() / 1000d);
     private string BarStyle => $"--daily-blue:#4FA2F6;--daily-green:#59DC93;--daily-gold:#F5C759;--daily-fill:{Css(Math.Clamp(Progress.Fraction ?? 0, 0, 1) * 100)}%;--daily-phase:-{Css(_phase ?? 0)}s";

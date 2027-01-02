@@ -17,8 +17,9 @@ public sealed record LootSessionMarketValue(ImmutableDictionary<string, LootItem
 }
 
 /// <summary>
-/// Market values of saved sessions from their frozen receipts. Receipts hold the raw offer, so the rules of Market-Kina
-/// (RMT filter, Common gear; user decisions 2026-12-31) apply when reading. A drop without an offer at its time stays
+/// Market values of saved sessions from their frozen receipts. Receipts hold the raw offer and, for expensive equipment, the
+/// price it counts after its one comparison with the usual price. Until that comparison exists the RMT filter applies when
+/// reading, like the rule for Common gear (user decisions 2026-12-31, 2027-01-01). A drop without an offer at its time stays
 /// unknown, because old loot is never repriced with later prices.
 /// A session keeps its result until its own loot, its receipts or the reference prices it asked for change.
 /// </summary>
@@ -79,7 +80,7 @@ internal sealed class LootSessionMarketValues(Func<int, int, ExchangeMarketRefer
         var items = new Dictionary<string, Sum>(StringComparer.Ordinal);
         DateTimeOffset? oldest = null, newest = null;
         var evidence = false;
-        foreach (var (fact, row) in Drops(session))
+        foreach (var (fact, row) in session.TimelineVersion > 0 ? RecordedDrops(session) : ReceiptDrops(session, receipts))
         {
             if (row.Kind != LootTrackerLootKind.Item || row.Quantity <= 0 || !ExchangeLootValuation.TryItemId(row.Id, out var id)) continue;
             var item = OverlayEditorMarketItemFacts.ForItem(id);
@@ -102,12 +103,32 @@ internal sealed class LootSessionMarketValues(Func<int, int, ExchangeMarketRefer
             StringComparer.Ordinal), oldest, newest) { DependsOnEvidence = evidence };
     }
 
-    /// <summary>Journals without single drops have no receipts either; their items are listed as not recorded.</summary>
-    private static IEnumerable<(LootTrackerTimelineEvent? Fact, LootTrackerLoot Row)> Drops(LootTrackerSession session) =>
-        session.TimelineVersion > 0
-            ? session.TimelineEvents.Where(fact => fact.Kind is LootTrackerTimelineEventKind.Drop or LootTrackerTimelineEventKind.HarvestSuccess
-                && !fact.Loot.IsDefaultOrEmpty).SelectMany(fact => fact.Loot.Select(row => ((LootTrackerTimelineEvent?)fact, row)))
-            : session.Loot.IsDefaultOrEmpty ? [] : session.Loot.Select(row => ((LootTrackerTimelineEvent?)null, row));
+    private static IEnumerable<(LootTrackerTimelineEvent? Fact, LootTrackerLoot Row)> RecordedDrops(LootTrackerSession session) =>
+        session.TimelineEvents.Where(fact => fact.Kind is LootTrackerTimelineEventKind.Drop or LootTrackerTimelineEventKind.HarvestSuccess
+            && !fact.Loot.IsDefaultOrEmpty).SelectMany(fact => fact.Loot.Select(row => ((LootTrackerTimelineEvent?)fact, row)));
+
+    /// <summary>
+    /// A session read from disk has no single drops. Its receipts were written from them, so they stand in for the drops they
+    /// belong to; whatever they do not cover was never recorded.
+    /// </summary>
+    private static IEnumerable<(LootTrackerTimelineEvent? Fact, LootTrackerLoot Row)> ReceiptDrops(LootTrackerSession session,
+        IReadOnlyCollection<ExchangeLootValuationEntry> receipts)
+    {
+        var byItem = receipts.Where(receipt => receipt.ProfileId == session.Character?.ProfileId).ToLookup(receipt => receipt.ItemId);
+        foreach (var row in session.Loot.IsDefaultOrEmpty ? [] : session.Loot)
+        {
+            var rest = row.Quantity;
+            if (ExchangeLootValuation.TryItemId(row.Id, out var id))
+                foreach (var receipt in byItem[id])
+                {
+                    if (receipt.Quantity > rest) continue;
+                    rest -= receipt.Quantity;
+                    yield return (new(receipt.FactId, LootTrackerTimelineEventKind.Drop, receipt.DroppedAt, TimeSpan.Zero),
+                        row with { Quantity = receipt.Quantity });
+                }
+            if (rest > 0) yield return (null, row with { Quantity = rest });
+        }
+    }
 
     private (long? Net, LootValueGap Gap, DateTimeOffset? At) Value(ExchangeLootValuationEntry? receipt, OverlayEditorMarketItemFacts item, ref bool evidence)
     {
@@ -117,10 +138,14 @@ internal sealed class LootSessionMarketValues(Func<int, int, ExchangeMarketRefer
         if (receipt.UnitPrice is not { } offer || receipt.NetKina is not { } frozen)
             return (null, item.TradeKnown ? LootValueGap.NoOffer : LootValueGap.TradeUnknown, null);
         if (!ExchangeMarketOutlierFilter.NeedsReference(item.Equipment, offer)) return (frozen, LootValueGap.None, receipt.SourceCapturedAt);
-        evidence = true;
-        var check = ExchangeMarketOutlierFilter.Check(item.Equipment, offer, referenceFor(receipt.Model.ServerId!.Value, receipt.ItemId));
-        if (check.UnitPrice is not { } price) return (null, LootValueGap.Unverified, null);
-        if (!check.Replaced) return (frozen, LootValueGap.None, receipt.SourceCapturedAt);
+        if (receipt.CheckedUnitPrice is not { } price)
+        {
+            evidence = true;
+            var check = ExchangeMarketOutlierFilter.Check(item.Equipment, offer, referenceFor(receipt.Model.ServerId!.Value, receipt.ItemId));
+            if (check.UnitPrice is not { } found) return (null, LootValueGap.Unverified, null);
+            price = found;
+        }
+        if (price == offer) return (frozen, LootValueGap.None, receipt.SourceCapturedAt);
         try
         {
             return (checked((long)decimal.Floor(price * receipt.Quantity

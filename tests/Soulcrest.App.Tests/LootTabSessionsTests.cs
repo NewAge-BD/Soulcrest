@@ -54,6 +54,37 @@ public sealed class LootTabSessionsTests
         Assert.Equal(new(null, 2, LootValueGap.NotRecorded), Values().Project(session, []).Items["Item:" + Material]);
     }
 
+    /// <summary>User decision 2027-01-01: single drops are no longer saved, but Market and bound Kina per hour must stay the same.</summary>
+    [Fact]
+    public void ASessionReadFromDiskKeepsItsMarketValuesItsGapsAndItsKinaPerHour()
+    {
+        var session = Session((Material, 3), (Material, 2), (Material, 2), (Material, 4), (UniqueGear, 1), (UniqueGear, 2), (UnclearGear, 1), (BoundItem, 9), (CommonGear, 4))
+            with { KinaUnbound = 50, KinaBound = 900 };
+        ExchangeLootValuationEntry[] receipts = [Price(session, 0, 100), Price(session, 1, 200), Receipt(session, 2),
+            Price(session, 4, 9_000_000), Price(session, 5, 40_000), Receipt(session, 6) with { Status = ExchangeLootValueStatus.Unknown }];
+        var saved = UnifiedLootSessionStore.FinalState(session);
+        foreach (var reference in new[] { null, Reference(50_000) })
+        {
+            var before = Values(reference).Project(session, receipts); var after = Values(reference).Project(saved, receipts);
+            Assert.Equal(before.Items.OrderBy(row => row.Key), after.Items.OrderBy(row => row.Key));
+            Assert.Equal((before.OldestPriceAt, before.NewestPriceAt, before.DependsOnEvidence), (after.OldestPriceAt, after.NewestPriceAt, after.DependsOnEvidence));
+            var (shown, read) = (LootTabSession.From(session, before, new()), LootTabSession.From(saved, after, new()));
+            Assert.Equal((shown.UnboundKina, shown.MarketKina, shown.ItemCount, shown.Gaps.Length), (read.UnboundKina, read.MarketKina, read.ItemCount, read.Gaps.Length));
+            Assert.Equal(LootTrackerPresentation.PerHour(shown.UnboundKina, session.Elapsed), LootTrackerPresentation.PerHour(read.UnboundKina, saved.Elapsed));
+            Assert.Equal(900 / 0.2, LootTrackerPresentation.PerHour(saved.KinaBound, saved.Elapsed)!.Value, 6);
+        }
+    }
+
+    [Fact]
+    public void ReceiptsNeverCountMoreThanTheSavedItemsOrThoseOfAnotherCharacter()
+    {
+        var session = Session((Material, 2), (Material, 3)); var saved = UnifiedLootSessionStore.FinalState(session);
+        ExchangeLootValuationEntry[] receipts = [Price(session, 0, 100), Price(session, 1, 100) with { ProfileId = new('b', 32) }];
+        Assert.Equal(new(176, 3, LootValueGap.NotRecorded), Values().Project(saved, receipts).Items["Item:" + Material]);
+        var fewer = saved with { Loot = [Row(Material, 2)], ItemCount = 2 };
+        Assert.Equal(new(176, 0, LootValueGap.None), Values().Project(fewer, [receipts[0], Price(session, 1, 100)]).Items["Item:" + Material]);
+    }
+
     /// <summary>The stored offer of a real-money trader counts as little as in the overlays.</summary>
     [Fact]
     public void AnExpensiveOfferCountsOnlyAgainstTheUsualPrice()
@@ -134,6 +165,28 @@ public sealed class LootTabSessionsTests
         Assert.Equal(new(2, 2, 0), tab.ItemTotals);
     }
 
+    /// <summary>User request 2027-01-01: a deleted session is missing in the list but not in the totals, and a gear switch leaves out its gear too.</summary>
+    [Fact]
+    public void DeletedSessionsStayInTheTotalsAndFollowTheGearSwitches()
+    {
+        var saved = Session((Material, 2), (GreenGear, 1)) with { KinaUnbound = 10, KinaBound = 5 };
+        var gone = Session((Material, 30), (GreenGear, 4)) with { KinaUnbound = 1_000, KinaBound = 200 };
+        LootSessionMarketValue Worth(long material, long gear) => new(ImmutableDictionary<string, LootItemMarketValue>.Empty
+            .Add("Item:" + Material, new(material, 0, LootValueGap.None)).Add("Item:" + GreenGear, new(gear, 0, LootValueGap.None)), At, At);
+        var snapshot = new LootTrackerSnapshot([saved], At) { Deleted = LootLifetimeTotals.Of(gone, Worth(600, 70)) };
+        var market = new Dictionary<string, LootSessionMarketValue> { [saved.Id] = Worth(40, 7) };
+        var tab = new LootTabSessions(); tab.Read(snapshot, market, new());
+        Assert.Equal(saved.Id, Assert.Single(tab.Sessions).Session.Id);
+        Assert.Equal(new(37, 1, 0) { DeletedSessions = 1 }, tab.ItemTotals);
+        Assert.Equal(new(10 + 47 + 1_000 + 670, 205, 0) { Market = 717 }, tab.KinaTotals);
+        Assert.Equal([5L, 32L], tab.Items.Select(item => item.Quantity).Order());
+
+        var items = tab.Items; tab.Read(snapshot with { At = At.AddSeconds(1) }, market, new()); Assert.Same(items, tab.Items);
+        tab.Read(snapshot, market, new() { RareGear = false });
+        Assert.Equal(32, tab.ItemTotals.Items); Assert.Equal(new(10 + 40 + 1_000 + 600, 205, 0) { Market = 640 }, tab.KinaTotals);
+        Assert.Equal(32, Assert.Single(tab.Items).Quantity);
+    }
+
     [Fact]
     public void AClockUpdateOrAnotherMinimumLengthKeepsTheCountedItems()
     {
@@ -159,6 +212,7 @@ public sealed class LootTabSessionsTests
         Assert.Equal(2L, facts["countedItems"]); Assert.Null(facts["marketKina"]);
         Assert.Equal(1, facts["sessionsWithValueGaps"]); Assert.Equal(0, facts["sessionsWithMarketValue"]);
         Assert.Equal(1, facts["itemsWithoutValueNotRecorded"]); Assert.Equal(0, facts["itemsWithoutValueUnverified"]);
+        Assert.Equal(0, facts["sessionsShowingAbyssPoints"]); Assert.Equal(0, facts["sessionsShowingRankPoints"]);
         Assert.DoesNotContain(facts.Values, value => value is string);
     }
 
@@ -175,12 +229,12 @@ public sealed class LootTabSessionsTests
     };
     private static LootTrackerLoot Row(int item, long quantity) => new("Item:" + item, "saved name", LootTrackerLootKind.Item, quantity);
 
-    private static ExchangeLootValuationEntry Receipt(LootTrackerSession session, int drop)
+    internal static ExchangeLootValuationEntry Receipt(LootTrackerSession session, int drop)
     {
         var fact = session.TimelineEvents[drop];
         ExchangeLootValuation.TryItemId(fact.Loot[0].Id, out var item);
         return new(session.Id, Profile, fact.Id, item, fact.Loot[0].Quantity, fact.At, Model, ExchangeLootValueStatus.Pending);
     }
-    private static ExchangeLootValuationEntry Price(LootTrackerSession session, int drop, decimal price) => ExchangeLootValuation.Evaluate(Receipt(session, drop),
+    internal static ExchangeLootValuationEntry Price(LootTrackerSession session, int drop, decimal price) => ExchangeLootValuation.Evaluate(Receipt(session, drop),
         new(7, Receipt(session, drop).ItemId, price, 2, At.AddMinutes(-1), At), At.AddSeconds(drop))!;
 }

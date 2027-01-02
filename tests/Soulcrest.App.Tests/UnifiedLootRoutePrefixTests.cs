@@ -30,10 +30,8 @@ public sealed partial class UnifiedLootTrackerServiceTests
         await f.Ready();
         Assert.Null(f.Service.RecordingFault);
         var stored = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
-        Assert.DoesNotContain(stored.RouteSegments.SelectMany(segment => segment.Points), point => point.At == walkingAt);
-        Assert.Contains(stored.RouteSegments.SelectMany(segment => segment.Points), point => point.At == factAt);
-        var committedRoute = stored.RouteSegments;
-        var journal = f.Journal.ToArray();
+        var route = Assert.Single(f.Service.Snapshot.Sessions).RouteSegments;
+        Assert.Contains(route.SelectMany(segment => segment.Points), point => point.At == factAt);
 
         f.Clock.Advance(TimeSpan.FromSeconds(1), fireTimers: false);
         evidence = f.Clock.GetUtcNow();
@@ -45,11 +43,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.Empty(read.Issues);
         var recovered = Assert.Single(read.Sessions);
         Assert.Equal(4, recovered.ItemCount);
-        Assert.Equal(committedRoute.Length, recovered.RouteSegments.Length);
-        Assert.Equal(journal, f.Journal.Take(journal.Length));
-        for (var segment = 0; segment < committedRoute.Length; segment++)
-            Assert.Equal(committedRoute[segment].Points,
-                recovered.RouteSegments[segment].Points.Take(committedRoute[segment].Points.Length));
 
         f.Clock.Advance(TimeSpan.FromSeconds(20)); await f.Ready();
         Assert.Null(f.Service.RecordingFault);

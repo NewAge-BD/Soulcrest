@@ -146,6 +146,41 @@ public sealed class OverlayVisibilityPolicyTests : IDisposable
             new(true, false, false, false, false)));
     }
 
+    [Theory] // world map, ESC menu, other window -> hidden by the rules for world map, menu, missing minimap
+    [InlineData(false, false, false, false, false, false)]
+    [InlineData(true, false, false, true, false, false)]
+    [InlineData(false, true, false, false, true, true)]
+    [InlineData(false, false, true, false, true, true)]
+    public void WithoutTrackingTheMenuCheckAppliesTheSameRulesAlsoInInstances(bool map, bool esc, bool window, bool byMap, bool byMenu, bool byMinimap)
+    {
+        foreach (var instance in new bool?[] { null, false, true })
+            foreach (var suspended in new[] { false, true })
+            {
+                var context = OverlayContext.FromMenuCheck(new(map, esc, window), instance == true, instance) with { VisualObservationSuspended = suspended };
+                Assert.False(OverlayVisibilityPolicy.IsSuppressed(new(), context));
+                Assert.Equal(byMap, OverlayVisibilityPolicy.IsSuppressed(new(WorldMap: false), context));
+                Assert.Equal(byMenu, OverlayVisibilityPolicy.IsSuppressed(new(Menu: false), context));
+                Assert.Equal(byMinimap, OverlayVisibilityPolicy.IsSuppressed(new(MissingMinimap: false), context));
+                Assert.Equal(instance == true, OverlayVisibilityPolicy.IsSuppressed(new(Instances: false), context));
+            }
+    }
+
+    [Fact]
+    public void OnlySwitchedOnHudsWithARuleForMapMenuOrMinimapNeedALook()
+    {
+        var settings = new AppSettings();
+        foreach (var item in OverlayRegistry.All.Where(item => item.CanPlace)) settings.OverlayVisibility[item.Id] = new(Instances: false);
+        Assert.False(OverlayVisibilityPolicy.NeedsView(settings));
+        OverlayRegistry.SetEnabled(settings, "leveling", true);
+        foreach (var rules in new OverlayVisibilityRules[] { new(WorldMap: false), new(Menu: false), new(MissingMinimap: false) })
+        {
+            settings.OverlayVisibility["leveling"] = rules;
+            Assert.True(OverlayVisibilityPolicy.NeedsView(settings));
+        }
+        OverlayRegistry.SetEnabled(settings, "leveling", false);
+        Assert.False(OverlayVisibilityPolicy.NeedsView(settings));
+    }
+
     [Theory]
     [InlineData("foreground", false, true)]
     [InlineData("foreground", true, false)]

@@ -15,7 +15,7 @@ public sealed class OverlayEditorDefaultsTests
         Assert.Equal(new[] { "Open World", "Abyss" }, service.Overlays.Select(window => window.Name));
         Assert.Equal(service.Overlays[1].Id, service.SelectedOverlayId);
         Assert.All(service.Overlays, window => Assert.False(window.Settings.Enabled));
-        Assert.All(service.Overlays, window => Assert.Equal(8, window.Settings.Widgets.Count));
+        Assert.Equal([8, 9], service.Overlays.Select(window => window.Settings.Widgets.Count));
         Assert.False(Directory.Exists(fixture.Directory));
         Assert.True((await service.ReloadAsync()).Succeeded);
         Assert.Equal(2, service.Overlays.Count);
@@ -74,10 +74,10 @@ public sealed class OverlayEditorDefaultsTests
     }
 
     [Theory]
-    [InlineData(OverlayEditorDefaults.OpenWorld, 336, 616, .85, true, 1)]
-    [InlineData(OverlayEditorDefaults.Abyss, 360, 400, .85, true, .967741935483871)]
+    [InlineData(OverlayEditorDefaults.OpenWorld, 336, 616, .85, true, 1, 8)]
+    [InlineData(OverlayEditorDefaults.Abyss, 360, 448, .85, true, .967741935483871, 9)]
     public void PresetsKeepTheirApprovedVisualOptionsAndHavePortableInactivePlacement(string id,
-        double width, double height, double opacity, bool border, double scale)
+        double width, double height, double opacity, bool border, double scale, int widgets)
     {
         var settings = OverlayEditorDefaults.CreateSettings(id);
         Assert.Equal((width, height, opacity, border, scale),
@@ -90,7 +90,7 @@ public sealed class OverlayEditorDefaultsTests
         Assert.True(settings.CaptureExcluded);
         Assert.True(settings.SnapToGrid);
         Assert.True(settings.AutoAlign);
-        Assert.Equal(8, settings.Widgets.Count);
+        Assert.Equal(widgets, settings.Widgets.Count);
         Assert.All(settings.Widgets, widget =>
         {
             Assert.NotNull(OverlayCatalog.Find(widget.Kind));
@@ -152,7 +152,7 @@ public sealed class OverlayEditorDefaultsTests
         foreach (var (kind, x) in new[] { ("bound-kina", 0d), ("bound-kina-hour", 184d) })
         {
             var kina = Assert.Single(settings.Widgets, widget => widget.Kind == kind);
-            Assert.Equal((x, 184d, 184d, 72d, 168d, 72d, 1.2, false),
+            Assert.Equal((x, 232d, 184d, 72d, 168d, 72d, 1.2, false),
                 (kina.X, kina.Y, kina.Width, kina.Height, kina.ContentWidth, kina.ContentHeight, kina.FontScale, kina.ShowLabel));
         }
         Assert.Equal(new[] { "rank-net-hour", "rank-net", "abyss-killfeed" },
@@ -160,8 +160,12 @@ public sealed class OverlayEditorDefaultsTests
         var killfeed = settings.Widgets.Single(widget => widget.Kind == "abyss-killfeed");
         Assert.Null(killfeed.ContentWidth);
         Assert.Null(killfeed.ContentHeight);
-        Assert.Equal(408, killfeed.Y + killfeed.Height);
-        Assert.Equal(400, OverlayLayout.Normalize(settings).Height);
+        Assert.Equal(456, killfeed.Y + killfeed.Height);
+        Assert.Equal(448, OverlayLayout.Normalize(settings).Height);
+        // The limit bar fills the row between the rank bar and the session values.
+        var limit = settings.Widgets.Single(widget => widget.Kind == "abyss-points-limit");
+        Assert.Equal((0d, 76d, 360d, 48d, 1.2, false), (limit.X, limit.Y, limit.Width, limit.Height, limit.FontScale, limit.ShowLabel));
+        Assert.True(limit.Y + limit.Height <= settings.Widgets.Where(widget => widget.Kind is not ("abyss-points-limit" or "abyss-rank-progress")).Min(widget => widget.Y));
         Assert.Equal(8, killfeed.X + killfeed.Width - settings.Width);
         Assert.Equal(killfeed, OverlayLayout.Normalize(settings).Widgets.Single(widget => widget.Kind == "abyss-killfeed"));
     }

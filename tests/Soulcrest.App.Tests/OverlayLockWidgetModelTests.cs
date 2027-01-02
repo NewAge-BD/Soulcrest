@@ -97,7 +97,7 @@ public sealed class OverlayLockWidgetModelTests
         using var fixture = new Fixture();
         using var service = new OverlayService(fixture.Directory);
         Assert.All(service.Overlays, window => Assert.NotNull(window.Settings.LockWidget));
-        Assert.All(service.Overlays, window => Assert.Equal(8, window.Settings.Widgets.Count));
+        Assert.Equal(new[] { 8, 9 }, service.Overlays.Select(window => window.Settings.Widgets.Count)); // the Abyss window also has the point limit
         Assert.False(Directory.Exists(fixture.Directory));
     }
 

@@ -29,11 +29,16 @@ public sealed class GameMenuWatch
     internal static readonly TimeSpan Reuse = TimeSpan.FromMilliseconds(450);
     private readonly Func<Rectangle, double?, GameMenuLook> _read;
     private readonly Func<Rectangle, double, bool?> _escMenu;
+    private readonly Func<Rectangle, double, bool?> _worldMap;
     private readonly Func<System.Drawing.Size, double?> _uiScale;
     private readonly Func<long> _clock;
     private readonly object _gate = new();
     private sealed record Answer(Rectangle Window, double? UiScale, long At, GameMenuLook Look);
     private Answer? _last;
+    /// <summary>A second look that belongs to one answer, so that several askers read it only once.</summary>
+    private sealed record Detail(GameMenuLook Look, bool Shown);
+    private readonly object _detailGate = new();
+    private Detail? _escDetail, _mapDetail;
     private long _looks, _shared, _withoutPicture;
     private double _lastMilliseconds, _maximumMilliseconds;
 
@@ -53,10 +58,16 @@ public sealed class GameMenuWatch
             using var rows = capture.TryGrabGameWindowOnly(EscMenuDetector.AreaOf(window), .5);
             return rows is null || !GameCaptureService.GrabbedGameWindowOnly ? null : detector.DetectInArea(rows, window.Height, uiScale);
         };
+        _worldMap = (window, uiScale) =>
+        {
+            using var controls = capture.TryGrabGameWindowOnly(WorldMapControls.AreaOf(window, uiScale));
+            return controls is null || !GameCaptureService.GrabbedGameWindowOnly ? null : WorldMapControls.ShowsInArea(controls, window.Height, uiScale);
+        };
     }
 
     internal GameMenuWatch(Func<Rectangle, double?, GameMenuLook> read, Func<System.Drawing.Size, double?> uiScale, Func<long> clock,
-        Func<Rectangle, double, bool?>? escMenu = null) => (_read, _uiScale, _clock, _escMenu) = (read, uiScale, clock, escMenu ?? ((_, _) => false));
+        Func<Rectangle, double, bool?>? escMenu = null, Func<Rectangle, double, bool?>? worldMap = null) =>
+        (_read, _uiScale, _clock, _escMenu, _worldMap) = (read, uiScale, clock, escMenu ?? ((_, _) => false), worldMap ?? ((_, _) => false));
 
     internal GameMenuWatchHealth Health => new(Interlocked.Read(ref _looks), Interlocked.Read(ref _shared), Interlocked.Read(ref _withoutPicture),
         Volatile.Read(ref _last)?.Look.Open, Volatile.Read(ref _last)?.Look.SizeKnown == true, Volatile.Read(ref _lastMilliseconds),
@@ -98,7 +109,38 @@ public sealed class GameMenuWatch
     /// Also covers the ESC menu, which has no symbol in the corner: its rows are read only while no other window is open.
     /// Null when the game gives no picture or its UI size is unknown.
     /// </summary>
-    internal bool? MenuOpen(Rectangle window, double uiScale) => Look(window).Open switch { null => null, true => true, false => _escMenu(window, uiScale) };
+    internal bool? MenuOpen(Rectangle window, double uiScale)
+    {
+        var look = Look(window);
+        return look.Open switch { null => null, true => true, false => Once(ref _escDetail, look, _escMenu, window, uiScale) };
+    }
+
+    /// <summary>
+    /// Which kind of window is open: the world map, the ESC menu or any other. One further small area is read for it, the map symbol in an
+    /// open window and the menu rows otherwise. Null when the game gives no picture or its UI size is unknown.
+    /// </summary>
+    internal GameView? View(Rectangle window)
+    {
+        if (_uiScale(window.Size) is not { } uiScale) return null;
+        var look = Look(window);
+        return look.Open switch
+        {
+            null => null,
+            true => Once(ref _mapDetail, look, _worldMap, window, uiScale) is { } map ? new(map, false, !map) : null,
+            false => Once(ref _escDetail, look, _escMenu, window, uiScale) is { } menu ? new(false, menu, false) : null,
+        };
+    }
+
+    private bool? Once(ref Detail? kept, GameMenuLook look, Func<Rectangle, double, bool?> read, Rectangle window, double uiScale)
+    {
+        lock (_detailGate)
+        {
+            if (kept is { } known && ReferenceEquals(known.Look, look)) return known.Shown;
+            if (read(window, uiScale) is not { } shown) return null;
+            kept = new(look, shown);
+            return shown;
+        }
+    }
 }
 
 /// <summary>Decides for one overlay whether its own, larger search is worth it now. Used by one worker at a time.</summary>

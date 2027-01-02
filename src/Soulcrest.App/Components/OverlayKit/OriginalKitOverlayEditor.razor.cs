@@ -90,7 +90,7 @@ public partial class OriginalKitOverlayEditor
     {
         "drop-grid" or "drop-strip" or "drop-list" => "drops",
         "market-kina" or "dropped-kina" or "bound-kina" or "daily-kina" or "market-kina-hour" or "dropped-kina-hour" or "bound-kina-hour" => "kina",
-        "abyss-points" or "abyss-points-hour" => "ap",
+        "abyss-points" or "abyss-points-hour" or "abyss-points-limit" => "ap",
         "duration" or "clock" => "time",
         "daily-gathering-limit" => "gathering",
         "rare-notice" => "notices",

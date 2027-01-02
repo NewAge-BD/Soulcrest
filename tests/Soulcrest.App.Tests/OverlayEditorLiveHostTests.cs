@@ -209,6 +209,31 @@ public sealed class OverlayEditorLiveHostTests
         Assert.Single(fixture.Renderer.Sessions);
     });
 
+    /// <summary>Outside the Abyss only the limit bar knows a character, and no frame of the previous one may stay.</summary>
+    [Theory]
+    [InlineData("daily-kina", false)]
+    [InlineData("abyss-points-limit", true)]
+    public Task AnotherCharacterOutsideTheAbyssHidesOnlyTheLimitBar(string kind, bool shouldHide) => RunSta(() =>
+    {
+        using var fixture = new Fixture();
+        fixture.Editor.SaveAsync(fixture.Editor.Settings with { Widgets = [OverlayCatalog.CreateWidget(kind)] }).GetAwaiter().GetResult();
+        fixture.Source.Frame = fixture.Source.Frame with { Abyss = AbyssRankOverlaySnapshot.Empty, AbyssLimitProfileId = "synthetic-a" };
+        fixture.Host.Start();
+        var surface = Assert.Single(fixture.Surfaces);
+        fixture.Source.Publish(); DrainRender(fixture);
+        Assert.True(surface.Visible);
+        var hides = surface.Hides;
+        var pending = new TaskCompletionSource<Bitmap>(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Renderer.Pending = pending;
+        fixture.Source.Frame = fixture.Source.Frame with { AbyssLimitProfileId = "synthetic-b" };
+        fixture.Source.Publish();
+        var (hidden, visible) = (surface.Hides > hides, surface.Visible);
+        pending.SetResult(new Bitmap(360, 260));
+        DrainRender(fixture);
+        Assert.Equal((shouldHide, !shouldHide), (hidden, visible));
+        Assert.True(surface.Visible);
+    });
+
     [Theory]
     [InlineData("session-id")]
     [InlineData("session-active")]

@@ -1117,7 +1117,7 @@ window.soulcrestMap = (() => {
         progression = { enabled, goal, souls: JSON.parse(soulsJson || '{}'), kinds: JSON.parse(kindsJson || '[]'), petsClosest, character, missing: JSON.parse(missingJson || '{}'), petsHighestDensity, spawnCounts: JSON.parse(spawnCountsJson || '{}'), spawnMap: current?.id, allowedPetIds: allowedPetIdsJson === null ? null : new Set(JSON.parse(allowedPetIdsJson)) };
         progressionCandidates = null;
         drawTargets();
-        updateProgression();
+        updateProgression(true);
     }
 
     // Density first (when selected), then completion and distance to the best area. Places still compete
@@ -1134,7 +1134,9 @@ window.soulcrestMap = (() => {
         drawTargets();
     }
 
-    function updateProgression() {
+    // answer: a new selection is always reported. .NET drops an unselected target at once, and a quick second
+    // change can select the same one again (buttons on the minimap, 2027-01-01).
+    function updateProgression(answer = false) {
         if (!navigationContext.allowed) return;
         let next = null;
         if (progression.enabled && current) {
@@ -1156,8 +1158,8 @@ window.soulcrestMap = (() => {
         }
         const changed = (next && next.petId + next.x + next.y) !== (progressionTarget && progressionTarget.petId + progressionTarget.x + progressionTarget.y);
         progressionTarget = next;
-        if (changed) {
-            drawTargets();
+        if (changed) drawTargets();
+        if (changed || answer) {
             const args = [current ? current.id : '', next ? next.petId : null, next ? next.x : 0, next ? next.y : 0, next ? next.name : null];
             if (navigationContext.generation !== null) args.push(navigationContext.generation);
             dotnet.invokeMethodAsync('OnProgressionTarget', ...args);

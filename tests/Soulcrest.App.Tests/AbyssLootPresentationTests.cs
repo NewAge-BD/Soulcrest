@@ -93,6 +93,22 @@ public sealed class AbyssLootPresentationTests
             session: session, world: world, trackingAvailable: true).KillFeed);
     }
 
+    /// <summary>A session that is not shown yet opens no HUD; only the rank sound may follow its own gains.</summary>
+    [Theory]
+    [InlineData(5L, true)]
+    [InlineData(0L, false)]
+    public void AnOpenWorldSessionThatIsNotShownYetAllowsOnlyTheRankSound(long ap, bool sound)
+    {
+        var (progress, session, world) = OpenWorldRankContext(ap, 0, 0);
+        var feed = new AbyssKillFeedDisplaySnapshot(8, []);
+        var hidden = AbyssRankOverlaySource.ProjectRank(progress, feed, true, world: world, trackingAvailable: true, notShownYet: session);
+        Assert.Equal(sound, hidden.RankSoundBeforeSession);
+        Assert.False(hidden.WorldContextVisible); Assert.False(hidden.SessionActive); Assert.False(hidden.RankTrackingActive);
+        Assert.False(AbyssRankOverlaySource.ProjectRank(progress, feed, true, world: world, trackingAvailable: false, notShownYet: session).RankSoundBeforeSession);
+        Assert.False(AbyssRankOverlaySource.ProjectRank(progress with { RankTrackingActive = false }, feed, true, world: world,
+            trackingAvailable: true, notShownYet: session).RankSoundBeforeSession);
+    }
+
     [Theory]
     [InlineData("zero")]
     [InlineData("loss-only")]

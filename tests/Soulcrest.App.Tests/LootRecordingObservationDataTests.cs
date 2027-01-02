@@ -69,12 +69,12 @@ public sealed partial class UnifiedLootTrackerServiceTests
                 f.FailAppend = true; f.Source.Harvest(1, new NetworkGatheringItem(610620013, 1)); await f.Ready();
                 var html = await renderer.Dispatcher.InvokeAsync(root.ToHtmlString);
                 using var observed = LootObservation(html);
-                Assert.Equal(new[] { "fault", "sessionActive", "statusIsError", "trackingAvailable" },
+                Assert.Equal(new[] { "fault", "sessionActive", "sessionStartPending", "statusIsError", "trackingAvailable" },
                     observed.RootElement.EnumerateObject().Select(property => property.Name).Order());
                 var fault = observed.RootElement.GetProperty("fault");
                 Assert.Equal(new[] { "At", "ExceptionType", "HResult", "Kind", "Stage" },
                     fault.EnumerateObject().Select(property => property.Name).Order());
-                Assert.Equal("JournalAppend", fault.GetProperty("Stage").GetString());
+                Assert.Equal("SessionSave", fault.GetProperty("Stage").GetString());
                 Assert.Equal("Io", fault.GetProperty("Kind").GetString());
                 Assert.Equal("IOException", fault.GetProperty("ExceptionType").GetString());
                 Assert.True(observed.RootElement.GetProperty("statusIsError").GetBoolean());
@@ -100,7 +100,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
             var result = contributors.Single(contributor => contributor.FeatureIds.Contains(id)).Collect(id);
             Assert.Equal(DiagnosticStatus.Error, result.Status);
             Assert.Equal(true, result.Facts["recordingFaultPresent"]);
-            Assert.Equal("JournalAppend", result.Facts["recordingFaultStage"]);
+            Assert.Equal("SessionSave", result.Facts["recordingFaultStage"]);
             Assert.Equal("Io", result.Facts["recordingFaultKind"]);
             Assert.Equal("IOException", result.Facts["recordingFaultExceptionType"]);
             Assert.Equal(f.Service.RecordingFault!.HResult, result.Facts["recordingFaultHResult"]);

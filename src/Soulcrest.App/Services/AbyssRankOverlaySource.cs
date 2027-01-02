@@ -10,6 +10,7 @@ public sealed class AbyssRankOverlaySource : IAbyssRankOverlaySource, IDisposabl
     private readonly SettingsService _settings;
     private readonly WorldContextService _world;
     private readonly AbyssKillFeedService _killFeed;
+    private readonly AbyssFarmSessionShare _share = new();
 
     public AbyssRankOverlaySource(UnifiedLootTrackerService unified, AbyssProgressService abyss,
         SettingsService settings, WorldContextService world, AbyssKillFeedService killFeed)
@@ -27,18 +28,34 @@ public sealed class AbyssRankOverlaySource : IAbyssRankOverlaySource, IDisposabl
             var progress = _abyss.ProgressSnapshot;
             var settings = _settings.Current;
             var world = _world.Snapshot;
-            var sessions = _unified.Snapshot.Sessions;
-            var session = sessions.IsDefaultOrEmpty ? null
-                : sessions.FirstOrDefault(row => row.Kind is LootTrackerSessionKind.Abyss or LootTrackerSessionKind.Mixed
-                    && row.Status == LootTrackerSessionStatus.Live && row.EndedAt is null);
+            var loot = _unified.Snapshot; // read once: the session may appear in between
+            var session = LiveSession(loot);
             var feed = _killFeed.DisplaySnapshot;
             return ProjectRank(progress, feed, settings.AbyssKillFeedEnabled,
                 settings.AbyssKillFeedShowKills, settings.AbyssKillFeedShowDeaths, settings.AbyssKillFeedShowAssists,
                 session, world, _abyss.SourceAvailable && settings.LootTrackingEnabled
                     && (world.Kind == WorldContextKind.OpenWorld && world.InstanceLayer != true
-                        ? settings.MonsterLootTrackingEnabled : settings.AbyssTrackingEnabled));
+                        ? settings.MonsterLootTrackingEnabled : settings.AbyssTrackingEnabled), loot.NotShownYet)
+                with { PointLimit = ProjectLimit(progress, Share(progress, session)) };
         }
     }
+
+    private static LootTrackerSession? LiveSession(LootTrackerSnapshot loot)
+    {
+        var sessions = loot.Sessions;
+        return sessions.IsDefaultOrEmpty ? null
+            : sessions.FirstOrDefault(row => row.Kind is LootTrackerSessionKind.Abyss or LootTrackerSessionKind.Mixed
+                && row.Status == LootTrackerSessionStatus.Live && row.EndedAt is null);
+    }
+
+    private long? Share(AbyssProgressSnapshot progress, LootTrackerSession? session) =>
+        _share.Observe(progress, session?.Id, session?.StartedAt ?? default,
+            session is null ? null : LootTrackerPresentation.CharacterProfileId(session));
+
+    internal static AbyssPointLimitSnapshot? ProjectLimit(AbyssProgressSnapshot progress, long? sessionShare) =>
+        progress is { ProfileId: { Length: > 0 } profile, Cap: > 0 and var limit }
+            ? new(profile, progress.FarmedAbyssPoints, progress.FarmedAbyssPointsConfirmed, progress.FarmedAbyssPointsObservedAt, limit, sessionShare)
+            : null;
     // Raw-entry callers retain the original strict per-entry generation contract.
     internal static AbyssRankOverlaySnapshot ProjectRank(AbyssProgressSnapshot progress,
         IReadOnlyList<AbyssKillFeedEntry> entries, bool enabled, bool showKills = true,
@@ -52,16 +69,16 @@ public sealed class AbyssRankOverlaySource : IAbyssRankOverlaySource, IDisposabl
     internal static AbyssRankOverlaySnapshot ProjectRank(AbyssProgressSnapshot progress,
         AbyssKillFeedDisplaySnapshot feed, bool enabled, bool showKills = true,
         bool showDeaths = false, bool showAssists = true, LootTrackerSession? session = null,
-        WorldContextSnapshot? world = null, bool trackingAvailable = false) =>
+        WorldContextSnapshot? world = null, bool trackingAvailable = false, LootTrackerSession? notShownYet = null) =>
         ProjectRankCore(progress, feed.Entries.IsDefault ? [] : feed.Entries, enabled,
             showKills, showDeaths, showAssists, session, world, trackingAvailable,
-            feed.BindingGeneration, requireEntryGeneration: false);
+            feed.BindingGeneration, requireEntryGeneration: false, notShownYet);
 
     private static AbyssRankOverlaySnapshot ProjectRankCore(AbyssProgressSnapshot progress,
         IReadOnlyList<AbyssKillFeedEntry> entries, bool enabled, bool showKills,
         bool showDeaths, bool showAssists, LootTrackerSession? session,
         WorldContextSnapshot? world, bool trackingAvailable, long? displayBindingGeneration,
-        bool requireEntryGeneration)
+        bool requireEntryGeneration, LootTrackerSession? notShownYet = null)
     {
         var now = DateTimeOffset.UtcNow;
         var abyssWorld = world is { Kind: WorldContextKind.Instance, Category: "Abyss" };
@@ -70,10 +87,12 @@ public sealed class AbyssRankOverlaySource : IAbyssRankOverlaySource, IDisposabl
             && progress.BindingGeneration is > 0 and var binding
             && world is { Status: WorldContextStatus.Confirmed, ObservedAt: { } observed }
             && world.BindingGeneration == binding && observed != default && observed <= now;
-        var boundSession = session is { Status: LootTrackerSessionStatus.Live, EndedAt: null, Id.Length: > 0 }
-            && LootTrackerPresentation.CharacterProfileId(session) == progress.ProfileId;
-        var openWorldSession = openWorld && boundSession && session!.Kind == LootTrackerSessionKind.Mixed
-            && HasOwnPointGain(session!, now);
+        bool Bound(LootTrackerSession? row) => row is { Status: LootTrackerSessionStatus.Live, EndedAt: null, Id.Length: > 0 }
+            && LootTrackerPresentation.CharacterProfileId(row) == progress.ProfileId;
+        bool OpenWorldGain(LootTrackerSession? row) => openWorld && Bound(row) && row!.Kind == LootTrackerSessionKind.Mixed
+            && HasOwnPointGain(row, now);
+        var boundSession = Bound(session);
+        var openWorldSession = OpenWorldGain(session);
         var worldVisible = contextCurrent && (abyssWorld || openWorldSession);
         var currentSession = worldVisible && boundSession
             && (abyssWorld && session!.Kind == LootTrackerSessionKind.Abyss || openWorldSession);
@@ -86,6 +105,7 @@ public sealed class AbyssRankOverlaySource : IAbyssRankOverlaySource, IDisposabl
             RankObservationSequence = progress.RankObservationSequence,
             RankPointsObservedAt = progress.RankPointsObservedAt,
             RankTrackingActive = worldVisible && progress.RankTrackingActive,
+            RankSoundBeforeSession = !worldVisible && contextCurrent && progress.RankTrackingActive && OpenWorldGain(notShownYet),
             RankContinuityRevision = progress.RankContinuityRevision,
             SessionId = currentSession ? session!.Id : null,
             SessionActive = currentSession,
@@ -122,7 +142,12 @@ public sealed class AbyssRankOverlaySource : IAbyssRankOverlaySource, IDisposabl
         var rate = net.Value / elapsed.TotalHours;
         return double.IsFinite(rate) ? rate : null;
     }
-    private void Refresh() => SafeEvent.Raise(Changed, "Abyss-Overlay");
+    private void Refresh()
+    {
+        // The start of a session must be seen even while no overlay reads the snapshot.
+        Share(_abyss.ProgressSnapshot, LiveSession(_unified.Snapshot));
+        SafeEvent.Raise(Changed, "Abyss-Overlay");
+    }
     public void Dispose()
     {
         _unified.Changed -= Refresh; _abyss.Changed -= Refresh; _settings.Changed -= Refresh;

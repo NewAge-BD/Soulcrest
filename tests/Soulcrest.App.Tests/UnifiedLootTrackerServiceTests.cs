@@ -36,7 +36,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         var recovered = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
         Assert.Equal(9, recovered.ItemCount); Assert.Equal(25, recovered.KinaBound); Assert.Null(recovered.KinaUnbound);
         Assert.Equal(LootTrackerSessionStatus.Interrupted, recovered.Status);
-        Assert.Equal(9, recovered.TimelineEvents.SelectMany(row => row.Loot).Sum(row => row.Quantity));
+        SavedLootSession.AssertTotals(session, recovered);
     }
 
     [Fact]
@@ -225,7 +225,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         var durable = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
         Assert.Equal(LootTrackerSessionMode.LimitedKina, durable.Mode); Assert.Equal(original.Elapsed, durable.Elapsed);
         Assert.Equal(original.LastLootAt, durable.LastLootAt);
-        Assert.Single(durable.RouteSegments.SelectMany(row => row.Points));
         Assert.Equal(3, durable.ItemCount); Assert.Null(durable.KinaUnbound);
         Assert.Single(f.Starts); Assert.Single(f.Accepted);
         f.Source.Notify(); f.Source.Notify(); await f.Ready();
@@ -293,6 +292,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         f.Source.Switch(1); f.WorldStatus = WorldContextStatus.Confirmed; f.WorldGeneration++; f.Source.Notify(); await f.Ready();
         Assert.Equal(id, Assert.Single(f.Service.Snapshot.Sessions).Id);
         Assert.NotNull(f.Service.OverlayState.Session);
+        f.Source.Points(1, 1); await f.Ready();
         f.WorldStatus = WorldContextStatus.Stale; f.Source.Notify(); await f.Ready();
         Assert.Equal(LootTrackerSessionStatus.Interrupted, Assert.Single(f.Service.Snapshot.Sessions).Status);
         Assert.Null(f.Service.OverlayState.Session); Assert.False(f.Service.OverlayState.TrackingAvailable);
@@ -352,7 +352,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         await using var f = new Fixture(abyss: true); await f.Ready();
         f.BeforeBind = () => { f.WorldStatus = WorldContextStatus.Stale; f.WorldGeneration++; f.Source.Notify(); };
         f.Source.Harvest(1, new NetworkGatheringItem(7, 1)); await f.Ready();
-        Assert.Empty(Assert.Single(f.Service.Snapshot.Sessions).Loot);
+        Assert.Empty(f.Service.Snapshot.Sessions); Assert.Empty(f.Accepted); // the ended visit holds no own fact and is not kept
         Assert.DoesNotContain(f.Journal, line => line.Contains("TargetKey", StringComparison.Ordinal)
             || line.Contains("OriginSpawnKey", StringComparison.Ordinal) || line.Contains("CharacterId", StringComparison.Ordinal));
     }
@@ -370,6 +370,19 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.DoesNotContain(f.Journal, line => line.Contains("Synthetic opponent", StringComparison.Ordinal));
     }
 
+    /// <summary>User order 2027-01-01: a drop writes its own item again, never the others.</summary>
+    [Fact]
+    public async Task ADropWritesOnlyItsOwnItemAndNothingElseIsWrittenWithoutAChange()
+    {
+        await using var f = new Fixture(); await f.Ready();
+        f.Source.Drop(7, 2, 1); await f.Ready(); f.Source.Drop(8, 1, 2); await f.Ready(); f.Source.Drop(9, 4, 3); await f.Ready();
+        f.Source.Drop(8, 5, 4); await f.Ready();
+        Assert.Contains("\"Item:8\"", f.Journal[^1]); Assert.Contains("\"Quantity\":6", f.Journal[^1]);
+        Assert.DoesNotContain("Item:7", f.Journal[^1]); Assert.DoesNotContain("Item:9", f.Journal[^1]); Assert.DoesNotContain("Synthetic character", f.Journal[^1]);
+        var saves = f.Journal.Count; f.Source.Notify(); await f.Ready(); Assert.Equal(saves, f.Journal.Count);
+        SavedLootSession.AssertTotals(Assert.Single(f.Service.Snapshot.Sessions), Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions));
+    }
+
     [Fact]
     public async Task StorageFailureDoesNotPublishPartialHarvestRewardsOrAcceptedDrops()
     {
@@ -378,7 +391,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.True(f.Service.StatusIsError); Assert.Empty(f.Accepted);
         var session = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
         Assert.Empty(session.Loot); Assert.Equal(0, session.ItemCount);
-        Assert.DoesNotContain(session.TimelineEvents, row => row.Kind == LootTrackerTimelineEventKind.HarvestSuccess);
+        Assert.NotEqual(1, session.HarvestCount);
     }
 
     [Fact]
@@ -534,9 +547,8 @@ public sealed partial class UnifiedLootTrackerServiceTests
         var current = Assert.Single(f.Service.Snapshot.Sessions);
         Assert.Equal(2, current.ItemCount); Assert.Single(current.TimelineEvents, row => row.Kind == LootTrackerTimelineEventKind.Drop);
         var reopened = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
-        var restored = Assert.Single(reopened.TimelineEvents, row => row.Kind == LootTrackerTimelineEventKind.Drop);
-        Assert.Equal(fact.Id, restored.Id); Assert.Equal(fact.Position, restored.Position);
-        Assert.Equal(2, Assert.Single(restored.Loot).Quantity); Assert.Equal(2, reopened.ItemCount);
+        SavedLootSession.AssertTotals(current, reopened);
+        Assert.Equal(2, reopened.ItemCount); Assert.DoesNotContain("Position", f.Journal[^1]);
     }
 
     private sealed class Fixture : IAsyncDisposable
@@ -563,20 +575,21 @@ public sealed partial class UnifiedLootTrackerServiceTests
         internal Fixture(bool abyss = false, DateTimeOffset? start = null, IEnumerable<LootTrackerSession>? legacy = null,
             Func<LootTrackerSession, bool>? deleteLegacy = null,
             Func<RecorderPositionSnapshot, FarmLocationMatch?>? locationName = null,
-            IEnumerable<LootTrackerSession>? storedHistory = null)
+            IEnumerable<LootTrackerSession>? storedHistory = null, bool delayedStart = false,
+            Func<UnifiedLootLegacyRead>? readLegacy = null)
         {
             Directory.CreateDirectory(Root); Clock = new(start); Source = new(Clock);
             Settings.Current.LootTrackingEnabled = Settings.Current.MonsterLootTrackingEnabled = true;
             Settings.Current.LifeskillTrackingEnabled = Settings.Current.AbyssTrackingEnabled = true;
-            Settings.Current.LootTrackerSmallSessionItemThreshold = 0;
+            Settings.Current.LootTrackerSmallSessionItemThreshold = Settings.Current.LootTrackerMinimumSessionMinutes = 0;
             if (abyss) { WorldKind = WorldContextKind.Instance; Category = "Abyss"; Source.InInstance = true; }
-            var store = new UnifiedLootSessionStore(SessionRoot, (path, line) =>
+            var store = new UnifiedLootSessionStore(SessionRoot, (path, position, state) =>
             {
                 Interlocked.Exchange(ref BeforeAppend, null)?.Invoke();
                 if (FailAppend) throw new IOException("Synthetic append failure.");
-                File.AppendAllText(path, line, new UTF8Encoding(false)); Journal.Add(line);
-            }, (path, value) => JsonFile.Save(path, value));
-            foreach (var historical in storedHistory ?? []) store.Append(historical);
+                UnifiedLootSessionStore.WriteDurably(path, position, state); Journal.Add(Encoding.UTF8.GetString(state));
+            });
+            foreach (var historical in storedHistory ?? []) store.Save(historical);
             Service = new(Settings, Source, Source, Source, Source, own =>
             {
                 Interlocked.Exchange(ref BeforeBind, null)?.Invoke();
@@ -584,7 +597,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
                     "Synthetic character") : null;
             }, World, store, Clock, position: () => Position(), itemName: id => "Synthetic item " + id,
                 legacyHistory: legacy, combat: Source, dailyStore: new(Path.Combine(Root, "daily.json")), deleteLegacy: deleteLegacy,
-                locationName: locationName);
+                locationName: locationName, readLegacyHistory: readLegacy, startAfter: delayedStart ? null : TimeSpan.Zero); // UnifiedLootSessionStartTests
             Service.DropAccepted += Accepted.Add; Service.SessionStarted += Starts.Add;
         }
         internal WorldContextSnapshot World() => new(WorldStatus, WorldKind, MapDataId, null, Category, null, "Synthetic map", "Synthetic map",

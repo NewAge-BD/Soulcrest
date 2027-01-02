@@ -88,6 +88,49 @@ public sealed class MapNetworkNavigationTests
         Assert.Equal(loading ? ["altgard", "verteron"] : ["verteron"], f.Js.Shows.Select(show => (string)show.Arguments[0]!));
     }
 
+    [Theory]
+    [InlineData("soulcrestMap.init")]
+    [InlineData("soulcrestMap.setExploration")]
+    [InlineData("soulcrestMap.setPlayer")] // the mode has been sent, the page is not ready yet
+    public async Task AChangeAtTheMinimapWhileTheFirstMapLoadsIsNotLost(string during)
+    {
+        await using var f = new Scenario();
+        f.World.ObserveOwn(1110, 1, At);
+        f.SetFreshPosition("altgard");
+        var blocked = f.Js.BlockNext(during);
+        var rendering = f.RenderReady();
+        await blocked.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await f.OnUi(() => ProgressionMode.Switch(f.Settings, true));
+        blocked.Release.TrySetResult();
+        await rendering.WaitAsync(TimeSpan.FromSeconds(5));
+        await f.ShownMap();
+        Assert.Equal(true, f.Js.Calls.Last(call => call.Name == "soulcrestMap.setProgression").Arguments[0]);
+        Assert.Equal("soulcrestMap.init", f.Js.Calls.First().Name);
+    }
+
+    [Fact]
+    public async Task AChoiceTakenBackBeforeItWasSentAsksForTheDroppedTargetAgain()
+    {
+        await using var f = new Scenario();
+        (f.Settings.Current.ProgressionEnabled, f.Settings.Current.ProgressionKinds) = (true, ["pets"]);
+        f.World.ObserveOwn(1110, 1, At);
+        f.SetFreshPosition("altgard");
+        var blocked = f.Js.BlockNext("soulcrestMap.setPlayer");
+        var rendering = f.RenderReady();
+        await blocked.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        int Sent() => f.Js.Calls.Count(call => call.Name == "soulcrestMap.setProgression");
+        var sent = Sent();
+        Assert.True(sent > 0);
+        f.Targets.SetProgression(new("progression", "altgard", 1, 2, "Synthetic pet", "Pet", null, PetId: "synthetic"));
+        await f.OnUi(() => ProgressionMode.Choose(f.Settings, ProgressionMode.Targets[0], on: false));
+        Assert.Null(f.Targets.Progression);
+        await f.OnUi(() => ProgressionMode.Choose(f.Settings, ProgressionMode.Targets[0]));
+        blocked.Release.TrySetResult();
+        await rendering.WaitAsync(TimeSpan.FromSeconds(5));
+        await f.ShownMap();
+        Assert.Equal(sent + 1, Sent());
+    }
+
     [Fact]
     public async Task RepeatedOwnAndSameMapDungeonRefinementDoNotUndoManualBrowsing()
     {
@@ -528,6 +571,7 @@ public sealed class MapNetworkNavigationTests
         public PendingCall BlockInit() => Block("soulcrestMap.init");
         public PendingCall BlockNextShow(string map) => Block("soulcrestMap.show", map);
         public PendingCall BlockNextExploration() => Block("soulcrestMap.setExploration");
+        public PendingCall BlockNext(string identifier) => Block(identifier);
         public PendingCall BlockNextCategory() => Block("soulcrestMap.setCategoryVisible");
         private PendingCall Block(string identifier, string? map = null)
         {

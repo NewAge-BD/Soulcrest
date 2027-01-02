@@ -46,6 +46,22 @@ public sealed class OverlayLegacyAudioCoordinatorTests
         Assert.Equal(Points(9), fixture.Ranks.Last().From);
     }
 
+    /// <summary>In the Open World the rank belongs to a session, which appears only after ten seconds. Its sound does not wait for that.</summary>
+    [Fact]
+    public void ARiseBeforeTheSessionIsShownPlaysAndTheShownSessionDoesNotRepeatIt()
+    {
+        using var fixture = new Fixture();
+        fixture.Coordinator.SetContextAllowed(true);
+        fixture.Source.Publish(Hidden(Snapshot(3, 2)));
+        fixture.Source.Publish(Hidden(Snapshot(4, 3)));
+        Assert.Equal((Points(3), Points(4), false), Assert.Single(fixture.Ranks));
+        fixture.Source.Publish(Snapshot(4, 3));
+        Assert.Single(fixture.Ranks); Assert.Equal(0, fixture.Stops);
+
+        static AbyssRankOverlaySnapshot Hidden(AbyssRankOverlaySnapshot shown) =>
+            shown with { WorldContextVisible = false, RankTrackingActive = false, RankSoundBeforeSession = true };
+    }
+
     [Theory]
     [InlineData("world")]
     [InlineData("profile")]

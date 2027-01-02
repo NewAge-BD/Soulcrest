@@ -123,6 +123,17 @@ test('empty pet selection leaves chosen dungeons and strongholds competing by di
     assert.equal(api.target().petId, 'stronghold');
 });
 
+test('a repeated selection is answered again so a target dropped by .NET comes back', () => {
+    const { api, calls, select } = fixture([symbol('a', 10), symbol('b', 20)]);
+    select(['a']);
+    const first = [...calls.at(-1)];
+    select(['a']); // off and on again before the page handled the first change
+    assert.equal(calls.length, 2);
+    assert.deepEqual([...calls.at(-1)], first);
+    api.move(5);
+    assert.equal(calls.length, 2); // movement alone stays silent while the target is the same
+});
+
 test('rapid selection changes rebuild candidates immediately while player movement reuses them', () => {
     const { api, calls, select } = fixture([symbol('a', 10), symbol('a', 100), symbol('b', 20)]);
     select(['a']);

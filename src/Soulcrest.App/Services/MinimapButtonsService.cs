@@ -3,14 +3,14 @@ namespace Soulcrest.App.Services;
 public enum MinimapTrackingState { Off, Searching, Found }
 
 /// <summary>What the buttons on the minimap show. Equal states need no new picture.</summary>
-public sealed record MinimapButtonsState(MinimapTrackingState Tracking, bool BossRush, bool RouteRunning);
+public sealed record MinimapButtonsState(MinimapTrackingState Tracking, bool BossRush, bool RouteRunning, bool Progression);
 
 /// <summary>One of the player's own saved routes in the menu of the pickaxe.</summary>
 public sealed record MinimapRoute(string Id, string Name, string Color, int Stops, bool Running, bool Repeat);
 
 /// <summary>
-/// The three buttons on the in-game minimap (user request 2027-01-01): player tracking, Boss Rush with the settings of the
-/// Map tab, and the player's own routes. It only operates the existing services; <see cref="Changed"/> follows visible changes.
+/// The buttons on the in-game minimap (user requests 2027-01-01): player tracking, Boss Rush and the progression mode with the
+/// settings of the Map tab, and the player's own routes. It only operates the existing services; <see cref="Changed"/> follows visible changes.
 /// </summary>
 public sealed class MinimapButtonsService : IDisposable
 {
@@ -36,7 +36,7 @@ public sealed class MinimapButtonsService : IDisposable
 
     public MinimapButtonsState State { get { lock (_gate) return _state; } }
     /// <summary>Reported by the window for the diagnosis only.</summary>
-    public (bool Visible, bool MenuOpen) Window { get; internal set; }
+    public (bool Visible, bool RouteMenu, bool ProgressionMenu) Window { get; internal set; }
 
     /// <summary>The routes listed under "My Routes" in the Map tab, in the same order.</summary>
     public IReadOnlyList<MinimapRoute> Routes()
@@ -63,6 +63,20 @@ public sealed class MinimapButtonsService : IDisposable
         _settings.Update(s => s.BossRushEnabled = enabled);
         if (enabled && !_network.Running) _network.Start();
     }
+
+    /// <summary>What the menu of the crest shows; the Map tab shows the same.</summary>
+    public ProgressionOptions Progression => ProgressionOptions.Of(_settings.Current);
+
+    /// <summary>The same switch as on the Map tab. The mode leads on from the player's position, so like a route it switches the tracking on.</summary>
+    public void ToggleProgression()
+    {
+        var enabled = !_settings.Current.ProgressionEnabled;
+        ProgressionMode.Switch(_settings, enabled);
+        if (enabled && !_tracking.Running) _tracking.Start();
+    }
+
+    /// <param name="choice">Index into <see cref="ProgressionMode.Choices"/>.</param>
+    public void ChooseProgression(int choice) => ProgressionMode.Choose(_settings, ProgressionMode.Choices[choice], !Progression.Has(choice));
 
     /// <summary>
     /// Starts an own route on repeat, or ends it: no repeat and no marks. Only one own route runs at a time, and a route
@@ -96,7 +110,7 @@ public sealed class MinimapButtonsService : IDisposable
     private MinimapButtonsState Read() => new(
         !_settings.Current.MapTrackingActive || !_tracking.Running ? MinimapTrackingState.Off
             : _tracking.Found ? MinimapTrackingState.Found : MinimapTrackingState.Searching,
-        _settings.Current.BossRushEnabled, _routeRunning);
+        _settings.Current.BossRushEnabled, _routeRunning, _settings.Current.ProgressionEnabled);
 
     // Names, colours and the number of routes matter only to an open menu, which asks for them itself.
     private void TargetsChanged()

@@ -25,6 +25,7 @@ public sealed class FarmLootSessionStore
     private static readonly JsonSerializerOptions Options = new()
     {
         MaxDepth = 32, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        TypeInfoResolver = JsonRetiredFields.Tolerate<LootTrackerLoot>("MarketValue"),
     };
     private readonly string _root;
     private readonly object _gate = new();

@@ -1,7 +1,11 @@
 namespace Soulcrest.App.Services;
 
 /// <summary>Legacy sessions plus whether any original store reported damaged records.</summary>
-public sealed record UnifiedLootLegacyRead(IReadOnlyList<LootTrackerSession> Sessions, bool Incomplete);
+public sealed record UnifiedLootLegacyRead(IReadOnlyList<LootTrackerSession> Sessions, bool Incomplete)
+{
+    /// <summary>An original store marks its damaged sessions as limited; without damage nothing is uncertain.</summary>
+    public IEnumerable<string> Damaged => Incomplete ? Sessions.Where(session => session.CoverageLimited).Select(session => session.Id) : [];
+}
 
 /// <summary>Reads existing histories without regrouping them. Explicit deletion keeps each original store's contract.</summary>
 public sealed class UnifiedLootLegacyHistory

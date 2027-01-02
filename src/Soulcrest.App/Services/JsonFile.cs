@@ -24,16 +24,22 @@ public static class JsonFile
         }
     }
 
-    public static void Save<T>(string path, T value)
+    public static void Save<T>(string path, T value) => Save(path, value, flushToDisk: false);
+
+    /// <summary>Returns only once the disk has the content, for a file in reliance on which other data is deleted.</summary>
+    public static void SaveDurably<T>(string path, T value) => Save(path, value, flushToDisk: true);
+
+    private static void Save<T>(string path, T value, bool flushToDisk)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var json = JsonSerializer.Serialize(value, Options);
+        var json = JsonSerializer.SerializeToUtf8Bytes(value, Options);
         Retry(() =>
         {
             var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temp, json);
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                { stream.Write(json); stream.Flush(flushToDisk); }
                 File.Move(temp, path, overwrite: true);
             }
             finally

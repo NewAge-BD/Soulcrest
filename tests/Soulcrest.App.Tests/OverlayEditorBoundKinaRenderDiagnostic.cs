@@ -49,7 +49,7 @@ public sealed class OverlayEditorBoundKinaRenderDiagnostic
                 using var renderer = new OverlayEditorBitmapRenderer(provider, pauseAnimations: true, drawLockWidget: false);
                 using var image = await renderer.RenderAsync(window, snapshot);
                 Assert.Equal(360, image.Width);
-                Assert.Equal(400, image.Height);
+                Assert.Equal(448, image.Height);
                 await AssertBrowserValues(renderer, snapshot);
                 image.Save(Path.Combine(target, "abyss-bound-kina-" + language + ".png"), ImageFormat.Png);
             }

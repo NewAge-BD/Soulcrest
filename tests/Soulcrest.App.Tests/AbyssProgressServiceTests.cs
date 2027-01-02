@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Soulcrest.App.Network;
+using Soulcrest.App.OverlayEditorKit;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
 using Xunit;
@@ -47,6 +49,28 @@ public sealed class AbyssProgressServiceTests
         Assert.Equal(2_500_000, f.Service.ProgressSnapshot.Cap);
         Assert.Equal(1_900_000, f.Service.ProgressSnapshot.FarmedAbyssPoints);
         Assert.Equal(600_000, f.Service.ProgressSnapshot.Remaining);
+    }
+
+    [Fact]
+    public async Task TheLimitReadFromTheGameReplacesTheScheduleAndRisesWithTheWeeklyReset()
+    {
+        await using var f = new Fixture(); await f.Ready();
+        Assert.Equal((2_000_000L, false), (f.Service.ProgressSnapshot.Cap!.Value, f.Service.ProgressSnapshot.CapFromGame));
+        f.Source.SetSnapshot(f.Source.AbyssSnapshot with { FarmedAbyssPoints = 1_900_000, AbyssPointLimit = 7_000_000, At = f.Clock.GetUtcNow(), Sequence = 50 });
+        await f.Ready();
+        var read = f.Service.ProgressSnapshot;
+        Assert.Equal((7_000_000L, true, 5_100_000L), (read.Cap!.Value, read.CapFromGame, read.Remaining!.Value));
+        Assert.Equal(f.Clock.GetUtcNow(), read.FarmedAbyssPointsObservedAt);
+        // A lost connection keeps the value of this character.
+        f.Source.ClearAbsolute(); await f.Ready();
+        Assert.Equal(7_000_000, f.Service.ProgressSnapshot.Cap);
+        f.Clock.Advance(TimeSpan.FromDays(2)); await f.Ready();
+        Assert.Equal(7_500_000, f.Service.ProgressSnapshot.Cap);
+        f.Clock.Advance(TimeSpan.FromDays(7)); await f.Ready();
+        Assert.Equal(8_000_000, f.Service.ProgressSnapshot.Cap);
+        // Another character starts with the schedule until the game sends its own limit.
+        f.Source.Switch(2); await f.Ready();
+        Assert.Equal((3_000_000L, false), (f.Service.ProgressSnapshot.Cap!.Value, f.Service.ProgressSnapshot.CapFromGame));
     }
 
     [Theory]
@@ -367,6 +391,41 @@ public sealed class AbyssProgressServiceTests
             if (_settings is null) File.Delete(AppPaths.SettingsFile); else File.WriteAllBytes(AppPaths.SettingsFile, _settings);
             if (Directory.Exists(_root)) Directory.Delete(_root, true);
         }
+    }
+
+    [Fact]
+    public async Task TheLimitWidgetDiagnosisNamesTheSourceOfTheLimitWithoutTheTotalOrTheCharacter()
+    {
+        await using var f = new Fixture(); await f.Ready();
+        var folder = Path.Combine(Path.GetTempPath(), "soulcrest-limit-widget-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var editor = new OverlayService(folder, new OverlayCollectionSettings());
+            const string feature = "widget-abyss-points-limit";
+            var contributor = DiagnosticContributors.Create(new Provider(editor, f.Settings, f.Service)).Single(item => item.FeatureIds.Contains(feature));
+            Assert.Equal(DiagnosticStatus.Disabled, contributor.Collect(feature).Status);
+            Assert.True((await editor.SaveAsync(editor.Settings with { Enabled = true, Widgets = [OverlayCatalog.CreateWidget("abyss-points-limit")] })).Succeeded);
+            editor.SetRuntimeState(editor.SelectedOverlayId, true);
+            var schedule = contributor.Collect(feature);
+            Assert.Equal(DiagnosticStatus.Healthy, schedule.Status);
+            Assert.Equal(("schedule", (object)2_000_000L, (object)false), (schedule.Facts["limitSource"], schedule.Facts["limit"]!, schedule.Facts["goalReached"]!));
+            f.Source.SetSnapshot(f.Source.AbyssSnapshot with { FarmedAbyssPoints = 7_000_000, AbyssPointLimit = 7_000_000, At = f.Clock.GetUtcNow(), Sequence = 50 });
+            await f.Ready();
+            var game = contributor.Collect(feature);
+            Assert.Equal(("game", (object)7_000_000L, (object)true, (object)true), (game.Facts["limitSource"], game.Facts["limit"]!, game.Facts["goalReached"]!, game.Facts["totalConfirmed"]!));
+            f.Source.ClearAbsolute(); await f.Ready();
+            Assert.Equal(DiagnosticStatus.Waiting, contributor.Collect(feature).Status);
+            var serialized = JsonSerializer.Serialize(contributor.Collect(feature));
+            Assert.DoesNotContain("Synthetic character", serialized); Assert.DoesNotContain(Fixture.ProfileA, serialized);
+            f.Settings.Current.LootTrackingEnabled = false;
+            Assert.Equal(DiagnosticStatus.Disabled, contributor.Collect(feature).Status);
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+
+    private sealed class Provider(params object[] instances) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => instances.FirstOrDefault(serviceType.IsInstanceOfType);
     }
 
     private sealed class FakeSource : INetworkAbyssSource

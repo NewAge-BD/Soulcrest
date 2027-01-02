@@ -6,48 +6,20 @@ namespace Soulcrest.App.Tests;
 
 public sealed partial class UnifiedLootSessionStoreTests
 {
-    [Fact]
-    public void ConfirmedAndEstimatedAssistDeltasKeepTheirProvenanceAcrossRecovery()
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void AssistsAreCheckedWhileRecordingAndOldJournalsWithThemAreConverted(bool oldFormat)
     {
-        using var fixture = new Fixture();
-        var first = Session(fixture.Id, abyss: true);
-        fixture.Store.Append(first);
-        var confirmed = Assist(1, estimated: false);
-        var estimated = Assist(2, estimated: true);
-        var next = first with
+        using var fixture = new Fixture(); Action<LootTrackerSession> save = oldFormat ? session => fixture.Old.Append(session) : fixture.Store.Save;
+        var first = Session(fixture.Id, abyss: true); save(first);
+        save(first with
         {
-            LastPresenceAt = Start.AddSeconds(2), Elapsed = TimeSpan.FromSeconds(2),
-            CombatEvents = [confirmed, estimated]
-        };
-        fixture.Store.Append(next);
-        fixture.Store.Append(next with { LastPresenceAt = Start.AddSeconds(3), Elapsed = TimeSpan.FromSeconds(3) });
+            LastPresenceAt = Start.AddSeconds(3), Elapsed = TimeSpan.FromSeconds(3),
+            CombatEvents = [Assist(1, estimated: false), Assist(2, estimated: true), Assist(3, false) with { Kind = LootTrackerCombatKind.Kill }]
+        });
         var read = new UnifiedLootSessionStore(fixture.Root).Read();
-        Assert.Empty(read.Issues);
-        Assert.Equal(new[] { confirmed, estimated }, Assert.Single(read.Sessions).CombatEvents.ToArray());
-        using var entry = JsonDocument.Parse(File.ReadAllLines(fixture.Journal)[1]);
-        var delta = entry.RootElement.GetProperty("CombatEventDelta");
-        Assert.False(delta[0].TryGetProperty("IsEstimated", out _));
-        Assert.True(delta[1].GetProperty("IsEstimated").GetBoolean());
-        Assert.Empty(entry.RootElement.GetProperty("Snapshot").GetProperty("CombatEvents").EnumerateArray());
-    }
-
-    [Fact]
-    public void ExistingKillAndDeathRecordsWithoutAssistProvenanceRemainConfirmedAndUnchanged()
-    {
-        using var fixture = new Fixture();
-        var session = Session(fixture.Id, abyss: true) with
-        {
-            LastPresenceAt = Start.AddSeconds(2), Elapsed = TimeSpan.FromSeconds(2),
-            CombatEvents = [Assist(1, false) with { Kind = LootTrackerCombatKind.Kill },
-                Assist(2, false) with { Kind = LootTrackerCombatKind.Death }]
-        };
-        fixture.Store.Append(session);
-        Assert.DoesNotContain("IsEstimated", File.ReadAllText(fixture.Journal), StringComparison.Ordinal);
-        var read = new UnifiedLootSessionStore(fixture.Root).Read();
-        Assert.Empty(read.Issues);
-        Assert.Equal(new[] { LootTrackerCombatKind.Kill, LootTrackerCombatKind.Death },
-            Assert.Single(read.Sessions).CombatEvents.Select(row => row.Kind));
-        Assert.All(Assert.Single(read.Sessions).CombatEvents, row => Assert.False(row.IsEstimated));
+        Assert.Empty(read.Issues); Assert.Equal(oldFormat ? 1 : 0, read.Converted);
+        Assert.Equal(TimeSpan.FromSeconds(3), Assert.Single(read.Sessions).Elapsed); Assert.Empty(Assert.Single(read.Sessions).CombatEvents);
     }
 
     [Fact]
@@ -85,8 +57,8 @@ public sealed partial class UnifiedLootSessionStoreTests
             LastPresenceAt = Start.AddSeconds(1), Elapsed = TimeSpan.FromSeconds(1),
             CombatEvents = [Assist(1, estimated) with { Kind = kind }]
         };
-        Assert.Throws<InvalidDataException>(() => fixture.Store.Append(session));
-        Assert.False(File.Exists(fixture.Journal));
+        Assert.Throws<InvalidDataException>(() => fixture.Store.Save(session));
+        Assert.False(File.Exists(fixture.State));
     }
 
     [Fact]
@@ -98,10 +70,9 @@ public sealed partial class UnifiedLootSessionStoreTests
         {
             LastPresenceAt = Start.AddSeconds(1), Elapsed = TimeSpan.FromSeconds(1), CombatEvents = [confirmed]
         };
-        fixture.Store.Append(session);
-        Assert.Throws<InvalidDataException>(() => fixture.Store.Append(session with
+        fixture.Store.Save(session);
+        Assert.Throws<InvalidDataException>(() => fixture.Store.Save(session with
         { CombatEvents = [confirmed with { IsEstimated = true }] }));
-        Assert.False(Assert.Single(Assert.Single(new UnifiedLootSessionStore(fixture.Root).Read().Sessions).CombatEvents).IsEstimated);
     }
 
     [Theory]
@@ -116,7 +87,7 @@ public sealed partial class UnifiedLootSessionStoreTests
             LastPresenceAt = Start.AddSeconds(1), Elapsed = TimeSpan.FromSeconds(1),
             CombatEvents = [Assist(1, estimated: true) with { Origin = origin }]
         };
-        Assert.Throws<InvalidDataException>(() => fixture.Store.Append(session));
+        Assert.Throws<InvalidDataException>(() => fixture.Store.Save(session));
     }
 
     private static LootTrackerCombatEvent Assist(int seconds, bool estimated) =>

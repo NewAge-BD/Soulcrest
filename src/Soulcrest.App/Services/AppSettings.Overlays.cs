@@ -22,7 +22,7 @@ public sealed partial class AppSettings
     public Dictionary<string, OverlayVisibilityRules> OverlayVisibility { get; set; } = new(StringComparer.Ordinal);
     public bool MapOverlayEnabled { get; set; } = true;
 
-    /// <summary>User request 2027-01-01: tracking, Boss Rush and own routes as buttons on the in-game minimap.</summary>
+    /// <summary>User request 2027-01-01: tracking, Boss Rush, own routes and the progression mode as buttons on the in-game minimap.</summary>
     public bool MinimapButtonsEnabled { get; set; } = true;
     public bool BossOverlayVisible { get; set; } = true;
     public bool OverlayEnabled { get; set; } = true;

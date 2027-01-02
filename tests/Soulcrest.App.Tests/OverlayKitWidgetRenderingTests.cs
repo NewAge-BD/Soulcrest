@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components.OverlayKit;
+using Soulcrest.App.Overlay;
 using Soulcrest.App.OverlayEditorKit;
 using Soulcrest.App.Services;
 using Xunit;
@@ -288,6 +289,40 @@ public sealed class OverlayKitWidgetRenderingTests : IDisposable
             Assert.Contains($"aria-valuenow=\"{percentage}\"", html);
             Assert.Contains($"--daily-fill:{percentage}%", html);
         }
+    }
+
+    [Theory]
+    [InlineData("en", 5_912_300L, true, "5,912,300 / 7,000,000", "84.461429", "Confirmed total")]
+    [InlineData("de", 5_912_300L, false, "5.912.300 / 7.000.000", "84.461429", "Gespeicherter Punktestand")]
+    [InlineData("en", 7_000_000L, true, "7,000,000 / 7,000,000", "100", "Limit reached")]
+    [InlineData("en", null, false, "— / 7,000,000", null, "Total unknown")]
+    public async Task AbyssPointsLimitShowsTheFarmTotalAgainstTheCurrentLimit(string language, long? farmed, bool confirmed,
+        string value, string? percentage, string detail)
+    {
+        UiText.Language = language;
+        var now = DateTimeOffset.UtcNow;
+        var abyss = AbyssRankOverlaySnapshot.Empty with { PointLimit = new("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", farmed, confirmed, now, 7_000_000) };
+        var snapshot = OverlayEditorPresentation.Project(new(null, false, new(null, null, null, 0), null, false, now), null, null, now,
+            TimeZoneInfo.Utc, language, abyss: abyss);
+        var html = WebUtility.HtmlDecode(await Render(OverlayCatalog.CreateWidget("abyss-points-limit"), snapshot));
+        Assert.Contains(value, html);
+        Assert.Contains(detail, html);
+        Assert.Contains(language == "de" ? "Abyss-Punkte-Limit" : "Abyss Points Limit", html);
+        Assert.Contains(OverlayCatalog.GameIconAsset("abyss-points")!, html);
+        Assert.Equal(percentage == "100", html.Contains("is-complete", StringComparison.Ordinal));
+        Assert.Equal(percentage is null, html.Contains("is-unknown", StringComparison.Ordinal));
+        if (percentage is not null) Assert.Contains($"aria-valuenow=\"{percentage}\"", html);
+        // Without a session there is no green part and so no endless animation.
+        Assert.DoesNotContain("overlay-daily-session", html);
+    }
+
+    [Fact]
+    public async Task AbyssPointsLimitExampleShowsTheSessionShare()
+    {
+        var html = await Render(OverlayCatalog.CreateWidget("abyss-points-limit") with { ShowLabel = false }, OverlaySnapshot.DemoFor("en"));
+        Assert.Contains("5,912,300 / 7,000,000", html);
+        Assert.Contains("overlay-daily-session", html);
+        Assert.DoesNotContain("overlay-widget-label", html);
     }
 
     [Fact]

@@ -14,7 +14,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         f.Service.LootFactCommitted += row =>
         {
             var stored = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
-            Assert.Contains(stored.TimelineEvents, fact => fact.Id == row.Fact.Id);
+            Assert.All(row.Fact.Loot, item => Assert.Contains(stored.Loot, saved => saved.Id == item.Id && saved.Quantity == item.Quantity));
             committed.Add(row);
         };
         f.Source.Harvest(1, new NetworkGatheringItem(610530001, 2), new NetworkGatheringItem(610530005, 1));
@@ -26,7 +26,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
     }
 
     [Fact]
-    public async Task MarketDeletionHookRunsAfterJournalDeletionBeforeCompletionAndOnlyOnce()
+    public async Task MarketDeletionHookRunsAfterSessionDeletionBeforeCompletionAndOnlyOnce()
     {
         await using var f = new Fixture(); await f.Ready(); f.Source.Drop(610530001, 1, 1); await f.Ready();
         var id = Assert.Single(f.Service.Snapshot.Sessions).Id; var deleted = new List<string>();

@@ -184,6 +184,8 @@ public sealed class AbyssGatheringIntegrationTests
         if (sending is not null) await sending.WaitAsync(TimeSpan.FromSeconds(5));
         await f.Ready();
         Assert.DoesNotContain(f.Accepted, drop => drop.LootKey == "Item:610610013");
+        // Without the rejected harvest the ended visit holds no own fact at all, so it is not kept.
+        if (observationFirst && boundary is ("outside" or "stale")) { Assert.Empty(f.Service.Snapshot.Sessions); return; }
         var session = Assert.Single(f.Service.Snapshot.Sessions);
         Assert.Equal(initialId, session.Id); Assert.DoesNotContain(session.Loot, item => item.Id == "Item:610610013");
         Assert.Equal(boundary is "outside" or "stale", session.Status != LootTrackerSessionStatus.Live);
@@ -232,8 +234,7 @@ public sealed class AbyssGatheringIntegrationTests
         f.Gather(1, new NetworkGatheringItem(610610013, 2), new NetworkGatheringItem(610610014, 3)); await f.Ready();
         Assert.True(f.Service.StatusIsError); Assert.Empty(f.Accepted);
         var restored = Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions);
-        Assert.Empty(restored.Loot);
-        Assert.DoesNotContain(restored.TimelineEvents, row => row.Kind == LootTrackerTimelineEventKind.HarvestSuccess);
+        Assert.Empty(restored.Loot); Assert.NotEqual(1, restored.HarvestCount);
     }
 
     private sealed class Fixture : IAsyncDisposable
@@ -258,19 +259,19 @@ public sealed class AbyssGatheringIntegrationTests
         internal Fixture(string language = "en")
         {
             Source = new(Clock); Settings.Current.AbyssTrackingEnabled = true; Settings.Current.LootTrackingEnabled = true;
-            Settings.Current.LootTrackerSmallSessionItemThreshold = 0; // Retention is covered independently.
+            Settings.Current.LootTrackerSmallSessionItemThreshold = Settings.Current.LootTrackerMinimumSessionMinutes = 0; // Retention is covered independently.
             Settings.Current.OverlayLanguage = language;
-            var store = new UnifiedLootSessionStore(SessionRoot, (path, text) =>
+            var store = new UnifiedLootSessionStore(SessionRoot, (path, position, state) =>
             {
                 Interlocked.Exchange(ref BeforeAppend, null)?.Invoke();
                 if (FailAppend) throw new IOException("Synthetic harvest append failure.");
-                File.AppendAllText(path, text); Journal.Add(text);
-            }, JsonFile.Save);
+                UnifiedLootSessionStore.WriteDurably(path, position, state); Journal.Add(System.Text.Encoding.UTF8.GetString(state));
+            });
             Service = new(Settings, Source, Source, Source, Source, Bind,
                 () => new(WorldStatus, WorldKind, 10, null, Category, null, "Abyss", "Abyss", WorldGeneration,
                     Clock.GetUtcNow() + WorldOffset, "synthetic") { BindingGeneration = Source.OwnCharacter?.Generation + BindingOffset },
                 store, Clock, () => Position(), itemName: id => LifeskillItemNameCatalog.Default.Name(id, language),
-                dailyStore: new(Path.Combine(Root, "daily.json")));
+                dailyStore: new(Path.Combine(Root, "daily.json")), startAfter: TimeSpan.Zero);
             Service.DropAccepted += Accepted.Add;
         }
         internal LootTrackerCharacterSnapshot? Bind(OwnCharacterContext own)

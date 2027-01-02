@@ -30,6 +30,7 @@
             trackingAvailable = _source.SourceAvailable,
             statusIsError = _source.StatusIsError,
             sessionActive = _source.OverlayState.Session is not null,
+            sessionStartPending = _source.SessionStartPending,
             fault = fault is null ? null : new { fault.At, Stage = fault.Stage.ToString(), Kind = fault.Kind.ToString(), fault.ExceptionType, fault.HResult }
         });
     }

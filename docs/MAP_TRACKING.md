@@ -364,8 +364,8 @@ bleiben lesbar.
 Frische gültige Minimap-Positionen werden maximal einmal je Sekunde und bei Loot
 übernommen. Map-, World-/Own-Bindungsgeneration und Erkennungslücken trennen die
 Strecke. Nachlauf nach dem letzten Loot ist nur vorläufig; Abschluss und Recovery
-schneiden ihn ab. Das Journal speichert nur neue Routenpunkte/Segmente, die kleine
-Zusammenfassung enthält keine wachsende Laufspur.
+schneiden ihn ab. Seit dem 01.01.2027 bleibt die Strecke nur im Speicher der laufenden App; gespeicherte
+Sessions enthalten keine Laufspur.
 
 „Auf Karte anzeigen“ kopiert die gewählte aufgezeichnete Karte in eine temporäre
 Leaflet-Ebene mit separaten Linien je Abschnitt. Fit-Bounds richtet die Ansicht
