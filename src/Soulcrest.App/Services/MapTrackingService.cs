@@ -1,9 +1,7 @@
 using System.Diagnostics;
-using System.Drawing;
 using System.Text.Json;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
-using Soulcrest.Ocr;
 using Soulcrest.Ocr.MapTracking;
 
 namespace Soulcrest.App.Services;
@@ -382,12 +380,12 @@ public sealed partial class MapTrackingService : IDisposable
     public string CaptureMethod => capture.MethodText;
 
     // Internal seams keep loop/cancellation regressions fully offline; production uses the shared capture.
-    internal Func<Rectangle, double, Mat>? CaptureFrameForTests { get; set; }
+    internal Func<Rectangle, double, CapturedPicture>? CaptureFrameForTests { get; set; }
     internal Func<Action, CancellationToken, Task>? ScheduleDetectionForTests { get; set; }
     internal Action<string, bool>? SearchStartedForTests { get; set; }
     internal Action? NetworkWaitStartedForTests { get; set; }
 
-    private Mat? GrabCurrent(Rectangle area, double scale, long generation)
+    private CapturedPicture? GrabCurrent(Rectangle area, double scale, long generation)
     {
         if (!IsCurrentVisualContext(generation) || _cancel?.IsCancellationRequested == true) return null;
         var overrideCapture = CaptureFrameForTests;
@@ -418,14 +416,9 @@ public sealed partial class MapTrackingService : IDisposable
         return false;
     }
 
-    private bool AcceptLastCapture()
-    {
-        var gameWindowOnly = GameCaptureService.GrabbedGameWindowOnly;
-        var frameAt = GameCaptureService.GrabbedFrameAt;
-        return AcceptCaptureContext(gameWindowOnly,
-            !gameWindowOnly && Soulcrest.App.Capture.GameProcess.IsForeground(),
-            frameAt == 0 ? TimeSpan.MaxValue : Stopwatch.GetElapsedTime(frameAt));
-    }
+    private bool Accept(CapturedPicture picture) => AcceptCaptureContext(picture.GameWindowOnly,
+        !picture.GameWindowOnly && Soulcrest.App.Capture.GameProcess.IsForeground(),
+        picture.FrameAt == 0 ? TimeSpan.MaxValue : Stopwatch.GetElapsedTime(picture.FrameAt));
     internal readonly object _flowGate = new();
     // A capture begun before a load or stop must never republish its old map as fresh evidence.
     private long _mapContextGeneration;
@@ -855,9 +848,9 @@ public sealed partial class MapTrackingService : IDisposable
                         using var full = GrabCurrent(screen, 1, pausedContextGeneration);
                         if (full is not null)
                         {
-                            if (!AcceptLastCapture()) continue;
-                            var pausedFrame = CaptureFrame.Current();
-                            await Task.Run(() => ProcessMiniMapFrame(region, screen, full, token, pausedContextGeneration, pausedFrame), token);
+                            if (!Accept(full)) continue;
+                            var pausedFrame = CaptureFrame.Of(full);
+                            await Task.Run(() => ProcessMiniMapFrame(region, screen, full.Image, token, pausedContextGeneration, pausedFrame), token);
                         }
                     }
                     if (Found)
@@ -893,9 +886,6 @@ public sealed partial class MapTrackingService : IDisposable
                         continue;
                 }
                 var frame = GrabCurrent(area, worldMap ? WorldMapScale : 1, contextGeneration);
-                var frameAt = GameCaptureService.GrabbedFrameAt;
-                var captureFrame = CaptureFrame.Current();
-                var captureTiming = GameCaptureService.GrabbedTiming;
                 if (frame is null)
                 {
                     if (!IsCurrentVisualContext(contextGeneration)) continue;
@@ -909,7 +899,8 @@ public sealed partial class MapTrackingService : IDisposable
                     continue;
                 }
                 if (!IsCurrentVisualContext(contextGeneration)) { frame.Dispose(); continue; }
-                if (!AcceptLastCapture())
+                var (frameAt, captureTiming, captureFrame) = (frame.FrameAt, frame.Timing, CaptureFrame.Of(frame));
+                if (!Accept(frame))
                 {
                     _cost.AddCaptureRejected();
                     previousMainCapture = default;
@@ -927,7 +918,7 @@ public sealed partial class MapTrackingService : IDisposable
                 using (var gray = new Mat())
                 {
                     if (!IsCurrentVisualContext(contextGeneration)) { frame.Dispose(); continue; }
-                    Cv2.CvtColor(frame, gray, ColorConversionCodes.BGR2GRAY);
+                    Cv2.CvtColor(frame.Image, gray, ColorConversionCodes.BGR2GRAY);
                     // World map: points only on the map, its standing panels held the overlay still.
                     flow.SeedArea = worldMap ? MapFlow.WorldMapArea(gray.Width, gray.Height, _hud?.UiScaleFor(area.Size)) : null;
                     var step = flow.Step(gray);
@@ -959,8 +950,8 @@ public sealed partial class MapTrackingService : IDisposable
                     lastEmblemCheck = Stopwatch.GetTimestamp();
                     var screen = _worldScreen;
                     using var corner = GrabCurrent(MapWindowEmblem.CornerOf(screen), 1, contextGeneration);
-                    if (corner is not null && AcceptLastCapture())
-                        ObserveWorldMapEmblem(MapWindowEmblem.ShowsInCorner(corner, screen.Height, _hud?.UiScaleFor(screen.Size)), contextGeneration);
+                    if (corner is not null && Accept(corner))
+                        ObserveWorldMapEmblem(MapWindowEmblem.ShowsInCorner(corner.Image, screen.Height, _hud?.UiScaleFor(screen.Size)), contextGeneration, CaptureFrame.Of(corner));
                 }
 
                 // Flow moves only the visual overlay. It cannot establish that the minimap is still
@@ -992,7 +983,7 @@ public sealed partial class MapTrackingService : IDisposable
                                 token.ThrowIfCancellationRequested();
                                 if (!IsCurrentVisualContext(contextGeneration)) return;
                                 if (worldMap)
-                                    StepWorldMap(region, maps, f, token, contextGeneration, captureFrame);
+                                    StepWorldMap(region, maps, f.Image, token, contextGeneration, captureFrame);
                                 else
                                 {
                                     var screen = capture.GameBounds ?? Screen.FromRectangle(region).Bounds;
@@ -1004,10 +995,10 @@ public sealed partial class MapTrackingService : IDisposable
                                         ReportBusyFrame();
                                         return;
                                     }
-                                    if (!AcceptLastCapture()) return;
+                                    if (!Accept(full)) return;
                                     lock (_flowGate)
                                         _drift = FrameShift.Identity;
-                                    ProcessMiniMapFrame(region, screen, full, token, contextGeneration, CaptureFrame.Current());
+                                    ProcessMiniMapFrame(region, screen, full.Image, token, contextGeneration, CaptureFrame.Of(full));
                                 }
                             }
                         };
@@ -1441,7 +1432,7 @@ public sealed partial class MapTrackingService : IDisposable
     private const int EmblemCheckMs = 100;
 
     /// <summary>A missing header can close a map only after this opening positively showed it.</summary>
-    internal void ObserveWorldMapEmblem(bool visible, long contextGeneration)
+    internal void ObserveWorldMapEmblem(bool visible, long contextGeneration, CaptureFrame captureFrame = default)
     {
         lock (_flowGate)
         {
@@ -1454,7 +1445,7 @@ public sealed partial class MapTrackingService : IDisposable
             // Diagnosis 2026-10-22: hundreds of map inliers, then "Symbol weg" on every opening.
             // An unrecognized header is not proof of closure. Full-map matching remains the fallback.
             else if (_worldEmblemSeen && ++_worldEmblemMisses >= 2)
-                CloseWorldMap("Symbol weg", CaptureFrame.Current());
+                CloseWorldMap("Symbol weg", captureFrame);
         }
     }
 

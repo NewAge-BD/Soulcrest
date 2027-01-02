@@ -6,43 +6,7 @@ using Soulcrest.Core.Alerts;
 
 namespace Soulcrest.App.Services;
 
-public sealed record BossLoot(string Id, string En, string? De, string? Icon, string? Rarity, bool OwnPool = false)
-{
-    public string Name(string language) => language == "de" ? De ?? En : En;
-    public string RarityStyle => Rarity switch
-    {
-        "common" or "rare" or "legend" or "unique" or "epic" or "special" => Rarity,
-        _ => "unknown"
-    };
-    public int RarityRank => RarityStyle switch
-    {
-        "common" => 0,
-        "rare" => 1,
-        "legend" => 2,
-        "unique" => 3,
-        "epic" => 4,
-        "special" => 5,
-        _ => -1
-    };
-    public static IOrderedEnumerable<BossLoot> OrderByRarity(IEnumerable<BossLoot> items, string language)
-    {
-        var names = StringComparer.Create(CultureInfo.GetCultureInfo(language == "de" ? "de-DE" : "en-US"), ignoreCase: true);
-        return items.OrderByDescending(item => item.RarityRank)
-            .ThenBy(item => item.Name(language), names)
-            .ThenBy(item => item.Id, StringComparer.Ordinal);
-    }
-    public string RarityLabel => UiText.T(RarityStyle switch
-    {
-        "common" => "Gewöhnlich",
-        "rare" => "Selten",
-        "legend" => "Legendär",
-        "unique" => "Einzigartig",
-        "epic" => "Episch",
-        "special" => "Spezial",
-        _ => "Seltenheit unbekannt"
-    });
-}
-
+public sealed record BossLoot(string Id, string En, string? De, string? Icon, string? Rarity, bool OwnPool = false);
 public sealed record BossPlace(int SpawnId, int NpcId, string En, string? De, double? X, double? Y, string? Icon = null, IReadOnlyList<BossLoot>? Loot = null, AlertSchedule? CalendarSchedule = null)
 {
     public string Name(string language) => language == "de" ? De ?? En : En;
@@ -52,23 +16,32 @@ public sealed record BossChoice(int MapId, string Map, BossPlace Boss)
 {
     public string Key => $"{MapId}:{Boss.SpawnId}";
 }
+/// <summary>What is known about a boss. Only the server's own flag makes it spawned; an elapsed time is merely due.</summary>
+public enum BossPhase { Upcoming, Due, Spawned }
 /// <param name="SpawnElapsed">Elapsed server time since the actual spawn; unrelated to list observation Age.</param>
 /// <param name="Overdue">Elapsed server time since the announced spawn while no list has confirmed it.</param>
 public sealed record BossRushEntry(BossChoice Place, bool Spawned, TimeSpan Remaining, TimeSpan Age, bool Cached = false, bool Calendar = false, TimeSpan? SpawnElapsed = null, TimeSpan? Overdue = null)
 {
-    /// <summary>"Spawned · 00:31", "Due · 00:24" or the countdown, for map labels and the spawn panel (user order 2027-01-01).</summary>
-    public string Counter => Spawned ? State("Gespawnt", SpawnElapsed)
-        : Remaining > TimeSpan.Zero ? BossRushService.Countdown(Remaining)
-        : Overdue is not null ? State("Fällig", Overdue) : UiText.T("Warte auf Bestätigung");
+    public BossPhase Phase => Spawned ? BossPhase.Spawned : Remaining > TimeSpan.Zero ? BossPhase.Upcoming : BossPhase.Due;
 
-    private static string State(string text, TimeSpan? elapsed) => elapsed is { } time && time >= TimeSpan.Zero
-        ? $"{UiText.T(text)} · {BossRushService.Elapsed(time)}" : UiText.T(text);
+    /// <summary>Time since the spawn or since the announced time; null while the boss is upcoming.</summary>
+    internal TimeSpan? Since => Spawned ? SpawnElapsed : Overdue;
+
+    /// <summary>"Spawned · 00:31", "Due · 00:24" or the countdown, for map labels and the spawn panel (user order 2027-01-01).</summary>
+    public string Counter => Phase == BossPhase.Upcoming ? BossRushService.Countdown(Remaining)
+        : UiText.T(Spawned ? "Gespawnt" : "Fällig") + (Since is { } time && time >= TimeSpan.Zero ? $" · {BossRushService.Elapsed(time)}" : "");
+
+    /// <summary>The same for lists (user order 2027-01-02). They mark a saved spawn, since nobody knows whether that boss still lives.</summary>
+    public string ListCounter => Spawned && Cached ? UiText.T("Unbestätigt") : Counter;
+
+    /// <summary>A saved time, or an elapsed one without the server's word.</summary>
+    internal bool Unconfirmed => Cached || Phase == BossPhase.Due;
 
     /// <summary>
     /// The announced time is long over and nothing confirmed what came after it, which is normal after a later start:
     /// the game sends a new list only when its map is opened. A verified calendar time says more from then on.
     /// </summary>
-    internal bool Expired => (Spawned ? Cached ? SpawnElapsed : null : Overdue) > BossRushService.ExpiredAfter;
+    internal bool Expired => (Cached || !Spawned) && Since > BossRushService.ExpiredAfter;
 }
 public sealed record BossNotice(long Id, BossPlace Boss, bool Spawned, TimeSpan Remaining, DateTimeOffset Expires, DateTimeOffset CreatedAt, string? Key = null, bool Preview = false, long? SpawnUnixMs = null, bool Calendar = false, bool UntilSpawn = false, DateTimeOffset? PlannedAt = null, long? HoldTimestamp = null, int LeadSeconds = 0, bool Cached = false);
 
@@ -326,23 +299,16 @@ public sealed class BossRushService : IDisposable
         if (_disposed || preference is null || preference.LeadSeconds is < 0 or > 3600 ||
             !Soulcrest.Core.Alerts.AdvanceWarnings.Valid(preference.LeadSecondsList, 3600) ||
             !Catalogue.Any(choice => choice.Key == key)) return false;
-        Dictionary<string, BossReminderPreference>? previous = null, updated = null;
         try
         {
             // Merge inside Settings.Update's lock so simultaneous changes from the two tabs
             // preserve each other's independently configured bosses.
-            _settings.Update(settings =>
-            {
-                previous = settings.BossReminderOverrides;
-                updated = new Dictionary<string, BossReminderPreference>(previous, StringComparer.Ordinal) { [key] = preference with { LeadSecondsList = preference.LeadSecondsList is null ? null : preference.WarningSeconds } };
-                settings.BossReminderOverrides = updated;
-            });
+            _settings.Update(settings => settings.BossReminderOverrides = new(settings.BossReminderOverrides, StringComparer.Ordinal)
+                { [key] = preference with { LeadSecondsList = preference.LeadSecondsList is null ? null : preference.WarningSeconds } });
             return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            // Settings.Update changes Current before saving. Restore this attempted replacement on failure.
-            if (previous is not null && ReferenceEquals(_settings.Current.BossReminderOverrides, updated)) _settings.Current.BossReminderOverrides = previous;
             LogFile.Error("Boss reminder", error);
             return false;
         }
@@ -471,11 +437,11 @@ public sealed class BossRushService : IDisposable
     internal static IReadOnlyList<MapTarget> NavigationTargets(IReadOnlyList<BossRushEntry> rows, int previewCount, string language, bool showOlderSpawns = false)
     {
         List<MapTarget> targets = [];
-        foreach (var row in rows.Where(row => (row.Spawned ? row.SpawnElapsed : row.Overdue) is { } elapsed
+        foreach (var row in rows.Where(row => row.Since is { } elapsed
             && elapsed >= TimeSpan.Zero && (showOlderSpawns || elapsed <= SpawnMarkerLifetime)))
             if (NavigationTarget(row, row.Spawned ? "spawned" : "due", null, language) is { } target) targets.Add(target);
         string? previous = null;
-        var upcoming = rows.Where(row => !row.Spawned && row.Overdue is null).Take(1 + Math.Clamp(previewCount, 0, 23));
+        var upcoming = rows.Where(row => row.Phase == BossPhase.Upcoming).Take(1 + Math.Clamp(previewCount, 0, 23));
         foreach (var row in upcoming)
         {
             if (NavigationTarget(row, previous is null ? "next" : "preview", previous, language) is { } target)

@@ -15,28 +15,21 @@ public sealed class InstanceCatalog
 {
     private readonly FrozenDictionary<int, InstanceMap> _maps;
     private readonly FrozenDictionary<int, InstanceDungeon> _dungeons;
-    private readonly FrozenDictionary<int, IReadOnlyList<InstanceDungeon>> _byMap;
     public static InstanceCatalog Empty { get; } = new([], []);
     private static readonly Lazy<InstanceCatalog> Embedded = new(LoadEmbedded);
     public static InstanceCatalog Default => Embedded.Value;
     public IReadOnlyDictionary<int, InstanceMap> Maps => _maps;
     public IReadOnlyDictionary<int, InstanceDungeon> Dungeons => _dungeons;
     public bool HasData => _maps.Count != 0;
-    /// <summary>False for the public map-kind table (user decision 2026-10-28): it classifies worlds by numeric ID only.</summary>
-    public bool HasLocationNames => _maps.Values.Any(map => map.Names.De is not null || map.Names.En is not null);
 
     private InstanceCatalog(IEnumerable<InstanceMap> maps, IEnumerable<InstanceDungeon> dungeons)
     {
         _maps = maps.ToFrozenDictionary(x => x.Id);
         _dungeons = dungeons.ToFrozenDictionary(x => x.Id);
-        _byMap = _dungeons.Values.SelectMany(d => d.MapIds.Select(id => (Id: id, Dungeon: d)))
-            .GroupBy(x => x.Id).ToFrozenDictionary(g => g.Key,
-                g => (IReadOnlyList<InstanceDungeon>)Array.AsReadOnly(g.Select(x => x.Dungeon).OrderBy(x => x.Id).ToArray()));
     }
 
     public InstanceMap? FindMap(int id) => _maps.GetValueOrDefault(id);
     public InstanceDungeon? FindDungeon(int id) => _dungeons.GetValueOrDefault(id);
-    public IReadOnlyList<InstanceDungeon> DungeonsForMap(int id) => _byMap.GetValueOrDefault(id) ?? [];
 
     public static InstanceCatalog FromJson(string json)
     {

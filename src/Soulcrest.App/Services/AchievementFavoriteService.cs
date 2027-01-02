@@ -43,7 +43,7 @@ public sealed class AchievementFavoriteService : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootPath);
         _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootPath));
-        ValidateLocalPath(_root);
+        SafeStorage.Check(_root);
         _profiles = profiles; _definitions = definitions; _save = save; _titles = titles ?? CombatTitleDisplayCatalog.Default;
         if (profiles is not null) profiles.CharacterRemoved += ProfileRemoved;
     }
@@ -107,7 +107,7 @@ public sealed class AchievementFavoriteService : IDisposable
     {
         var path = BindingPath(binding);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        ValidateLocalPath(path);
+        SafeStorage.Check(path);
         _save(path, new Envelope { SchemaVersion = 2, Binding = binding, FamilyIds = families.ToArray(), TitleIds = titles.ToArray() });
         _cache[binding] = new(families, titles, true);
     }
@@ -125,7 +125,7 @@ public sealed class AchievementFavoriteService : IDisposable
         if (!File.Exists(path)) return _cache[binding] = new([], [], true);
         try
         {
-            ValidateLocalPath(path);
+            SafeStorage.Check(path);
             if (new FileInfo(path).Length > MaximumFileBytes) throw new InvalidDataException("Oversized achievement favorites.");
             using var document = JsonDocument.Parse(File.ReadAllText(path, Utf8), new JsonDocumentOptions { MaxDepth = 16 });
             RejectDuplicates(document.RootElement);
@@ -168,15 +168,12 @@ public sealed class AchievementFavoriteService : IDisposable
             foreach (var binding in _cache.Keys.Where(binding => binding.ProfileId == profileId).ToArray()) _cache.Remove(binding);
             try
             {
-                Directory.CreateDirectory(_root); ValidateLocalPath(_root);
+                Directory.CreateDirectory(_root); SafeStorage.Check(_root);
                 _save(TombstonePath(profileId), new { SchemaVersion = 1 });
-                var directory = Path.GetFullPath(Path.Combine(_root, profileId));
-                if (!directory.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Achievement favorite deletion escaped its root.");
-                ValidateLocalPath(directory);
+                var directory = SafeStorage.Child(_root, profileId);
                 if (Directory.Exists(directory))
                 {
-                    ValidateTree(directory);
+                    SafeStorage.CheckTree(directory);
                     Directory.Delete(directory, recursive: true);
                 }
             }
@@ -188,38 +185,12 @@ public sealed class AchievementFavoriteService : IDisposable
     private bool IsDeleted(string profileId)
     {
         if (_deleted.Contains(profileId)) return true;
-        var path = TombstonePath(profileId); ValidateLocalPath(path);
+        var path = TombstonePath(profileId); SafeStorage.Check(path);
         return File.Exists(path);
     }
     private string TombstonePath(string profileId) => Path.Combine(_root, ".deleted-" + profileId + ".json");
-    private string BindingPath(AchievementProfileBinding binding)
-    {
-        var path = Path.GetFullPath(Path.Combine(_root, binding.ProfileId, binding.Revision + ".json"));
-        if (!path.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Achievement favorite path escaped its root.");
-        ValidateLocalPath(path); return path;
-    }
+    private string BindingPath(AchievementProfileBinding binding) => SafeStorage.Child(_root, Path.Combine(binding.ProfileId, binding.Revision + ".json"));
 
-    private static void ValidateLocalPath(string path)
-    {
-        var root = Path.GetPathRoot(path)!;
-        if (path.StartsWith(@"\\", StringComparison.Ordinal) || path[root.Length..].Contains(':')
-            || new DriveInfo(root).DriveType == DriveType.Network)
-            throw new InvalidDataException("Achievement favorites require local regular paths.");
-        for (string? current = path; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
-        {
-            FileAttributes attributes;
-            try { attributes = File.GetAttributes(current); }
-            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { continue; }
-            if ((attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("Reparse points are not valid achievement favorite paths.");
-        }
-    }
-    private static void ValidateTree(string directory)
-    {
-        ValidateLocalPath(directory);
-        foreach (var path in Directory.EnumerateFileSystemEntries(directory))
-        { ValidateLocalPath(path); if (Directory.Exists(path)) ValidateTree(path); }
-    }
     private static void RejectDuplicates(JsonElement element)
     {
         if (element.ValueKind == JsonValueKind.Object)
@@ -235,24 +206,7 @@ public sealed class AchievementFavoriteService : IDisposable
     private static void SaveAtomically(string path, object value)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Options);
-        JsonFile.Retry(() =>
-        {
-            ValidateLocalPath(path);
-            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                ValidateLocalPath(temporary);
-                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                { stream.Write(bytes); stream.Flush(flushToDisk: true); }
-                ValidateLocalPath(path); ValidateLocalPath(temporary);
-                File.Move(temporary, path, overwrite: true);
-            }
-            finally
-            {
-                try { ValidateLocalPath(temporary); if (File.Exists(temporary)) File.Delete(temporary); }
-                catch (Exception error) when (StorageError(error)) { }
-            }
-        });
+        JsonFile.Retry(() => SafeStorage.Write(path, bytes));
     }
     public void Dispose()
     {

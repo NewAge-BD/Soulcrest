@@ -22,11 +22,10 @@ public sealed partial class ProgressService
     private readonly ProgressProfile _storageProfile;
     private readonly string _progressPath;
     private bool _needsMigrationBackup;
-    private NetworkProgressContext? _networkContext;
     private PetProgressContext? _petContext;
     private long _networkSequence = -1;
     private long _invalidatedGeneration = -1;
-    internal readonly List<LoggedSoul> _recent = [];
+    private readonly List<LoggedSoul> _recent = [];
 
     public ProgressService() : this(AppPaths.ProgressFile) { }
 
@@ -222,12 +221,6 @@ public sealed partial class ProgressService
             return ProfileIds(CanonicalId(petId)).Any(id => _profile.Pets.TryGetValue(id, out var entry) && entry.Focus);
     }
 
-    public IReadOnlyList<PetDefinition> FocusPets()
-    {
-        lock (_gate)
-            return Catalog.Pets.Where(p => IsFocus(p.Id)).ToList();
-    }
-
     public IReadOnlyList<LoggedSoul> Recent()
     {
         lock (_gate)
@@ -346,9 +339,7 @@ public sealed partial class ProgressService
     {
         lock (_gate)
         {
-            // A live upgrade can change the level between two separate reads.
-            var level = Level(petId);
-            return level >= Thresholds.MaxLevel ? 0 : Thresholds.Steps[level];
+            return Thresholds.NeededForNextLevel(Level(petId));
         }
     }
 
@@ -377,92 +368,29 @@ public sealed partial class ProgressService
         Changed?.Invoke();
     }
 
-    /// <summary>Pet progress no longer has a server profile; retained for compatibility with older callers.</summary>
-    public int? ActiveServerId => null;
-    public DateTimeOffset? NetworkBaselineAt { get { lock (_gate) return _profile.NetworkBaselineAt; } }
-
     /// <summary>Bind a validated passive source without requiring a character or server identity.</summary>
     public bool BindPetSession(PetProgressContext context)
     {
-        bool changed;
         lock (_gate)
         {
-            if (!BindPetSessionLocked(context, out changed)) return false;
+            if (context.Generation < 0 || context.Sequence < 0 || context.Generation <= _invalidatedGeneration ||
+                _petContext is { } prior && (context.Generation < prior.Generation ||
+                    context.Generation == prior.Generation && context.Sequence < prior.Sequence)) return false;
+            if (_petContext is { } same && same.Generation == context.Generation) return true;
+            foreach (var entry in _profile.Pets.Values)
+                if (entry.Freshness == ProgressFreshness.Fresh) entry.Freshness = ProgressFreshness.Stale;
+            foreach (var raw in _profile.NetworkPets.Values) raw.HasBaseline = false;
+            _petContext = context;
+            _networkSequence = -1;
+            PersistNetwork();
         }
-        if (changed) SafeEvent.Raise(Changed, "Pet-Netzwerkstand");
+        SafeEvent.Raise(Changed, "Pet-Netzwerkstand");
         return true;
     }
 
-    private bool BindPetSessionLocked(PetProgressContext context, out bool changed)
-    {
-        changed = false;
-        if (context.Generation < 0 || context.Sequence < 0 || context.Generation <= _invalidatedGeneration ||
-            _petContext is { } prior && (context.Generation < prior.Generation ||
-                context.Generation == prior.Generation && context.Sequence < prior.Sequence)) return false;
-        if (_petContext is { } same && same.Generation == context.Generation) return true;
-        foreach (var entry in _profile.Pets.Values)
-            if (entry.Freshness == ProgressFreshness.Fresh) entry.Freshness = ProgressFreshness.Stale;
-        foreach (var raw in _profile.NetworkPets.Values) raw.HasBaseline = false;
-        _petContext = context;
-        _networkContext = null;
-        _networkSequence = -1;
-        changed = true;
-        PersistNetwork();
-        return true;
-    }
-
-    /// <summary>Legacy own-bound wrapper; its identity never selects or creates a pet collection.</summary>
-    public bool BindNetworkContext(NetworkProgressContext context)
-    {
-        bool changed;
-        lock (_gate)
-        {
-            if (!ValidContext(context) || _networkContext is { } prior &&
-                (context.Generation < prior.Generation || context.Generation == prior.Generation && context.Sequence < prior.Sequence)) return false;
-            if (!BindPetSessionLocked(PetContext(context), out changed)) return false;
-            _networkContext = context;
-        }
-        if (changed) SafeEvent.Raise(Changed, "Pet-Netzwerkstand");
-        return true;
-    }
-
-    private static bool ValidContext(NetworkProgressContext c) =>
-        c.ServerId > 0 && c.CharacterId > 0 && c.Generation >= 0 && c.Sequence >= 0 && !string.IsNullOrWhiteSpace(c.Name);
-
-    private static PetProgressContext PetContext(NetworkProgressContext context) =>
-        new(context.Generation, context.Sequence, context.At);
-
-    private bool AcceptPetContext(PetProgressContext context, NetworkProgressContext? legacy = null) =>
+    private bool AcceptPetContext(PetProgressContext context) =>
         _petContext is { } current && current.Generation == context.Generation && context.Sequence >= current.Sequence &&
-        context.Sequence > _networkSequence && (legacy is null || AcceptLegacyContext(legacy));
-
-    private bool AcceptLegacyContext(NetworkProgressContext context) => ValidContext(context) && _networkContext is { } current &&
-        current.Generation == context.Generation && current.ServerId == context.ServerId && current.CharacterId == context.CharacterId &&
-        current.Identity.EntityKey == context.Identity.EntityKey && context.Sequence >= current.Sequence;
-
-    public bool ApplyNetworkSnapshot(PetProgressSnapshot snapshot, NetworkProgressContext context) =>
-        ApplyPetSnapshot(snapshot, PetContext(context), context);
-
-    public bool ApplyNetworkAcquisition(PetAcquisition acquisition, NetworkProgressContext context) =>
-        acquisition.EntityKey == context.Identity.EntityKey && ApplyPetAcquisition(acquisition, PetContext(context), context);
-
-    public bool ApplyNetworkUpgrade(PetUpgradeResult upgrade, NetworkProgressContext context) =>
-        ApplyPetUpgrade(upgrade, PetContext(context), context);
-
-    public bool ApplyNetworkSpent(IReadOnlyList<SoulGain> spent, NetworkProgressContext context) =>
-        ApplyPetPoints(spent, PetContext(context), gain: false, context);
-
-    public bool ApplyNetworkGain(IReadOnlyList<SoulGain> gains, NetworkProgressContext context) =>
-        ApplyPetPoints(gains, PetContext(context), gain: true, context);
-
-    public bool ApplyPetSnapshot(PetProgressSnapshot snapshot, PetProgressContext context) =>
-        ApplyPetSnapshot(snapshot, context, legacy: null);
-
-    public bool ApplyPetAcquisition(PetAcquisition acquisition, PetProgressContext context) =>
-        ApplyPetAcquisition(acquisition, context, legacy: null);
-
-    public bool ApplyPetUpgrade(PetUpgradeResult upgrade, PetProgressContext context) =>
-        ApplyPetUpgrade(upgrade, context, legacy: null);
+        context.Sequence > _networkSequence;
 
     public bool ApplyPetSpent(IReadOnlyList<SoulGain> spent, PetProgressContext context) =>
         ApplyPetPoints(spent, context, gain: false);
@@ -471,13 +399,13 @@ public sealed partial class ProgressService
     public bool ApplyPetGain(IReadOnlyList<SoulGain> gains, PetProgressContext context) =>
         ApplyPetPoints(gains, context, gain: true);
 
-    private bool ApplyPetSnapshot(PetProgressSnapshot snapshot, PetProgressContext context, NetworkProgressContext? legacy)
+    public bool ApplyPetSnapshot(PetProgressSnapshot snapshot, PetProgressContext context)
     {
         if (snapshot.Levels.Any(p => p.Key <= 0 || p.Value is < 0 or > 3) ||
             snapshot.AvailableSouls.Any(p => p.Key <= 0 || p.Value < 0 || p.Value > int.MaxValue - Thresholds.Max)) return false;
         lock (_gate)
         {
-            if (!AcceptPetContext(context, legacy)) return false;
+            if (!AcceptPetContext(context)) return false;
             var numbers = snapshot.Levels.Keys.Union(snapshot.AvailableSouls.Keys)
                 .Union(_profile.NetworkPets.Keys).Union(VerifiedPets.Select(p => SoulId(p.Id)).OfType<int>()).ToArray();
             foreach (var number in numbers)
@@ -498,7 +426,6 @@ public sealed partial class ProgressService
                     entry.Freshness = ProgressFreshness.Fresh;
                 }
             }
-            _profile.NetworkBaselineAt = context.At;
             _networkSequence = context.Sequence;
             PersistNetwork();
         }
@@ -507,13 +434,13 @@ public sealed partial class ProgressService
     }
 
     /// <summary>Absolute acquisition updates raw level only: spending may arrive before or after it.</summary>
-    private bool ApplyPetAcquisition(PetAcquisition acquisition, PetProgressContext context, NetworkProgressContext? legacy)
+    public bool ApplyPetAcquisition(PetAcquisition acquisition, PetProgressContext context)
     {
         if (acquisition.PetNumber <= 0 || acquisition.Level is < 0 or > 3) return false;
         PetLevelUp? levelUp;
         lock (_gate)
         {
-            if (!AcceptPetContext(context, legacy)) return false;
+            if (!AcceptPetContext(context)) return false;
             var raw = NetworkEntry(acquisition.PetNumber);
             if (raw.LevelObserved && acquisition.Level < raw.Level) return false;
             var previousLevel = raw.LevelObserved ? raw.Level : (int?)null;
@@ -531,13 +458,13 @@ public sealed partial class ProgressService
     }
 
     /// <summary>A successful result supplies the absolute level; its spending remains a separate message.</summary>
-    private bool ApplyPetUpgrade(PetUpgradeResult upgrade, PetProgressContext context, NetworkProgressContext? legacy)
+    public bool ApplyPetUpgrade(PetUpgradeResult upgrade, PetProgressContext context)
     {
         if (upgrade.Result != 0 || upgrade.PetNumber <= 0 || upgrade.Level is < 1 or > 3) return false;
         PetLevelUp? levelUp;
         lock (_gate)
         {
-            if (!AcceptPetContext(context, legacy)) return false;
+            if (!AcceptPetContext(context)) return false;
             var raw = NetworkEntry(upgrade.PetNumber);
             if (raw.LevelObserved && upgrade.Level < raw.Level) return false;
             var previousLevel = raw.LevelObserved ? raw.Level : (int?)null;
@@ -554,13 +481,13 @@ public sealed partial class ProgressService
         return true;
     }
 
-    private bool ApplyPetPoints(IReadOnlyList<SoulGain> points, PetProgressContext context, bool gain, NetworkProgressContext? legacy = null)
+    private bool ApplyPetPoints(IReadOnlyList<SoulGain> points, PetProgressContext context, bool gain)
     {
         if (points.Any(p => p.PetNumber <= 0 || p.Souls < 0)) return false;
         var totals = points.GroupBy(p => p.PetNumber).ToDictionary(g => g.Key, g => g.Sum(p => (long)p.Souls));
         lock (_gate)
         {
-            if (!AcceptPetContext(context, legacy)) return false;
+            if (!AcceptPetContext(context)) return false;
             if (totals.Any(p => p.Value > int.MaxValue || gain &&
                 ((_profile.NetworkPets.GetValueOrDefault(p.Key)?.EarnedTotal ?? 0) > int.MaxValue - p.Value ||
                  (_profile.NetworkPets.GetValueOrDefault(p.Key)?.AvailableSouls ?? 0) > int.MaxValue - p.Value ||
@@ -665,14 +592,10 @@ public sealed partial class ProgressService
                 changed |= raw.HasBaseline || raw.BalanceObserved || raw.LevelObserved;
                 raw.HasBaseline = raw.BalanceObserved = raw.LevelObserved = false;
             }
-            changed |= _profile.NetworkBaselineAt is not null;
-            _profile.NetworkBaselineAt = null;
             if (changed) PersistNetwork();
         }
         if (changed) SafeEvent.Raise(Changed, "Pet-Netzwerkstand");
     }
-
-    public void MarkNetworkStale() => MarkPetNetworkStale();
 
     /// <summary>Only a reset of the pet source invalidates its generation; stored counts remain intact.</summary>
     public void MarkPetNetworkStale()
@@ -684,7 +607,6 @@ public sealed partial class ProgressService
             foreach (var raw in _profile.NetworkPets.Values) raw.HasBaseline = false;
             if (_petContext is { } current) _invalidatedGeneration = Math.Max(_invalidatedGeneration, current.Generation);
             _petContext = null;
-            _networkContext = null;
         }
         SafeEvent.Raise(Changed, "Pet-Netzwerkstand");
     }

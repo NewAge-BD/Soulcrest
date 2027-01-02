@@ -1,5 +1,4 @@
 using Google.OrTools.Sat;
-using Soulcrest.Core.Daevanion;
 
 namespace Soulcrest.Core.Combat;
 

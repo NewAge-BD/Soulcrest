@@ -1,6 +1,4 @@
 using System.Media;
-using System.Runtime.InteropServices;
-using System.Windows.Forms;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 using Windows.Storage;
@@ -178,35 +176,8 @@ public sealed class AlertSoundPlayer : IDisposable
         finally { Volatile.Write(ref _pickerBusy, 0); }
     }
 
-    private static Task<AlertSoundFileChoice> ChooseLocalFileAsync()
-    {
-        var title = UiText.T("MP3-Datei als Alert-Ton wählen");
-        var filter = UiText.T("MP3-Audio|*.mp3");
-        // The Windows dialog needs STA. Its own thread keeps the WebView responsive.
-        var owner = GetActiveWindow();
-        var result = new TaskCompletionSource<AlertSoundFileChoice>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                using var dialog = new OpenFileDialog
-                {
-                    Title = title, Filter = filter, DefaultExt = "mp3", CheckFileExists = true,
-                    CheckPathExists = true, Multiselect = false, RestoreDirectory = true
-                };
-                var selected = dialog.ShowDialog(owner == 0 ? null : new DialogOwner(owner)) == DialogResult.OK;
-                result.TrySetResult(selected ? new(Path.GetFullPath(dialog.FileName)) : new());
-            }
-            catch (Exception error) { result.TrySetException(error); }
-        }) { IsBackground = true, Name = "Soulcrest MP3 picker" };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        return result.Task;
-    }
-
-    private sealed record DialogOwner(nint Handle) : IWin32Window;
-    [DllImport("user32.dll")]
-    private static extern nint GetActiveWindow();
+    private static async Task<AlertSoundFileChoice> ChooseLocalFileAsync() =>
+        new(await LocalFileDialog.ChooseAsync(UiText.T("MP3-Datei als Alert-Ton wählen"), UiText.T("MP3-Audio|*.mp3")).ConfigureAwait(false));
 
     private static string SystemSound(string? sound) => sound is "asterisk" or "beep" or "hand" or "question" ? sound : "exclamation";
     private static void PlaySystemSound(string sound) => (sound switch

@@ -187,6 +187,67 @@ public sealed class LootTabSessionsTests
         Assert.Equal(32, Assert.Single(tab.Items).Quantity);
     }
 
+    private static DateTimeOffset Noon(DateOnly day) => new(day.ToDateTime(new TimeOnly(12, 0)));
+
+    /// <summary>User request 2027-01-02: Kina from day X to day Y, with the sessions that are deleted by now.</summary>
+    [Fact]
+    public void ThePeriodCountsSavedAndDeletedSessionsOfItsDaysOnly()
+    {
+        var today = LootLifetimeDay.Of(At);
+        LootTrackerSession On(int daysAgo, long bound) => Session((Material, 2), (GreenGear, 1)) with { StartedAt = Noon(today.AddDays(-daysAgo)), KinaBound = bound };
+        LootSessionMarketValue worth = new(ImmutableDictionary<string, LootItemMarketValue>.Empty
+            .Add("Item:" + Material, new(100, 0, LootValueGap.None)).Add("Item:" + GreenGear, new(7, 0, LootValueGap.None)), At, At);
+        LootTrackerSession[] saved = [On(0, 1), On(6, 10), On(7, 100), On(40, 1_000)];
+        var deleted = new LootLifetimeTotals { Sessions = 3, KinaBound = 9_000_000 } // three sessions from the time before days were kept
+            .Add(LootLifetimeTotals.Of(On(6, 20), worth)).Add(LootLifetimeTotals.Of(On(29, 200), worth)).Add(LootLifetimeTotals.Of(On(30, 2_000), worth));
+        var snapshot = new LootTrackerSnapshot([.. saved], Noon(today)) { Deleted = deleted };
+        var market = saved.ToDictionary(session => session.Id, _ => worth);
+        var tab = new LootTabSessions();
+        (long?, long?, int, long) Read(LootTabFilter filter)
+        { tab.Read(snapshot, market, filter); return (tab.KinaTotals.Unbound, tab.KinaTotals.Bound, tab.PeriodSessions.Length, tab.DeletedPeriodSessions); }
+
+        Assert.Equal((7 * 107, 9_003_331, 4, 6), Read(new()));
+        var (items, totals) = (tab.Items, tab.ItemTotals);
+        Assert.Equal((107, 1, 1, 0), Read(new() { KinaPeriod = LootKinaPeriod.Today }));
+        Assert.Equal((3 * 107, 31, 2, 1), Read(new() { KinaPeriod = LootKinaPeriod.Week }));
+        Assert.Equal((5 * 107, 331, 3, 2), Read(new() { KinaPeriod = LootKinaPeriod.Month }));
+        LootTabFilter custom = new() { KinaPeriod = LootKinaPeriod.Custom, KinaFrom = today.AddDays(-30), KinaTo = today.AddDays(-7) };
+        Assert.Equal((3 * 107, 2_300, 1, 2), Read(custom));
+        Assert.Equal((3 * 107, 2_300, 1, 2), Read(custom with { KinaFrom = custom.KinaTo, KinaTo = custom.KinaFrom }));
+        Assert.Equal((4 * 107, 3_300, 2, 2), Read(custom with { KinaFrom = null })); Assert.Equal((6 * 107, 2_331, 3, 3), Read(custom with { KinaTo = null }));
+        Assert.Equal((null, null, 0, 0), Read(custom with { KinaFrom = today.AddDays(-3), KinaTo = today.AddDays(-2) })); // unknown, not zero
+        Assert.Same(items, tab.Items); Assert.Equal(totals, tab.ItemTotals); // only Kina follows the period
+        Assert.Equal((3 * 100, 2_300, 1, 2), Read(custom with { RareGear = false }));
+    }
+
+    /// <summary>User decision 2027-01-02: the list follows the period and shows only so many of its newest sessions; the totals keep counting all.</summary>
+    [Fact]
+    public void TheListShowsTheNewestSessionsOfThePeriodAndHidesTheRestOnlyThere()
+    {
+        var today = LootLifetimeDay.Of(At);
+        LootTrackerSession On(int daysAgo, double minutes = 30) => Session((Material, 2)) with { Id = "day" + daysAgo, StartedAt = Noon(today.AddDays(-daysAgo)), KinaBound = 10, Elapsed = TimeSpan.FromMinutes(minutes) };
+        var tab = new LootTabSessions(); var snapshot = new LootTrackerSnapshot([On(3), On(0), On(40), On(1, 2), On(2)], Noon(today));
+        string[] Listed(LootTabFilter filter) { tab.Read(snapshot, null, filter); return [.. tab.Listed.Select(row => row.Session.Id)]; }
+        Assert.Equal(["day0", "day1", "day2", "day3", "day40"], Listed(new()));
+        Assert.Equal(["day0", "day1"], Listed(new() { ListedSessions = 2 })); Assert.Equal((50, 10), (tab.KinaTotals.Bound, tab.ItemTotals.Items));
+        LootTabFilter week = new() { KinaPeriod = LootKinaPeriod.Week };
+        Assert.Equal(["day0", "day1", "day2", "day3"], Listed(week));
+        Assert.Equal(["day0", "day2"], Listed(week with { MinimumMinutes = 5, ListedSessions = 2 })); Assert.Equal((40, 10), (tab.KinaTotals.Bound, tab.ItemTotals.Items));
+        Assert.Equal(5, Listed(new() { ListedSessions = 0 }).Length);
+    }
+
+    [Fact]
+    public void OnlyACompletePeriodIsKept()
+    {
+        var day = new DateOnly(2026, 12, 24);
+        Assert.Equal(new(), LootTabFilter.Normalize(new() { KinaPeriod = LootKinaPeriod.Custom }));
+        Assert.Equal(new(), LootTabFilter.Normalize(new() { KinaPeriod = (LootKinaPeriod)99, KinaFrom = day }));
+        Assert.Equal(new() { KinaPeriod = LootKinaPeriod.Week }, LootTabFilter.Normalize(new() { KinaPeriod = LootKinaPeriod.Week, KinaTo = day }));
+        LootTabFilter custom = new() { KinaPeriod = LootKinaPeriod.Custom, KinaTo = day };
+        Assert.Equal(custom, LootTabFilter.Normalize(custom));
+        Assert.Equal(custom, System.Text.Json.JsonSerializer.Deserialize<LootTabFilter>(System.Text.Json.JsonSerializer.Serialize(custom)));
+    }
+
     [Fact]
     public void AClockUpdateOrAnotherMinimumLengthKeepsTheCountedItems()
     {
@@ -206,13 +267,16 @@ public sealed class LootTabSessionsTests
     {
         var session = Session((GreenGear, 3), (Material, 2)) with { ItemCount = 5, Elapsed = TimeSpan.FromMinutes(2) };
         var market = new Dictionary<string, LootSessionMarketValue> { [session.Id] = Values().Project(session, [Price(session, 0, 100)]) };
-        var facts = DiagnosticContributors.LootTabFacts([session], market, new() { MinimumMinutes = 5, RareGear = false }).ToDictionary(fact => fact.Item1, fact => fact.Item2);
+        var facts = DiagnosticContributors.LootTabFacts(new([session], At) { Deleted = new LootLifetimeTotals { Sessions = 4 }.Add(LootLifetimeTotals.Of(session)) }, market,
+            new() { MinimumMinutes = 5, RareGear = false, KinaPeriod = LootKinaPeriod.Month }).ToDictionary(fact => fact.Item1, fact => fact.Item2);
         Assert.Equal(5, facts["minimumLengthMinutes"]); Assert.Equal(0, facts["listedSessions"]);
         Assert.Equal(false, facts["greenGearCounted"]); Assert.Equal(true, facts["blueGearCounted"]); Assert.Equal(true, facts["commonGearCounted"]);
         Assert.Equal(2L, facts["countedItems"]); Assert.Null(facts["marketKina"]);
         Assert.Equal(1, facts["sessionsWithValueGaps"]); Assert.Equal(0, facts["sessionsWithMarketValue"]);
         Assert.Equal(1, facts["itemsWithoutValueNotRecorded"]); Assert.Equal(0, facts["itemsWithoutValueUnverified"]);
         Assert.Equal(0, facts["sessionsShowingAbyssPoints"]); Assert.Equal(0, facts["sessionsShowingRankPoints"]);
+        Assert.Equal(true, facts["kinaPeriodLimited"]); Assert.Equal(1, facts["sessionsInKinaPeriod"]);
+        Assert.Equal(1L, facts["deletedSessionsInKinaPeriod"]); Assert.Equal(1, facts["daysOfDeletedSessions"]); Assert.Equal(4L, facts["deletedSessionsWithoutDay"]);
         Assert.DoesNotContain(facts.Values, value => value is string);
     }
 
@@ -232,7 +296,7 @@ public sealed class LootTabSessionsTests
     internal static ExchangeLootValuationEntry Receipt(LootTrackerSession session, int drop)
     {
         var fact = session.TimelineEvents[drop];
-        ExchangeLootValuation.TryItemId(fact.Loot[0].Id, out var item);
+        LootKey.TryItem(fact.Loot[0].Id, out var item);
         return new(session.Id, Profile, fact.Id, item, fact.Loot[0].Quantity, fact.At, Model, ExchangeLootValueStatus.Pending);
     }
     internal static ExchangeLootValuationEntry Price(LootTrackerSession session, int drop, decimal price) => ExchangeLootValuation.Evaluate(Receipt(session, drop),

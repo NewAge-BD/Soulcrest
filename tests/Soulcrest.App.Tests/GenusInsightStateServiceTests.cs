@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
-using System.Drawing;
 using Soulcrest.App.Network;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.OverlayEditorKit;
@@ -229,7 +228,7 @@ public sealed class GenusInsightStateServiceTests
     [Theory]
     [InlineData("de")]
     [InlineData("en")]
-    public void GlobalDesiredStatsReachEveryObservedSlotAndTheNativeSidebarWhileLocalExceptionsKeepTheirPrecedence(string language)
+    public void AChosenStatIsStarredInItsSlotAndTheNativeSidebarWithoutChangingTheObservedRolls(string language)
     {
         using var f = new Fixture(); f.Login(101, 7, 1); f.AssertProjected();
         using var lease = f.State.ObserveMenu(); f.SelectGamePreset(3);
@@ -243,41 +242,23 @@ public sealed class GenusInsightStateServiceTests
         using var unmarked = GenusInsightOverlayRenderer.Render(before, language: language);
         Assert.Equal(0, FirstSlotStarPixels(unmarked));
 
-        f.Favorites.ToggleGlobal("FixingDamage");
-        var global = f.State.Snapshot;
-        Assert.Equal(15, global.Boards.SelectMany(board => board.Slots).Count(slot => slot.IsFavorite));
-        Assert.All(global.Boards.SelectMany(board => board.Slots), slot =>
-            Assert.Equal(slot.StatId == "FixingDamage", slot.IsFavorite));
-        AssertOnlyFavoritePresentationChanged(before, global);
-        using var marked = GenusInsightOverlayRenderer.Render(global, language: language);
+        var specialFirst = new GenusInsightFavoriteKey("special", 1, "FixingDamage");
+        f.Favorites.Toggle(specialFirst);
+        var chosen = f.State.Snapshot;
+        Assert.True(chosen.ViewedBoard!.Slots[0].IsFavorite);
+        Assert.Single(chosen.Boards.SelectMany(board => board.Slots), slot => slot.IsFavorite);
+        AssertOnlyFavoritePresentationChanged(before, chosen);
+        using var marked = GenusInsightOverlayRenderer.Render(chosen, language: language);
         Assert.True(FirstSlotStarPixels(marked) > 0);
         // GDI+ shares this format process-wide; a changed alignment shifts the text of other overlays.
         using (var shared = StringFormat.GenericTypographic) Assert.Equal(StringAlignment.Near, shared.Alignment);
 
-        var specialFirst = new GenusInsightFavoriteKey("special", 1, "FixingDamage");
         f.Favorites.Toggle(specialFirst);
-        var local = f.State.Snapshot;
-        Assert.False(local.ViewedBoard!.Slots[0].IsFavorite);
-        Assert.Contains("FixingDamage", f.Favorites.Snapshot.GlobalStats);
-        Assert.False(f.Favorites.Snapshot.SlotOverrides[specialFirst]);
-        Assert.Equal(14, local.Boards.SelectMany(board => board.Slots).Count(slot => slot.IsFavorite));
-        AssertOnlyFavoritePresentationChanged(before, local);
-        using var excepted = GenusInsightOverlayRenderer.Render(local, language: language);
-        Assert.Equal(0, FirstSlotStarPixels(excepted));
-
-        f.Favorites.ToggleGlobal("FixingDamage");
-        Assert.All(f.State.Snapshot.Boards.SelectMany(board => board.Slots), slot => Assert.False(slot.IsFavorite));
-        f.Favorites.ToggleGlobal("FixingDamage");
-        Assert.False(f.State.Snapshot.ViewedBoard!.Slots[0].IsFavorite);
-        Assert.False(f.Favorites.Snapshot.SlotOverrides[specialFirst]);
-        f.Favorites.ResetOverride(specialFirst);
-        var inherited = f.State.Snapshot;
-        Assert.True(inherited.ViewedBoard!.Slots[0].IsFavorite);
-        Assert.False(f.Favorites.Snapshot.SlotOverrides.ContainsKey(specialFirst));
-        Assert.Equal(15, inherited.Boards.SelectMany(board => board.Slots).Count(slot => slot.IsFavorite));
-        using var reset = GenusInsightOverlayRenderer.Render(inherited, language: language);
-        Assert.True(FirstSlotStarPixels(reset) > 0);
-        AssertOnlyFavoritePresentationChanged(before, inherited);
+        var cleared = f.State.Snapshot;
+        Assert.All(cleared.Boards.SelectMany(board => board.Slots), slot => Assert.False(slot.IsFavorite));
+        AssertOnlyFavoritePresentationChanged(before, cleared);
+        using var removed = GenusInsightOverlayRenderer.Render(cleared, language: language);
+        Assert.Equal(0, FirstSlotStarPixels(removed));
         Assert.Equal(rawBefore, RawValues(f.Exploration.TryGetSavedGenusInsight()!.Boards).ToArray());
         Assert.Equal(savedBefore, File.ReadAllBytes(f.Path));
         Assert.Equal(0, f.CaptureCalls);
@@ -286,12 +267,11 @@ public sealed class GenusInsightStateServiceTests
     [Fact]
     public void OfflineWishlistChoicesSurviveSavedSnapshotsProfileChangesAndPresetChangesWithoutMutatingRawRolls()
     {
-        using var f = new Fixture();
+        using var f = new Fixture(storedGlobal: "FixingDamage");
         var revision = f.Menu.Revision;
         var negative = new GenusInsightFavoriteKey("special", 1, "FixingDamage");
         var positive = new GenusInsightFavoriteKey("special", 2, "Defense");
         Assert.False(f.State.Snapshot.IsCurrent);
-        f.Favorites.ToggleGlobal("FixingDamage");
         f.Favorites.Toggle(negative);
         f.Favorites.Toggle(positive);
         Assert.False(f.State.Snapshot.IsCurrent);
@@ -492,9 +472,11 @@ public sealed class GenusInsightStateServiceTests
         /// choice only after the test thread has moved on.
         /// </summary>
         internal Action<Action> RunProjection { get; set; } = work => work();
-        internal Fixture(string json = Legacy, bool writeProfileFile = true)
+        internal Fixture(string json = Legacy, bool writeProfileFile = true, string? storedGlobal = null)
         {
-            Directory.CreateDirectory(_directory); if (writeProfileFile) File.WriteAllText(Path, json); StartServices();
+            Directory.CreateDirectory(_directory); if (writeProfileFile) File.WriteAllText(Path, json);
+            if (storedGlobal is not null) GenusInsightFavoriteServiceTests.StoreGlobal(FavoritesPath, storedGlobal);
+            StartServices();
         }
         private void StartServices()
         {

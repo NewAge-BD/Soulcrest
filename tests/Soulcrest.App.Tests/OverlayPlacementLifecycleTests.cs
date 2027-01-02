@@ -1,5 +1,3 @@
-using System.Drawing;
-using System.Windows.Forms;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Pets;
@@ -7,7 +5,7 @@ using Xunit;
 
 namespace Soulcrest.App.Tests;
 
-/// <summary>Exercises the native exit handlers on unshown forms; no handle, capture or live source.</summary>
+/// <summary>Drags and ends placement on a window that is never shown; no capture or live source.</summary>
 [Collection("Settings file")]
 public sealed class OverlayPlacementLifecycleTests : IDisposable
 {
@@ -23,8 +21,7 @@ public sealed class OverlayPlacementLifecycleTests : IDisposable
         using var renderer = new OverlayPreviewRenderer(new PetCatalog([]));
         Assert.True(placement.Start());
         using var form = new OverlayPlacementForm(settings, placement, renderer);
-        var layout = new OverlayLayout(-1808, 144, 1.2);
-        SeedGesture(form, layout);
+        var layout = Drag(form, placement);
         var saves = 0;
         settings.Changed += () => saves++;
 
@@ -37,7 +34,7 @@ public sealed class OverlayPlacementLifecycleTests : IDisposable
         Assert.Equal(layout, OverlayRegistry.ReadLayout(new SettingsService().Current, "loot"));
         Assert.False(settings.Current.OverlayEnabled);
         Assert.Equal(["fixture-boss"], settings.Current.BossAlertIds);
-        Assert.False(form.IsHandleCreated);
+        Assert.False(form.Visible);
     });
 
     [Fact]
@@ -49,8 +46,7 @@ public sealed class OverlayPlacementLifecycleTests : IDisposable
         using var renderer = new OverlayPreviewRenderer(new PetCatalog([]));
         Assert.True(placement.Start());
         using var form = new OverlayPlacementForm(settings, placement, renderer);
-        var layout = new OverlayLayout(-1664, 208, 1.35);
-        SeedGesture(form, layout);
+        var layout = Drag(form, placement);
         var saves = 0;
         settings.Changed += () => saves++;
 
@@ -59,13 +55,11 @@ public sealed class OverlayPlacementLifecycleTests : IDisposable
         Assert.False(placement.Active);
         Assert.Null(placement.Monitor);
         Assert.NotNull(placement.Error);
-        form.CloseByUser();
 
         Assert.Equal(1, saves);
         Assert.Equal(layout, OverlayRegistry.ReadLayout(new SettingsService().Current, "loot"));
-        Assert.Null(form._gestureId);
-        Assert.False(form.IsHandleCreated);
         Assert.True(form.PlacementClosing);
+        Assert.False(form.Visible);
     });
 
     [Theory]
@@ -86,10 +80,9 @@ public sealed class OverlayPlacementLifecycleTests : IDisposable
         Assert.True(placement.Start());
         placement.SelectedOverlayId = "event-timeline";
         using var form = new OverlayPlacementForm(settings, placement, renderer);
-        var previews = form._previews;
-        previews.Add(new("event-timeline", "Timeline", new Bitmap(1600, 300), new(-1920, 80, 1.2, 1600)));
-        form._monitorBounds = Monitor.Bounds;
-        form._layoutBounds = Monitor.WorkingArea;
+        Open(form);
+        var shown = form.Previews.Single(item => item.Id == "event-timeline").Layout;
+        Assert.Equal((-1920, 1600), (shown.X, shown.Width)); // as wide as the monitor: nothing can grow
         var before = File.ReadAllBytes(AppPaths.SettingsFile);
         var saves = 0;
         settings.Changed += () => saves++;
@@ -99,7 +92,6 @@ public sealed class OverlayPlacementLifecycleTests : IDisposable
         Assert.Equal(0, saves);
         Assert.Equal(before, File.ReadAllBytes(AppPaths.SettingsFile));
         Assert.Equal(new OverlayLayout(8000, -9000, 2, 1600), OverlayRegistry.ReadLayout(settings.Current, "event-timeline"));
-        Assert.False(form.IsHandleCreated);
     });
 
     [Theory]
@@ -117,17 +109,17 @@ public sealed class OverlayPlacementLifecycleTests : IDisposable
         using var renderer = new OverlayPreviewRenderer(new PetCatalog([]));
         Assert.True(placement.Start());
         using var form = new OverlayPlacementForm(settings, placement, renderer);
-        _ = form.Handle; // An unshown own HWND exercises the real deferred presentation path.
-        form.RefreshState();
+        Open(form);
         var layouts = OverlayRegistry.All.Where(item => item.CanPlace)
             .Select(item => OverlayRegistry.ReadLayout(settings.Current, item.Id)).ToArray();
-        form._gestureId = "loot";
-        form._gestureChanged = false;
+        var at = Inside(form, "loot");
+        form.PressMouse(at);
+        var before = Picture(form, "loot");
         var changes = 0; settings.Changed += () => changes++;
         settings.Update(current => current.OverlayTheme = next);
-        Assert.Equal(previous, form._renderSettings.OverlayTheme);
-        form.FinishGesture();
-        Assert.Equal(next, form._renderSettings.OverlayTheme);
+        Assert.Equal(before, Picture(form, "loot"));
+        form.ReleaseMouse(at);
+        Assert.NotEqual(before, Picture(form, "loot"));
         Assert.Equal(layouts, OverlayRegistry.All.Where(item => item.CanPlace)
             .Select(item => OverlayRegistry.ReadLayout(settings.Current, item.Id)).ToArray());
         Assert.Equal(1, changes);
@@ -135,15 +127,36 @@ public sealed class OverlayPlacementLifecycleTests : IDisposable
         Assert.False(form.Visible);
     });
 
-    private static void SeedGesture(OverlayPlacementForm form, OverlayLayout layout)
+    private static void Open(OverlayPlacementForm form)
     {
-        var previews = form._previews;
-        previews.Add(new("loot", "Pet-Fortschritt", new Bitmap(360, 300), layout));
-        form._monitorBounds = Monitor.Bounds;
-        form._layoutBounds = Monitor.WorkingArea;
-        form._gestureId = "loot";
-        form._gestureLayout = new OverlayLayout(-1900, 40, 1);
-        form._gestureChanged = true;
+        _ = form.Handle;
+        form.RefreshState();
+    }
+
+    private static Point Inside(OverlayPlacementForm form, string id)
+    {
+        var layout = form.Previews.Single(item => item.Id == id).Layout;
+        return new(layout.X - Monitor.Bounds.X + 60, layout.Y - Monitor.Bounds.Y + 60);
+    }
+
+    /// <summary>Moves the pet overlay without letting go of it.</summary>
+    /// <returns>Where it has to be saved.</returns>
+    private static OverlayLayout Drag(OverlayPlacementForm form, OverlayPlacementService placement)
+    {
+        placement.SnapToGrid = false;
+        placement.SelectedOverlayId = "loot";
+        Open(form);
+        var at = Inside(form, "loot");
+        form.PressMouse(at);
+        form.DragMouse(at + new Size(92, 104));
+        return new(-1900 + 92, 40 + 104, 1);
+    }
+
+    private static byte[] Picture(OverlayPlacementForm form, string id)
+    {
+        using var stream = new MemoryStream();
+        form.Previews.Single(item => item.Id == id).Image.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+        return stream.ToArray();
     }
 
     private static SettingsService Fresh()

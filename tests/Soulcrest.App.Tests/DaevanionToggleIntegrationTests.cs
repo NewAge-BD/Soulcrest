@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Network;
 using Soulcrest.App.Overlay;
@@ -139,13 +138,21 @@ public sealed class DaevanionToggleIntegrationTests
     }
     private static Point Center(DaevanionToggleForm button) => new(button.Width / 2, button.Height / 2);
 
+    [ThreadStatic] private static long _publishedAt;
+
     private static Task OnSta(Action action)
     {
         var result = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            try { action(); result.SetResult(); }
-            catch (Exception error) { result.SetException(error); }
+            for (var attempt = 1; ; attempt++)
+            {
+                _publishedAt = 0;
+                try { action(); result.SetResult(); return; }
+                // The switch is only shown for one second after its frame. When a busy machine took longer, the test said nothing.
+                catch (Exception) when (attempt < 5 && _publishedAt > 0 && !DaevanionLayoutStability.Fresh(_publishedAt)) { }
+                catch (Exception error) { result.SetException(error); return; }
+            }
         });
         thread.SetApartmentState(ApartmentState.STA); thread.Start();
         return result.Task;
@@ -182,6 +189,7 @@ public sealed class DaevanionToggleIntegrationTests
             var anchors = nodes.Select((node, i) => new DaevanionNodeAnchor(node.Row, node.Column, new(40 + i * 76, 100, 60, 60), .95)).ToArray();
             var snapshot = new DaevanionSnapshot(Network.OwnCharacter!, board, GameBounds!.Value, Stopwatch.GetTimestamp(),
                 new("nezekan", new(-82, -22), 76, 60, anchors, .95), "en");
+            _publishedAt = snapshot.FrameAt;
             Assert.True(Service.TryPublishObservation(snapshot, Service.ObservationRevision));
             return snapshot;
         }

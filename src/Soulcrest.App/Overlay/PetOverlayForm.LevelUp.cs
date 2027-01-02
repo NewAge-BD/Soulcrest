@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using Soulcrest.App.Services;
 
@@ -8,8 +7,8 @@ public sealed partial class PetOverlayForm
 {
     private const int LevelUpHeight = 82;
     internal sealed record LevelUpRow(string Name, int Level, bool IsMax, Image? Icon, double Progress, string? PetId = null);
-    internal readonly PetLevelUpAnimation _levelUps = new();
-    internal LevelUpRow? _levelUpRow;
+    private readonly PetLevelUpAnimation _levelUps = new();
+    private LevelUpRow? _levelUpRow;
     private IReadOnlyList<LootRow> _baseFocusRows = [], _baseLootRows = [];
     private LootRow? _baseLevelUpFallback;
     private readonly System.Windows.Forms.Timer _animationTimer = new() { Interval = 33 };
@@ -18,12 +17,12 @@ public sealed partial class PetOverlayForm
     {
         // The source publishes on its worker. Only enqueue here; the UI timer owns all drawing.
         if (_settings.Current.OverlayEnabled)
-            _levelUps.Enqueue(change, Stopwatch.GetTimestamp());
+            _levelUps.Enqueue(change, _time.GetTimestamp());
     }
 
     internal LevelUpRow? CurrentLevelUp()
     {
-        if (_levelUps.Sample(Stopwatch.GetTimestamp()) is not { } frame) return null;
+        if (_levelUps.Sample(_time.GetTimestamp()) is not { } frame) return null;
         var change = frame.Change;
         var name = _progress.Catalog.Find(change.PetId)?.DisplayName(_settings.Current.LootNameLanguage) ?? change.PetId;
         return new(name, change.Level, change.IsMax, PetIcon(change.PetId), frame.Progress, change.PetId);

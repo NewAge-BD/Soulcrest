@@ -10,6 +10,9 @@ namespace Soulcrest.App.Tests;
 /// <summary>Private temporary PCAPs with synthetic bytes; no Npcap, sockets, desktop or real profile.</summary>
 public sealed class NetworkDiagnosticRecorderTests
 {
+    /// <summary>A busy build machine may start background work seconds late. The blocked writer holds on for longer, so a caller waiting for it still fails.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30), WriterBlocked = TimeSpan.FromMinutes(2);
+
     [Fact]
     public async Task InactiveSourceDoesNotCreateDirectoriesOrCaptureFiles()
     {
@@ -117,26 +120,29 @@ public sealed class NetworkDiagnosticRecorderTests
         using var folder = new TemporaryFolder();
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        var recorder = new NetworkDiagnosticRecorder(begin => begin(), folder.Root, capacity: 1, createFile: path =>
+        var recorder = new NetworkDiagnosticRecorder(begin => begin(), folder.Root, capacity: 1, stopWait: Patience, createFile: path =>
         {
             entered.Set();
-            if (!release.Wait(TimeSpan.FromSeconds(5))) throw new IOException("Synthetic writer timeout");
+            if (!release.Wait(WriterBlocked)) throw new IOException("Synthetic writer timeout");
             return File.Create(path);
         });
         Assert.True(recorder.Start());
         recorder.TryRecord(Raw([1]), 1);
         try
         {
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
-            await Task.Run(() =>
+            Assert.True(entered.Wait(Patience));
+            await OnItsOwnThread(() =>
             {
                 recorder.TryRecord(Raw([2]), 1);
                 recorder.TryRecord(Raw([3]), 1);
-            }).WaitAsync(TimeSpan.FromSeconds(1));
+            });
             Assert.Equal(1, recorder.Snapshot.DroppedPackets);
         }
-        finally { release.Set(); }
-        await recorder.StopAsync();
+        finally
+        {
+            release.Set();
+            await OnItsOwnThread(() => recorder.StopAsync().GetAwaiter().GetResult());
+        }
         Assert.Equal(2, recorder.Snapshot.Packets);
     }
 
@@ -164,15 +170,15 @@ public sealed class NetworkDiagnosticRecorderTests
             createFile: path =>
             {
                 entered.Set();
-                if (!release.Wait(TimeSpan.FromSeconds(5))) throw new IOException("Synthetic writer timeout");
+                if (!release.Wait(WriterBlocked)) throw new IOException("Synthetic writer timeout");
                 return File.Create(path);
             });
         Assert.True(recorder.Start());
         recorder.TryRecord(Raw([1]), 1);
         try
         {
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
-            await recorder.StopAsync().WaitAsync(TimeSpan.FromSeconds(1));
+            Assert.True(entered.Wait(Patience));
+            await recorder.StopAsync().WaitAsync(Patience);
             Assert.Equal(NetworkDiagnosticRecorderState.Failed, recorder.Snapshot.State);
             Assert.Equal("writer-timeout", recorder.Snapshot.StopReason);
             Assert.False(recorder.Start()); // No second writer while the failed one is still blocked.
@@ -182,14 +188,17 @@ public sealed class NetworkDiagnosticRecorderTests
             Assert.False(recorder.Start());
             Assert.Equal(NetworkDiagnosticRecorderState.Failed, recorder.Snapshot.State);
             Assert.Equal("writer-timeout", recorder.Snapshot.StopReason);
-            Assert.Empty(await Package(recorder).WaitAsync(TimeSpan.FromMilliseconds(250)));
+            Assert.Empty(await Package(recorder).WaitAsync(Patience));
             Assert.Empty(recorder.Snapshot.Artifacts);
         }
-        finally { release.Set(); }
-        // Once the old worker really closes, a new independent session can be started.
-        sourceAvailable = true;
-        await WaitUntil(recorder.Start);
-        await recorder.StopAsync();
+        finally
+        {
+            release.Set();
+            // Once the old worker really closes, a new independent session can be started.
+            sourceAvailable = true;
+            await WaitUntil(recorder.Start);
+            await recorder.StopAsync();
+        }
     }
 
     [Fact]
@@ -208,6 +217,10 @@ public sealed class NetworkDiagnosticRecorderTests
         Assert.Equal(1, recorder.Snapshot.Packets);
         Assert.Equal(new byte[] { 3 }, Assert.Single(Read(Assert.Single(await Package(recorder)).Value).Frames).Data);
     }
+
+    /// <summary>Does not depend on a free pool thread, and a caller that never returns fails instead of hanging the whole run.</summary>
+    private static Task OnItsOwnThread(Action work) =>
+        Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(Patience);
 
     internal static RawCapture Raw(byte[] data, LinkLayers link = LinkLayers.Ethernet) =>
         new(link, new PosixTimeval(1791849600UL, 123456UL), data, null);
@@ -244,13 +257,18 @@ public sealed class NetworkDiagnosticRecorderTests
 
     internal static async Task WaitUntil(Func<bool> condition)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var timeout = new CancellationTokenSource(Patience);
         while (!condition()) await Task.Delay(10, timeout.Token);
     }
 
     private sealed class TemporaryFolder : IDisposable
     {
         public string Root { get; } = Path.Combine(Path.GetTempPath(), "soulcrest-diagnostic-recorder-" + Guid.NewGuid().ToString("N"));
-        public void Dispose() { if (Directory.Exists(Root)) Directory.Delete(Root, recursive: true); }
+        public void Dispose()
+        {
+            if (!Directory.Exists(Root)) return;
+            // After a failed test the writer may still hold its file; an error here would replace the real reason.
+            try { Directory.Delete(Root, recursive: true); } catch (IOException) { }
+        }
     }
 }

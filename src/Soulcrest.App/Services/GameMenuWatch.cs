@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
-using OpenCvSharp;
 using Soulcrest.App.Capture;
 
 namespace Soulcrest.App.Services;
@@ -28,8 +26,8 @@ public sealed class GameMenuWatch
     /// <summary>Overlays ask every 200 ms; an answer of this age is given again, so the corner is read about twice a second.</summary>
     internal static readonly TimeSpan Reuse = TimeSpan.FromMilliseconds(450);
     private readonly Func<Rectangle, double?, GameMenuLook> _read;
-    private readonly Func<Rectangle, double, bool?> _escMenu;
-    private readonly Func<Rectangle, double, bool?> _worldMap;
+    private readonly Func<Rectangle, double?, bool?> _escMenu;
+    private readonly Func<Rectangle, double?, bool?> _worldMap;
     private readonly Func<System.Drawing.Size, double?> _uiScale;
     private readonly Func<long> _clock;
     private readonly object _gate = new();
@@ -38,7 +36,8 @@ public sealed class GameMenuWatch
     /// <summary>A second look that belongs to one answer, so that several askers read it only once.</summary>
     private sealed record Detail(GameMenuLook Look, bool Shown);
     private readonly object _detailGate = new();
-    private Detail? _escDetail, _mapDetail;
+    private Detail? _escDetail, _mapDetail, _hudDetail;
+    private readonly MinimapPresence _minimap;
     private long _looks, _shared, _withoutPicture;
     private double _lastMilliseconds, _maximumMilliseconds;
 
@@ -48,26 +47,32 @@ public sealed class GameMenuWatch
         _read = (window, uiScale) =>
         {
             using var corner = capture.TryGrabGameWindowOnly(MapWindowEmblem.CornerOf(window));
-            var (at, timing) = (GameCaptureService.GrabbedFrameAt, GameCaptureService.GrabbedTiming);
-            return corner is null || !GameCaptureService.GrabbedGameWindowOnly ? new(null, uiScale is not null)
-                : new(MapWindowEmblem.ShowsInCorner(corner, window.Height, uiScale), uiScale is not null, at, timing.CaptureSessionId, timing.SourceFrameId);
+            return corner is null ? new(null, uiScale is not null)
+                : new(MapWindowEmblem.ShowsInCorner(corner.Image, window.Height, uiScale), uiScale is not null, corner.FrameAt,
+                    corner.Timing.CaptureSessionId, corner.Timing.SourceFrameId);
         };
         var detector = new EscMenuDetector();
         _escMenu = (window, uiScale) =>
         {
             using var rows = capture.TryGrabGameWindowOnly(EscMenuDetector.AreaOf(window), .5);
-            return rows is null || !GameCaptureService.GrabbedGameWindowOnly ? null : detector.DetectInArea(rows, window.Height, uiScale);
+            return rows is null ? null : detector.DetectInArea(rows.Image, window.Height, uiScale);
         };
         _worldMap = (window, uiScale) =>
         {
             using var controls = capture.TryGrabGameWindowOnly(WorldMapControls.AreaOf(window, uiScale));
-            return controls is null || !GameCaptureService.GrabbedGameWindowOnly ? null : WorldMapControls.ShowsInArea(controls, window.Height, uiScale);
+            return controls is null ? null : WorldMapControls.ShowsInArea(controls.Image, window.Height, uiScale);
         };
+        _minimap = new(() => hud.Minimap.Area, (area, height, uiScale) =>
+        {
+            using var picture = capture.TryGrabGameWindowOnly(area);
+            return picture is null ? null : MinimapPresence.FindIn(picture.Image, height, uiScale);
+        }, _clock);
     }
 
     internal GameMenuWatch(Func<Rectangle, double?, GameMenuLook> read, Func<System.Drawing.Size, double?> uiScale, Func<long> clock,
-        Func<Rectangle, double, bool?>? escMenu = null, Func<Rectangle, double, bool?>? worldMap = null) =>
-        (_read, _uiScale, _clock, _escMenu, _worldMap) = (read, uiScale, clock, escMenu ?? ((_, _) => false), worldMap ?? ((_, _) => false));
+        Func<Rectangle, double?, bool?>? escMenu = null, Func<Rectangle, double?, bool?>? worldMap = null, MinimapPresence? minimap = null) =>
+        (_read, _uiScale, _clock, _escMenu, _worldMap, _minimap) = (read, uiScale, clock, escMenu ?? ((_, _) => false), worldMap ?? ((_, _) => false),
+            minimap ?? new(() => null, (_, _, _) => null, clock));
 
     internal GameMenuWatchHealth Health => new(Interlocked.Read(ref _looks), Interlocked.Read(ref _shared), Interlocked.Read(ref _withoutPicture),
         Volatile.Read(ref _last)?.Look.Open, Volatile.Read(ref _last)?.Look.SizeKnown == true, Volatile.Read(ref _lastMilliseconds),
@@ -106,37 +111,47 @@ public sealed class GameMenuWatch
     }
 
     /// <summary>
-    /// Also covers the ESC menu, which has no symbol in the corner: its rows are read only while no other window is open.
-    /// Null when the game gives no picture or its UI size is unknown.
+    /// Whether anything takes the place of the minimap. Also covers the ESC menu, which has no symbol in the corner: its rows are read only
+    /// while no other window is open. Last comes the minimap itself, which the game also hides without a window.
+    /// Null when the game gives no picture. Without the UI size both are searched in every size: a stream picture of 2027-01-02 showed the
+    /// minimap buttons over a menu for good, because nothing was read at all then.
     /// </summary>
-    internal bool? MenuOpen(Rectangle window, double uiScale)
+    internal bool? MenuOpen(Rectangle window, double? uiScale)
     {
         var look = Look(window);
-        return look.Open switch { null => null, true => true, false => Once(ref _escDetail, look, _escMenu, window, uiScale) };
+        return look.Open switch { null => null, true => true, false => EscMenu(window, uiScale, look) is not false and var menu ? menu : HudHidden(window, uiScale, look) };
     }
 
     /// <summary>
     /// Which kind of window is open: the world map, the ESC menu or any other. One further small area is read for it, the map symbol in an
-    /// open window and the menu rows otherwise. Null when the game gives no picture or its UI size is unknown.
+    /// open window and the menu rows otherwise. Null when the game gives no picture; without its UI size every size is searched.
     /// </summary>
     internal GameView? View(Rectangle window)
     {
-        if (_uiScale(window.Size) is not { } uiScale) return null;
+        var uiScale = _uiScale(window.Size);
         var look = Look(window);
         return look.Open switch
         {
             null => null,
-            true => Once(ref _mapDetail, look, _worldMap, window, uiScale) is { } map ? new(map, false, !map) : null,
-            false => Once(ref _escDetail, look, _escMenu, window, uiScale) is { } menu ? new(false, menu, false) : null,
+            true => Once(ref _mapDetail, look, () => _worldMap(window, uiScale)) is { } map ? new(map, false, !map) : null,
+            false => EscMenu(window, uiScale, look) switch
+            {
+                null => null,
+                true => new(false, true, false),
+                false => HudHidden(window, uiScale, look) is { } hidden ? new(false, false, false, hidden) : null,
+            },
         };
     }
 
-    private bool? Once(ref Detail? kept, GameMenuLook look, Func<Rectangle, double, bool?> read, Rectangle window, double uiScale)
+    private bool? EscMenu(Rectangle window, double? uiScale, GameMenuLook look) => Once(ref _escDetail, look, () => _escMenu(window, uiScale));
+    private bool? HudHidden(Rectangle window, double? uiScale, GameMenuLook look) => Once(ref _hudDetail, look, () => _minimap.Missing(window, uiScale));
+
+    private bool? Once(ref Detail? kept, GameMenuLook look, Func<bool?> read)
     {
         lock (_detailGate)
         {
             if (kept is { } known && ReferenceEquals(known.Look, look)) return known.Shown;
-            if (read(window, uiScale) is not { } shown) return null;
+            if (read() is not { } shown) return null;
             kept = new(look, shown);
             return shown;
         }

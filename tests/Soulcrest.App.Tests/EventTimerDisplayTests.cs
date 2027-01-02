@@ -79,7 +79,7 @@ public sealed class EventTimerDisplayTests : IDisposable
         {
             Enabled = true, LeadMinutes = 7, NotifyAtStart = true, PlaySound = true, ShowOverlay = false
         };
-        timer = timer with { Reminder = reminder, Presentation = new() { ShowOverlay = true, AlwaysShowOverlay = true } };
+        timer = timer with { Reminder = reminder, Presentation = new() { ShowOverlay = true } };
         var original = JsonSerializer.Serialize(timer);
         var expectedNext = AlertSchedules.Next(reminder.Schedule, now);
         var display = EventTimerDisplay.From(timer);

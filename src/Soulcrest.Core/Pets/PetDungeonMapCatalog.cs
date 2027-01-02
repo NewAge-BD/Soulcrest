@@ -30,8 +30,6 @@ public static class PetDungeonMapCatalog
     };
 
     public static IReadOnlyList<PetDungeonMap> All => Table.Value;
-    public static IEnumerable<PetDungeonMap> ForPet(int petNumber) =>
-        All.Where(map => map.Spawns.Any(spawn => spawn.PetNumber == petNumber));
 
     private static IReadOnlyList<PetDungeonMap> Load()
     {

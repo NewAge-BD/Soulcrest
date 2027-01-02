@@ -61,9 +61,9 @@ public static class EventTimelinePresentation
         var captured = bosses.Where(row => selected.Contains(row.Place.Key)).ToArray();
         var bossOccurrences = captured.Select(row =>
         {
-            var at = row.Spawned || row.Remaining <= TimeSpan.Zero ? now : Add(now, row.Remaining);
+            var at = row.Phase == BossPhase.Upcoming ? Add(now, row.Remaining) : now;
             return new EventTimelineOccurrence(row.Place.Key, row.Place.Boss.Name(nameLanguage), "#f87171", at, at,
-                Provisional: row.Cached || (!row.Spawned && row.Remaining <= TimeSpan.Zero),
+                Provisional: row.Unconfirmed,
                 Spawned: row.Spawned, Icon: row.Place.Boss.Icon);
         }).Where(row => row.StartsAt < until).OrderBy(row => row.StartsAt).ThenBy(row => row.Key, StringComparer.Ordinal).ToArray();
         // Reminder Off retains selection and its visible timer. No boss selection means no boss lane.

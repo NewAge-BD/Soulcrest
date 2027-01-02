@@ -20,6 +20,9 @@ public sealed class AlertsServiceTests : IDisposable
     private static EventAlert Rule(string id = "fixture") => new()
     { Id = id, Title = "Fixture event", Schedule = new() { TimeZoneId = "Europe/Berlin" }, PlaySound = true };
 
+    private static AlertDisplayRow Strip(AlertsService service, string key) =>
+        Assert.Single(service.TimerOverlayRows, row => row.Key == key);
+
     [Fact]
     public void DiagnosticSnapshotDoesNotTickPersistOrExportReminderText()
     {
@@ -44,7 +47,7 @@ public sealed class AlertsServiceTests : IDisposable
         using var service = Create();
         Assert.Empty(service.Items);
         Assert.Empty(service.Upcoming);
-        Assert.Empty(service.Active);
+        Assert.Empty(service.NotificationRows);
         Assert.False(File.Exists(StorePath));
         Assert.Equal(7, AlertsService.Presets.Count);
     }
@@ -67,8 +70,9 @@ public sealed class AlertsServiceTests : IDisposable
         service.Tick();
         Assert.Equal(2, notices.Count);
         Assert.NotEqual(lead.Key, notices[1].Key);
-        Assert.Single(service.Active);
-        Assert.True(Assert.Single(service.OverlayRows).Started);
+        var shown = Assert.Single(service.NotificationRows);
+        Assert.Equal(notices[1].Key, shown.Key);
+        Assert.Equal(_time.GetUtcNow(), shown.At);
     }
 
     [Fact]
@@ -96,7 +100,7 @@ public sealed class AlertsServiceTests : IDisposable
         _time.Advance(TimeSpan.FromMinutes(5));
         service.Tick();
         Assert.Equal(1, count);
-        Assert.Empty(service.Active);
+        Assert.Empty(service.NotificationRows);
     }
 
     [Fact]
@@ -109,7 +113,7 @@ public sealed class AlertsServiceTests : IDisposable
         _time.Advance(TimeSpan.FromHours(48) + TimeSpan.FromMinutes(6));
         service.Tick();
         Assert.Equal(0, count);
-        Assert.Empty(service.Active);
+        Assert.Empty(service.NotificationRows);
     }
 
     [Fact]
@@ -164,7 +168,7 @@ public sealed class AlertsServiceTests : IDisposable
             Assert.True(service.Save(Rule()));
             _time.Advance(TimeSpan.FromSeconds(1));
             service.Tick();
-            Assert.Single(service.Active);
+            Assert.Single(service.NotificationRows);
         }
         _time.Set(start);
         using var restarted = Create();
@@ -191,13 +195,13 @@ public sealed class AlertsServiceTests : IDisposable
         var original = _time.GetUtcNow();
         _time.Advance(TimeSpan.FromSeconds(1));
         service.Tick();
-        Assert.Single(service.Active);
+        Assert.Single(service.NotificationRows);
         _time.Set(original);
         service.Tick();
-        Assert.Empty(service.Active);
+        Assert.Empty(service.NotificationRows);
         _time.Advance(TimeSpan.FromSeconds(1));
         service.Tick();
-        Assert.Empty(service.Active);
+        Assert.Empty(service.NotificationRows);
     }
 
     [Fact]
@@ -211,8 +215,8 @@ public sealed class AlertsServiceTests : IDisposable
         service.Tick();
         _ = service.Items;
         _ = service.Upcoming;
-        _ = service.Active;
-        _ = service.OverlayRows;
+        _ = service.NotificationRows;
+        _ = service.TimerOverlayRows;
         service.Tick();
         Assert.Equal(before, File.ReadAllText(StorePath));
         Assert.Equal(oldTime, File.GetLastWriteTimeUtc(StorePath));
@@ -233,7 +237,7 @@ public sealed class AlertsServiceTests : IDisposable
         service.Tick();
         Assert.Equal(2, notices.Count);
         Assert.False(notices[1].Preview);
-        Assert.Single(service.Active);
+        Assert.Single(service.NotificationRows);
     }
 
     [Fact]
@@ -242,19 +246,20 @@ public sealed class AlertsServiceTests : IDisposable
         using var service = Create();
         Assert.True(service.Save(Rule()));
         service.Preview("fixture");
-        Assert.Single(service.OverlayRows);
+        Assert.Single(service.NotificationRows);
+        Assert.Equal("event:fixture", Assert.Single(service.TimerOverlayRows).Key);
         service.SetEnabled("fixture", false);
         Assert.False(Assert.Single(service.Items).Enabled);
-        Assert.Empty(service.Active);
-        Assert.Empty(service.OverlayRows);
+        Assert.Empty(service.NotificationRows);
+        Assert.DoesNotContain(service.TimerOverlayRows, row => row.Key == "event:fixture");
         _time.Advance(TimeSpan.FromSeconds(1));
         service.Tick();
-        Assert.Empty(service.Active);
+        Assert.Empty(service.NotificationRows);
         service.SetEnabled("fixture", true);
         service.Preview("fixture");
         Assert.True(service.Remove("fixture"));
         Assert.Empty(service.Items);
-        Assert.Empty(service.Active);
+        Assert.Empty(service.NotificationRows);
         Assert.False(service.Remove("missing"));
     }
 
@@ -354,8 +359,7 @@ public sealed class AlertsServiceTests : IDisposable
         Assert.False(festival.Window.IsActive);
         Assert.Equal(new DateTimeOffset(2026, 10, 12, nextHour, nextMinute, 0, TimeSpan.Zero), festival.Window.StartsAt);
         Assert.Equal(festival.Window.StartsAt, festival.Window.EndsAt);
-        Assert.True(service.SetEventPresentation("shugo", new() { ShowOverlay = true, AlwaysShowOverlay = true }));
-        var row = Assert.Single(service.OverlayRows);
+        var row = Strip(service, "event:catalog:shugo");
         Assert.Equal(UiText.T("Startet in"), row.CountdownLabel);
         Assert.False(row.Started);
     }
@@ -383,46 +387,46 @@ public sealed class AlertsServiceTests : IDisposable
     }
 
     [Fact]
-    public void WindowOverlayAndSoundCanUseDifferentAdvanceTimes()
+    public void BannerCanWaitForTheStartWhileTheWarningOnlyPlaysItsSound()
     {
         using var service = Create();
+        List<AlertNotice> notices = [];
+        service.NoticeRaised += notices.Add;
         Assert.True(service.Save(Rule() with { OverlayLeadMinutes = 1 }));
         _time.Advance(TimeSpan.FromSeconds(1));
         service.Tick();
-        var notice = Assert.Single(service.Active);
-        Assert.True(notice.PlaySound);
-        Assert.False(notice.ShowOverlay);
-        Assert.Empty(service.OverlayRows);
-        _time.Advance(TimeSpan.FromMinutes(4));
+        Assert.True(Assert.Single(notices).PlaySound);
+        Assert.Empty(service.NotificationRows);
+        _time.Advance(TimeSpan.FromMinutes(5));
         service.Tick();
-        Assert.Single(service.OverlayRows);
+        Assert.Equal(notices[1].Key, Assert.Single(service.NotificationRows).Key);
     }
 
     [Fact]
-    public void PermanentOverlayAndPreviewIgnoreWindowButNeverDuplicateRows()
+    public void PermanentBannerAndPreviewIgnoreTheWindowAndReplaceTheEarlierBanner()
     {
         using var service = Create();
         Assert.True(service.Save(Rule() with { AlwaysShowOverlay = true, OverlayLeadMinutes = 0 }));
-        Assert.Single(service.OverlayRows);
         _time.Advance(TimeSpan.FromSeconds(1));
         service.Tick();
-        Assert.True(Assert.Single(service.Active).ShowOverlay);
-        Assert.Single(service.OverlayRows);
-        Assert.True(service.Save(Rule() with { OverlayLeadMinutes = 0 }));
-        Assert.Empty(service.OverlayRows);
+        Assert.False(Assert.Single(service.NotificationRows).Preview);
         service.Preview("fixture");
-        Assert.Single(service.OverlayRows);
+        Assert.True(Assert.Single(service.NotificationRows).Preview);
     }
 
     [Fact]
-    public void SoundOnlyAlertsHaveNoOverlayRows()
+    public void SoundOnlyAlertsAndTheirPreviewsNeverShowABanner()
     {
         using var service = Create();
+        List<AlertNotice> notices = [];
+        service.NoticeRaised += notices.Add;
         Assert.True(service.Save(Rule() with { ShowOverlay = false, PlaySound = true, AlwaysShowOverlay = true }));
         _time.Advance(TimeSpan.FromSeconds(1));
         service.Tick();
-        Assert.True(Assert.Single(service.Active).PlaySound);
-        Assert.Empty(service.OverlayRows);
+        service.Preview("fixture");
+        Assert.Equal(new[] { false, true }, notices.Select(notice => notice.Preview));
+        Assert.All(notices, notice => Assert.True(notice.PlaySound));
+        Assert.Empty(service.NotificationRows);
     }
 
     [Fact]
@@ -437,8 +441,7 @@ public sealed class AlertsServiceTests : IDisposable
         service.Tick();
         Assert.Equal(128, notices.Count);
         Assert.Equal(128, notices.DistinctBy(notice => notice.Key).Count());
-        Assert.Equal(128, service.Active.Count);
-        Assert.Equal(128, service.OverlayRows.Count); // Native panel limits visible rows and reports the remainder.
+        Assert.Equal(128, service.NotificationRows.Count); // Native panel limits visible rows and reports the remainder.
     }
 
     [Fact]
@@ -490,9 +493,8 @@ public sealed class AlertsServiceTests : IDisposable
         using var service = Create();
         Assert.False(Assert.Single(service.Items).Enabled);
         Assert.Empty(service.Upcoming);
-        Assert.Empty(service.OverlayRows);
         service.Tick();
-        Assert.Empty(service.Active);
+        Assert.Empty(service.NotificationRows);
     }
 
     [Fact]
@@ -511,12 +513,12 @@ public sealed class AlertsServiceTests : IDisposable
         using (var service = Create())
         {
             Assert.False(service.GetBossPresentation("1110:111001").PlaySound);
-            Assert.True(service.SetBossPresentation("1110:111001", new() { PlaySound = true, AlwaysShowOverlay = true, Sound = "beep" }));
+            Assert.True(service.SetBossPresentation("1110:111001", new() { PlaySound = true, ShowOverlay = false, Sound = "beep" }));
         }
         using var restarted = Create();
         var presentation = restarted.GetBossPresentation("1110:111001");
         Assert.True(presentation.PlaySound);
-        Assert.True(presentation.AlwaysShowOverlay);
+        Assert.False(presentation.ShowOverlay);
         Assert.Equal("standard", presentation.Sound);
         Assert.False(restarted.SetBossPresentation("1110:111001", new() { Sound = "invalid" }));
         Assert.Equal(presentation, restarted.GetBossPresentation("1110:111001"));
@@ -560,19 +562,21 @@ public sealed class AlertsServiceTests : IDisposable
         fixture.Upcoming(10);
         var warning = Assert.Single(notices);
         Assert.False(warning.Preview);
-        Assert.Equal("boss:1110:111001", Assert.Single(service.OverlayRows).Key);
+        Assert.Equal(warning.Key, Assert.Single(service.NotificationRows).Key);
         service.Tick();
         Assert.Single(notices);
         _time.Advance(TimeSpan.FromSeconds(10));
         service.Tick();
         Assert.Single(notices); // An expired countdown alone does not prove a spawn.
-        Assert.True(Assert.Single(service.OverlayRows).Provisional);
-        Assert.False(Assert.Single(service.OverlayRows).Started);
+        Assert.True(Strip(service, "boss:1110:111001").Provisional);
+        Assert.False(Strip(service, "boss:1110:111001").Started);
         fixture.Spawned();
         Assert.Equal(2, notices.Count);
-        Assert.True(Assert.Single(service.OverlayRows).Started);
+        Assert.Equal(notices[1].Key, Assert.Single(service.NotificationRows).Key);
+        Assert.True(Strip(service, "boss:1110:111001").Started);
         fixture.Settings.Update(settings => settings.BossAlertIds = []);
-        Assert.Empty(service.OverlayRows);
+        Assert.Empty(service.NotificationRows);
+        Assert.DoesNotContain(service.TimerOverlayRows, row => row.Key == "boss:1110:111001");
     }
 
     [Fact]
@@ -580,15 +584,13 @@ public sealed class AlertsServiceTests : IDisposable
     {
         await using var fixture = new BossFixture(_folder, _time);
         using var service = new AlertsService(StorePath, _time, bosses: fixture.Bosses, settings: fixture.Settings);
-        Assert.True(service.SetBossPresentation("1110:111001", new() { AlwaysShowOverlay = true }));
         List<AlertNotice> notices = [];
         service.NoticeRaised += notices.Add;
         fixture.Upcoming(10);
         Assert.Single(service.NotificationRows);
         Assert.True(fixture.Bosses.SetReminder("1110:111001", new() { Enabled = false, LeadSeconds = 120 }));
         Assert.Empty(service.NotificationRows);
-        Assert.Empty(service.Active);
-        Assert.Single(service.CountdownRows);
+        Assert.Equal("boss:1110:111001", Assert.Single(service.TimerOverlayRows).Key);
         Assert.Equal(new[] { "1110:111001" }, fixture.Settings.Current.BossAlertIds);
         fixture.Spawned();
         Assert.Single(notices);
@@ -606,19 +608,19 @@ public sealed class AlertsServiceTests : IDisposable
             _time.GetUtcNow().ToUnixTimeMilliseconds(), TimeSpan.Zero)));
         await using var fixture = new BossFixture(_folder, _time, cache);
         using var service = new AlertsService(StorePath, _time, bosses: fixture.Bosses, settings: fixture.Settings);
-        Assert.True(service.SetBossPresentation("1110:111001", new() { AlwaysShowOverlay = true, PlaySound = true }));
+        Assert.True(service.SetBossPresentation("1110:111001", new() { PlaySound = true }));
         var count = 0;
         service.NoticeRaised += _ => count++;
         service.Tick();
-        Assert.True(Assert.Single(service.OverlayRows).Provisional);
+        Assert.True(Strip(service, "boss:1110:111001").Provisional);
         _time.Advance(TimeSpan.FromSeconds(20));
         service.Tick();
         Assert.Equal(0, count);
-        Assert.False(Assert.Single(service.OverlayRows).Started);
+        Assert.False(Strip(service, "boss:1110:111001").Started);
         fixture.Upcoming(600);
         _time.Advance(TimeSpan.FromSeconds(16));
         service.Tick();
-        Assert.False(Assert.Single(service.OverlayRows).Provisional);
+        Assert.False(Strip(service, "boss:1110:111001").Provisional);
         Assert.Equal(0, count);
     }
 
@@ -627,7 +629,7 @@ public sealed class AlertsServiceTests : IDisposable
     {
         await using var fixture = new BossFixture(_folder, _time);
         using var service = new AlertsService(StorePath, _time, bosses: fixture.Bosses, settings: fixture.Settings);
-        Assert.True(service.SetBossPresentation("1110:111001", new() { AlwaysShowOverlay = true, PlaySound = true }));
+        Assert.True(service.SetBossPresentation("1110:111001", new() { PlaySound = true }));
         List<AlertNotice> notices = [];
         service.NoticeRaised += notices.Add;
         fixture.Upcoming(600);
@@ -637,17 +639,16 @@ public sealed class AlertsServiceTests : IDisposable
         service.Tick();
         Assert.Single(notices);
         Assert.True(notices[0].PlaySound);
-        var row = Assert.Single(service.CountdownRows);
+        var row = Strip(service, "boss:1110:111001");
         Assert.False(row.Provisional);
         Assert.False(row.Started);
         fixture.Network.ProcessProgressGap("other-stream");
         Assert.False(Assert.Single(fixture.Bosses.Schedule).Cached);
         fixture.Network.ProcessProgressGap("fixture");
         Assert.True(Assert.Single(fixture.Bosses.Schedule).Cached);
-        Assert.True(Assert.Single(service.CountdownRows).Provisional);
+        Assert.True(Strip(service, "boss:1110:111001").Provisional);
         Assert.Single(fixture.Bosses.Alerts);
         Assert.Single(service.NotificationRows);
-        Assert.Single(service.Active);
         fixture.ClockMessage();
         Assert.True(Assert.Single(fixture.Bosses.Schedule).Cached);
         fixture.Upcoming(60);
@@ -659,13 +660,13 @@ public sealed class AlertsServiceTests : IDisposable
         _time.Advance(TimeSpan.FromMinutes(1));
         service.Tick();
         Assert.Single(notices);
-        Assert.True(Assert.Single(service.CountdownRows).Provisional);
-        Assert.False(Assert.Single(service.CountdownRows).Started);
+        Assert.True(Strip(service, "boss:1110:111001").Provisional);
+        Assert.False(Strip(service, "boss:1110:111001").Started);
         fixture.Spawned();
         Assert.Equal(2, notices.Count);
         _time.Advance(TimeSpan.FromMinutes(2));
-        Assert.False(Assert.Single(service.CountdownRows).Provisional);
-        Assert.True(Assert.Single(service.CountdownRows).Started);
+        Assert.False(Strip(service, "boss:1110:111001").Provisional);
+        Assert.True(Strip(service, "boss:1110:111001").Started);
     }
 
     [Fact]
@@ -676,7 +677,7 @@ public sealed class AlertsServiceTests : IDisposable
         using (var service = new AlertsService(StorePath, _time, bosses: first.Bosses, settings: first.Settings))
         {
             first.Upcoming(10);
-            Assert.Single(service.Active);
+            Assert.Single(service.NotificationRows);
         }
         _time.Advance(TimeSpan.FromSeconds(1));
         await using var restartedBosses = new BossFixture(_folder, _time);
@@ -685,12 +686,13 @@ public sealed class AlertsServiceTests : IDisposable
         restarted.NoticeRaised += notices.Add;
         restartedBosses.Upcoming(9); // Same server cycle, new local notice id and delivery time.
         Assert.Empty(notices);
-        Assert.Empty(restarted.Active);
+        Assert.Empty(restarted.NotificationRows);
         _time.Advance(cycle - _time.GetUtcNow());
         restartedBosses.Spawned();
         var spawned = Assert.Single(notices);
         Assert.EndsWith(":spawn", spawned.Key);
-        Assert.True(Assert.Single(restarted.OverlayRows).Started);
+        Assert.Equal(spawned.Key, Assert.Single(restarted.NotificationRows).Key);
+        Assert.True(Strip(restarted, "boss:1110:111001").Started);
         restarted.Tick();
         Assert.Single(notices);
     }
@@ -704,27 +706,10 @@ public sealed class AlertsServiceTests : IDisposable
         service.NoticeRaised += notices.Add;
         fixture.Bosses.PreviewAlert();
         Assert.True(Assert.Single(notices).Preview);
-        Assert.Single(service.OverlayRows);
+        Assert.True(Assert.Single(service.NotificationRows).Preview);
         Assert.False(File.Exists(StorePath));
         service.Tick();
         Assert.Single(notices);
-    }
-
-    [Fact]
-    public async Task BossReminderBannerIsIndependentOfItsLegacyCountdownWindow()
-    {
-        await using var fixture = new BossFixture(_folder, _time);
-        fixture.Settings.Current.BossAlertLeadSeconds = 3600;
-        fixture.Settings.Current.BossAlertSound = true;
-        using var service = new AlertsService(StorePath, _time, bosses: fixture.Bosses, settings: fixture.Settings);
-        Assert.True(service.SetBossPresentation("1110:111001", new() { OverlayLeadMinutes = 1, PlaySound = true }));
-        fixture.Upcoming(600);
-        var warning = Assert.Single(service.Active);
-        Assert.True(warning.ShowOverlay);
-        Assert.True(warning.PlaySound);
-        Assert.Single(service.NotificationRows);
-        Assert.Single(service.OverlayRows);
-        Assert.Empty(service.CountdownRows);
     }
 
     [Fact]
@@ -741,63 +726,52 @@ public sealed class AlertsServiceTests : IDisposable
         Assert.False(service.GetEventReminder("shugo").Enabled);
         Assert.Equal("catalog:shugo", service.GetEventReminder("shugo").Id);
         Assert.Empty(service.Items);
-        Assert.Empty(service.OverlayRows);
         _time.Advance(TimeSpan.FromHours(3));
         service.Tick();
-        Assert.Empty(service.Active);
+        Assert.Empty(service.NotificationRows);
         Assert.False(File.Exists(StorePath));
     }
 
     [Fact]
-    public void WidgetCanRunWithNoReminderAndNoNotification()
+    public void TimerStripRunsWithoutAnyReminderOrNotification()
     {
         using var service = Create();
         var raised = 0;
         service.NoticeRaised += _ => raised++;
-        Assert.True(service.SetEventPresentation("shugo", new() { ShowOverlay = true, AlwaysShowOverlay = true }));
-        var row = Assert.Single(service.OverlayRows);
-        Assert.Equal("event:catalog:shugo", row.Key);
+        var row = Strip(service, "event:catalog:shugo");
         Assert.Equal(UiText.T("Startet in"), row.CountdownLabel);
+        Assert.Equal(_time.GetUtcNow() + TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(1), row.At);
         Assert.Empty(service.Items);
         _time.Advance(TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(1));
         service.Tick();
-        row = Assert.Single(service.OverlayRows);
+        row = Strip(service, "event:catalog:shugo");
         Assert.False(row.Started);
         Assert.Equal(UiText.T("Startet in"), row.CountdownLabel);
         Assert.Equal(_time.GetUtcNow().AddHours(1), row.At);
         Assert.Equal(0, raised);
-        Assert.Empty(service.Active);
+        Assert.Empty(service.NotificationRows);
     }
 
     [Theory]
     [InlineData("2026-01-12T11:35:00Z", "2026-01-12T12:30:00Z")]
     [InlineData("2026-07-12T10:35:00Z", "2026-07-12T11:30:00Z")]
-    public void ActiveInvasionStripAndLegacyCountdownTargetTheSameNextBerlinHalfHour(string instant, string nextStart)
+    public void ActiveInvasionCountsDownToTheNextBerlinHalfHour(string instant, string nextStart)
     {
         var culture = global::System.Globalization.CultureInfo.InvariantCulture;
         _time.Set(DateTimeOffset.Parse(instant, culture));
         using var service = Create();
-        Assert.True(service.SetEventPresentation("invasion", new() { ShowOverlay = true, AlwaysShowOverlay = true }));
-        var stored = File.ReadAllBytes(StorePath);
         var timer = Assert.Single(service.EventTimers, candidate => candidate.Definition.Id == "invasion");
         Assert.True(timer.Window.IsActive);
         Assert.Equal(_time.GetUtcNow().AddMinutes(10), timer.Window.EndsAt);
         Assert.Equal(TimeSpan.FromMinutes(15), timer.Window.EndsAt - timer.Window.StartsAt);
 
-        var expected = DateTimeOffset.Parse(nextStart, culture);
-        var strip = Assert.Single(service.TimerOverlayRows);
-        var legacy = Assert.Single(service.CountdownRows);
-        Assert.Equal("event:catalog:invasion", strip.Key);
-        Assert.Equal(strip.Key, legacy.Key);
-        Assert.Equal(expected, strip.At);
-        Assert.Equal(expected, legacy.At);
+        var strip = Strip(service, "event:catalog:invasion");
+        Assert.Equal(DateTimeOffset.Parse(nextStart, culture), strip.At);
         Assert.Equal(UiText.T("Nächster Start in"), strip.CountdownLabel);
-        Assert.Equal(strip.CountdownLabel, legacy.CountdownLabel);
         Assert.Equal("00:55:00", TimerOverlayPresentation.Countdown(strip, _time.GetUtcNow()));
         Assert.True(strip.Started);
-        Assert.True(legacy.Started);
         Assert.False(service.GetEventReminder("invasion").Enabled);
-        Assert.Equal(stored, File.ReadAllBytes(StorePath));
+        Assert.False(File.Exists(StorePath));
     }
 
     [Fact]
@@ -812,7 +786,6 @@ public sealed class AlertsServiceTests : IDisposable
             NotifyAtStart = true, PlaySound = false, ShowOverlay = true,
         };
         Assert.True(service.Save(reminder));
-        Assert.True(service.SetEventPresentation("invasion", new() { ShowOverlay = true, AlwaysShowOverlay = true }));
         var scheduleBefore = JsonSerializer.Serialize(service.GetEventReminder("invasion").Schedule);
         var start = DateTimeOffset.Parse("2026-11-02T11:30:00Z", culture);
         List<AlertNotice> notices = [];
@@ -828,13 +801,12 @@ public sealed class AlertsServiceTests : IDisposable
         service.Tick(); // 12:30 Berlin: start.
         Assert.Equal(3, notices.Count);
         Assert.All(notices, notice => Assert.Equal(start, notice.At));
-        Assert.Equal(start.AddHours(1), Assert.Single(service.TimerOverlayRows).At);
-        Assert.Equal(start.AddHours(1), Assert.Single(service.CountdownRows).At);
+        Assert.Equal(start.AddHours(1), Strip(service, "event:catalog:invasion").At);
 
         _time.Advance(TimeSpan.FromMinutes(15));
         service.Tick(); // 12:45 Berlin: event end is not an alarm occurrence.
         Assert.Equal(3, notices.Count);
-        Assert.Empty(service.Active);
+        Assert.Empty(service.NotificationRows);
         _time.Advance(TimeSpan.FromMinutes(39));
         service.Tick();
         Assert.Equal(3, notices.Count);
@@ -850,102 +822,49 @@ public sealed class AlertsServiceTests : IDisposable
     }
 
     [Fact]
-    public void RiftWidgetCountsDownPortalThenEventAndHidesOutsideWindow()
-    {
-        _time.Set(DateTimeOffset.Parse("2026-10-12T18:05:00Z", global::System.Globalization.CultureInfo.InvariantCulture));
-        using var service = Create();
-        Assert.True(service.SetEventPresentation("rift", new() { ShowOverlay = true, OverlayLeadMinutes = 5 }));
-        var row = Assert.Single(service.OverlayRows);
-        Assert.True(row.Started);
-        Assert.Equal(UiText.T("Portal schließt in"), row.CountdownLabel);
-        Assert.Equal(_time.GetUtcNow().AddMinutes(5), row.At);
-        _time.Advance(TimeSpan.FromMinutes(5));
-        row = Assert.Single(service.OverlayRows);
-        Assert.Equal(UiText.T("Endet in"), row.CountdownLabel);
-        Assert.Equal(_time.GetUtcNow().AddMinutes(50), row.At);
-        _time.Advance(TimeSpan.FromMinutes(50));
-        Assert.Empty(service.OverlayRows);
-        Assert.Equal(EventWindowPhase.Upcoming, service.EventTimers.Single(timer => timer.Definition.Id == "rift").Window.Phase);
-    }
-
-    [Fact]
-    public void WidgetWindowBeginsAtExactLeadBoundary()
-    {
-        using var service = Create();
-        Assert.True(service.SetEventPresentation("shugo", new() { ShowOverlay = true, OverlayLeadMinutes = 1 }));
-        Assert.Empty(service.OverlayRows);
-        _time.Advance(TimeSpan.FromMinutes(4) + TimeSpan.FromSeconds(1));
-        Assert.Single(service.OverlayRows);
-        _time.Advance(TimeSpan.FromMinutes(11));
-        Assert.Empty(service.OverlayRows);
-    }
-
-    [Fact]
-    public void ReminderCanNotifyWithoutEnablingWidgetAndDoesNotLoseItsLeadBanner()
+    public void CatalogReminderShowsItsWarningBannerEvenWithoutALeadWindow()
     {
         using var service = Create();
         var reminder = service.GetEventReminder("shugo") with { Enabled = true, LeadMinutes = 5,
             OverlayLeadMinutes = 0, PlaySound = false, ShowOverlay = true };
         Assert.True(service.Save(reminder));
-        Assert.Empty(service.OverlayRows); // No generic catalog countdown without an enabled widget.
+        Assert.Empty(service.NotificationRows);
         _time.Advance(TimeSpan.FromSeconds(1));
         service.Tick();
-        var notice = Assert.Single(service.Active);
-        Assert.True(notice.ShowOverlay);
-        Assert.False(notice.PlaySound);
-        Assert.Single(service.OverlayRows); // The optional reminder banner is independent of the widget.
+        Assert.False(Assert.Single(service.NotificationRows).PlaySound);
         _time.Advance(TimeSpan.FromSeconds(reminder.DurationSeconds));
         service.Tick();
-        Assert.Empty(service.OverlayRows);
-        Assert.False(service.EventTimers.Single(timer => timer.Definition.Id == "shugo").Presentation.ShowOverlay);
+        Assert.Empty(service.NotificationRows);
     }
 
     [Fact]
-    public void WidgetAndReminderNeverDuplicateTheCatalogEventOrReplaceItsLivePhase()
+    public void ReminderAndPreviewNeitherDuplicateACatalogCountdownNorReplaceItsLivePhase()
     {
         _time.Set(DateTimeOffset.Parse("2026-10-12T18:05:00Z", global::System.Globalization.CultureInfo.InvariantCulture));
         using var service = Create();
-        Assert.True(service.SetEventPresentation("rift", new() { ShowOverlay = true, AlwaysShowOverlay = true }));
         Assert.True(service.Save(service.GetEventReminder("rift") with { Enabled = true, AlwaysShowOverlay = true }));
         service.Preview("catalog:rift");
-        var row = Assert.Single(service.OverlayRows);
+        var row = Strip(service, "event:catalog:rift");
         Assert.Equal(UiText.T("Portal schließt in"), row.CountdownLabel);
         Assert.Equal(_time.GetUtcNow().AddMinutes(5), row.At);
         service.Save(service.GetEventReminder("rift") with { Enabled = false });
-        Assert.Single(service.OverlayRows);
-        Assert.True(service.SetEventPresentation("rift", new() { ShowOverlay = false }));
-        Assert.Empty(service.OverlayRows);
+        Assert.Equal(row, Strip(service, "event:catalog:rift"));
     }
 
     [Fact]
-    public void EventPresentationPersistsIndependentlyAcrossOtherSavesAndRestarts()
+    public void EventChoiceOfAnOlderVersionStillPreselectsTheStripAfterOtherSavesAndRestarts()
     {
+        StoredAlerts.ShowEvent(StorePath, "invasion");
         using (var service = Create())
         {
-            Assert.True(service.SetEventPresentation("invasion", new() { ShowOverlay = true, AlwaysShowOverlay = true, OverlayLeadMinutes = 3 }));
+            Assert.Equal("event:catalog:invasion", Assert.Single(service.TimerOverlayRows).Key);
             Assert.True(service.Save(Rule()));
             _time.Advance(TimeSpan.FromSeconds(1));
             service.Tick();
         }
         using var restarted = Create();
-        var presentation = restarted.EventTimers.Single(timer => timer.Definition.Id == "invasion").Presentation;
-        Assert.True(presentation.ShowOverlay);
-        Assert.True(presentation.AlwaysShowOverlay);
-        Assert.Equal(3, presentation.OverlayLeadMinutes);
         Assert.Equal("fixture", Assert.Single(restarted.Items).Id);
-        Assert.Contains(restarted.OverlayRows, row => row.Key == "event:catalog:invasion");
-    }
-
-    [Fact]
-    public void InvalidEventPresentationCannotReplaceSavedPreferences()
-    {
-        using var service = Create();
-        Assert.True(service.SetEventPresentation("shugo", new() { ShowOverlay = true }));
-        var before = File.ReadAllText(StorePath);
-        Assert.False(service.SetEventPresentation("shugo", new() { OverlayLeadMinutes = -1 }));
-        Assert.False(service.SetEventPresentation("unknown", new()));
-        Assert.Equal(before, File.ReadAllText(StorePath));
-        Assert.True(service.EventTimers.Single(timer => timer.Definition.Id == "shugo").Presentation.ShowOverlay);
+        Assert.Equal(new[] { "event:catalog:invasion", "event:fixture" }, restarted.TimerOverlayRows.Select(row => row.Key));
     }
 
     [Fact]
@@ -1003,22 +922,6 @@ public sealed class AlertsServiceTests : IDisposable
         var reminder = service.GetEventReminder("rift");
         reminder.Schedule.Times[0] = new(1, 0);
         Assert.Equal(new TimeOnly(2, 0), service.GetEventReminder("rift").Schedule.Times[0]);
-    }
-
-    [Fact]
-    public void ReadingAndTickingVisibleWidgetsDoesNotRewriteStorage()
-    {
-        using var service = Create();
-        Assert.True(service.SetEventPresentation("shugo", new() { ShowOverlay = true, AlwaysShowOverlay = true }));
-        var before = File.ReadAllText(StorePath);
-        var oldTime = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        File.SetLastWriteTimeUtc(StorePath, oldTime);
-        _ = service.EventTimers;
-        _ = service.OverlayRows;
-        _time.Advance(TimeSpan.FromMinutes(8));
-        service.Tick();
-        Assert.Equal(before, File.ReadAllText(StorePath));
-        Assert.Equal(oldTime, File.GetLastWriteTimeUtc(StorePath));
     }
 
     [Fact]
@@ -1097,45 +1000,17 @@ public sealed class AlertsServiceTests : IDisposable
     }
 
     [Fact]
-    public void NotificationBannersAreSeparateFromCountdownHud()
+    public void BannerAndTimerStripKeepSeparateLifetimes()
     {
         using var service = Create();
-        Assert.True(service.Save(Rule() with { OverlayLeadMinutes = 0 }));
-        service.Preview("fixture");
-        Assert.Single(service.Active);
-        Assert.Single(service.NotificationRows);
-        Assert.Empty(service.CountdownRows);
-        Assert.Single(service.OverlayRows); // Compatibility view still exposes the transient banner.
-        _time.Advance(TimeSpan.FromSeconds(10));
-        Assert.Empty(service.NotificationRows);
-        Assert.Empty(service.CountdownRows);
-    }
-
-    [Fact]
-    public void CatalogCountdownAndTransientBannerKeepSeparateLifetimes()
-    {
-        using var service = Create();
-        Assert.True(service.SetEventPresentation("shugo", new() { ShowOverlay = true, AlwaysShowOverlay = true }));
         Assert.True(service.Save(service.GetEventReminder("shugo") with { Enabled = true }));
+        var strip = service.TimerOverlayRows;
         service.Preview("catalog:shugo");
         Assert.Single(service.NotificationRows);
-        Assert.Single(service.CountdownRows);
-        Assert.Single(service.OverlayRows);
+        Assert.Equal(strip, service.TimerOverlayRows);
         _time.Advance(TimeSpan.FromSeconds(10));
         Assert.Empty(service.NotificationRows);
-        Assert.Single(service.CountdownRows);
-        Assert.Single(service.OverlayRows);
-    }
-
-    [Fact]
-    public void SoundOnlyNoticeDoesNotBecomeBannerOrCountdown()
-    {
-        using var service = Create();
-        Assert.True(service.Save(Rule() with { ShowOverlay = false, PlaySound = true }));
-        service.Preview("fixture");
-        Assert.Single(service.Active);
-        Assert.Empty(service.NotificationRows);
-        Assert.Empty(service.CountdownRows);
+        Assert.Equal(strip, service.TimerOverlayRows);
     }
 
     [Fact]
@@ -1147,7 +1022,6 @@ public sealed class AlertsServiceTests : IDisposable
         Assert.Single(service.NotificationRows);
         _time.Set(_time.GetUtcNow().AddSeconds(-1));
         Assert.Empty(service.NotificationRows);
-        Assert.Empty(service.Active);
     }
 
     [Fact]
@@ -1165,7 +1039,7 @@ public sealed class AlertsServiceTests : IDisposable
             Assert.EndsWith(":10", Assert.Single(notices).Key);
             service.Tick();
             Assert.Single(notices);
-            Assert.Single(service.Active);
+            Assert.Single(service.NotificationRows);
         }
         using var restarted = Create();
         List<AlertNotice> resumed = [];
@@ -1178,7 +1052,7 @@ public sealed class AlertsServiceTests : IDisposable
         _time.Advance(TimeSpan.FromMinutes(3));
         restarted.Tick();
         Assert.EndsWith(":2", resumed[^1].Key);
-        Assert.Single(restarted.Active);
+        Assert.Single(restarted.NotificationRows);
         _time.Advance(TimeSpan.FromMinutes(2));
         restarted.Tick();
         Assert.EndsWith(":0", resumed[^1].Key);
@@ -1265,7 +1139,7 @@ public sealed class AlertsServiceTests : IDisposable
         {
             bosses.Settings.Current.BossReminderOverrides = new() { ["1110:111001"] = new() { LeadSecondsList = [900, 600, 300] } };
             bosses.Upcoming(900);
-            Assert.Single(service.Active);
+            Assert.Single(service.NotificationRows);
         }
         _time.Advance(TimeSpan.FromMinutes(1));
         await using var restartedBosses = new BossFixture(_folder, _time);
@@ -1288,7 +1162,7 @@ public sealed class AlertsServiceTests : IDisposable
         {
             first.Settings.Current.BossReminderOverrides = new() { ["1110:111001"] = new() { LeadSeconds = 900 } };
             first.Upcoming(900);
-            Assert.Single(service.Active);
+            Assert.Single(service.NotificationRows);
         }
         File.WriteAllText(StorePath, File.ReadAllText(StorePath).Replace(":lead:900", ":lead", StringComparison.Ordinal));
         _time.Advance(TimeSpan.FromMinutes(6));

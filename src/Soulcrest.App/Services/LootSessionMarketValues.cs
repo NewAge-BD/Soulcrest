@@ -23,9 +23,9 @@ public sealed record LootSessionMarketValue(ImmutableDictionary<string, LootItem
 /// unknown, because old loot is never repriced with later prices.
 /// A session keeps its result until its own loot, its receipts or the reference prices it asked for change.
 /// </summary>
-internal sealed class LootSessionMarketValues(Func<int, int, ExchangeMarketReferencePrice?> referenceFor)
+internal sealed class LootSessionMarketValues(Func<int, int, ExchangeMarketReferencePrice?> referenceFor, ExchangeLootValuationStore? store = null)
 {
-    private sealed record Kept(LootTrackerSession Session, ExchangeLootValuationEntry[] Receipts, LootSessionMarketValue Value);
+    private sealed record Kept(LootTrackerSession Session, ExchangeLootValuationEntry[] Receipts, SettledReceipts? Settled, LootSessionMarketValue Value);
     private readonly object _gate = new();
     private readonly Dictionary<string, Kept> _kept = new(StringComparer.Ordinal);
     private Dictionary<string, ExchangeLootValuationEntry[]> _receipts = new(StringComparer.Ordinal);
@@ -50,10 +50,11 @@ internal sealed class LootSessionMarketValues(Func<int, int, ExchangeMarketRefer
             foreach (var session in sessions)
             {
                 var receipts = _receipts.GetValueOrDefault(session.Id) ?? [];
+                var settled = receipts.Length == 0 ? store?.Settled(session.Id) : null;
                 if (_kept.TryGetValue(session.Id, out var kept) && SameLoot(kept.Session, session)
-                    && kept.Receipts.AsSpan().SequenceEqual(receipts, ReferenceEqualityComparer.Instance)
+                    && ReferenceEquals(kept.Settled, settled) && kept.Receipts.AsSpan().SequenceEqual(receipts, ReferenceEqualityComparer.Instance)
                     && (evidence == _evidence || !kept.Value.DependsOnEvidence)) continue;
-                _kept[session.Id] = new(session, receipts, Project(session, receipts));
+                _kept[session.Id] = new(session, receipts, settled, Value(session, settled) ?? Project(session, receipts));
                 changed = true;
             }
             _evidence = evidence;
@@ -71,6 +72,10 @@ internal sealed class LootSessionMarketValues(Func<int, int, ExchangeMarketRefer
     private static bool SameLoot(LootTrackerSession left, LootTrackerSession right) => left.TimelineEvents == right.TimelineEvents
         && left.Loot == right.Loot && left.TimelineVersion == right.TimelineVersion && left.Character?.ProfileId == right.Character?.ProfileId;
 
+    /// <summary>The remembered value, if it still belongs to this loot; otherwise it is calculated again from the receipts.</summary>
+    internal LootSessionMarketValue? Value(LootTrackerSession session, SettledReceipts? settled) => settled is null ? null
+        : settled.Loot == SettledReceipts.LootOf(session) ? settled.Market : Project(session, store!.Read(session.Id));
+
     private sealed class Sum { public long? Net; public long Missing; public LootValueGap Gap; }
 
     internal LootSessionMarketValue Project(LootTrackerSession session, IReadOnlyCollection<ExchangeLootValuationEntry> receipts)
@@ -82,7 +87,7 @@ internal sealed class LootSessionMarketValues(Func<int, int, ExchangeMarketRefer
         var evidence = false;
         foreach (var (fact, row) in session.TimelineVersion > 0 ? RecordedDrops(session) : ReceiptDrops(session, receipts))
         {
-            if (row.Kind != LootTrackerLootKind.Item || row.Quantity <= 0 || !ExchangeLootValuation.TryItemId(row.Id, out var id)) continue;
+            if (row.Kind != LootTrackerLootKind.Item || row.Quantity <= 0 || !LootKey.TryItem(row.Id, out var id)) continue;
             var item = OverlayEditorMarketItemFacts.ForItem(id);
             if (item.Excluded || fact is not null && !seen.Add((fact.Id, id))) continue;
             var receipt = fact is not null && byKey.TryGetValue((fact.Id, id), out var saved) && saved.Quantity == row.Quantity
@@ -118,7 +123,7 @@ internal sealed class LootSessionMarketValues(Func<int, int, ExchangeMarketRefer
         foreach (var row in session.Loot.IsDefaultOrEmpty ? [] : session.Loot)
         {
             var rest = row.Quantity;
-            if (ExchangeLootValuation.TryItemId(row.Id, out var id))
+            if (LootKey.TryItem(row.Id, out var id))
                 foreach (var receipt in byItem[id])
                 {
                     if (receipt.Quantity > rest) continue;
@@ -146,11 +151,7 @@ internal sealed class LootSessionMarketValues(Func<int, int, ExchangeMarketRefer
             price = found;
         }
         if (price == offer) return (frozen, LootValueGap.None, receipt.SourceCapturedAt);
-        try
-        {
-            return (checked((long)decimal.Floor(price * receipt.Quantity
-                * (1m - receipt.Model.SalesTaxPercent / 100m - receipt.Model.RegistrationFeePercent / 100m))), LootValueGap.None, receipt.SourceCapturedAt);
-        }
+        try { return (receipt.Model.Net(price, receipt.Quantity), LootValueGap.None, receipt.SourceCapturedAt); }
         catch (OverflowException) { return (null, LootValueGap.Unverified, null); }
     }
 }

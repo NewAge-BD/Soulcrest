@@ -11,12 +11,12 @@ public sealed class UnifiedLootLegacyHistoryTests : IDisposable
     [Fact]
     public void ADamagedLegacySessionMarksOnlyItselfAndReportsAnIncompleteHistory()
     {
-        var store = new FarmLootSessionStore(Path.Combine(_root, "monster-sessions"));
+        var journals = new OldFarmJournal(Path.Combine(_root, "monster-sessions"));
         var healthy = Session(Guid.NewGuid().ToString("N"));
-        store.Append(healthy);
+        journals.Append(healthy);
         var damaged = Session(Guid.NewGuid().ToString("N"));
-        store.Append(damaged);
-        store.Append(damaged with { KinaUnbound = 20 });
+        journals.Append(damaged);
+        journals.Append(damaged with { KinaUnbound = 20 });
         var journal = Path.Combine(_root, "monster-sessions", damaged.Id, "events-0001.jsonl");
         var lines = File.ReadAllLines(journal);
         File.WriteAllLines(journal, [lines[0], "{ damaged"]);
@@ -31,7 +31,7 @@ public sealed class UnifiedLootLegacyHistoryTests : IDisposable
     [Fact]
     public void HealthyLegacyStoresAreComplete()
     {
-        new FarmLootSessionStore(Path.Combine(_root, "monster-sessions")).Append(Session(Guid.NewGuid().ToString("N")));
+        new OldFarmJournal(Path.Combine(_root, "monster-sessions")).Append(Session(Guid.NewGuid().ToString("N")));
         var read = new UnifiedLootLegacyHistory(_root).ReadSessions();
         Assert.False(read.Incomplete);
         Assert.False(Assert.Single(read.Sessions).CoverageLimited);

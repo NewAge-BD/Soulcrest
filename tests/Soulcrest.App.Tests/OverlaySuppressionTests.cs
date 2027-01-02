@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Windows.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
@@ -129,10 +128,6 @@ public sealed class OverlaySuppressionTests : IDisposable
         var levelingPosition = leveling.Location;
         var saved = _originalFiles.Keys.ToDictionary(path => path, path => File.Exists(path) ? File.ReadAllBytes(path) : null);
 
-        leveling._pressed = LevelingOverlayAction.Next;
-        leveling._pressedRouteId = "first";
-        leveling._pressedCharacterId = exploration.ActiveId;
-        leveling._pressedProgress = targets.GetRouteProgress("first");
         pet.Capture = true;
         leveling.Capture = true;
         pet.SetSuppressed(true);
@@ -141,8 +136,6 @@ public sealed class OverlaySuppressionTests : IDisposable
         Assert.False(leveling.Visible);
         Assert.False(pet.Capture);
         Assert.False(leveling.Capture);
-        Assert.Equal(LevelingOverlayAction.None, leveling._pressed);
-        Assert.Null(leveling._pressedRouteId);
 
         pet.Show();
         leveling.Show();
@@ -198,14 +191,17 @@ public sealed class OverlaySuppressionTests : IDisposable
         leveling.SetSuppressed(false);
         Assert.True(pet.Visible);
         Assert.True(leveling.Visible);
-        Assert.Equal("second", leveling._snapshot!.RouteId);
+        leveling.ToggleManualInteraction();
+        var next = LevelingOverlayForm.ButtonBounds(LevelingOverlayAction.Next, rows: 1, OverlayThemeDefinition.Resolve(settings.Current.OverlayTheme));
+        leveling.ClickAt(new((int)next.X + 10, (int)next.Y + 10));
+        Assert.Equal(new RouteProgress(1, 1), targets.GetRouteProgress("second"));
 
         leveling.SetSuppressed(true);
         settings.Current.LevelingOverlayEnabled = false;
         leveling.SetSuppressed(false);
         Assert.False(leveling.Visible);
         Assert.Equal("second", targets.ActiveLevelingRouteId);
-        Assert.Equal(new RouteProgress(0, 1), targets.GetRouteProgress("second"));
+        Assert.Equal(new RouteProgress(1, 1), targets.GetRouteProgress("second"));
     });
 
     [Fact]
@@ -609,9 +605,7 @@ public sealed class OverlaySuppressionTests : IDisposable
     private static void SeedSoulNotification(MainForm host, PetOverlayForm pet)
     {
         // These cases exercise HUD suppression with an actual notification, not the now-hidden empty header.
-        var progress = host.Services.GetRequiredService<ProgressService>();
-        progress._recent.Insert(0,
-            new(DateTimeOffset.Now, "synthetic-visibility-pet", 1, "network", "synthetic notification"));
+        SoulPickup.Receive(host);
         pet.RefreshLayout();
     }
 

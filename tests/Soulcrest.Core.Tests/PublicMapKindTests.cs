@@ -14,7 +14,6 @@ public sealed class PublicMapKindTests
     {
         var table = Table();
         Assert.True(table.HasData);
-        Assert.False(table.HasLocationNames);
         Assert.Equal(InstanceMapKind.OpenWorld, table.FindMap(1110)?.Kind);
         Assert.Equal("altgard", table.FindMap(1110)?.SoulcrestMapId);
         Assert.Equal(InstanceMapKind.Instance, table.FindMap(20)?.Kind);
@@ -30,7 +29,7 @@ public sealed class PublicMapKindTests
         Assert.True(embedded.HasData);
         Assert.Equal(InstanceMapKind.OpenWorld, embedded.FindMap(1110)?.Kind);
         var privateCatalog = File.Exists(Path.Combine(TestPrerequisites.RepositoryRoot, "data", "instances", "catalog.json"));
-        Assert.Equal(privateCatalog, embedded.HasLocationNames);
+        Assert.Equal(privateCatalog, embedded.Maps.Values.Any(map => map.Names != new InstanceNames(null, null)));
     }
 
     [RequiresFact(TestRequirement.PrivateInstanceCatalog)]

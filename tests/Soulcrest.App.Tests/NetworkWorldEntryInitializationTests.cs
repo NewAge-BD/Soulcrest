@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Collections;
 using System.Text;
 using System.Text.Json;
 using PacketDotNet;
@@ -188,7 +187,7 @@ public sealed class NetworkWorldEntryInitializationTests
             Assert.NotEqual(oldGuid, f.Exploration.ActiveId);
             Assert.Empty(saved.Characters.Single(c => c.Id == oldGuid).Done);
             Assert.Empty(saved.Characters.Single(c => c.Id == oldGuid).RawQuests);
-            f.Progress.BindNetworkContext(new(Alpha, 1000, 0, At.AddSeconds(5)));
+            f.Progress.BindPetSession(new(1000, 0, At.AddSeconds(5)));
             Assert.Equal(8, f.Progress.Souls("fossa"));
         }
         Assert.Empty(f.Gains);

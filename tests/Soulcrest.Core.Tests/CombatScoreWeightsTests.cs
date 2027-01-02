@@ -7,7 +7,7 @@ namespace Soulcrest.Core.Tests;
 /// <summary>Measured own combat-score weights (research 2026-11-09) reproduce every own controlled contrast.</summary>
 public sealed class CombatScoreWeightsTests
 {
-    private static decimal W(string id) => CombatScoreWeights.Get(id)!.Coefficient;
+    private static decimal W(string id) => CombatScoreWeights.Stats.Single(weight => weight.StatId == id).Coefficient;
 
     public static TheoryData<string, (string Stat, decimal Delta)[], int> OwnContrasts => new()
     {
@@ -92,29 +92,6 @@ public sealed class CombatScoreWeightsTests
         Assert.Null(CombatScoreWeights.SkillScore(DaevanionSkillKind.Passive, 12));
     }
 
-    [Theory]
-    [InlineData("Critical", "5", 35, 42)]
-    [InlineData("HPMax", "100", 20, 21)]
-    [InlineData("MPMax", "50", 13, 14)]
-    [InlineData("Defense", "30", 12, 27)]
-    [InlineData("AdditionalHitResistRate", "1.5", 44, 46)]
-    [InlineData("FixingDamage", "3", 68, 109)]
-    [InlineData("CombatSpeed", "1.5", 640, 640)]
-    public void BoardNodesGetTheRangeOfOwnPurchasesOrWeights(string stat, string amount, long min, long max)
-    {
-        var node = DaevanionCatalog.Default.Boards.SelectMany(b => b.Nodes).First(n => n.Effects is [var e] && e.StatId == stat && e.Amount == amount);
-        Assert.Equal((min, max), CombatScoreWeights.NodeEstimate(node));
-    }
-
-    [Fact]
-    public void NodesWithoutOwnWeightStayUnknown()
-    {
-        string[] bought = ["CriticalResist", "FixingDamage", "CombatSpeed", "CoolTimeDecrease", "AmplifyAllDamage", "DecreaseDamage", "AmplifyCriticalDamage", "AdditionalHitRate"];
-        var nodes = DaevanionCatalog.Default.Boards.SelectMany(b => b.Nodes).ToArray();
-        Assert.All(nodes.Where(n => n.Effects.Any(e => e.StatId is null || CombatScoreWeights.Get(e.StatId) is null && !bought.Contains(e.StatId))), n => Assert.Null(CombatScoreWeights.NodeEstimate(n)));
-        Assert.Null(CombatScoreWeights.NodeEstimate(nodes.First(n => n.Kind == DaevanionNodeKind.Start)));
-    }
-
     [Fact]
     public void SourceModelWeightsFlatAndPercentComponentsSeparately()
     {
@@ -129,7 +106,7 @@ public sealed class CombatScoreWeightsTests
         var ratio = Assert.Single(evaluation.Composition.Stats, term => term.StatId == "MaxHPRatio");
         Assert.Equal(100m, hp.Value); Assert.Equal(100m * W("HPMax"), hp.Contribution);
         Assert.Equal(10m, ratio.Value); Assert.Equal(10m * W("MaxHPRatio"), ratio.Contribution);
-        Assert.Equal(CombatScoreModel.RoundScore(100m * W("HPMax") + 10m * W("MaxHPRatio")), evaluation.ModelTotal);
+        Assert.Equal(331m, evaluation.ModelTotal); // 100 x 0.195 + 10 x 31.1111 = 330.611
     }
 
     [Fact]
@@ -141,8 +118,8 @@ public sealed class CombatScoreWeightsTests
             Sources = [new() { Id = "fictional", Status = CombatKnowledgeStatus.Complete, Effects =
                 [new("Critical", 10, Application: CombatApplication.Confirmed), new("CombatSpeed", 3, Application: CombatApplication.Confirmed)] }]
         };
-        var score = CombatScoreModel.Score(graph);
-        Assert.False(score.IsComplete);
-        Assert.Equal(70m, score.Unrounded);
+        var evaluation = CombatScoreModel.Evaluate(graph);
+        Assert.Null(evaluation.ModelTotal);
+        Assert.Equal(70m, evaluation.KnownSubtotal); // 10 x 7
     }
 }

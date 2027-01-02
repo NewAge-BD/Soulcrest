@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Capture;
@@ -30,15 +29,11 @@ public sealed class AlertsViewTests
         Assert.Contains("Europe/Berlin", html);
         Assert.Contains("data-boss-alerts-master", html);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "data-boss-alerts-master"));
-        Assert.DoesNotContain("boss-alert-card", html);
-        Assert.DoesNotContain("id=\"alerts-boss-settings\"", html);
         Assert.True(html.IndexOf("data-boss-alerts-master", StringComparison.Ordinal) > html.IndexOf("data-boss-list", StringComparison.Ordinal));
         foreach (var id in new[] { "alerts", "notifications", "event-timeline" })
             Assert.Contains($"data-overlay-link=\"{id}\"", html);
         Assert.DoesNotContain("id=\"timer-overlay-settings\"", html);
-        Assert.DoesNotContain("id=\"event-timeline-visible\"", html);
         Assert.Contains("data-boss-strip=", html);
-        Assert.DoesNotContain("Zeitraum auch direkt im Overlay", html);
         Assert.Empty(fixture.Alerts.Items);
         Assert.False(fixture.Tracker.Running);
         await fixture.Export(html, "empty");
@@ -106,7 +101,7 @@ public sealed class AlertsViewTests
     {
         await using var fixture = new Fixture(language);
         fixture.Settings.Current.BossAlertIds = ["1110:111001"];
-        fixture.Alerts.SetBossPresentation("1110:111001", new() { AlwaysShowOverlay = true, PlaySound = true, Sound = "beep" });
+        fixture.Alerts.SetBossPresentation("1110:111001", new() { PlaySound = true, Sound = "beep" });
         var html = await fixture.Render();
         var bossCard = System.Text.RegularExpressions.Regex.Match(html, "<article[^>]+data-boss=\"1110:111001\"[\\s\\S]*?</article>").Value;
         Assert.NotEmpty(bossCard);
@@ -114,8 +109,6 @@ public sealed class AlertsViewTests
         Assert.Contains(countdown, bossCard);
         Assert.Contains(sound, bossCard);
         Assert.Contains("Synthetic boss", bossCard);
-        Assert.True(fixture.Alerts.GetBossPresentation("1110:111001").AlwaysShowOverlay);
-        Assert.DoesNotContain(language == "de" ? "Countdown im Overlay" : "Overlay countdown", bossCard);
         Assert.Contains("data-sound=\"standard\"", bossCard);
         Assert.Empty(fixture.Alerts.Items);
         Assert.False(fixture.Tracker.Running);
@@ -159,7 +152,6 @@ public sealed class AlertsViewTests
         Assert.DoesNotContain("aria-controls=\"alerts-event-details\"", html);
         Assert.Contains("data-event-details=\"shugo\"", html);
         Assert.Contains("event-timeline-portal", html);
-        Assert.DoesNotContain(language == "de" ? "Overlay-Widget" : "Overlay widget", html);
         Assert.Contains("data-overlay-link=\"alerts\"", html);
         Assert.Contains("09:00", html); // 07:00 UTC daily reset shown in Berlin daylight time.
         var calendar = html[..html.IndexOf("<section class=\"event-boss-live", StringComparison.Ordinal)];
@@ -170,7 +162,7 @@ public sealed class AlertsViewTests
         Assert.Contains("data-boss=\"1110:111001\"", html); // The catalogue stays configurable before capture or reminder selection.
         Assert.Contains(language == "de" ? "Warte auf Boss-Timer" : "Waiting for boss timers", html);
         Assert.Empty(fixture.Alerts.Items);
-        Assert.Empty(fixture.Alerts.OverlayRows);
+        Assert.Empty(fixture.Alerts.NotificationRows);
         Assert.False(fixture.Tracker.Running);
         await fixture.Export(html, "active");
     }
@@ -225,8 +217,6 @@ public sealed class AlertsViewTests
         await using var fixture = new Fixture(language);
         var html = await fixture.RenderDashboard();
         Assert.Contains("event-reset-options", html);
-        Assert.DoesNotContain("workspace-event-select", html);
-        Assert.DoesNotContain(language == "de" ? "Overlay-Widget" : "Overlay widget", html);
         Assert.Equal(6, System.Text.RegularExpressions.Regex.Matches(html, "data-overlay-link=\"alerts\"").Count);
         Assert.Empty(fixture.Alerts.Items);
         Assert.False(fixture.Tracker.Running);
@@ -238,8 +228,8 @@ public sealed class AlertsViewTests
     public async Task SelectingEventAndResetOnlyChangesDetailsAndPreservesIndependentPreferences(string language)
     {
         await using var fixture = new Fixture(language);
+        StoredAlerts.ShowEvent(fixture.AlertsPath, "shugo");
         fixture.Alerts.Save(fixture.Alerts.GetEventReminder("shugo") with { Enabled = false, PlaySound = true, Sound = "custom", SoundFile = fixture.SoundFile });
-        fixture.Alerts.SetEventPresentation("shugo", new() { ShowOverlay = true, AlwaysShowOverlay = true });
         var html = await fixture.Render();
         Assert.Contains("alerts-workspace-grid", html);
         Assert.Contains("data-event-details=\"shugo\"", html);
@@ -307,7 +297,6 @@ public sealed class AlertsViewTests
         Assert.DoesNotContain("id=\"alert-kind\"", editor);
         Assert.DoesNotContain("id=\"alert-times\"", editor);
         Assert.Contains("21:00", editor);
-        Assert.DoesNotContain("Countdown im Overlay", editor);
         Assert.DoesNotContain("Overlay countdown", editor);
         Assert.Contains(language == "de" ? "Speichere oder schließe den Editor" : "Save or close the editor", editor);
         var selectionButtons = System.Text.RegularExpressions.Regex.Matches(editor, "<button[^>]+class=\"workspace-reset-select\"[^>]*>");
@@ -413,7 +402,7 @@ public sealed class AlertsViewTests
         Assert.Contains("Synthetic boss", html);
         Assert.Contains("00:55:00", html);
         Assert.Empty(fixture.Alerts.Items);
-        Assert.Empty(fixture.Alerts.OverlayRows);
+        Assert.Empty(fixture.Alerts.NotificationRows);
         Assert.False(fixture.Tracker.Running);
         await fixture.Export("<aside class=\"sidebar mapside mapside-right\" style=\"width:300px;max-width:100%;margin:20px\">" + html + "</aside>", "map-timers");
         fixture.Clock.UtcNow = fixture.Clock.UtcNow.AddSeconds(1);
@@ -468,7 +457,6 @@ public sealed class AlertsViewTests
         Assert.Contains("--timer-portrait-border:" + (theme.IsLegacy ? "#d3c297bb" : Css(theme.Gold) + "d2"), html);
         Assert.Contains("--timer-outline:" + (theme.IsLegacy ? "#10171c" : Css(theme.Surface) + "f0"), html);
         Assert.Contains("--timer-shadow:" + (theme.IsLegacy ? "#000c" : Css(theme.Surface) + "aa"), html);
-        Assert.DoesNotContain("timer-overlay-background", html);
         Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(fixture.Settings.Current));
         Assert.Equal(0, fixture.SoundPlaybacks);
         Assert.False(fixture.Tracker.Running);
@@ -481,7 +469,6 @@ public sealed class AlertsViewTests
     {
         await using var fixture = new Fixture(language);
         fixture.Settings.Current.TimerOverlayTimerIds = ["event:catalog:shugo", "event:catalog:rift", "event:catalog:invasion", "event:catalog:abyss"];
-        fixture.Settings.Current.TimerOverlayLeadMinutes = 0;
         var html = await fixture.RenderTimerSettings();
         Assert.Equal(4, fixture.Alerts.TimerOverlayRows.Count);
         foreach (var row in fixture.Alerts.TimerOverlayRows)
@@ -510,9 +497,6 @@ public sealed class AlertsViewTests
         Assert.Equal(3, fixture.Alerts.TimerOverlayRows.Count);
         foreach (var asset in new[] { "daily-reset", "weekly-reset", "custom-timer" })
             Assert.Contains("icons/events/" + asset + ".png", html);
-        Assert.DoesNotContain("timer-strip-fallback", html);
-        Assert.DoesNotContain("timer-overlay-background", html);
-        Assert.DoesNotContain("with-background", html);
         Assert.Equal(0, fixture.SoundPlaybacks);
         Assert.False(fixture.Tracker.Running);
         await fixture.Export(html, "reset-custom-icons");
@@ -577,7 +561,7 @@ public sealed class AlertsViewTests
     public async Task TimerStripSelectionPreservesEveryLegacySelectionAndDoesNotChangeDeliveryPreferences(string language)
     {
         await using var fixture = new Fixture(language);
-        fixture.Alerts.SetEventPresentation("shugo", new() { ShowOverlay = true, AlwaysShowOverlay = true });
+        StoredAlerts.ShowEvent(fixture.AlertsPath, "shugo");
         fixture.Alerts.Save(AlertsService.NewAlert() with { Id = "synthetic-custom", Title = "Synthetic reminder", Enabled = true,
             ShowOverlay = true, PlaySound = true, Schedule = new() { Kind = AlertScheduleKind.Hourly, Minute = 15, TimeZoneId = "UTC" } });
         fixture.Settings.Current.BossAlertIds = ["1110:111001"];
@@ -616,11 +600,8 @@ public sealed class AlertsViewTests
         await fixture.TimerSettings.Change("#timer-overlay-menu", true);
         var html = await fixture.TimerSettings.Change("#timer-overlay-instances", true);
         Assert.Contains("id=\"timer-overlay-worldmap\"", html);
-        Assert.DoesNotContain("id=\"timer-overlay-lead\"", html);
-        Assert.DoesNotContain("id=\"timer-overlay-window\"", html);
         Assert.Equal((1.4, 31, false, false), (settings.AlertsOverlayScale, settings.TimerOverlayGap, settings.TimerOverlayShowSeconds, settings.AlertsOverlayEnabled));
         Assert.Equal((false, true, true), (settings.TimerOverlayShowWorldMap, settings.TimerOverlayShowMenu, settings.TimerOverlayShowInstances));
-        Assert.Equal(0, settings.TimerOverlayLeadMinutes);
         Assert.Equal(beforeBanner, (settings.AlertNotificationsX, settings.AlertNotificationsY, settings.AlertNotificationsWidth, settings.AlertNotificationsScale));
         Assert.Equal(beforeTimeline, (settings.EventTimelineOverlayX, settings.EventTimelineOverlayY, settings.EventTimelineOverlayWidth, settings.EventTimelineOverlayScale, settings.EventTimelineHours));
         var saved = new SettingsService().Current;
@@ -687,7 +668,7 @@ public sealed class AlertsViewTests
         await using var fixture = new Fixture("en");
         var original = empty ? Array.Empty<string>() : new[] { "boss:missing-fixture", "event:unknown-fixture" };
         fixture.Settings.Current.TimerOverlayTimerIds = original;
-        fixture.Alerts.SetEventPresentation("rift", new() { ShowOverlay = true, AlwaysShowOverlay = true });
+        StoredAlerts.ShowEvent(fixture.AlertsPath, "rift");
         await fixture.RenderTimerSettings();
         await fixture.SelectTimer("event:catalog:shugo", true);
         Assert.Equal(original.Append("event:catalog:shugo").Order(StringComparer.Ordinal), fixture.Settings.Current.TimerOverlayTimerIds);
@@ -779,6 +760,7 @@ public sealed class AlertsViewTests
         public BossRushService Bosses => _provider.GetRequiredService<BossRushService>();
         public ManualTime Clock { get; } = new();
         public int SoundPlaybacks { get; private set; }
+        public string AlertsPath => Path.Combine(_folder, "alerts.json");
         public string SoundFile => Path.Combine(_folder, "custom-tone.mp3");
 
         public Fixture(string language)
@@ -806,7 +788,7 @@ public sealed class AlertsViewTests
             services.AddSingleton<TrackerService>();
             services.AddSingleton<MapTargetsService>();
             services.AddSingleton(sp => new BossRushService(sp.GetRequiredService<ProgressService>(), sp.GetRequiredService<SettingsService>(), sp.GetRequiredService<MapTargetsService>(), sp.GetRequiredService<NetworkLootService>(), clock, Path.Combine(_folder, "boss-timers.json")));
-            services.AddSingleton(sp => new AlertsService(Path.Combine(_folder, "alerts.json"), clock, runTimer: false, bosses: sp.GetRequiredService<BossRushService>(), settings: sp.GetRequiredService<SettingsService>()));
+            services.AddSingleton(sp => new AlertsService(AlertsPath, clock, runTimer: false, bosses: sp.GetRequiredService<BossRushService>(), settings: sp.GetRequiredService<SettingsService>()));
             _provider = services.BuildServiceProvider();
             Settings.Current.UiLanguage = Settings.Current.NameLanguage = UiText.Language = language;
             Settings.Current.BossRushEnabled = Settings.Current.BossAlertsEnabled = false;
@@ -815,7 +797,6 @@ public sealed class AlertsViewTests
             Settings.Current.TimerOverlayTimerIds = null;
             Settings.Current.TimerOverlayGap = 18;
             Settings.Current.TimerOverlayShowSeconds = true;
-            Settings.Current.TimerOverlayLeadMinutes = 0;
             _renderer = new ViewRenderer(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
 

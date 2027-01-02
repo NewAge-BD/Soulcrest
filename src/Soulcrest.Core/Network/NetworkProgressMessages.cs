@@ -47,6 +47,8 @@ public sealed record OwnCharacterContext(OwnCharacterIdentity Identity, long Gen
     public long? CombatScore { get; init; }
     public int? GearScore { get; init; }
     public DateTimeOffset? ObservedAt { get; init; }
+    /// <summary>This character was already known at the given moment. Nothing older may be booked to it.</summary>
+    public bool KnownAt(DateTimeOffset at) => ObservedAt is { } observed && observed != default && observed <= at;
     /// <summary>Transient own health fact; only a complete own message supplies it, at ObservedAt.</summary>
     public bool? HasPositiveHealth { get; init; }
 }

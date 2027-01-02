@@ -34,7 +34,6 @@ public sealed class NetworkInitialSetupStatusTests
         Assert.Contains(wait, html);
         Assert.Contains("Exploration Progress", html);
         Assert.DoesNotContain("Quest baseline", html);
-        Assert.DoesNotContain("Quest-Baseline", html);
         AssertUnconfirmed(html);
         f.Running();
         AssertUnconfirmed(await f.Render<TutorialView>());

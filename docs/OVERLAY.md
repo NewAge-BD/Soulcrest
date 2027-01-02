@@ -102,7 +102,8 @@ muss im **randlosen Fenstermodus** laufen; über exklusivem Vollbild kann nicht 
   Die Aufteilung verändert nur die Anzeige, nicht Loot-Ereignisse oder gespeicherten Fortschritt.
 
 Technik: GDI+ in ein Layered Window ohne WebView (`LayeredOverlayPresenter`,
-`LayeredOverlaySurface`), Ausschluss aus Aufnahmen über `OverlayCaptureVisibility`,
+`LayeredOverlaySurface`), Ausschluss aus Aufnahmen über `OverlayForm.VisibleInRecordings` (`OverlayCaptureVisibility`; lehnt Windows
+ihn ab, zeigt die Diagnose `recordingSettingRefusedWindows` und eine Warnung),
 Fenster und Lebensdauer in `OverlayWindows`, Klickdurchlässigkeit und Vorschau am Desktop.
 
 ## 2. Karten-Overlay (Ingame-Karte)
@@ -160,9 +161,11 @@ des Charakters (`MinimapButtonsForm`, `MinimapButtonsLayout`, `MinimapButtonsRen
   - Der Modus führt von der Spielerposition aus. „Starten“ schaltet deshalb wie eine eigene Route auch das Player-Tracking ein. Einstellungen allein
     starten es nicht, und „Stopp“ lässt es an. Wird das Tracking danach ausgeschaltet, wartet der Modus; das Tooltip am Knopf nennt den Grund.
   - Das Menü öffnet nach oben. Reicht der Platz über einer kleinen Minimap nicht, öffnet es unter den Knöpfen (`MinimapProgressionMenu`).
-- **Sichtbar** sind sie mit dem Spiel im Vordergrund. Bei Weltkarte, ESC-Menü, Vollbildfenstern und in bestätigten Instanzen verschwinden sie. Läuft das
-  Tracking, kommt das Signal von dort. Ist es aus, antwortet die gemeinsame Menüprüfung (nächster Abschnitt), dazu liest sie die Zeilen des ESC-Menüs. Ohne
-  bekannte UI-Größe entfällt diese Prüfung, dann bleiben die Knöpfe auch über Menüs stehen.
+- **Sichtbar** sind sie mit dem Spiel im Vordergrund. Bei Weltkarte, ESC-Menü, Vollbildfenstern und in bestätigten Instanzen verschwinden sie. Dafür
+  fragen sie immer die gemeinsame Menüprüfung (nächster Abschnitt), mit und ohne Player-Tracking, dazu liest diese die Zeilen des ESC-Menüs. Die Knöpfe
+  fragen viermal je Sekunde, gelesen wird höchstens gut zweimal. Meldet das laufende Tracking ein Fenster zuerst, blendet auch das die Knöpfe aus; allein
+  genügt es nicht, weil es im Stand und pausiert nur etwa alle 2 Sekunden hinsieht. Ohne bekannte UI-Größe sucht die
+  Prüfung für die Knöpfe Fenstersymbol und ESC-Menü in allen Größen; ein erstes ESC-Menü bemerkt sie dann nach bis zu rund 2 Sekunden.
 - Die Maus wirkt nur auf die Knöpfe und das Menü; das Spiel behält den Fokus und bekommt keine Eingaben von Soulcrest.
 - Ausschalten: Optionen, „Knöpfe auf der Minimap im Spiel anzeigen“.
 
@@ -183,7 +186,13 @@ und nur, wenn ein Overlay fragt. Eine Antwort gilt 450 ms für alle.
   ESC-Menüs. Jede andere Ansicht mit Fensterkopf gilt als Menü und als fehlende Minimap. Die offene Weltkarte gilt wie beim Tracking nicht als fehlende
   Minimap. Die Overlays reagieren nach höchstens rund einer halben Sekunde.
 - Gefragt wird nur, wenn das Tracking aus ist, das Spiel vorn liegt (oder „Immer“ gilt) und ein eingeschaltetes Overlay eine solche Regel hat. Läuft das
-  Tracking, antwortet wie bisher nur dieses. Ohne bekannte UI-Größe gibt es keine Antwort, dann bleiben die Overlays sichtbar.
+  Tracking, antwortet wie bisher nur dieses. Ohne bekannte UI-Größe sucht sie Fenstersymbol, Filtersymbol und ESC-Menü in allen Größen; ein erstes
+  ESC-Menü bemerkt sie dann nach bis zu rund 2 Sekunden. Nur ohne Bild gibt es keine Antwort, dann bleiben die Overlays sichtbar.
+- **Ausgeblendetes HUD ohne Fenster:** Beim Herstellen versteckt das Spiel sein ganzes HUD, ohne dass ein Fenster oder das ESC-Menü offen ist. Dann prüft
+  `MinimapPresence` das Kartensymbol in der Titelleiste der Minimap (rund 0,3 % des Bildes). Fehlt es, verschwinden die Knöpfe, und für die Regeln gilt die
+  Minimap als fehlend. Das zählt nur, wenn das Symbol an dieser Stelle vorher zu sehen war, zweimal nacheinander fehlt und auch sonst nirgends im Fenster
+  ist. Eine im Spiel ausgeschaltete, verschobene oder woanders markierte Minimap blendet deshalb nichts aus. Wird Soulcrest erst während des Herstellens
+  gestartet, greift die Prüfung, sobald die Minimap einmal zu sehen war.
 - Diagnose: `game-windows` mit Zahl der Blicke, geteilten Antworten, Dauer und der aktuellen Antwort für die Sichtbarkeitsregeln.
 
 ## Gemeinsames Verhalten
@@ -364,6 +373,10 @@ veraltetem Bild. Ein vorübergehender Kaufdialog sperrt die Angebotsseite nicht:
 stabilen Bildern erscheinen die Counter wieder. Eine echte Transportlücke entfernt die
 Netzwerkseite auch ohne Charakterbindung. Wartende UI-Updates verwenden nur die neueste Beobachtung; ein verworfenes Altbild
 kann keine Counter erneut einblenden. Ausschließlich vorhandener Fortschritt wird gelesen.
+
+Seit 02.01.2027 meldet das Overlay zusätzlich, ob der Shop offen ist (`MerchantShopPresence`), damit gekaufte Souls nicht in die Loot-Session kommen.
+Der Kaufdialog blendet die Counter weiterhin aus, der Shop gilt dabei aber als offen. Gelesen wird dafür nichts Neues außer der
+gemeinsamen Bildecke, und nur, solange die Karten eines offenen Shops fehlen.
 
 Die kleinere zweite Zeile nennt Farmregionen: Abyss, Altgard, Verteron, bei mehreren Regionen alle
 in dieser Reihenfolge. „Special“ bezeichnet Pets ohne Fundort auf diesen Karten im vollständigen

@@ -42,7 +42,6 @@ public sealed class MerchantOverlayDiagnosticsTests
     [InlineData("offer-count")]
     [InlineData("not-foreground")]
     [InlineData("capture-missing")]
-    [InlineData("not-window-capture")]
     [InlineData("frame-size-mismatch")]
     [InlineData("confirming-layout")]
     [InlineData("layout-missing")]

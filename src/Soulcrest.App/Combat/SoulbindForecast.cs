@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using Soulcrest.App.Services;
 using Soulcrest.Core.Combat;
 using Soulcrest.Core.Network;
 

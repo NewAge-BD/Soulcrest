@@ -1,9 +1,10 @@
-using System.Drawing;
-
 namespace Soulcrest.App.Services;
 
-/// <summary>Where the minimap area comes from. Shared is the single area marked for all characters in older versions.</summary>
-public enum MinimapSource { None, Shared, Saved, Game, Manual }
+/// <summary>
+/// Where the minimap area comes from. Shared is the single area marked for all characters in older versions, Default the game's own place for a
+/// character that its file does not list.
+/// </summary>
+public enum MinimapSource { None, Shared, Saved, Game, Manual, Default }
 
 public sealed record MinimapPlace(Rectangle? Area, double AnchorX, double AnchorY, MinimapSource Source);
 
@@ -15,11 +16,12 @@ public sealed class GameHudService : IDisposable
 {
     private readonly SettingsService _settings;
     private readonly ExplorationService _exploration;
-    private readonly Func<GameHudSettings?> _read;
+    private readonly Func<string?, GameHudReading> _read;
     private readonly Func<Rectangle?> _window;
     private readonly Func<bool> _titleBar;
     private readonly object _gate = new();
     private GameHudSettings? _game;
+    private volatile GameHudFileState _fileState;
     private MinimapOwner _owner;
     private Rectangle? _gameWindow;
     private Rectangle? _shared;
@@ -28,13 +30,17 @@ public sealed class GameHudService : IDisposable
     public GameHudService(SettingsService settings, ExplorationService exploration)
         : this(settings, exploration,
             // The self-test starts beside a running game and must not write its place into the profile.
-            () => SmokeTest.Enabled ? null : GameHudSettings.LoadNewest(GameHudSettings.DefaultFiles),
+            chosen => SmokeTest.Enabled ? new(null, GameHudFileState.Missing) : GameHudSettings.Read(chosen, GameHudSettings.SearchFolder),
             () => SmokeTest.Enabled ? null : Capture.MonitorCapture.GameWindowBounds(), Capture.MonitorCapture.GameWindowHasTitleBar) { }
 
     internal GameHudService(SettingsService settings, ExplorationService exploration, Func<GameHudSettings?> read, Func<Rectangle?> window, Func<bool>? titleBar = null)
+        : this(settings, exploration, _ => read() is { } game ? new(game, GameHudFileState.Read) : new(null, GameHudFileState.Missing), window, titleBar) { }
+
+    /// <param name="read">Reads the file once; the argument is the one chosen by the player, null to search for it.</param>
+    internal GameHudService(SettingsService settings, ExplorationService exploration, Func<string?, GameHudReading> read, Func<Rectangle?> window, Func<bool>? titleBar = null)
     {
         (_settings, _exploration, _read, _window, _titleBar) = (settings, exploration, read, window, titleBar ?? (() => false));
-        _game = read();
+        (_game, _fileState) = read(settings.Current.GameSettingsFile);
         Apply(force: true);
         exploration.Changed += CharacterChanged;
         settings.Changed += SettingsChanged;
@@ -53,6 +59,10 @@ public sealed class GameHudService : IDisposable
     internal double ControlScale(Size window) => window.Height / 1440.0 * (UiScale ?? 1);
     public int? UiSizeStep => Volatile.Read(ref _game)?.UiSizeStep;
     public bool FileRead => Volatile.Read(ref _game) is not null;
+    /// <summary>How the last look at the file ended. Values read earlier stay in use.</summary>
+    public GameHudFileState FileState => _fileState;
+    /// <summary>The file the player has pointed to, null while Soulcrest searches for it.</summary>
+    public string? ChosenFile => _settings.Current.GameSettingsFile;
     public int KnownCharacters => Volatile.Read(ref _game)?.Minimaps.Count ?? 0;
     /// <summary>The game has a minimap place for the current character, whether or not it is in use.</summary>
     public bool GameKnowsCharacter { get { lock (_gate) return _owner.CharacterId is { } id && _game?.Minimaps.ContainsKey(id) == true; } }
@@ -63,7 +73,34 @@ public sealed class GameHudService : IDisposable
     /// </summary>
     public bool Refresh()
     {
-        if (_read() is not { } game) return false;
+        return Take(_read(ChosenFile));
+    }
+
+    /// <summary>
+    /// User request 2027-01-02: the player shows where the file is. Only a file with the exact name is opened, and it is kept only
+    /// when it can be read.
+    /// </summary>
+    public GameHudFileState ChooseFile(string path)
+    {
+        if (!GameHudSettings.IsSettingsFile(path)) return GameHudFileState.WrongFile;
+        var reading = _read(path);
+        if (reading.Game is null) return reading.State;
+        _settings.Update(s => s.GameSettingsFile = path);
+        Take(reading);
+        return GameHudFileState.Read;
+    }
+
+    /// <summary>Forgets the chosen file and searches the save folders of the game again.</summary>
+    public bool SearchFile()
+    {
+        _settings.Update(s => s.GameSettingsFile = null);
+        return Refresh();
+    }
+
+    private bool Take(GameHudReading reading)
+    {
+        _fileState = reading.State;
+        if (reading.Game is not { } game) return false;
         bool changed;
         lock (_gate)
         {
@@ -83,7 +120,7 @@ public sealed class GameHudService : IDisposable
         var place = _place;
         string profile;
         lock (_gate) profile = (_owner = _exploration.CurrentMinimapOwner()).ProfileId;
-        var centred = place.Source is MinimapSource.Game or MinimapSource.Saved;
+        var centred = place.Source is MinimapSource.Game or MinimapSource.Saved or MinimapSource.Default;
         _exploration.SaveMinimap(profile, CharacterMinimap.From(area, manual: true) with
         { AnchorX = centred ? null : place.AnchorX, AnchorY = centred ? null : place.AnchorY });
         if (!FileRead) _settings.Update(s => s.MapRegion = area);
@@ -163,7 +200,10 @@ public sealed class GameHudService : IDisposable
             return Place(saved, MinimapSource.Game);
         }
         if (_owner.Minimap is { } last) return Place(last, MinimapSource.Saved);
-        return new(_shared, _settings.Current.PlayerAnchorX, _settings.Current.PlayerAnchorY, _shared is null ? MinimapSource.None : MinimapSource.Shared);
+        // Not kept in the profile: as soon as the game's file lists the character, its own place counts.
+        var standard = _shared is null && window is { } bounds && _owner.CharacterId is { } id && IsKnown(bounds.Size) ? _game?.DefaultMinimapArea(id, bounds) : null;
+        return new(_shared ?? standard, _settings.Current.PlayerAnchorX, _settings.Current.PlayerAnchorY,
+            _shared is not null ? MinimapSource.Shared : standard is not null ? MinimapSource.Default : MinimapSource.None);
     }
 
     /// <summary>

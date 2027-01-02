@@ -200,7 +200,6 @@ public sealed record DaevanionPanelLayout(Rectangle Bounds, Rectangle Button, fl
 internal sealed class DaevanionDistributionPanelForm : OverlayForm
 {
     private (DaevanionPanelContent Content, IReadOnlyList<DaevanionPanelRow> Rows, Rectangle Bounds)? _shown;
-    private bool? _recordings;
     internal DaevanionPanelContent? Content => Visible ? _shown?.Content : null;
 
     internal DaevanionDistributionPanelForm()
@@ -213,17 +212,16 @@ internal sealed class DaevanionDistributionPanelForm : OverlayForm
 
     internal bool Present(DaevanionPanelContent content, DaevanionPanelLayout layout, Point game, bool recordings)
     {
+        VisibleInRecordings = recordings;
         var bounds = layout.Bounds;
         bounds.Offset(game);
         if (Visible && _shown is { } old && old.Bounds == bounds && old.Content with { Rows = content.Rows } == content
-            && old.Rows.SequenceEqual(content.Rows) && _recordings == recordings) return true;
+            && old.Rows.SequenceEqual(content.Rows)) return true;
         try
         {
             using var image = layout.Render(content);
             Bounds = bounds;
             _ = Handle;
-            NativeMethods.SetCaptureVisibility(Handle, recordings);
-            _recordings = recordings;
             LayeredOverlayPresenter.Configure(this, true, 1);
             if (!LayeredOverlayPresenter.Present(this, image)) { Suppress(); return false; }
             _shown = (content, content.Rows, bounds);

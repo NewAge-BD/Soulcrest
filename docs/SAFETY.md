@@ -52,11 +52,13 @@ eine Bildschirmaufnahme- plus Overlay-Software.
 
 Soulcrest darf genau eine lokale Datei des Spiels lesen: `DeviceSetting_V2.dat` mit den HUD-Einstellungen. Daraus kommen nur
 die UI-Größe und die Minimap-Position je Charakter; alle anderen Werte werden übersprungen. Steam legt sie unter
-`%LOCALAPPDATA%\AION2\Saved_Steam` ab, der Purple Launcher unter `Saved_Global`. Gibt es beide, gilt die zuletzt geschriebene.
+`%LOCALAPPDATA%\AION2\Saved_Steam` ab, der Purple Launcher unter `Saved_Global`. Soulcrest sieht in allen Ordnern nach, die dort mit
+`Saved` beginnen, und nimmt die zuletzt geschriebene lesbare Datei. Findet es keine, kann der Nutzer sie selbst angeben
+(Nutzerauftrag 2027-01-02); angenommen wird nur eine Datei mit genau diesem Namen.
 
 - Nur **lesend** und ohne das Spiel zu sperren. Die Datei wird nie geändert, kopiert oder weitergegeben.
-- Gelesen wird einmal beim Start von Soulcrest und auf den Knopf „Spieleinstellungen aktualisieren“, nie dazwischen.
-- Gespeichert wird nur die berechnete Minimap-Position im Charakterprofil. Charakterkennungen und Dateiinhalt stehen nicht in
+- Gelesen wird einmal beim Start von Soulcrest und auf den Knopf „Spieleinstellungen aktualisieren“, außerdem beim Angeben der Datei, nie dazwischen.
+- Gespeichert werden nur die berechnete Minimap-Position im Charakterprofil und der Pfad einer selbst angegebenen Datei. Charakterkennungen und Dateiinhalt stehen nicht in
   Diagnosen.
 - Fehlt die Datei oder ist ihr Format unbekannt, markiert der Nutzer die Minimap wie bisher von Hand.
 - **Keine weiteren Spieldateien**, auch nicht aus den Nachbarordnern. Andere Dateien können Anmeldedaten enthalten.

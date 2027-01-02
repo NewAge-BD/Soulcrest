@@ -187,23 +187,15 @@ public sealed class AbyssProgressService : IDisposable, IAsyncDisposable
         && QualifiedFact(snapshot.RankPoints, snapshot.RankPointsObservedAt, observed)
         && (snapshot.KinaGainsObservedAt is not { } kinaAt || kinaAt != default && kinaAt <= observed);
 
-    private static bool CurrentWorld(WorldContextSnapshot? world, OwnCharacterContext? own, DateTimeOffset at) =>
-        own is not null && world is { Status: WorldContextStatus.Confirmed }
-        && world.BindingGeneration == own.Generation && world.ObservedAt is { } observed && observed <= at;
-    private static bool OpenWorld(WorldContextSnapshot? world) =>
-        world is { Kind: WorldContextKind.OpenWorld, InstanceLayer: not true };
-    private static bool AbyssWorld(WorldContextSnapshot? world) =>
-        world is { Kind: WorldContextKind.Instance, Category: "Abyss" };
-
     private void Fail() { Interlocked.Exchange(ref _fatal, 1); _storageError = true; }
 
     private void Publish()
     {
         var now = _time.GetUtcNow();
-        var openWorld = OpenWorld(_observedWorld);
+        var openWorld = _observedWorld is { IsOpenWorld: true };
         var contextEnabled = openWorld ? _monsterEnabled : _abyssEnabled;
         _available = contextEnabled && _networkEnabled && _running && _character is not null
-            && (openWorld || AbyssWorld(_observedWorld)) && CurrentWorld(_observedWorld, _own, now)
+            && _observedWorld is { } world && (world.IsOpenWorld || world.IsAbyss) && world.ConfirmedFor(_own, now)
             && Volatile.Read(ref _fatal) == 0;
         _statusError = _storageError;
         _status = _storageError ? "Abyss: Speicher- oder Empfangsfehler. Verlauf prüfen."
@@ -214,8 +206,7 @@ public sealed class AbyssProgressService : IDisposable, IAsyncDisposable
         var confirmed = _networkEnabled && _running && _character is not null && QualifiedAbsolute(_absolute, _own, now);
         var rankConfirmed = confirmed && ConfirmedFact(_cached?.RankPoints,
             _absolute.RankPoints, _absolute.RankPointsObservedAt, _absolute.At);
-        var rankTrackingActive = _available && _observedWorld?.ObservedAt is { } worldAt && worldAt != default;
-        var rankEligible = rankTrackingActive && rankConfirmed && _rankObservationSequence > 0;
+        var rankEligible = _available && rankConfirmed && _rankObservationSequence > 0;
         // Every command publishes separately. The epoch makes a short loss of authority visible
         // even when the overlay later reads only the recovered snapshot in one BeginInvoke.
         if (!ReferenceEquals(_rankMotionOwn, _own) || _rankMotionProfile != _character?.ProfileId
@@ -237,7 +228,7 @@ public sealed class AbyssProgressService : IDisposable, IAsyncDisposable
             FarmedAbyssPointsObservedAt = _cached?.FarmedAbyssPoints?.ObservedAt, CapFromGame = _limit is not null,
             RankPointsConfirmed = rankConfirmed,
             RankObservationSequence = rankConfirmed ? _rankObservationSequence : 0,
-            RankTrackingActive = rankTrackingActive,
+            RankTrackingActive = _available,
             RankContinuityRevision = _rankContinuityRevision,
             RankPointsObservedAt = _cached?.RankPoints?.ObservedAt, NextResetAt = AbyssCapSchedule.NextReset(now) });
         SafeEvent.Raise(Changed, "Abyss-Aufzeichnung");

@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;

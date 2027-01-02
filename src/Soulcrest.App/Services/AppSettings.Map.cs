@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Text.Json.Serialization;
 
 namespace Soulcrest.App.Services;
@@ -18,6 +17,9 @@ public sealed partial class AppSettings
     public int? MapRegionY { get; set; }
     public int? MapRegionWidth { get; set; }
     public int? MapRegionHeight { get; set; }
+
+    /// <summary>Settings file of the game that the player has pointed to (user request 2027-01-02); null searches for it.</summary>
+    public string? GameSettingsFile { get; set; }
 
     /// <summary>Where the player marker sits in the marked map area (fractions; the in-game map keeps it there).</summary>
     public double PlayerAnchorX { get; set; } = 0.5;

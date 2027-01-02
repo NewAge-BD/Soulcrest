@@ -29,9 +29,7 @@ public sealed partial class NetworkLootService : INetworkPantheonSource
         var same = _pantheonLastCharacter is { } previous
             && previous.CharacterId == own.Identity.CharacterId && previous.ServerId == own.Identity.ServerId;
         var source = same ? _pantheonSnapshot.Decorations : NetworkCombatDomain<CharacterPantheonState>.Unknown;
-        if (candidate is { Prepared: true, PreparedAt: { } prepared } && candidate.Stream == _identityStream
-            && prepared >= candidate.StartedAt && own.ObservedAt is { } entered && entered >= prepared
-            && candidate.CharacterId == own.Identity.CharacterId && candidate.EntityKey == own.Identity.EntityKey)
+        if (candidate is not null && own.ObservedAt >= candidate.PreparedAt)
             source = BindPending(candidate.Pantheon, source, own.ObservedAt!.Value);
         else if (candidate is null && list is not null) source = BindPending(list, source, own.ObservedAt!.Value);
         _pantheonLastCharacter = (own.Identity.CharacterId, own.Identity.ServerId);
@@ -47,20 +45,18 @@ public sealed partial class NetworkLootService : INetworkPantheonSource
     {
         if (!Running) return false;
         // Decorations of a login without entry prefix belong to the character that is only confirmed next.
-        if (AccompaniesLoginLists(stream, at))
+        if (_entryCandidate is null && OpenLoginLists(stream, at) is { } lists)
         {
-            var held = _loginLists!;
             var decorations = CharacterPantheonMessage.TryParseList(message);
-            _loginLists = held with { Last = at, Pantheon = decorations is null || held.Pantheon.Status != NetworkCombatSourceStatus.Unknown
-                ? Conflict(held.Pantheon) : Observed(decorations, at, ++_progressSequence, "own-pantheon-decoration-list") };
+            _loginLists = _loginLists!.With(lists with { Last = at, Pantheon = decorations is null || lists.Pantheon.Status != NetworkCombatSourceStatus.Unknown
+                ? Conflict(lists.Pantheon) : Observed(decorations, at, ++_progressSequence, "own-pantheon-decoration-list") });
             return false;
         }
         var own = _combatOwnQualified && _identityStream == stream ? _ownCharacter : null;
         if (own is not null && (own.Generation != _progressGeneration
             || !ReferenceEquals(_combatSnapshot.Character, own) || own.ObservedAt is not { } entered || at < entered)) return false;
-        var pending = own is null && _entryCandidate is { } candidate && candidate.Stream == stream
-            && at >= candidate.StartedAt && (!candidate.Prepared || candidate.PreparedAt is { } prepared && at >= prepared)
-            ? candidate : null;
+        var pending = own is null && _entryCandidate?.For(stream, at) is { } candidate
+            && (candidate.PreparedAt is not { } prepared || at >= prepared) ? candidate : null;
         if (own is null && pending is null) return false;
         if ((pending is not null ? pending.PantheonAt : _pantheonMessageAt) is { } lastMessage && at < lastMessage) return false;
         var previous = pending?.Pantheon ?? _pantheonSnapshot.Decorations;

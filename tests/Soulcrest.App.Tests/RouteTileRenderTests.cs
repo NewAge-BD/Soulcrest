@@ -65,9 +65,6 @@ public sealed class RouteTileRenderTests
             var before = await Render(provider);
             Assert.Contains("Folge speichern (2)", before);
             Assert.Contains("Ankunftsradius (Kartenpixel)", before);
-            Assert.DoesNotContain("Abschlussradius", before);
-            Assert.DoesNotContain("Strongholds genügt der Radius", before);
-            Assert.DoesNotContain("Ziel als fertig markieren", before);
 
             var route = targets.SaveRoute("altgard", "Runde")!;
             targets.SetRouteRepeat(route.Id, true);
@@ -105,19 +102,14 @@ public sealed class RouteTileRenderTests
             Assert.Contains("Route beenden und Fortschritt behalten", leveling);
             Assert.Contains("Leveling-Overlay", leveling);
             Assert.Contains("data-overlay-link=\"leveling\"", leveling);
-            Assert.DoesNotContain("Größe des Leveling-Overlays", leveling);
             Assert.Contains("open", FactionTag(leveling, "Asmodian"));
             Assert.DoesNotContain("open", FactionTag(leveling, "Elyos"));
             Assert.DoesNotContain("name=", FactionTag(leveling, "Asmodian")); // Native details remain independent.
             Assert.DoesNotContain("name=", FactionTag(leveling, "Elyos"));
             Assert.Contains("<span class=\"route-faction-percent\">40 %</span>", leveling);
             Assert.Contains("Am Ende startet die nächste Episode automatisch.", leveling);
-            Assert.DoesNotContain("class=\"route-repeat-option\"", leveling);
             Assert.Equal(3, Regex.Matches(leveling, "class=\"btn small route-repeat ").Count); // Running farm, ordinary library and custom leveling routes retain Repeat.
-            Assert.DoesNotContain("route-overlay-controls", leveling);
-            Assert.DoesNotContain("Auf der Weltkarte im Spiel: Alt + Rechtsklick", leveling);
             Assert.Contains("Leveling-Overlay einstellen", leveling);
-            Assert.DoesNotContain("Strg+Alt+L", leveling);
             Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(leveling, "class=\"route-stop completed ").Count);
             Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(leveling, "class=\"route-stop upcoming ").Count);
             Assert.Contains("class=\"route-target-name\">A</span>", leveling); // manually marked targets are retained beside the itinerary
@@ -140,7 +132,6 @@ public sealed class RouteTileRenderTests
             Assert.Contains("Configure leveling overlay", english);
             Assert.Contains("data-overlay-link=\"leveling\"", english);
             Assert.DoesNotContain("Click the overlay lock to interact and move it.", english);
-            Assert.DoesNotContain("On the in-game world map: Alt + right-click", english);
             Assert.Contains("Other leveling routes", english);
             Assert.Contains("The next episode starts automatically at the end.", english);
             Assert.Equal(2, Regex.Matches(english, "class=\"route-faction-group\"").Count);

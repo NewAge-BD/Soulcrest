@@ -64,6 +64,8 @@ public sealed class MonsterLootItemCatalog
     /// <summary>Exact native Equip classification; common materials and unknown IDs are never gear.</summary>
     public bool IsGear(int itemId) => _items.TryGetValue(itemId, out var row) && row.Gear;
 
+    public bool Contains(int itemId) => _items.ContainsKey(itemId);
+
     internal IEnumerable<KeyValuePair<int, LootItemRarity>> Rarities =>
         _items.Select(pair => KeyValuePair.Create(pair.Key, pair.Value.Rarity));
 
@@ -71,6 +73,14 @@ public sealed class MonsterLootItemCatalog
     public LootItemTradeFacts TradeFacts(int itemId) => !_items.TryGetValue(itemId, out var row) ? LootItemTradeFacts.Unknown
         : row.ExchangeType == LootItemExchangeType.Unknown && row.HasTradeCategory is null && LabelledBound(row)
             ? new(LootItemExchangeType.NonExchangeable, false) : new(row.ExchangeType, row.HasTradeCategory);
+
+    /// <summary>Used up on pickup, a currency or bound. Unknown trade data does not make an item unsellable.</summary>
+    public bool IsUnsellable(int itemId)
+    {
+        var trade = TradeFacts(itemId);
+        return IsAutomaticallyConsumedSoul(itemId) || IsCurrency(itemId) || trade.HasTradeCategory == false
+            || trade.ExchangeType is LootItemExchangeType.NonExchangeable or LootItemExchangeType.SoulBindOnAcquire;
+    }
 
     // The game's own label in both languages. Every such item with native trade data is untradeable (3,453 of 3,453).
     private static bool LabelledBound(ItemLabel row) => row.NameEn?.EndsWith(" (Bound)", StringComparison.Ordinal) == true
@@ -80,14 +90,8 @@ public sealed class MonsterLootItemCatalog
     public static bool IsExceptional(LootItemRarity rarity) => rarity is
         LootItemRarity.Unique or LootItemRarity.Epic or LootItemRarity.Mythic or LootItemRarity.Special;
 
-    public LootItemRarity DropRarity(string? lootKey) => TryItemId(lootKey, out var id) ? Rarity(id) : LootItemRarity.Unknown;
-    public static bool TryItemId(string? lootKey, out int id)
-    {
-        id = 0;
-        return lootKey is not null && (lootKey.StartsWith("Item:", StringComparison.Ordinal)
-            || lootKey.StartsWith("item:", StringComparison.Ordinal))
-            && int.TryParse(lootKey.AsSpan(5), NumberStyles.None, CultureInfo.InvariantCulture, out id) && id > 0;
-    }
+    /// <summary>For hints, highlights and the order of drops. Only items have one: soul crystals never cause a hint (user decision 2027-01-02).</summary>
+    public LootItemRarity DropRarity(string? lootKey) => LootKey.TryItem(lootKey, out var id) ? Rarity(id) : LootItemRarity.Unknown;
 
     internal static MonsterLootItemCatalog FromJson(string json)
     {

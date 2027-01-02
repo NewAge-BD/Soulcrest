@@ -181,10 +181,10 @@ public sealed class BossOverlayForm : InteractiveOverlayForm
                 DrawIcon(next.Place.Boss, 22, y + 24, 44);
                 g.DrawString(UiText.T("Nächster Spawn"), small, dim, 80, y + 9);
                 g.DrawString(next.Place.Boss.Name(language), body, white, new RectangleF(80, y + 26, 294, 20), format);
-                if (next.Remaining > TimeSpan.Zero)
-                    g.DrawString(BossRushService.Countdown(next.Remaining), timer, red, new RectangleF(78, y + 45, 286, 32), format);
+                if (next.Phase == BossPhase.Upcoming)
+                    g.DrawString(next.Counter, timer, red, new RectangleF(78, y + 45, 286, 32), format);
                 else
-                    g.DrawString(next.Overdue is null ? UiText.T("Spawn unbestätigt") : next.Counter, body, amber, new RectangleF(80, y + 52, 294, 22), format);
+                    g.DrawString(next.Counter, body, amber, new RectangleF(80, y + 52, 294, 22), format);
                 y += HeroStride;
 
                 for (var i = 1; i < rows.Count; i++)
@@ -194,8 +194,7 @@ public sealed class BossOverlayForm : InteractiveOverlayForm
                     g.DrawString((i + 1).ToString(), small, dim, new RectangleF(17, y + 12, 17, 17), right);
                     DrawIcon(row.Place.Boss, 42, y + 5, 30);
                     g.DrawString(row.Place.Boss.Name(language), body, white, new RectangleF(82, y + 10, 198, 21), format);
-                    g.DrawString(row.Remaining > TimeSpan.Zero ? BossRushService.Countdown(row.Remaining) : row.Overdue is null ? UiText.T("Unbestätigt") : row.Counter,
-                        rowTimer, row.Remaining > TimeSpan.Zero ? red : amber, new RectangleF(281, y + 10, 95, 21), right);
+                    g.DrawString(row.Counter, rowTimer, row.Phase == BossPhase.Upcoming ? red : amber, new RectangleF(281, y + 10, 95, 21), right);
                     y += RowStride;
                 }
             }
@@ -210,7 +209,7 @@ public sealed class BossOverlayForm : InteractiveOverlayForm
         else if (list && rows.Count > 0)
         {
             var cached = rows.Any(r => r.Cached);
-            var pending = rows.Any(r => r.Remaining <= TimeSpan.Zero);
+            var pending = rows.Any(r => r.Phase == BossPhase.Due);
             using var status = new SolidBrush(cached || pending ? Amber : Muted);
             g.FillEllipse(status, 17, y + 11, 4, 4);
             g.DrawString(UiText.T(cached ? "Gespeicherter Stand · Countdowns laufen weiter"
@@ -361,17 +360,17 @@ public sealed class BossOverlayForm : InteractiveOverlayForm
                 graphics.DrawString(row.Place.Boss.Name(language), body, primary, new RectangleF(57, y + 6, 205, 18), format);
                 var description = index == 0 ? UiText.T("Nächster Spawn") : (index + 1).ToString();
                 graphics.DrawString(description, small, index == 0 ? gold : secondary, new RectangleF(57, y + 26, 205, 16), format);
-                if (row.Remaining > TimeSpan.Zero)
-                    graphics.DrawString(BossRushService.Countdown(row.Remaining), countdown, warning,
+                if (row.Phase == BossPhase.Upcoming)
+                    graphics.DrawString(row.Counter, countdown, warning,
                         new RectangleF(267, y + 12, PanelWidth - 282, 26), right);
-                else graphics.DrawString(row.Overdue is null ? UiText.T("Unbestätigt") : row.Counter, small, amber,
+                else graphics.DrawString(row.Counter, small, amber,
                     new RectangleF(267, y + 18, PanelWidth - 282, 19), right);
                 if (index + 1 < rows.Count) graphics.DrawLine(edge, 57, y + layout.RowHeight - 1, PanelWidth - 14, y + layout.RowHeight - 1);
                 y += layout.RowHeight;
             }
         }
         var cached = list && rows.Any(row => row.Cached);
-        var pending = list && rows.Any(row => row.Remaining <= TimeSpan.Zero);
+        var pending = list && rows.Any(row => row.Phase == BossPhase.Due);
         graphics.DrawString(!locked ? HotkeyHint(false) : UiText.T(cached ? "Gespeicherter Stand · Countdowns laufen weiter"
             : pending ? "Spawn unbestätigt" : "Countdowns laufen weiter"), small, cached || pending ? amber : secondary,
             new RectangleF(13, y + 4, PanelWidth - 26, 17), format);
@@ -446,7 +445,7 @@ public sealed class BossOverlayForm : InteractiveOverlayForm
         if (_drag is null) return;
         _drag = null;
         Capture = false;
-        _settings.Update(s => { s.BossOverlayX = Location.X; s.BossOverlayY = Location.Y; });
+        SavePlace(s => { s.BossOverlayX = Location.X; s.BossOverlayY = Location.Y; });
         if (_theme.Id != OverlayThemeDefinition.Resolve(_settings.Current.OverlayTheme).Id) RefreshPanel();
     }
     protected override void OnHandleCreated(EventArgs e)

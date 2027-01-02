@@ -95,7 +95,7 @@
     // Per skill: a shared counter would replace every field and take the focus from the one just clicked.
     private readonly Dictionary<int, int> _revisions = [];
 
-    private static string Score(int value) => new DaevanionNodeScore(value, value).Text(Language);
+    private static string Score(int value) => CombatScoreShareText.SkillLevels(value);
 
     private static string SpecialtyTitle(StigmaSkill skill, int mark) =>
         string.Concat(SkillInfoDialog.Parts(skill.Info, skill.Info.Specialties.First(s => s.Level == mark).Text, mark).Select(part => part.Text));

@@ -47,6 +47,12 @@ internal static class CharacterStatChange
     public static bool Same(PantheonSnapshot left, PantheonSnapshot right) => ReferenceEquals(left, right)
         || left.AreEffectsKnown == right.AreEffectsKnown && left.Slots.Select(slot => slot.DecorId).SequenceEqual(right.Slots.Select(slot => slot.DecorId));
 
+    /// <summary>Everything the Pantheon tab shows; its combat score only follows the placement.</summary>
+    public static bool SameShown(PantheonSnapshot left, PantheonSnapshot right) => ReferenceEquals(left, right)
+        || Same(left, right) && left.ProfileId == right.ProfileId && left.SourceKind == right.SourceKind && SameMinute(left.ObservedAt, right.ObservedAt)
+            && left.IsOwnershipKnown == right.IsOwnershipKnown && left.OwnedIds.SetEquals(right.OwnedIds)
+            && left.Slots.SequenceEqual(right.Slots) && left.EquippedEffects.SequenceEqual(right.EquippedEffects);
+
     private static bool Same<T>(NetworkCombatDomain<T> left, NetworkCombatDomain<T> right, Func<T, T, bool> same) where T : class =>
         left.Status == right.Status && left.IsFresh == right.IsFresh
         && (ReferenceEquals(left.Value, right.Value) || left.Value is { } a && right.Value is { } b && same(a, b));

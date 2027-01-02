@@ -15,9 +15,6 @@ internal static class SettingsRules
     {
         // User request 2026-11-10: normal startup always enables anonymous market prices; no startup write is needed.
         settings.OnlineMarketPricesEnabled = true;
-        // The context choices replace the former Show/time-window UI. Keep the JSON field readable,
-        // but never leave a hidden legacy lead filtering the selected timers after this upgrade.
-        settings.TimerOverlayLeadMinutes = 0;
         if (settings.MonsterLootAutoSessionRevision < 1)
         {
             // The former false default was serialized in existing files. Subsequent opt-outs
@@ -68,7 +65,7 @@ internal static class SettingsRules
     {
         settings.LootTrackerSmallSessionItemThreshold = LootRetentionPolicy.NormalizeItemThreshold(settings.LootTrackerSmallSessionItemThreshold);
         settings.LootTrackerMinimumSessionMinutes = LootRetentionPolicy.NormalizeMinimumMinutes(settings.LootTrackerMinimumSessionMinutes);
-        settings.LootTrackerMaximumSessions = LootRetentionPolicy.NormalizeMaximumSessions(settings.LootTrackerMaximumSessions);
+        settings.LootTrackerMaximumSessions = 0;
         settings.LootTab = LootTabFilter.Normalize(settings.LootTab);
         settings.ExchangeMarketProfiles = (settings.ExchangeMarketProfiles ?? [])
             .Where(pair => ExchangeMarketProfileSettings.IsProfileId(pair.Key))

@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Drawing.Imaging;
 using Soulcrest.App.Overlay;
 using Microsoft.AspNetCore.Components.Web;
@@ -909,7 +908,6 @@ public sealed class BossSchedulePersistenceTests
             Settings.Current.BossReminderOverrides = [];
             Settings.Current.BossAlertLeadSeconds = 60;
             Settings.Current.TimerOverlayTimerIds = [];
-            Settings.Current.TimerOverlayLeadMinutes = 0;
             Network = _provider.GetRequiredService<NetworkLootService>();
             Targets = _provider.GetRequiredService<MapTargetsService>();
             Bosses = CreateBosses();

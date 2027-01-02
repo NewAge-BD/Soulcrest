@@ -1,14 +1,11 @@
-using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Combat;
 using Soulcrest.App.Components;
 using Soulcrest.App.Services;
-using Soulcrest.Core.Combat;
 using Xunit;
 
 namespace Soulcrest.App.Tests;

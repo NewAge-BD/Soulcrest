@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Text.Json;
 using Soulcrest.App.Network;
 using Soulcrest.Core.Daevanion;
 using Soulcrest.Core.Network;
@@ -48,7 +47,7 @@ public sealed class DaevanionDistributionService : IDisposable
     private readonly CharacterCombatStateService _character;
     private readonly INetworkCharacterCombatSource _network;
     private readonly Func<DateTimeOffset> _clock;
-    private readonly string? _path;
+    private readonly ProtectedFile _file;
     private readonly object _gate = new();
     private readonly System.Threading.Timer _settled;
     private readonly Dictionary<(string Key, string Group, int? Shown), (Facts Facts, DaevanionDistributionView View)> _views = [];
@@ -59,7 +58,7 @@ public sealed class DaevanionDistributionService : IDisposable
     private bool _disposed;
 
     public event Action? Changed;
-    public bool StorageError { get; private set; }
+    public bool StorageError => _file.Error;
     public int Targets { get { lock (_gate) return _plans.Values.Sum(p => p.Groups.Count); } }
 
     public DaevanionDistributionService(CharacterCombatStateService character, INetworkCharacterCombatSource network,
@@ -67,21 +66,8 @@ public sealed class DaevanionDistributionService : IDisposable
     {
         _character = character; _network = network; _clock = clock ?? (() => DateTimeOffset.UtcNow);
         _settled = new(_ => Raise());
-        _path = path;
-        if (path is not null && File.Exists(path))
-            try
-            {
-                var saved = JsonSerializer.Deserialize<Dictionary<string, Plan>>(File.ReadAllText(path));
-                if (saved is null || saved.Values.Any(p => p?.Groups is null || p.Groups.Values.Any(r => r?.Nodes is null || r.First is null)))
-                    throw new InvalidDataException();
-                _plans = saved;
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
-            {
-                // Never replace a file we could not read.
-                _path = null;
-                StorageError = true;
-            }
+        _file = new(path);
+        _plans = _file.Load<Dictionary<string, Plan>>(saved => saved.Values.All(p => p?.Groups is not null && p.Groups.Values.All(r => r?.Nodes is not null && r.First is not null))) ?? [];
         character.Changed += Follow;
         network.Changed += Follow;
     }
@@ -267,9 +253,7 @@ public sealed class DaevanionDistributionService : IDisposable
         {
             _saved++;
             _views.Clear();
-            if (_path is not null)
-                try { JsonFile.Save(_path, _plans); StorageError = false; }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { StorageError = true; }
+            _file.Save(_plans);
         }
         Raise();
     }

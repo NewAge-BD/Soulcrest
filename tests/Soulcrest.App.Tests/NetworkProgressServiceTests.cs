@@ -14,6 +14,7 @@ public sealed class NetworkProgressServiceTests
     private static string PetId => Pet.CatalogId ?? PetCatalog.Slug(Pet.En);
     private static NetworkProgressContext Context(long sequence, long character = 101, int server = 501, long generation = 1,
         string name = "Synthetic Alpha") => new(new(character, server, 1001, name), generation, sequence, At.AddSeconds(sequence));
+    private static PetProgressContext PetContext(long sequence, long generation = 1) => new(generation, sequence, At.AddSeconds(sequence));
     private static PetProgressSnapshot PetSnapshot(int level, int balance) => new(
         new Dictionary<int, int> { [Pet.Id] = level }, new Dictionary<int, int> { [Pet.Id] = balance });
     private static readonly ExplorationPlace[] Places =
@@ -42,18 +43,18 @@ public sealed class NetworkProgressServiceTests
         var service = folder.Progress();
         var path = folder.File("progress.json");
         Directory.CreateDirectory(path); // Deliberate file-system fault, only inside this test's folder.
-        Assert.True(service.BindNetworkContext(Context(1)));
-        Assert.True(service.ApplyNetworkSnapshot(PetSnapshot(1, 25), Context(2)));
+        Assert.True(service.BindPetSession(PetContext(1)));
+        Assert.True(service.ApplyPetSnapshot(PetSnapshot(1, 25), PetContext(2)));
         Assert.Equal(30, service.Souls(PetId));
-        Assert.False(service.ApplyNetworkSnapshot(PetSnapshot(1, 25), Context(2)));
-        Assert.True(service.ApplyNetworkSpent([new(Pet.Id, 25)], Context(3)));
-        Assert.True(service.ApplyNetworkAcquisition(new(1001, Pet.Id, 2), Context(4)));
+        Assert.False(service.ApplyPetSnapshot(PetSnapshot(1, 25), PetContext(2)));
+        Assert.True(service.ApplyPetSpent([new(Pet.Id, 25)], PetContext(3)));
+        Assert.True(service.ApplyPetAcquisition(new(1001, Pet.Id, 2), PetContext(4)));
         Assert.Equal(2, service.ObservedLevel(PetId));
         Assert.Empty(service.Recent());
 
         Directory.Delete(path);
-        Assert.True(service.ApplyNetworkGain([new(Pet.Id, 2)], Context(5)));
-        Assert.False(service.ApplyNetworkGain([new(Pet.Id, 2)], Context(5)));
+        Assert.True(service.ApplyPetGain([new(Pet.Id, 2)], PetContext(5)));
+        Assert.False(service.ApplyPetGain([new(Pet.Id, 2)], PetContext(5)));
         Assert.Equal(32, service.Souls(PetId));
         Assert.Equal(2, service.AvailableSouls(PetId));
         Assert.Equal(2, Assert.Single(service.Recent()).Quantity);
@@ -110,21 +111,21 @@ public sealed class NetworkProgressServiceTests
         var service = folder.Progress();
         Assert.Equal(90, service.Souls(PetId));
         Assert.Empty(Directory.GetFiles(folder.Root, "*.bak"));
-        Assert.True(service.BindNetworkContext(Context(1)));
+        Assert.True(service.BindPetSession(PetContext(1)));
         Assert.Equal(bytes, File.ReadAllBytes(Assert.Single(Directory.GetFiles(folder.Root, "*.bak"))));
         var changes = 0;
         service.Changed += () => changes++;
-        Assert.True(service.ApplyNetworkSnapshot(PetSnapshot(1, 3), Context(2)));
+        Assert.True(service.ApplyPetSnapshot(PetSnapshot(1, 3), PetContext(2)));
         Assert.Equal(8, service.Souls(PetId));
         Assert.True(service.IsFocus(PetId));
         Assert.Empty(service.Recent());
         Assert.False(File.Exists(folder.File("events.jsonl")));
         Assert.Equal(1, changes);
         var saved = File.ReadAllBytes(folder.File("progress.json"));
-        Assert.False(service.ApplyNetworkSnapshot(PetSnapshot(1, 3), Context(2)));
+        Assert.False(service.ApplyPetSnapshot(PetSnapshot(1, 3), PetContext(2)));
         Assert.Equal(saved, File.ReadAllBytes(folder.File("progress.json")));
         Assert.Equal(1, changes);
-        Assert.True(service.ApplyNetworkSnapshot(new(new Dictionary<int, int>(), new Dictionary<int, int>()), Context(3)));
+        Assert.True(service.ApplyPetSnapshot(new(new Dictionary<int, int>(), new Dictionary<int, int>()), PetContext(3)));
         Assert.Equal(0, service.Souls(PetId));
     }
 
@@ -135,30 +136,29 @@ public sealed class NetworkProgressServiceTests
     {
         using var folder = new Folder();
         var service = folder.Progress();
-        service.BindNetworkContext(Context(1));
-        service.ApplyNetworkSnapshot(PetSnapshot(1, 25), Context(2));
+        service.BindPetSession(PetContext(1));
+        service.ApplyPetSnapshot(PetSnapshot(1, 25), PetContext(2));
         Assert.Equal(30, service.Souls(PetId));
         if (acquireFirst)
         {
-            Assert.True(service.ApplyNetworkAcquisition(new(1001, Pet.Id, 2), Context(3)));
-            Assert.True(service.ApplyNetworkSpent([new(Pet.Id, 25)], Context(4)));
+            Assert.True(service.ApplyPetAcquisition(new(1001, Pet.Id, 2), PetContext(3)));
+            Assert.True(service.ApplyPetSpent([new(Pet.Id, 25)], PetContext(4)));
         }
         else
         {
-            Assert.True(service.ApplyNetworkSpent([new(Pet.Id, 25)], Context(3)));
-            Assert.True(service.ApplyNetworkAcquisition(new(1001, Pet.Id, 2), Context(4)));
+            Assert.True(service.ApplyPetSpent([new(Pet.Id, 25)], PetContext(3)));
+            Assert.True(service.ApplyPetAcquisition(new(1001, Pet.Id, 2), PetContext(4)));
         }
         Assert.Equal(30, service.Souls(PetId));
         Assert.Empty(service.Recent());
-        Assert.True(service.ApplyNetworkGain([new(Pet.Id, 2)], Context(5)));
-        Assert.False(service.ApplyNetworkGain([new(Pet.Id, 2)], Context(5)));
+        Assert.True(service.ApplyPetGain([new(Pet.Id, 2)], PetContext(5)));
+        Assert.False(service.ApplyPetGain([new(Pet.Id, 2)], PetContext(5)));
         Assert.Equal(32, service.Souls(PetId));
         Assert.Equal(2, Assert.Single(service.Recent()).Quantity);
         Assert.Single(File.ReadAllLines(folder.File("events.jsonl")));
-        Assert.True(service.ApplyNetworkSnapshot(PetSnapshot(2, 2), Context(6)));
+        Assert.True(service.ApplyPetSnapshot(PetSnapshot(2, 2), PetContext(6)));
         Assert.Equal(32, service.Souls(PetId));
         Assert.Single(service.Recent());
-        Assert.False(service.ApplyNetworkAcquisition(new(9999, Pet.Id, 3), Context(7)));
     }
 
     [Fact]
@@ -166,8 +166,8 @@ public sealed class NetworkProgressServiceTests
     {
         using var folder = new Folder();
         var service = folder.Progress();
-        service.BindNetworkContext(Context(1));
-        service.ApplyNetworkSnapshot(PetSnapshot(1, 100), Context(2));
+        service.BindPetSession(PetContext(1));
+        service.ApplyPetSnapshot(PetSnapshot(1, 100), PetContext(2));
         Assert.Equal(105, service.Souls(PetId));
         Assert.Equal(1, service.ObservedLevel(PetId));
         Assert.Equal(100, service.AvailableSouls(PetId));
@@ -175,16 +175,16 @@ public sealed class NetworkProgressServiceTests
         Assert.False(service.IsMax(PetId));
         Assert.Equal(25, service.NeededForNextLevel(PetId));
         Assert.Equal("100/25", service.SoulCount(PetId));
-        service.ApplyNetworkGain([new(Pet.Id, 1)], Context(3));
+        service.ApplyPetGain([new(Pet.Id, 1)], PetContext(3));
         Assert.Equal(1, service.ObservedLevel(PetId));
         Assert.Equal(101, service.AvailableSouls(PetId));
-        service.ApplyNetworkAcquisition(new(1001, Pet.Id, 2), Context(4));
+        service.ApplyPetAcquisition(new(1001, Pet.Id, 2), PetContext(4));
         Assert.Equal(2, service.ObservedLevel(PetId));
         Assert.Equal(106, service.Souls(PetId));
-        service.ApplyNetworkSpent([new(Pet.Id, 25)], Context(5));
+        service.ApplyPetSpent([new(Pet.Id, 25)], PetContext(5));
         Assert.Equal(76, service.AvailableSouls(PetId));
         Assert.Equal(106, service.Souls(PetId));
-        service.MarkNetworkStale();
+        service.MarkPetNetworkStale();
         Assert.Equal(2, service.ObservedLevel(PetId));
         Assert.Equal(ProgressFreshness.Stale, service.EntrySnapshot(PetId).Freshness);
         var detached = service.EntrySnapshot(PetId);
@@ -203,26 +203,25 @@ public sealed class NetworkProgressServiceTests
         File.WriteAllText(folder.File("progress.json"), JsonSerializer.Serialize(original));
         var service = folder.Progress();
         Assert.Equal(legacyLevel, service.Level(PetId));
-        Assert.True(service.BindNetworkContext(Context(1)));
-        Assert.True(service.ApplyNetworkGain([new(Pet.Id, 30)], Context(2)));
+        Assert.True(service.BindPetSession(PetContext(1)));
+        Assert.True(service.ApplyPetGain([new(Pet.Id, 30)], PetContext(2)));
         Assert.Equal(legacySouls + 30, service.Souls(PetId));
         Assert.Equal(2, service.Thresholds.Level(service.Souls(PetId)));
         Assert.Equal(legacyLevel, service.Level(PetId));
         Assert.Equal(legacySouls + 30 - service.Thresholds.TotalForLevel(legacyLevel), service.SoulsInLevel(PetId));
         Assert.Null(service.ObservedLevel(PetId));
         Assert.Null(service.AvailableSouls(PetId));
-        Assert.Null(service.NetworkBaselineAt);
-        Assert.True(service.ApplyNetworkGain([new(Pet.Id, 1)], Context(3)));
+        Assert.True(service.ApplyPetGain([new(Pet.Id, 1)], PetContext(3)));
         Assert.Equal(legacyLevel, service.Level(PetId));
 
         var loaded = folder.Progress();
         Assert.Equal(legacyLevel, loaded.Level(PetId));
         Assert.Null(loaded.ObservedLevel(PetId));
-        Assert.True(loaded.BindNetworkContext(Context(1, generation: 2)));
-        Assert.True(loaded.ApplyNetworkGain([new(Pet.Id, 1)], Context(2, generation: 2)));
+        Assert.True(loaded.BindPetSession(PetContext(1, generation: 2)));
+        Assert.True(loaded.ApplyPetGain([new(Pet.Id, 1)], PetContext(2, generation: 2)));
         Assert.Equal(legacyLevel, loaded.Level(PetId));
         Assert.Equal(legacySouls + 32 - loaded.Thresholds.TotalForLevel(legacyLevel), loaded.SoulsInLevel(PetId));
-        Assert.True(loaded.ApplyNetworkAcquisition(new(1001, Pet.Id, 2), Context(3, generation: 2)));
+        Assert.True(loaded.ApplyPetAcquisition(new(1001, Pet.Id, 2), PetContext(3, generation: 2)));
         Assert.Equal(2, loaded.Level(PetId));
         Assert.Equal(2, loaded.ObservedLevel(PetId));
         Assert.Equal(legacySouls + 32, loaded.Souls(PetId));
@@ -233,17 +232,17 @@ public sealed class NetworkProgressServiceTests
     {
         using var folder = new Folder();
         var service = folder.Progress();
-        service.BindNetworkContext(Context(1));
-        service.ApplyNetworkSnapshot(PetSnapshot(1, 24), Context(2));
-        service.MarkNetworkStale();
+        service.BindPetSession(PetContext(1));
+        service.ApplyPetSnapshot(PetSnapshot(1, 24), PetContext(2));
+        service.MarkPetNetworkStale();
         Assert.Equal(1, service.Level(PetId));
-        Assert.True(service.BindNetworkContext(Context(1, generation: 2)));
-        Assert.True(service.ApplyNetworkGain([new(Pet.Id, 100)], Context(2, generation: 2)));
+        Assert.True(service.BindPetSession(PetContext(1, generation: 2)));
+        Assert.True(service.ApplyPetGain([new(Pet.Id, 100)], PetContext(2, generation: 2)));
         Assert.Equal(129, service.Souls(PetId));
         Assert.Equal(1, service.Level(PetId));
         Assert.Equal(1, service.ObservedLevel(PetId));
         Assert.False(service.IsMax(PetId));
-        Assert.True(service.ApplyNetworkSnapshot(PetSnapshot(3, 0), Context(3, generation: 2)));
+        Assert.True(service.ApplyPetSnapshot(PetSnapshot(3, 0), PetContext(3, generation: 2)));
         Assert.Equal(3, service.Level(PetId));
         Assert.Equal(105, service.Souls(PetId));
         Assert.True(service.IsMax(PetId));
@@ -254,8 +253,8 @@ public sealed class NetworkProgressServiceTests
     {
         using var folder = new Folder();
         var service = folder.Progress();
-        service.BindNetworkContext(Context(1));
-        service.ApplyNetworkGain([new(Pet.Id, 30)], Context(2));
+        service.BindPetSession(PetContext(1));
+        service.ApplyPetGain([new(Pet.Id, 30)], PetContext(2));
         Assert.Equal(0, service.Level(PetId));
         service.SetSouls(PetId, 105);
         Assert.Equal(3, service.Level(PetId));
@@ -267,41 +266,15 @@ public sealed class NetworkProgressServiceTests
     }
 
     [Fact]
-    public void PetsRemainGlobalAcrossLegacyCharacterAndServerBindings()
-    {
-        using var folder = new Folder();
-        var service = folder.Progress();
-        service.BindNetworkContext(Context(1));
-        service.ApplyNetworkSnapshot(PetSnapshot(1, 3), Context(2));
-        service.ToggleFocus(PetId);
-        service.BindNetworkContext(Context(3, character: 102, name: "Synthetic Beta"));
-        Assert.Equal(8, service.Souls(PetId));
-        Assert.True(service.IsFocus(PetId));
-        service.BindNetworkContext(Context(4, character: 201, server: 502, name: "Synthetic Gamma"));
-        Assert.Equal(8, service.Souls(PetId));
-        Assert.True(service.IsFocus(PetId));
-        service.ApplyNetworkSnapshot(PetSnapshot(2, 7), Context(5, character: 201, server: 502, name: "Synthetic Gamma"));
-        service.BindNetworkContext(Context(6));
-        Assert.Equal(37, service.Souls(PetId));
-        Assert.True(service.IsFocus(PetId));
-        Assert.Null(service.ActiveServerId);
-        var loaded = folder.Progress();
-        Assert.Equal(37, loaded.Souls(PetId));
-        loaded.BindNetworkContext(Context(7, character: 201, server: 502, name: "Synthetic Gamma"));
-        Assert.Equal(37, loaded.Souls(PetId));
-        Assert.Null(loaded.ActiveServerId);
-    }
-
-    [Fact]
     public void ManualPetOverrideIsExplicitAndCanBeReleasedToTheSeparatelyStoredNetworkTotal()
     {
         using var folder = new Folder();
         var service = folder.Progress();
         service.SetSouls(PetId, 40);
-        service.BindNetworkContext(Context(1));
-        service.ApplyNetworkSnapshot(PetSnapshot(1, 3), Context(2));
+        service.BindPetSession(PetContext(1));
+        service.ApplyPetSnapshot(PetSnapshot(1, 3), PetContext(2));
         Assert.Equal(40, service.Souls(PetId));
-        service.ApplyNetworkGain([new(Pet.Id, 2)], Context(3));
+        service.ApplyPetGain([new(Pet.Id, 2)], PetContext(3));
         Assert.Equal(42, service.Souls(PetId));
         service.ClearManualOverride(PetId);
         Assert.Equal(10, service.Souls(PetId));
@@ -312,17 +285,17 @@ public sealed class NetworkProgressServiceTests
     {
         using var folder = new Folder();
         var service = folder.Progress();
-        service.BindNetworkContext(Context(1));
-        service.ApplyNetworkSnapshot(PetSnapshot(1, 3), Context(2));
-        Assert.False(service.ApplyNetworkSnapshot(new(new Dictionary<int, int> { [Pet.Id] = 4 }, new Dictionary<int, int>()), Context(3)));
-        Assert.False(service.ApplyNetworkGain([new(Pet.Id, 2), new(999, -1)], Context(3)));
+        service.BindPetSession(PetContext(1));
+        service.ApplyPetSnapshot(PetSnapshot(1, 3), PetContext(2));
+        Assert.False(service.ApplyPetSnapshot(new(new Dictionary<int, int> { [Pet.Id] = 4 }, new Dictionary<int, int>()), PetContext(3)));
+        Assert.False(service.ApplyPetGain([new(Pet.Id, 2), new(999, -1)], PetContext(3)));
         Assert.Equal(8, service.Souls(PetId));
-        service.MarkNetworkStale();
-        Assert.False(service.ApplyNetworkGain([new(Pet.Id, 2)], Context(4)));
-        Assert.False(service.BindNetworkContext(Context(5)));
-        Assert.True(service.BindNetworkContext(Context(1, generation: 2)));
-        Assert.False(service.ApplyNetworkSnapshot(PetSnapshot(2, 9), Context(99)));
-        Assert.True(service.ApplyNetworkSnapshot(PetSnapshot(2, 9), Context(2, generation: 2)));
+        service.MarkPetNetworkStale();
+        Assert.False(service.ApplyPetGain([new(Pet.Id, 2)], PetContext(4)));
+        Assert.False(service.BindPetSession(PetContext(5)));
+        Assert.True(service.BindPetSession(PetContext(1, generation: 2)));
+        Assert.False(service.ApplyPetSnapshot(PetSnapshot(2, 9), PetContext(99)));
+        Assert.True(service.ApplyPetSnapshot(PetSnapshot(2, 9), PetContext(2, generation: 2)));
         Assert.Equal(39, service.Souls(PetId));
     }
 

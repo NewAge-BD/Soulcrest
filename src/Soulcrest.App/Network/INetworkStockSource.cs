@@ -18,18 +18,10 @@ public sealed record NetworkStockSnapshot([property: JsonIgnore] OwnCharacterCon
     public override string ToString() => nameof(NetworkStockSnapshot);
 }
 
-/// <summary>Receipt identity is synthetic; native stack/entity identifiers never leave the reducer.</summary>
-public sealed record ItemReceipt(string Id, long Sequence, [property: JsonIgnore] OwnCharacterContext Character, int ItemId, long Quantity,
-    ItemReceiptKind Kind, DateTimeOffset At, bool CoveredByCommittedLoot = false)
-{
-    public override string ToString() => nameof(ItemReceipt);
-}
-
 public interface INetworkStockSource
 {
     bool Running { get; }
     NetworkStockSnapshot StockSnapshot { get; }
     event Action? Changed;
     event Action? OwnCharacterChanged;
-    event Action<ItemReceipt>? ItemReceived;
 }

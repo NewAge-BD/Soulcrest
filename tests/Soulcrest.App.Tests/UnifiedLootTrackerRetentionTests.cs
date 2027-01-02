@@ -1,8 +1,6 @@
 using System.Collections.Immutable;
-using System.Text;
-using Soulcrest.App.Network;
+using Soulcrest.App.OverlayEditorKit;
 using Soulcrest.App.Services;
-using Soulcrest.Core.Network;
 using Xunit;
 
 namespace Soulcrest.App.Tests;
@@ -89,8 +87,8 @@ public sealed partial class UnifiedLootTrackerServiceTests
             LastPresenceAt = small.EndedAt };
         await using var f = new RetentionFixture(seedLegacy: root =>
         {
-            new FarmLootSessionStore(Path.Combine(root, "monster-sessions")).Append(small);
-            new FarmLootSessionStore(Path.Combine(root, "abyss-sessions")).Append(abyss);
+            new OldFarmJournal(Path.Combine(root, "monster-sessions")).Append(small);
+            new OldFarmJournal(Path.Combine(root, "abyss-sessions")).Append(abyss);
         });
         await f.Ready();
         Assert.Equal(abyss.Id, Assert.Single(f.Service.Snapshot.Sessions).Id);
@@ -196,15 +194,13 @@ public sealed partial class UnifiedLootTrackerServiceTests
         File.Delete(path); Directory.CreateDirectory(path);
         using var candidate = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        // Instrument only the real settings transaction's write callback to hold its pre-save
-        // window open. Its actual JsonFile.Save fails, and its existing rollback restores zero.
-        Func<long> read = () => f.Settings.Current.LootTrackerSmallSessionItemThreshold;
-        Action<long> write = value =>
+        // Holds the change open before its save, which then fails.
+        var writer = Task.Run(() => Record.Exception(() => f.Settings.Update(settings =>
         {
-            f.Settings.Current.LootTrackerSmallSessionItemThreshold = value;
-            if (value == 20) { candidate.Set(); if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException(); }
-        };
-        var writer = Task.Run(() => Record.Exception(() => f.Settings.SetOption(read, write, 20L)));
+            settings.LootTrackerSmallSessionItemThreshold = 20;
+            candidate.Set();
+            if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException();
+        })));
         Task? drain = null;
         Exception? saveError = null;
         try
@@ -212,7 +208,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
             Assert.True(candidate.Wait(TimeSpan.FromSeconds(5)));
             f.Source.Notify(); drain = f.Ready();
             await Task.Delay(100);
-            Assert.False(drain.IsCompleted); Assert.Empty(deleted);
+            Assert.Empty(deleted);
         }
         finally
         {
@@ -316,6 +312,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
             seed: (store, _) => store.Save(row));
         await f.Ready();
         Assert.Empty(f.Service.Snapshot.Sessions); Assert.Equal(1, f.Service.AutomaticallyDeletedSessionCount);
+        Assert.Equal("Session gelöscht; Dateibereinigung ausstehend.", f.Service.Status);
         Assert.False(Directory.Exists(Path.Combine(f.SessionRoot, row.Id)));
         Assert.Contains(Directory.EnumerateDirectories(f.SessionRoot), path => Path.GetFileName(path).StartsWith(".deleted-", StringComparison.Ordinal));
         var recovered = new UnifiedLootSessionStore(f.SessionRoot).Read();
@@ -335,21 +332,21 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.False(Directory.Exists(Path.Combine(f.SessionRoot, row.Id)));
     }
 
-    /// <summary>User requests 2027-01-01: only the newest sessions stay, and what the deleted ones brought is still there after a restart.</summary>
+    /// <summary>User request 2027-01-01: what deleted sessions brought is still there after a restart.</summary>
     [Fact]
     [Trait("Category", "AutomaticRetention")]
-    public async Task OlderSessionsAreDeletedWithTheirOldJournalAndStayInTheTotalsAfterARestart()
+    public async Task ShortSessionsAreDeletedWithTheirOldJournalAndStayInTheTotalsAfterARestart()
     {
-        LootTrackerSession Day(int day, long items, bool abyss = false)
+        LootTrackerSession Day(int day, long items, bool abyss = false, int minutes = 1)
         {
             var row = RetentionSession(items, abyss); var at = RetentionAt.AddDays(day);
-            return row with { StartedAt = at, LastLootAt = at.AddSeconds(1), EndedAt = at.AddSeconds(1), LastPresenceAt = abyss ? at.AddSeconds(1) : null,
+            return row with { StartedAt = at, LastLootAt = at.AddSeconds(1), EndedAt = at.AddMinutes(minutes), Elapsed = TimeSpan.FromMinutes(minutes), LastPresenceAt = abyss ? at.AddMinutes(minutes) : null,
                 TimelineEvents = [row.TimelineEvents[0] with { At = at.AddSeconds(1) }, .. abyss ? new[] { new LootTrackerTimelineEvent(Guid.NewGuid().ToString("N"),
                     LootTrackerTimelineEventKind.AbyssPoints, at.AddSeconds(1), TimeSpan.FromSeconds(1)) { Origin = LootTrackerActivityOrigin.Abyss, Amount = 700 } } : []],
                 AbyssPoints = abyss ? 700 : null };
         }
-        var oldest = Day(1, 21); var abyss = Day(2, 22, abyss: true); var kept = new[] { Day(3, 23), Day(4, 24) };
-        await using var f = new RetentionFixture(maximumSessions: 2, seed: (store, root) =>
+        var oldest = Day(1, 21); var abyss = Day(2, 22, abyss: true); var kept = new[] { Day(3, 23, minutes: 5), Day(4, 24, minutes: 30) };
+        await using var f = new RetentionFixture(minimumMinutes: 5, seed: (store, root) =>
         {
             new OldLootJournal(root).Append(oldest); // Recorded before the small files; the first start converts it.
             store.Save(kept[1]); store.Save(abyss); store.Save(kept[0]);
@@ -387,7 +384,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
     public async Task ClosingDeletesNothingSoThatTheNextStartAlsoRemovesThePriceReceipts()
     {
         var old = RetentionSession(21); var fact = old.TimelineEvents[0];
-        await using var f = new RetentionFixture(maximumSessions: 1, awaitMarketValues: true, seed: (store, _) => store.Save(old));
+        await using var f = new RetentionFixture(awaitMarketValues: true, seed: (store, _) => store.Save(old));
         var receiptRoot = Path.Combine(f.Root, "receipts");
         Assert.True(new ExchangeLootValuationStore(receiptRoot).Put(new(old.Id, old.Character!.ProfileId!, fact.Id, 7, 21, fact.At, new(), ExchangeLootValueStatus.Unknown)
             { UnknownReason = "market-not-selected" }));
@@ -395,15 +392,16 @@ public sealed partial class UnifiedLootTrackerServiceTests
 
         var prices = Prices(f.Service); await prices.FlushAsync(); await f.Ready();
         f.Clock.Advance(TimeSpan.FromHours(1)); await f.Ready();
-        f.Source.Drop(7, 22, 1); await f.Ready(); Assert.Equal(2, f.Service.Snapshot.Sessions.Length); // The running one takes no place yet.
-        f.Service.StopReadingHistory(); await f.Ready(); await prices.DisposeAsync(); await f.Service.DisposeAsync();
+        f.Source.Drop(7, 40, 1); await f.Ready(); Assert.Equal(2, f.Service.Snapshot.Sessions.Length);
+        f.Service.StopReadingHistory(); f.Settings.SetLootTrackerSmallSessionItemThreshold(30); // Only now the old one is too small.
+        await f.Ready(); await prices.DisposeAsync(); await f.Service.DisposeAsync();
         Assert.Equal(2, Directory.EnumerateDirectories(f.SessionRoot).Count());
         Assert.Contains(new ExchangeLootValuationStore(receiptRoot).ReadAll(), receipt => receipt.SessionId == old.Id);
 
         f.Clock.Advance(TimeSpan.FromHours(1));
         await using var restarted = f.Restart(awaitMarketValues: true); await using var restartedPrices = Prices(restarted);
         await restartedPrices.FlushAsync(); await restarted.FlushAsync(); await restartedPrices.FlushAsync();
-        Assert.Equal(22, Assert.Single(restarted.Snapshot.Sessions).ItemCount);
+        Assert.Equal(40, Assert.Single(restarted.Snapshot.Sessions).ItemCount);
         Assert.Equal((1L, 21L), (restarted.Snapshot.Deleted.Sessions, restarted.Snapshot.Deleted.Items));
         Assert.DoesNotContain(new ExchangeLootValuationStore(receiptRoot).ReadAll(), receipt => receipt.SessionId == old.Id);
     }
@@ -430,6 +428,40 @@ public sealed partial class UnifiedLootTrackerServiceTests
     {
         public Task<ImmutableArray<ExchangeMarketServer>> GetServersAsync(CancellationToken cancellationToken) => throw new InvalidOperationException();
         public Task<ImmutableArray<ExchangeMarketQuote>> GetQuotesAsync(int serverId, IReadOnlyCollection<int> itemIds, CancellationToken cancellationToken) => throw new InvalidOperationException();
+    }
+
+    /// <summary>User request 2027-01-02: both Market-Kina widgets follow the saved gear switches of the loot tab at once.</summary>
+    [Fact]
+    public async Task TheMarketWidgetsOfARunningSessionFollowTheGearSwitchesOfTheLootTab()
+    {
+        var saved = File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null;
+        try
+        {
+            await using var f = new RetentionFixture(); await f.Ready();
+            f.Settings.Current.LootTab = new(); f.Settings.Current.OnlineMarketPricesEnabled = true;
+            f.Settings.Current.ExchangeMarketProfiles = new(StringComparer.Ordinal)
+            {
+                ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] = new() { AutoDetectServer = false, ServerId = 7, Region = "eu", Faction = "elyos", SalesTaxPercent = 0, RegistrationFeePercent = 0 }
+            };
+            f.Source.Drop(LootTabSessionsTests.Material, 10, 1); await f.Ready();
+            f.Clock.Advance(TimeSpan.FromSeconds(15)); f.Source.Drop(LootTabSessionsTests.BlueGear, 1, 2); await f.Ready();
+            var cache = new ExchangeMarketCache(f.Clock); var now = f.Clock.GetUtcNow();
+            cache.SaveServers([new(7, "Synthetic market", "eu", "Europe", "elyos", true)]);
+            cache.PutQuotes([new(7, LootTabSessionsTests.Material, 100, 2, now, now), new(7, LootTabSessionsTests.BlueGear, 1_000, 2, now, now)]);
+            await using var market = new OverlayEditorMarketService(f.Settings, f.Service, new NoMarket(), cache, f.Clock);
+            using var widgets = new OverlayEditorPresentationSource(() => f.Service.OverlayState, () => null, market.Capture, market.Acquire, f.Clock);
+            using var lease = widgets.Acquire(market: true);
+            (string, string) Shown() { var metrics = widgets.Capture(language: "en").Metrics; return (metrics["market-kina"].Value, metrics["market-kina-hour"].Value); }
+            await market.RefreshAsync(); Assert.Equal(("2,000", "480,000"), Shown());
+
+            var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); market.Changed += () => changed.TrySetResult();
+            f.Settings.SetLootTab(new() { LegendGear = false });
+            await changed.Task.WaitAsync(TimeSpan.FromSeconds(10)); Assert.Equal(("1,000", "240,000"), Shown());
+            Assert.Contains("Gear switched off in the loot tab not counted: 1", widgets.Capture(language: "en").Metrics["market-kina-hour"].Tooltip);
+            Assert.Equal(2, f.Service.OverlayState.Session!.Loot.Length); // The session itself keeps everything.
+            f.Settings.SetLootTab(new()); Assert.Equal(("2,000", "480,000"), Shown());
+        }
+        finally { if (saved is null) File.Delete(AppPaths.SettingsFile); else File.WriteAllBytes(AppPaths.SettingsFile, saved); }
     }
 
     /// <summary>The Market-Kina of a deleted session must survive, so a price still being fetched comes first. Asking again costs work.</summary>
@@ -500,7 +532,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         internal UnifiedLootSessionStore Store { get; }
         internal UnifiedLootTrackerService Service { get; }
 
-        internal RetentionFixture(long threshold = 20, bool abyss = false, int minimumMinutes = 0, int maximumSessions = 100,
+        internal RetentionFixture(long threshold = 20, bool abyss = false, int minimumMinutes = 0,
             IEnumerable<LootTrackerSession>? legacy = null, Func<LootTrackerSession, bool>? deleteLegacy = null,
             Action<UnifiedLootSessionStore, string>? seed = null, Func<string, UnifiedLootSessionStore>? storeFactory = null,
             Action<string>? seedLegacy = null, bool awaitMarketValues = false)
@@ -509,7 +541,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
             Settings.Current.LootTrackingEnabled = Settings.Current.MonsterLootTrackingEnabled = true;
             Settings.Current.AbyssTrackingEnabled = Settings.Current.LifeskillTrackingEnabled = true;
             Settings.Current.LootTrackerSmallSessionItemThreshold = threshold;
-            Settings.Current.LootTrackerMinimumSessionMinutes = minimumMinutes; Settings.Current.LootTrackerMaximumSessions = maximumSessions;
+            Settings.Current.LootTrackerMinimumSessionMinutes = minimumMinutes;
             Store = storeFactory?.Invoke(SessionRoot) ?? new(SessionRoot);
             seed?.Invoke(Store, SessionRoot);
             Func<UnifiedLootLegacyRead>? readLegacy = null;

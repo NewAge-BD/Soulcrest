@@ -1,12 +1,10 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
 using Soulcrest.App.Services;
-using Soulcrest.Core.Network;
 using Soulcrest.Core.Pets;
 using Soulcrest.Core.Progress;
 using Xunit;
@@ -33,9 +31,6 @@ public sealed class MonsterSearchCardTests
         Assert.Contains(language == "de" ? "Torwächter-Monster" : "Gatekeeper Monster", html);
         Assert.Contains(language == "de" ? "Stufe 1" : "Level 1", html);
         Assert.Contains("<b>3 / 25</b>", html); // spent souls are not reconstructed from earned total
-        Assert.DoesNotContain("monster-search-stages", html);
-        Assert.DoesNotContain(language == "de" ? "Souls je Stufe" : "Souls per level", html);
-        Assert.DoesNotContain("monster-search-remaining", html);
         Assert.Contains("aria-pressed=\"true\"", html);
         Assert.Equal(15, fixture.Progress.Souls(PetId));
         Assert.Equal(3, fixture.Progress.AvailableSouls(PetId));
@@ -60,7 +55,6 @@ public sealed class MonsterSearchCardTests
             Assert.Contains("monster-search-current is-max", html);
             Assert.Contains("<strong>MAX</strong>", html);
             Assert.DoesNotContain("class=\"monster-search-balance\"", html);
-            Assert.DoesNotContain("class=\"monster-search-remaining\"", html);
         }
         else if (state == "saved")
         {
@@ -77,7 +71,6 @@ public sealed class MonsterSearchCardTests
             Assert.Contains(language == "de" ? "<strong>Unbekannt</strong>" : "<strong>Unknown</strong>", html);
             Assert.DoesNotContain("class=\"monster-search-balance\"", html);
             Assert.DoesNotContain("0 / 5", html);
-            Assert.DoesNotContain("class=\"monster-search-remaining\"", html);
         }
         else
         {
@@ -103,7 +96,6 @@ public sealed class MonsterSearchCardTests
         html = await fixture.Render(fixture.Monster with { PetIds = [] });
         Assert.Contains(language == "de" ? "Diesem Monster ist kein Pet-Soul sicher zugeordnet." : "No pet soul is reliably linked to this monster.", html);
         Assert.DoesNotContain("data-pet-id", html);
-        Assert.DoesNotContain("class=\"monster-search-stages\"", html);
         await fixture.Export(html, "unmapped");
     }
 

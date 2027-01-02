@@ -40,7 +40,7 @@ public sealed class AchievementStateStore
         _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootPath));
         _append = append;
         _save = save;
-        ValidateLocalPath(_root);
+        SafeStorage.Check(_root);
     }
 
     public AchievementStoreRead Load(AchievementProfileBinding binding)
@@ -89,7 +89,7 @@ public sealed class AchievementStateStore
             };
             var directory = BindingDirectory(snapshot.Binding);
             Directory.CreateDirectory(directory);
-            ValidateLocalPath(directory);
+            SafeStorage.Check(directory);
             if (pending.Count > 0)
             {
                 // One durable frame contains all facts of this observation and its full recovery checkpoint.
@@ -98,7 +98,7 @@ public sealed class AchievementStateStore
                 var line = JsonSerializer.Serialize(entry, Options);
                 if (Utf8.GetByteCount(line) > MaximumRecordBytes) throw new InvalidDataException("Achievement journal frame is too large.");
                 var journal = Path.Combine(directory, "milestones-v1.jsonl");
-                ValidateLocalPath(journal);
+                SafeStorage.Check(journal);
                 var prefix = read.UnterminatedTail ? "\n" : "";
                 if ((File.Exists(journal) ? new FileInfo(journal).Length : 0) + Utf8.GetByteCount(prefix + line + "\n") > MaximumJournalBytes)
                     throw new InvalidDataException("Achievement journal size limit reached.");
@@ -126,12 +126,12 @@ public sealed class AchievementStateStore
         {
             _deleted.Add(profileId);
             Directory.CreateDirectory(_root);
-            ValidateLocalPath(_root);
+            SafeStorage.Check(_root);
             var tombstone = TombstonePath(profileId);
             _save(tombstone, new DeletionEnvelope(SchemaVersion));
             var directory = ProfileDirectory(profileId);
             if (!Directory.Exists(directory)) return;
-            ValidateTree(directory);
+            SafeStorage.CheckTree(directory);
             Directory.Delete(directory, recursive: true);
         }
     }
@@ -164,7 +164,7 @@ public sealed class AchievementStateStore
             return new(new(null, [], ["profile-deleted"]), 0, false, false);
         var directory = BindingDirectory(binding);
         if (!Directory.Exists(directory)) return new(new(null, [], []), 0, false, false);
-        ValidateLocalPath(directory);
+        SafeStorage.Check(directory);
         AchievementSavedSnapshot? snapshot = null;
         var milestones = new Dictionary<string, AchievementMilestone>(StringComparer.Ordinal);
         var sequences = new Dictionary<long, string>();
@@ -174,7 +174,7 @@ public sealed class AchievementStateStore
         var latestPath = Path.Combine(directory, "latest-v1.json");
         try
         {
-            ValidateLocalPath(latestPath);
+            SafeStorage.Check(latestPath);
             if (File.Exists(latestPath))
             {
                 if (new FileInfo(latestPath).Length > MaximumRecordBytes) throw new InvalidDataException("Oversized snapshot.");
@@ -196,7 +196,7 @@ public sealed class AchievementStateStore
         var journalPath = Path.Combine(directory, "milestones-v1.jsonl");
         try
         {
-            ValidateLocalPath(journalPath);
+            SafeStorage.Check(journalPath);
             if (File.Exists(journalPath))
             {
                 if (new FileInfo(journalPath).Length > MaximumJournalBytes) throw new InvalidDataException("Oversized journal.");
@@ -316,22 +316,13 @@ public sealed class AchievementStateStore
     {
         if (_deleted.Contains(profileId)) return true;
         var tombstone = TombstonePath(profileId);
-        ValidateLocalPath(tombstone);
+        SafeStorage.Check(tombstone);
         return File.Exists(tombstone);
     }
 
     private string TombstonePath(string profileId) => Path.Combine(_root, ".deleted-" + profileId + ".json");
-    private string ProfileDirectory(string profileId) => ChildPath(_root, profileId);
-    private string BindingDirectory(AchievementProfileBinding binding) => ChildPath(ProfileDirectory(binding.ProfileId), binding.Revision);
-
-    private static string ChildPath(string parent, string child)
-    {
-        var path = Path.GetFullPath(Path.Combine(parent, child));
-        if (!path.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Achievement path escaped its storage root.");
-        ValidateLocalPath(path);
-        return path;
-    }
+    private string ProfileDirectory(string profileId) => SafeStorage.Child(_root, profileId);
+    private string BindingDirectory(AchievementProfileBinding binding) => SafeStorage.Child(ProfileDirectory(binding.ProfileId), binding.Revision);
 
     private static T Deserialize<T>(string json)
     {
@@ -377,33 +368,9 @@ public sealed class AchievementStateStore
     private static bool IsStorageError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException
         or DecoderFallbackException or ArgumentException or NotSupportedException or OverflowException;
 
-    private static void ValidateLocalPath(string path)
-    {
-        var root = Path.GetPathRoot(path)!;
-        if (path.StartsWith(@"\\", StringComparison.Ordinal) || path[root.Length..].Contains(':') || new DriveInfo(root).DriveType == DriveType.Network)
-            throw new InvalidDataException("Achievement history requires local regular paths.");
-        for (string? current = path; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
-        {
-            FileAttributes attributes;
-            try { attributes = File.GetAttributes(current); }
-            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { continue; }
-            if ((attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("Reparse points are not valid achievement storage.");
-        }
-    }
-
-    private static void ValidateTree(string directory)
-    {
-        ValidateLocalPath(directory);
-        foreach (var path in Directory.EnumerateFileSystemEntries(directory))
-        {
-            ValidateLocalPath(path);
-            if (Directory.Exists(path)) ValidateTree(path);
-        }
-    }
-
     private static void AppendDurably(string path, string line)
     {
-        ValidateLocalPath(path);
+        SafeStorage.Check(path);
         using var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
         stream.Write(Utf8.GetBytes(line));
         stream.Flush(flushToDisk: true);
@@ -412,27 +379,6 @@ public sealed class AchievementStateStore
     private static void SaveAtomically(string path, object value)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Options);
-        JsonFile.Retry(() =>
-        {
-            ValidateLocalPath(path);
-            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                ValidateLocalPath(temporary);
-                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    stream.Write(bytes);
-                    stream.Flush(flushToDisk: true);
-                }
-                ValidateLocalPath(path);
-                ValidateLocalPath(temporary);
-                File.Move(temporary, path, overwrite: true);
-            }
-            finally
-            {
-                try { ValidateLocalPath(temporary); if (File.Exists(temporary)) File.Delete(temporary); }
-                catch (Exception error) when (IsStorageError(error)) { }
-            }
-        });
+        JsonFile.Retry(() => SafeStorage.Write(path, bytes));
     }
 }

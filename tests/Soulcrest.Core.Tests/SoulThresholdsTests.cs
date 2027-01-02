@@ -21,7 +21,7 @@ public sealed class SoulThresholdsTests
     {
         Assert.Equal(level, T.Level(total));
         Assert.Equal(inLevel, T.SoulsInLevel(total));
-        Assert.Equal(needed, T.NeededForNextLevel(total));
+        Assert.Equal(needed, T.NeededForNextLevel(level));
     }
 
     [Theory]

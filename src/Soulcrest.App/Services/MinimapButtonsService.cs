@@ -37,6 +37,8 @@ public sealed class MinimapButtonsService : IDisposable
     public MinimapButtonsState State { get { lock (_gate) return _state; } }
     /// <summary>Reported by the window for the diagnosis only.</summary>
     public (bool Visible, bool RouteMenu, bool ProgressionMenu) Window { get; internal set; }
+    /// <summary>The last answer of the shared menu check to the window, for the diagnosis only.</summary>
+    public bool GameMenuOpen { get; internal set; }
 
     /// <summary>The routes listed under "My Routes" in the Map tab, in the same order.</summary>
     public IReadOnlyList<MinimapRoute> Routes()

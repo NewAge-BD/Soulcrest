@@ -7,7 +7,7 @@ public abstract class ResizableOverlayForm : InteractiveOverlayForm
 {
     private const int CornerGrip = 16;
     [Flags] private enum Corner { None = 0, Left = 1, Top = 2, Right = 4, Bottom = 8 }
-    internal Point? _dragStart;
+    private Point? _dragStart;
     private Corner _resizing;
     private Point _resizeFrom;
     private Rectangle _resizeBounds;
@@ -81,7 +81,7 @@ public abstract class ResizableOverlayForm : InteractiveOverlayForm
     {
         if (!GestureActive) return;
         CancelGesture();
-        _settings.Update(settings => SavePlacement(settings, Location, Math.Round(_scale, 3)));
+        SavePlace(settings => SavePlacement(settings, Location, Math.Round(_scale, 3)));
     }
 
     private protected override void CancelGesture()

@@ -48,6 +48,14 @@
     [Parameter] public EventCallback<CharacterStatSource> OpenSource { get; set; }
     /// <summary>The opened values and the opened groups inside them; the page keeps them while another tab is shown. Only what is open is calculated.</summary>
     [Parameter] public HashSet<string> OpenRows { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>A value another tab links to. It gets the focus, which also brings it into view.</summary>
+    [Parameter] public string? Focus { get; set; }
+    private readonly Dictionary<string, ElementReference> _rows = new(StringComparer.Ordinal);
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+        if (firstRender && Focus is not null && _rows.TryGetValue(Focus, out var row)) await row.FocusAsync();
+    }
     private void Toggle(string id)
     {
         if (!OpenRows.Remove(id)) OpenRows.Add(id);
@@ -73,18 +81,10 @@
         // The first render does not ask ShouldRender; marking it would only draw everything a second time.
         _changed = _shown is not null;
         _shown = (Snapshot, Saved, Sources, UiText.Language);
-        var definitions = CombatStatOverviewCatalog.ActiveMainGroups.Concat(CombatStatOverviewCatalog.ActiveSubGroups).SelectMany(group => group.Rows).ToArray();
-        RowsById = definitions.ToDictionary(row => row.Id, Resolve, StringComparer.Ordinal);
-        AllRows = definitions.Select(row => RowsById[row.Id]).ToArray();
+        RowsById = CharacterAttributeEffects.Rows(Snapshot, Saved);
+        AllRows = [.. RowsById.Values];
         KnownRows = AllRows.Count(row => row.Value is not null && row.Status == CombatKnowledgeStatus.Complete && row.Qualification != CharacterDisplayStatQualification.Unknown);
         Scores = CharacterStatScores.Create(Snapshot, RowsById, Sources);
-    }
-    private CharacterDisplayStatRow Resolve(CombatStatOverviewRowDefinition definition)
-    {
-        var row = CombatStatOverviewCatalog.Resolve(definition, Snapshot.DisplayStats);
-        if (!Saved && (!Snapshot.IsFresh || row.Status == CombatKnowledgeStatus.Stale) && (row.Value is not null || row.ObservedAt is not null || row.Status != CombatKnowledgeStatus.Unknown))
-            return row with { Value = null, UnroundedValue = null, Status = CombatKnowledgeStatus.Stale };
-        return row;
     }
     private RenderFragment GroupIcon(CombatStatOverviewGroupDefinition group) => @<span class="cw-group-icon" aria-hidden="true">@if (CombatWorkspaceCatalog.GroupIconPath(group.Key) is { } path) { <img src="@path" alt="" /> } else { <span class="cw-neutral-icon"></span> }</span>;
     private static string StatLabel(string id) => CombatEffectCatalog.Default.StatLabel(id, UiText.Language);
@@ -207,8 +207,7 @@
         // A smaller remainder means that a source changed, so the base cannot be told apart.
         var fixedPoints = CharacterStatSources.BasePoints(curve) is var own && rest >= own ? own : 0;
         rest -= fixedPoints;
-        var effects = (CombatEffectCatalog.Default.GetPrimaryLevel(curve, (int)points)?.Effects ?? []).Where(effect => effect.RawValue != 0)
-            .Select(effect => (Effect: effect, Target: Target(row.Id, effect))).ToArray();
+        var effects = CharacterAttributeEffects.Between(RowsById, row.Id, curve, 0, (int)points);
         CombatScoreShare? Share(decimal amount) => Scores?.Removing([(curve, amount)]);
         RenderFragment content = @<table class="cw-stat-breakdown" data-attribute-breakdown="@row.Id">
             <tbody>
@@ -219,7 +218,7 @@
                     var share = Share(sum);
                     var key = $"{row.Id}/points/{kind.Key}";
                     var toggle = Fold(key, kind);
-                    <tr class="@(toggle.HasDelegate ? "foldable" : null)" data-attribute-source="@kind.Key" @onclick="toggle"><th scope="row">@FoldButton(key, KindLabel(kind.Key), toggle)@SourceLink(KindLabel(kind.Key), GroupOf(kind.Key))</th><td></td><td>@Signed(sum)</td>@if (Scores is not null) { @ScoreCell(share) }</tr>
+                    <tr class="@(toggle.HasDelegate ? "foldable" : null)" data-attribute-source="@kind.Key" @onclick="toggle"><th scope="row">@FoldButton(key, KindLabel(kind.Key), toggle)@SourceLink(KindLabel(kind.Key), GroupOf(kind.Key)! with { StatId = row.Id })</th><td></td><td>@Signed(sum)</td>@if (Scores is not null) { @ScoreCell(share) }</tr>
                     @if (OpenRows.Contains(key)) { @SourceRows([.. kind], share, Signed) }
                 }
                 @if (fixedPoints > 0)
@@ -232,32 +231,20 @@
                 }
                 <tr class="sum"><th scope="row">@UiText.T("Ergebnis")</th><td></td><td>@Amount(points)</td>@if (Scores is not null) { @ScoreCell(Scores.Of(row)) }</tr>
                 <tr class="part"><th scope="row" colspan="4">@UiText.T("Wirkung")</th></tr>
-                @foreach (var (effect, target) in effects)
+                @foreach (var effect in effects)
                 {
-                    <tr data-attribute-effect="@effect.StatId"><th scope="row">@(target?.Name ?? StatLabel(effect.StatId))@if (target?.Base is { } from) { <small>@UiText.T("Grundwert") @Amount(from)</small> }</th>
-                        <td>@(target?.Base is null ? "" : Percent(effect.RawValue / 100m))</td><td>@(target?.Base is null ? Percent(effect.RawValue / 100m) : Signed(target.Value.Amount))</td>@if (Scores is not null) { @ScoreCell(Scores.Removing([(effect.StatId, effect.RawValue)])) }</tr>
+                    <tr data-attribute-effect="@effect.StatId"><th scope="row">@effect.Name@if (effect.Base is { } from) { <small>@UiText.T("Grundwert") @Amount(from)</small> }</th>
+                        <td>@(effect.Base is null ? "" : Percent(effect.Percent))</td><td>@(effect.Base is null ? Percent(effect.Percent) : Signed(effect.Amount ?? 0))</td>@if (Scores is not null) { @ScoreCell(Scores.Removing([(effect.StatId, effect.Raw)])) }</tr>
                 }
             </tbody>
         </table>;
         content(builder);
     };
-    /// <summary>The shown value an attribute raises; the base is null when the value itself is a percentage.</summary>
-    private (string Name, decimal? Base, decimal Amount)? Target(string attributeId, CombatCurveEffect effect)
-    {
-        foreach (var definition in CombatStatOverviewCatalog.ActiveMainGroups.Concat(CombatStatOverviewCatalog.ActiveSubGroups).SelectMany(group => group.Rows))
-        {
-            var row = RowsById[definition.Id];
-            if (row.Id != effect.StatId && !row.Inputs.Any(input => input.Role == CharacterDisplayInputRole.IncreaseBasisPoints && CharacterStatScores.NameOf(input.NativeId) == effect.StatId)) continue;
-            if (CharacterStatBreakdown.Create(row, RowsById, CombatEffectCatalog.Default) is { } parts && parts.Increases.FirstOrDefault(part => part.AttributeId == attributeId) is { } part)
-                return (CombatWorkspaceCatalog.StatLabel(definition), parts.IsPercentValue ? null : parts.Base, part.Amount);
-        }
-        return null;
-    }
     private RenderFragment StatRow(CombatStatOverviewRowDefinition definition) => builder =>
     {
         var row = RowsById[definition.Id];
         RenderFragment content = @<details class="cw-stat-row @DisplayStatStateClass(row)" open="@OpenRows.Contains(definition.Id)" data-display-stat="@definition.Id" data-display-value="@DisplayMachineValue(row.Value)" data-display-unrounded="@DisplayMachineValue(row.UnroundedValue)" data-display-status="@row.Status" data-display-qualification="@row.Qualification" data-display-stat-at="@(row.ObservedAt?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) ?? "")">
-            <summary @onclick="() => Toggle(definition.Id)" @onclick:preventDefault="true">
+            <summary @onclick="() => Toggle(definition.Id)" @onclick:preventDefault="true" @ref="_rows[definition.Id]">
                 @if (CombatWorkspaceCatalog.IconPath(definition.IconKey) is { } icon) { <img class="cw-stat-icon" src="@icon" alt="" /> }
                 <span class="cw-stat-name">@CombatWorkspaceCatalog.StatLabel(definition)</span>
                 <strong data-display-stat-value>@DisplayStatValue(row)</strong>

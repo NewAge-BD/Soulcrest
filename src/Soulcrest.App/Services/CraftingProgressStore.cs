@@ -26,7 +26,6 @@ public sealed class CraftingProgressStore : IDisposable
     private long _revision, _savedRevision;
     public string? Error { get { lock (_gate) return _error; } }
     public bool IsReadOnly { get { lock (_gate) return _readOnly; } }
-    public event Action? Changed;
     public CraftingProgressStore() : this(Path.Combine(AppPaths.DataDirectory, "crafting-progress.json")) { }
     public CraftingProgressStore(string path, TimeProvider? time = null)
         : this(path, time, static (file, value) => JsonFile.Save(file, value)) { }
@@ -107,8 +106,7 @@ public sealed class CraftingProgressStore : IDisposable
                     lock (_gate) { _savedRevision = revision; _error = null; }
                 }
                 catch (Exception error) when (StorageError(error))
-                { lock (_gate) _error = SaveError; SafeEvent.Raise(Changed, "Crafting-Zielspeicher"); return; }
-                SafeEvent.Raise(Changed, "Crafting-Zielspeicher");
+                { lock (_gate) _error = SaveError; return; }
             }
         }
         finally { _writer.Release(); }

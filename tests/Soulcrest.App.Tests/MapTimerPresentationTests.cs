@@ -56,6 +56,36 @@ public sealed class MapTimerPresentationTests
     }
 
     [Theory]
+    [InlineData(false, 24, "Fällig · 00:24", "Warte auf Bestätigung")]
+    [InlineData(true, 24, "Fällig · 00:24", "Unbestätigt")]
+    [InlineData(true, 1107192, "Fällig · 12 T. 19:33:12", "Unbestätigt")]
+    public void AnOverdueBossCountsOnWithoutBecomingASpawn(bool cached, int overdue, string counter, string state)
+    {
+        var due = new BossRushEntry(Choice, false, TimeSpan.Zero, TimeSpan.Zero, cached, Overdue: TimeSpan.FromSeconds(overdue));
+        var boss = Assert.Single(InGerman(() => MapTimerPresentation.Create([], [due], [Choice], [Choice.Key], Now, "de")));
+        Assert.Equal((counter, state), (boss.Counter, boss.State));
+        Assert.Null(boss.At);
+        Assert.Equal(cached, boss.Provisional);
+    }
+
+    [Theory]
+    [InlineData(false, "Gespawnt · 00:31", "Gespawnt")]
+    [InlineData(true, "Unbestätigt", "Unbestätigt")]
+    public void OnlyASpawnFromTheCurrentListIsShownAsOne(bool cached, string counter, string state)
+    {
+        var spawned = new BossRushEntry(Choice, true, TimeSpan.Zero, TimeSpan.Zero, cached, SpawnElapsed: TimeSpan.FromSeconds(31));
+        var boss = Assert.Single(InGerman(() => MapTimerPresentation.Create([], [spawned], [Choice], [Choice.Key], Now, "de")));
+        Assert.Equal((counter, state), (boss.Counter, boss.State));
+    }
+
+    private static T InGerman<T>(Func<T> read)
+    {
+        var previous = UiText.Language;
+        try { UiText.Language = "de"; return read(); }
+        finally { UiText.Language = previous; }
+    }
+
+    [Theory]
     [InlineData(10, 25, 0)]
     [InlineData(10, 25, 1)]
     [InlineData(12, 31, 23)]

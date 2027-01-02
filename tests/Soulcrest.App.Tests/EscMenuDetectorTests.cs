@@ -1,9 +1,5 @@
-using System.Drawing;
-using System.Reflection;
-using Microsoft.Extensions.DependencyInjection;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
-using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Xunit;
 
@@ -56,6 +52,7 @@ public sealed class EscMenuDetectorTests
             using var half = new Mat();
             Cv2.Resize(rows, half, new OpenCvSharp.Size(), .5, .5, InterpolationFlags.Area);
             Assert.True(new EscMenuDetector().DetectInArea(half, height, size), $"cut-out {size}");
+            Assert.True(new EscMenuDetector().DetectInArea(half, height, null), $"searched cut-out {size}");
         }
     }
 

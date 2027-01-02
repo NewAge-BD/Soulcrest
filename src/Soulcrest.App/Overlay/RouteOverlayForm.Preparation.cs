@@ -1,4 +1,3 @@
-using System.Drawing;
 using Soulcrest.App.Services;
 
 namespace Soulcrest.App.Overlay;

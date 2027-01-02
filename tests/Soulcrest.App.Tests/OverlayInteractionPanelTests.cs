@@ -1,6 +1,4 @@
-using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
@@ -136,15 +134,13 @@ public sealed class OverlayInteractionPanelTests : IDisposable
             settings.Current.OverlayEnabled = true;
             settings.Current.OverlayX = behind.Left;
             settings.Current.OverlayY = behind.Top;
-            var progress = main.Services.GetRequiredService<ProgressService>();
-            progress._recent.Insert(0,
-                new(DateTimeOffset.Now, "synthetic-pointer-pet", 1, "network", "synthetic notification"));
+            SoulPickup.Receive(main);
             pet.RefreshLayout();
         }
         if (panel is AlertsOverlayForm strip)
         {
             // Choose a known icon explicitly and probe its filled brow above the transparent mouth.
-            main._settings.Current.TimerOverlayTimerIds = ["event:catalog:shugo"];
+            main.Services.GetRequiredService<SettingsService>().Current.TimerOverlayTimerIds = ["event:catalog:shugo"];
             // A per-pixel strip has no hit surface until its real selected timers are presented.
             _ = strip.Handle;
             strip.RefreshPanel();
@@ -249,8 +245,7 @@ public sealed class OverlayInteractionPanelTests : IDisposable
             panel.RefreshPanel();
             keyboard.ProcessKeyboard(1, OverlayKeyboardInput.AltKey, 0x38, 0);
             main.SetOverlayInteractionEnabled(OverlayInteraction.IsAltHeld);
-            var snapshot = panel._snapshot!;
-            var button = LevelingOverlayForm.ButtonBounds(LevelingOverlayAction.Next, snapshot.Window.Count, OverlayThemeDefinition.Resolve(theme));
+            var button = LevelingOverlayForm.ButtonBounds(LevelingOverlayAction.Next, rows: 2, OverlayThemeDefinition.Resolve(theme));
             var click = new Point((int)button.X + 10, (int)button.Y + 10);
             SendMessage(panel.Handle, 0x0201, 1, MousePoint(click));
             SendMessage(panel.Handle, 0x0202, 0, MousePoint(click));

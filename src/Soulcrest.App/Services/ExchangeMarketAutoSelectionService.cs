@@ -40,7 +40,7 @@ public sealed class ExchangeMarketAutoSelectionService : IDisposable, IAsyncDisp
         IExchangeMarketClient client, ExchangeMarketCache cache, TimeProvider? time = null)
         : this(settings, () =>
         {
-            var own = source.Running ? source is NetworkLootService native ? native.OwnCharacterSnapshot : source.OwnCharacter : null;
+            var own = source.Running ? source.OwnCharacterSnapshot : null;
             var profile = own is null ? null : exploration.TryGetBoundCharacter(own);
             return own is { Generation: > 0, Identity.ServerId: > 0, Identity.CharacterId: > 0 }
                 && profile is not null && ExchangeMarketProfileSettings.IsProfileId(profile.ProfileId)

@@ -25,7 +25,7 @@ public sealed class DailyMonsterKinaStore
         ArgumentNullException.ThrowIfNull(replace);
         _path = Path.GetFullPath(path);
         _replace = replace;
-        ValidateLocalPath(_path);
+        SafeStorage.CheckFile(_path);
     }
 
     public SavedDailyMonsterKina? Read(string profileId)
@@ -48,13 +48,13 @@ public sealed class DailyMonsterKinaStore
             if (records.Count > MaximumProfiles) throw new InvalidDataException("Too many cached character records.");
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new Document(1, records), Options);
             if (bytes.Length > MaximumDocumentBytes) throw new InvalidDataException("Daily cache is too large.");
-            JsonFile.Retry(() => WriteAtomically(bytes));
+            JsonFile.Retry(() => SafeStorage.Write(_path, bytes, _replace));
         }
     }
 
     private Dictionary<string, SavedDailyMonsterKina> ReadAll()
     {
-        ValidateLocalPath(_path);
+        SafeStorage.CheckFile(_path);
         if (!File.Exists(_path)) return new(StringComparer.Ordinal);
         using var stream = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (stream.Length > MaximumDocumentBytes) throw new InvalidDataException("Daily cache is too large.");
@@ -92,28 +92,6 @@ public sealed class DailyMonsterKinaStore
         catch (InvalidOperationException error) { throw new InvalidDataException("Invalid daily cache value type.", error); }
     }
 
-    private void WriteAtomically(byte[] bytes)
-    {
-        ValidateLocalPath(_path);
-        var directory = Path.GetDirectoryName(_path)!;
-        Directory.CreateDirectory(directory);
-        ValidateLocalPath(_path);
-        var temporary = Path.Combine(directory, ".daily-monster-kina-" + Guid.NewGuid().ToString("N") + ".tmp");
-        try
-        {
-            ValidateLocalPath(temporary);
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            { stream.Write(bytes); stream.Flush(flushToDisk: true); }
-            ValidateLocalPath(_path); ValidateLocalPath(temporary);
-            _replace(temporary, _path);
-        }
-        finally
-        {
-            try { ValidateLocalPath(temporary); if (File.Exists(temporary)) File.Delete(temporary); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { }
-        }
-    }
-
     private static string NormalizeProfileId(string profileId) => TryProfileId(profileId, out var id)
         ? id : throw new ArgumentException("A non-empty local profile GUID is required.", nameof(profileId));
 
@@ -131,24 +109,6 @@ public sealed class DailyMonsterKinaStore
             if (!names.Contains(property.Name, StringComparer.Ordinal) || !seen.Add(property.Name))
                 throw new InvalidDataException("Unknown or duplicate daily cache property.");
         if (seen.Count != names.Length) throw new InvalidDataException("Incomplete daily cache record.");
-    }
-
-    private static void ValidateLocalPath(string path)
-    {
-        var root = Path.GetPathRoot(path)!;
-        if (path.StartsWith(@"\\", StringComparison.Ordinal) || path[root.Length..].Contains(':')
-            || new DriveInfo(root).DriveType == DriveType.Network)
-            throw new InvalidDataException("Daily cache must use a local regular path.");
-        for (string? current = path; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
-        {
-            FileAttributes attributes;
-            try { attributes = File.GetAttributes(current); }
-            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { continue; }
-            if ((attributes & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("Reparse points are not valid daily cache storage.");
-            if (current == path && (attributes & FileAttributes.Directory) != 0)
-                throw new InvalidDataException("Daily cache target must be a regular file.");
-        }
     }
 
     private sealed record Document(int SchemaVersion, Dictionary<string, SavedDailyMonsterKina> Characters);

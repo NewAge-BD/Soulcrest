@@ -20,8 +20,8 @@ internal sealed class OverlayLockButton : OverlayForm
     private readonly Func<Rectangle>? _boundsProvider;
     private readonly ToolTip _tooltip = new() { InitialDelay = 350, ReshowDelay = 100, AutoPopDelay = 4000, ShowAlways = true };
     private OverlayThemeDefinition _theme = OverlayThemeDefinition.Legacy;
-    internal bool _locked = true, _hover, _pressed, _targetHandleAvailable, _visibleInRecordings, _presenting, _changingTheme;
-    internal bool _creatingHandle, _updatingShape, _recoveringRender;
+    private bool _locked = true, _hover, _pressed, _targetHandleAvailable, _presenting, _changingTheme;
+    private bool _creatingHandle, _updatingShape, _recoveringRender;
     private string? _error, _shownTooltip;
     private (nint Handle, Rectangle Bounds, OverlayThemeDefinition Theme, bool Locked, bool Hover, bool Pressed)? _presented;
     /// <summary>How often the glyph was really drawn; an animated target refreshes its button with every frame.</summary>
@@ -80,13 +80,6 @@ internal sealed class OverlayLockButton : OverlayForm
         UpdateTooltip();
         RefreshAppearance();
         RefreshTarget();
-    }
-
-    internal void SetVisibleInRecordings(bool visible)
-    {
-        _visibleInRecordings = visible;
-        if (IsHandleCreated && !IsDisposed)
-            NativeMethods.SetCaptureVisibility(Handle, visible);
     }
 
     internal static string TooltipText(bool locked) => UiText.T(locked ? "Overlay entsperren" : "Overlay sperren");
@@ -154,7 +147,6 @@ internal sealed class OverlayLockButton : OverlayForm
     {
         base.OnHandleCreated(e);
         _presented = null;
-        NativeMethods.SetCaptureVisibility(Handle, _visibleInRecordings);
     }
 
     protected override void CreateHandle()

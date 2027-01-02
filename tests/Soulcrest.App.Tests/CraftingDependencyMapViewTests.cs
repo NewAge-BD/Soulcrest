@@ -121,9 +121,6 @@ public sealed class CraftingDependencyMapViewTests
         Assert.Contains("data-crafting-live-events=\"unavailable\"", html);
         Assert.Contains("data-crafting-loss-source=\"unavailable\"", html);
         Assert.Contains(UiText.T("Craft-Erkennung nicht verfügbar"), html);
-        Assert.DoesNotContain("Demo-Ereignis", html);
-        Assert.DoesNotContain("Demo-Replay", html);
-        Assert.DoesNotContain("Nächstes Demo", html);
     }
 
     [Theory]
@@ -172,8 +169,7 @@ public sealed class CraftingDependencyMapViewTests
         Assert.Contains("—", value);
         Assert.DoesNotContain("0", Regex.Replace(value, "<[^>]+>", ""));
         Assert.Contains(UiText.T("Noch nicht beobachtet"), loss);
-        Assert.Contains(UiText.T("Beispielrechnung mit manuellen Preisen."), html);
-        Assert.DoesNotContain("Estimated 90% budget", html);
+        Assert.Contains(UiText.T("Kalkulation aktualisiert."), html);
     }
 
     [DiagnosticTheory]
@@ -198,7 +194,7 @@ public sealed class CraftingDependencyMapViewTests
         var html = await fixture.RenderView(CraftingCatalog.Default, state);
         Assert.Contains("data-crafting-dependency-map", html);
         Assert.Contains("data-crafting-observed-loss=\"unavailable\"", html);
-        Assert.Contains(WebUtility.HtmlEncode(UiText.T("Beispielrechnung mit manuellen Preisen.")), html);
+        Assert.Contains(WebUtility.HtmlEncode(UiText.T("Kalkulation aktualisiert.")), html);
         Directory.CreateDirectory(folder);
         await File.WriteAllTextAsync(Path.Combine(folder, "crafting-dependency-map-" + language + ".html"),
             "<!doctype html><html lang=\"" + language + "\"><head><meta charset=\"utf-8\">"
@@ -297,7 +293,7 @@ public sealed class CraftingDependencyMapViewTests
             Profession = "Blacksmithing", Subcategory = "Mace", SelectedRecipeId = MaceRecipeId, TargetItemId = MaceItemId,
             Faction = "Asmodians", SimulatedLevels = Levels, Acquisition = request.Acquisition, RecipeChoices = producers,
             OwnedItems = owned, BuyPrices = prices, SellPrices = sales, Result = result, SimulationSamples = Samples,
-            Status = "Beispielrechnung mit manuellen Preisen.", RequiredPriceCount = prices.Count,
+            Status = "Kalkulation aktualisiert.", RequiredPriceCount = prices.Count,
             SalesTaxPercent = request.SalesTaxPercent, RegistrationFeePercent = request.RegistrationFeePercent
         };
     }

@@ -41,7 +41,13 @@ public sealed class LootTabSessions
     /// <summary>All counted items, one row each. Replaced only when one of them changed.</summary>
     public LootTrackerLoot[] Items { get; private set; } = [];
     public LootTrackerItemTotals ItemTotals { get; private set; } = new(0, 0, 0);
+    /// <summary>Only the chosen period (user request 2027-01-02); a session belongs to the local day it began.</summary>
     public LootTrackerKinaTotals KinaTotals { get; private set; } = new(null, null, 0);
+    /// <summary>The saved sessions of the chosen period, newest first.</summary>
+    public LootTabSession[] PeriodSessions { get; private set; } = [];
+    public long DeletedPeriodSessions { get; private set; }
+    /// <summary>The part of them that the list shows.</summary>
+    public LootTabSession[] Listed { get; private set; } = [];
 
     private LootLifetimeItem[] _deletedItems = [];
     private static LootTrackerLoot AsLoot(LootLifetimeItem item) => new(item.Id, item.Name, LootTrackerLootKind.Item, item.Quantity);
@@ -50,7 +56,7 @@ public sealed class LootTabSessions
 
     public void Read(LootTrackerSnapshot snapshot, IReadOnlyDictionary<string, LootSessionMarketValue>? market, LootTabFilter filter)
     {
-        var gearChanged = _filter is null || _filter with { MinimumMinutes = filter.MinimumMinutes } != filter;
+        var gearChanged = _filter is null || (_filter.LegendGear, _filter.RareGear, _filter.CommonGear) != (filter.LegendGear, filter.RareGear, filter.CommonGear);
         _filter = filter;
         var sessions = snapshot.Sessions.IsDefaultOrEmpty ? [] : snapshot.Sessions.OrderByDescending(session => session.StartedAt).ToArray();
         var itemsChanged = gearChanged || sessions.Length != _kept.Count || !ReferenceEquals(_deleted, snapshot.Deleted);
@@ -77,10 +83,29 @@ public sealed class LootTabSessions
         var ignored = _deleted.Loot.Sum(item => (decimal)item.Quantity) - _deletedItems.Sum(item => (decimal)item.Quantity);
         ItemTotals = new(rows.Sum(row => Math.Max(0, row.ItemCount ?? 0)) + (long)Math.Max(0, _deleted.Items - ignored), rows.Length,
             rows.Count(row => row.ItemCount is null) + _deleted.SessionsWithoutItemCount) { DeletedSessions = _deleted.Sessions };
-        var deletedMarket = Sum(_deletedItems, item => item.MarketKina);
-        KinaTotals = new(Sum([Sum(rows, row => row.UnboundKina), _deleted.KinaUnbound, deletedMarket], part => part),
-            LootTrackerPresentation.AddKnown(Sum(rows, row => row.Session.KinaBound), _deleted.KinaBound),
-            rows.Count(row => row.Kina is null) + _deleted.SessionsWithoutKina)
-            { Market = LootTrackerPresentation.AddKnown(Sum(rows, row => row.MarketKina), deletedMarket) };
+        CountKina(filter, LootLifetimeDay.Of(snapshot.At ?? DateTimeOffset.Now));
+        Listed = [.. PeriodSessions.Where(row => filter.Lists(row.Session)).Take(filter.ListedSessions > 0 ? filter.ListedSessions : int.MaxValue)];
     }
+
+    private void CountKina(LootTabFilter filter, DateOnly today)
+    {
+        var (from, to) = filter.KinaDays(today);
+        bool Counts(DateOnly day) => (from is null || day >= from) && (to is null || day <= to);
+        if (from is null && to is null)
+        {
+            PeriodSessions = Sessions; DeletedPeriodSessions = _deleted!.Sessions;
+            KinaTotals = Kina(Sessions, _deleted.KinaUnbound, _deleted.KinaBound, Sum(_deletedItems, item => item.MarketKina), _deleted.SessionsWithoutKina);
+            return;
+        }
+        PeriodSessions = [.. Sessions.Where(row => Counts(LootLifetimeDay.Of(row.Session.StartedAt)))];
+        var days = _deleted!.Days.Where(day => Counts(day.Day)).ToArray();
+        DeletedPeriodSessions = days.Sum(day => day.Sessions);
+        KinaTotals = Kina(PeriodSessions, Sum(days, day => day.KinaUnbound), Sum(days, day => day.KinaBound), Sum(days, day => day.Market(filter)), 0);
+    }
+
+    private static LootTrackerKinaTotals Kina(LootTabSession[] rows, long? deletedUnbound, long? deletedBound, long? deletedMarket, long deletedUnknown) =>
+        new(Sum([Sum(rows, row => row.UnboundKina), deletedUnbound, deletedMarket], part => part),
+            LootTrackerPresentation.AddKnown(Sum(rows, row => row.Session.KinaBound), deletedBound),
+            rows.Count(row => row.Kina is null) + deletedUnknown)
+            { Market = LootTrackerPresentation.AddKnown(Sum(rows, row => row.MarketKina), deletedMarket) };
 }

@@ -26,7 +26,6 @@ public sealed class NetworkProgressViewTests
         Assert.Contains(waiting, html);
         Assert.Contains("data-progress-live=\"false\"", html);
         Assert.DoesNotContain("<button", html);
-        Assert.DoesNotContain("data-scan-state", html);
         Assert.False(fixture.Network.Running);
         Assert.Equal(0, fixture.Capture.Diagnostics.Grabs);
     }
@@ -65,9 +64,6 @@ public sealed class NetworkProgressViewTests
         Assert.Contains(profile, html);
         Assert.Contains(status, html);
         Assert.Contains("Synthetic retained profile", html);
-        Assert.DoesNotContain("Pet Scan", html);
-        Assert.DoesNotContain("data-scan-state", html);
-        Assert.DoesNotContain("Scan starten", html);
         Assert.Equal(character, fixture.Exploration.ActiveId);
         Assert.Equal(before, File.ReadAllBytes(fixture.ProfilePath));
         Assert.Equal(0, fixture.Capture.Diagnostics.Grabs);

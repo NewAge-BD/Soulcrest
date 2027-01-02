@@ -189,7 +189,10 @@ public sealed partial class ArcanaDraft
             if (list == null || list.Any(p => p?.Id == null || p.Name == null || p.Sets == null || p.AccessoryTargets == null ||
                 p.Build?.Skills == null || p.Build.Gear == null || !classes.Contains(p.ClassId) ||
                 p.Build.Skills.Values.Any(s => s == null) || p.Build.Gear.Values.Any(g => g?.Lines == null)))
-                throw new InvalidDataException();
+            {
+                _file.Reject();
+                return;
+            }
             foreach (var preset in list)
                 foreach (var (piece, binding) in preset.Build.Gear.ToArray())
                     preset.Build.Gear[piece] = SkillGear.Upgrade(preset.ClassId, piece, binding);

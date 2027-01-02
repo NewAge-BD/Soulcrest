@@ -98,7 +98,6 @@
 .exploration-overview .exploration-place.done .exploration-place-copy > strong { color: #88a79e; }
 .exploration-overview .exploration-place-actions { display: flex; align-items: center; gap: .6rem; min-width: 0; }
 .exploration-overview .exploration-place-distance { font-size: .67rem; color: #8babc1; }
-.exploration-overview .exploration-state { width: 12.8rem; min-height: 2.2rem; border: 1px solid #33465b; border-radius: 6px; background: #172535; color: #b6c9dd; font: inherit; font-size: .68rem; padding: .3rem .4rem; }
 .exploration-overview .exploration-state-badge { display: inline-flex; align-items: center; width: fit-content; gap: .3rem; padding: .17rem .4rem; border-radius: 4px; border: 1px solid transparent; font-size: .58rem; font-weight: 500; line-height: 1.2; white-space: nowrap; }
 .exploration-overview .exploration-state-badge::before { content: ""; width: .25rem; height: .25rem; flex: none; border-radius: 50%; background: currentColor; }
 .exploration-overview .exploration-state-badge.undiscovered { color: #92a5ba; background: #6e8aa416; border-color: #7e9bb51b; }
@@ -142,7 +141,6 @@
     .exploration-overview .exploration-workspace { grid-template-columns: minmax(0, 1fr) 19rem; }
     .exploration-overview .exploration-place-actions { flex-wrap: wrap; justify-content: flex-end; gap: .4rem; max-width: 17rem; }
     .exploration-overview .exploration-place-distance { width: 100%; text-align: right; }
-    .exploration-overview .exploration-state { width: 11.8rem; }
     .exploration-overview .exploration-kibelisk-toggle { min-width: 11.8rem; }
     .exploration-overview .exploration-place-focus > span:first-child { display: none; }
     .exploration-overview .exploration-category-heading strong { font-size: .73rem; }
@@ -189,7 +187,6 @@
     .exploration-overview .exploration-place { grid-template-columns: auto minmax(0, 1fr); gap: .65rem; padding: .85rem 0; }
     .exploration-overview .exploration-place-actions { grid-column: 2; max-width: none; width: 100%; justify-content: flex-start; }
     .exploration-overview .exploration-place-distance { width: auto; margin-right: auto; }
-    .exploration-overview .exploration-state { flex: 1; width: auto; max-width: 15rem; }
     .exploration-overview .exploration-kibelisk-toggle { min-width: 0; margin-right: auto; }
     .exploration-overview .exploration-place-copy > strong { font-size: .78rem; }
     .exploration-overview .exploration-rows { max-height: 32rem; }

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
 using Microsoft.Extensions.DependencyInjection;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.OverlayEditorKit;

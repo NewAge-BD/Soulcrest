@@ -151,7 +151,7 @@ public sealed partial class UnifiedLootSessionStoreTests
         var read = Assert.Single(new UnifiedLootSessionStore(fixture.Root).Read().Sessions);
         Assert.Equal(JsonSerializer.Serialize(UnifiedLootSessionStore.FinalState(session)), JsonSerializer.Serialize(read));
         Assert.Null(read.KinaBound); Assert.Null(read.FailedHarvestCount); Assert.Equal(0, read.SoulCount);
-        Assert.Equal(LootTrackerPresentation.PerHour(session.KinaUnbound, session.Elapsed), LootTrackerPresentation.PerHour(read.KinaUnbound, read.Elapsed));
+        Assert.Equal(60_000, LootTrackerPresentation.PerHour(read.KinaUnbound, read.Elapsed)!.Value, 6); // 1,500 Kina in 90 seconds
     }
 
     /// <summary>Release 0.29.0 reads only the journal in the same data folder, so it must stay as it is (code review 2027-01-01).</summary>
@@ -264,15 +264,11 @@ public sealed partial class UnifiedLootSessionStoreTests
         using var fixture = new Fixture(); using var elsewhere = new Fixture();
         elsewhere.Store.Save(Session(elsewhere.Id)); fixture.Store.Save(Session(fixture.Id));
         var link = Path.Combine(fixture.Root, elsewhere.Id); var target = Path.Combine(elsewhere.Root, elsewhere.Id);
-        using (var create = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true })!)
-            create.WaitForExit();
-        try
+        using (new FolderLink(link, target))
         {
-            Assert.True(Directory.Exists(link));
             var read = new UnifiedLootSessionStore(fixture.Root).Read();
             Assert.Equal(fixture.Id, Assert.Single(read.Sessions).Id); Assert.Equal(new[] { "unreadable-unified-session" }, read.Issues);
         }
-        finally { Directory.Delete(link); } // Removes the junction itself, not its target.
         Assert.True(File.Exists(elsewhere.State));
     }
 

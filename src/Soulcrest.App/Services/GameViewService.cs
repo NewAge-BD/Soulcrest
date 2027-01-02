@@ -1,14 +1,14 @@
 using System.Diagnostics;
-using System.Drawing;
 using System.Runtime.InteropServices;
 
 namespace Soulcrest.App.Services;
 
 /// <summary>What the game shows over the normal view. Other windows are inventory, skills, pets, shops and the like.</summary>
-internal sealed record GameView(bool WorldMap, bool EscMenu, bool OtherWindow)
+/// <param name="HudHidden">No window is open, yet the minimap is gone, as while crafting.</param>
+internal sealed record GameView(bool WorldMap, bool EscMenu, bool OtherWindow, bool HudHidden = false)
 {
     /// <summary>As with player tracking, the open world map counts as a map and not as a missing minimap.</summary>
-    internal bool MinimapMissing => EscMenu || OtherWindow;
+    internal bool MinimapMissing => EscMenu || OtherWindow || HudHidden;
 }
 
 /// <summary>
@@ -37,7 +37,7 @@ public sealed class GameViewService
     /// <summary>Raised on a worker thread when the view has changed.</summary>
     public event Action? Changed;
 
-    /// <summary>Null while nobody asks, the game gives no picture or its UI size is unknown.</summary>
+    /// <summary>Null while nobody asks or the game gives no picture.</summary>
     internal GameView? Current => Volatile.Read(ref _current);
     internal long Checks => Interlocked.Read(ref _checks);
 

@@ -19,7 +19,7 @@ public sealed class InstanceCatalogTests
         Assert.Equal(InstanceMapKind.OpenWorld, catalog.FindMap(100)?.Kind);
         Assert.Equal("fixture-map", catalog.FindMap(100)?.SoulcrestMapId);
         Assert.Null(catalog.FindMap(100)?.Names.En);
-        Assert.Equal(new[] { 201, 202 }, catalog.DungeonsForMap(200).Select(x => x.Id));
+        Assert.All(new[] { 201, 202 }, id => Assert.Equal([200], catalog.FindDungeon(id)!.MapIds));
         Assert.Equal("Test category", catalog.FindDungeon(201)?.CategoryNames?.En);
         Assert.Null(catalog.FindDungeon(201)?.ModeNames?.De);
         Assert.True(catalog.FindDungeon(201)?.Active);
@@ -27,7 +27,7 @@ public sealed class InstanceCatalogTests
         Assert.Null(catalog.FindDungeon(202)?.Mode);
         Assert.Null(catalog.FindDungeon(202)?.Active);
         Assert.Null(catalog.FindMap(999));
-        Assert.Empty(catalog.DungeonsForMap(999));
+        Assert.Null(catalog.FindDungeon(999));
     }
 
     [RequiresFact(TestRequirement.PrivateInstanceCatalog)]
@@ -81,6 +81,6 @@ public sealed class InstanceCatalogTests
             """);
         Assert.Equal(InstanceMapKind.Unknown, catalog.FindMap(1)?.Kind);
         Assert.Null(catalog.FindMap(1)?.Category);
-        Assert.Empty(catalog.DungeonsForMap(1));
+        Assert.Empty(catalog.FindDungeon(10)!.MapIds);
     }
 }

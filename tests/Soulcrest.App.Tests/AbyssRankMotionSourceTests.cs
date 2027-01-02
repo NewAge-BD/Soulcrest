@@ -9,6 +9,8 @@ namespace Soulcrest.App.Tests;
 [Collection("Settings file")]
 public sealed class AbyssRankMotionSourceTests
 {
+    private static long Limit(int stage) => AbyssRankCatalog.Default.Stages[stage].Threshold;
+
     [Fact]
     public async Task AcceptedRankMetadataReachesTheOverlayAndInitialConfirmationIsSilent()
     {
@@ -45,11 +47,11 @@ public sealed class AbyssRankMotionSourceTests
         await using var f = new Fixture(); await f.Ready();
         var controller = new AbyssRankTransitionController();
         controller.Observe(Input(f.Snapshot()), 0);
-        f.Clock.Advance(); f.Source.Rank(11_999); await f.Ready();
+        f.Clock.Advance(); f.Source.Rank(Limit(2) - 1); await f.Ready();
         controller.Observe(Input(f.Snapshot()), 100);
         Assert.Null(controller.Sample(100));
         var sameStageSequence = f.Snapshot().RankObservationSequence;
-        f.Clock.Advance(); f.Source.Rank(12_040); await f.Ready();
+        f.Clock.Advance(); f.Source.Rank(Limit(2) + 40); await f.Ready();
         var crossed = f.Snapshot();
         Assert.True(crossed.RankObservationSequence > sameStageSequence);
         controller.Observe(Input(crossed), 200);
@@ -75,21 +77,21 @@ public sealed class AbyssRankMotionSourceTests
         switch (boundary)
         {
             case "transport":
-                f.Source.SetRunning(false); f.Source.Rank(75_040); f.Source.SetRunning(true); break;
+                f.Source.SetRunning(false); f.Source.Rank(Limit(4) + 40); f.Source.SetRunning(true); break;
             case "rank":
-                f.Source.InvalidateRank(); f.Source.Rank(75_040); break;
+                f.Source.InvalidateRank(); f.Source.Rank(Limit(4) + 40); break;
             case "tracking":
-                f.Settings.SetAbyssTrackingEnabled(false); f.Source.Rank(75_040);
+                f.Settings.SetAbyssTrackingEnabled(false); f.Source.Rank(Limit(4) + 40);
                 f.Settings.SetAbyssTrackingEnabled(true); break;
             case "world":
                 f.WorldStatus = WorldContextStatus.Transitioning; f.Source.Notify();
-                f.Source.Rank(75_040); f.WorldStatus = WorldContextStatus.Confirmed; f.Source.Notify(); break;
+                f.Source.Rank(Limit(4) + 40); f.WorldStatus = WorldContextStatus.Confirmed; f.Source.Notify(); break;
             case "world-time":
                 f.UnknownWorldTime = true; f.Source.Notify();
-                f.Source.Rank(75_040); f.UnknownWorldTime = false; f.Source.Notify(); break;
+                f.Source.Rank(Limit(4) + 40); f.UnknownWorldTime = false; f.Source.Notify(); break;
             case "outside":
                 f.Category = "Party"; f.Source.Notify();
-                f.Source.Rank(75_040); f.Category = "Abyss"; f.Source.Notify(); break;
+                f.Source.Rank(Limit(4) + 40); f.Category = "Abyss"; f.Source.Notify(); break;
         }
         await f.Ready();
         var recovered = f.Snapshot();
@@ -100,7 +102,7 @@ public sealed class AbyssRankMotionSourceTests
         Assert.True(recovered.RankContinuityRevision > baseline.RankContinuityRevision);
         controller.Observe(Input(recovered), 100);
         Assert.Null(controller.Sample(100));
-        f.Clock.Advance(); f.Source.Rank(180_040); await f.Ready();
+        f.Clock.Advance(); f.Source.Rank(Limit(5) + 40); await f.Ready();
         controller.Observe(Input(f.Snapshot()), 200);
         Assert.True(controller.IsAnimating);
     }
@@ -123,7 +125,7 @@ public sealed class AbyssRankMotionSourceTests
         var controller = new AbyssRankTransitionController();
         var first = f.Snapshot();
         controller.Observe(Input(first), 0);
-        f.Source.ChangeBinding(); f.Source.Rank(75_040); await f.Ready();
+        f.Source.ChangeBinding(); f.Source.Rank(Limit(4) + 40); await f.Ready();
         var rebound = f.Snapshot();
         Assert.Equal(first.ProfileId, rebound.ProfileId);
         Assert.NotEqual(first.BindingGeneration, rebound.BindingGeneration);
@@ -132,11 +134,11 @@ public sealed class AbyssRankMotionSourceTests
         await f.Service.DisposeAsync(); f.Source.InvalidateRank();
         f.Restart(); await f.Ready();
         var saved = f.Snapshot();
-        Assert.Equal(75_040, saved.RankPoints);
+        Assert.Equal(Limit(4) + 40, saved.RankPoints);
         Assert.False(saved.Confirmed);
         Assert.Equal(0, saved.RankObservationSequence);
         controller.Observe(Input(saved), 200);
-        f.Clock.Advance(); f.Source.Rank(180_040); await f.Ready();
+        f.Clock.Advance(); f.Source.Rank(Limit(5) + 40); await f.Ready();
         controller.Observe(Input(f.Snapshot()), 300);
         Assert.Null(controller.Sample(300));
     }
@@ -152,16 +154,16 @@ public sealed class AbyssRankMotionSourceTests
         f.OpenWorldPointGain = true;
         var visible = f.Snapshot(); Assert.True(visible.WorldContextVisible);
         controller.Observe(Input(visible), 100); Assert.Null(controller.Sample(100));
-        f.Clock.Advance(); f.Source.Rank(12_040); await f.Ready();
+        f.Clock.Advance(); f.Source.Rank(Limit(2) + 40); await f.Ready();
         controller.Observe(Input(f.Snapshot()), 200); Assert.True(controller.IsAnimating);
         f.SessionEnded = true;
         var ended = f.Snapshot(); Assert.False(ended.WorldContextVisible);
         controller.Observe(Input(ended), 300); Assert.Null(controller.Sample(300));
-        f.Clock.Advance(); f.Source.Rank(75_040); await f.Ready();
+        f.Clock.Advance(); f.Source.Rank(Limit(4) + 40); await f.Ready();
         controller.Observe(Input(f.Snapshot()), 400); Assert.Null(controller.Sample(400));
         f.SessionEnded = false;
         controller.Observe(Input(f.Snapshot()), 500); Assert.Null(controller.Sample(500));
-        f.Clock.Advance(); f.Source.Rank(180_040); await f.Ready();
+        f.Clock.Advance(); f.Source.Rank(Limit(5) + 40); await f.Ready();
         controller.Observe(Input(f.Snapshot()), 600); Assert.True(controller.IsAnimating);
     }
 
@@ -177,18 +179,18 @@ public sealed class AbyssRankMotionSourceTests
         var controller = new AbyssRankTransitionController(); controller.Observe(Input(baseline), 0);
         switch (boundary)
         {
-            case "transport": f.Source.SetRunning(false); f.Source.Rank(75_040); f.Source.SetRunning(true); break;
-            case "rank": f.Source.InvalidateRank(); f.Source.Rank(75_040); break;
+            case "transport": f.Source.SetRunning(false); f.Source.Rank(Limit(4) + 40); f.Source.SetRunning(true); break;
+            case "rank": f.Source.InvalidateRank(); f.Source.Rank(Limit(4) + 40); break;
             case "world": f.WorldStatus = WorldContextStatus.Transitioning; f.Source.Notify();
-                f.Source.Rank(75_040); f.WorldStatus = WorldContextStatus.Confirmed; f.Source.Notify(); break;
-            case "monster-setting": f.Settings.SetMonsterLootTrackingEnabled(false); f.Source.Rank(75_040);
+                f.Source.Rank(Limit(4) + 40); f.WorldStatus = WorldContextStatus.Confirmed; f.Source.Notify(); break;
+            case "monster-setting": f.Settings.SetMonsterLootTrackingEnabled(false); f.Source.Rank(Limit(4) + 40);
                 f.Settings.SetMonsterLootTrackingEnabled(true); break;
         }
         await f.Ready();
         var recovered = f.Snapshot(); Assert.True(recovered.WorldContextVisible);
         Assert.True(recovered.RankContinuityRevision > baseline.RankContinuityRevision);
         controller.Observe(Input(recovered), 100); Assert.Null(controller.Sample(100));
-        f.Clock.Advance(); f.Source.Rank(180_040); await f.Ready();
+        f.Clock.Advance(); f.Source.Rank(Limit(5) + 40); await f.Ready();
         controller.Observe(Input(f.Snapshot()), 200); Assert.True(controller.IsAnimating);
     }
 
@@ -220,7 +222,7 @@ public sealed class AbyssRankMotionSourceTests
             if (openWorld) Category = "field";
             Settings.Current.AbyssTrackingEnabled = Settings.Current.LootTrackingEnabled = Settings.Current.MonsterLootTrackingEnabled = true;
             Source = new(Clock);
-            Source.Rank(11_990);
+            Source.Rank(Limit(2) - 10);
             Service = CreateService();
         }
         private AbyssProgressService CreateService() => new(Settings, Source,

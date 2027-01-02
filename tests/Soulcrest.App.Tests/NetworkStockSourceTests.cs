@@ -15,12 +15,11 @@ public sealed class NetworkStockSourceTests
     private static readonly OwnCharacterIdentity Identity = new(7, 9, 300, "SyntheticStock");
 
     [Fact]
-    public void StockSnapshotsAndReceiptsNeverSerializeOrFormatNativeOwnership()
+    public void StockSnapshotsNeverSerializeOrFormatNativeOwnership()
     {
         var own = new OwnCharacterContext(Identity, 1) { ObservedAt = At };
         var snapshot = NetworkStockSnapshot.Empty with { Character = own, ObservedAt = At };
-        var receipt = new ItemReceipt("synthetic-receipt", 1, own, Material, 2, ItemReceiptKind.Unknown, At);
-        foreach (var text in new[] { System.Text.Json.JsonSerializer.Serialize(snapshot), System.Text.Json.JsonSerializer.Serialize(receipt), snapshot.ToString(), receipt.ToString() })
+        foreach (var text in new[] { System.Text.Json.JsonSerializer.Serialize(snapshot), snapshot.ToString() })
         {
             Assert.DoesNotContain("SyntheticStock", text);
             Assert.DoesNotContain("CharacterId", text);
@@ -30,7 +29,7 @@ public sealed class NetworkStockSourceTests
     }
 
     [Fact]
-    public void OwnEntryPublishesExplicitBagAggregatesWithoutBaselineReceiptsOrStorageInference()
+    public void OwnEntryPublishesExplicitBagAggregatesWithoutStorageInference()
     {
         using var f = new Fixture();
         f.Login(new Item(11, Material, 3), new Item(12, Material, 4), new Item(13, Material, 100, 2));
@@ -38,31 +37,29 @@ public sealed class NetworkStockSourceTests
         Assert.True(stock.IsFresh); Assert.Equal(7, stock.Items[Material]);
         Assert.Same(f.Network.OwnCharacterSnapshot, stock.Character);
         Assert.Equal(At.AddMilliseconds(20), stock.ObservedAt);
-        Assert.False(stock.IsComplete); Assert.Empty(f.Receipts);
+        Assert.False(stock.IsComplete);
         Assert.Equal(StockCompleteness.Unknown, stock.Scopes.Single(scope => scope.Scope == StockScope.CharacterStorage).Completeness);
     }
 
     [Fact]
-    public void AbsoluteUnknownReasonUpdatesStockButDoesNotInventCraftOrMarketReceipt()
+    public void AbsoluteQuantitiesUpdateTheStockForAnyReasonButNeverFromAForeignStream()
     {
         using var f = new Fixture(); f.Login(new Item(11, Material, 3));
         f.Send(Changes(new Change(new Item(11, Material, 9), Increase: 41)), 200);
-        Assert.Equal(9, f.Network.StockSnapshot.Items[Material]); Assert.Empty(f.Receipts);
+        Assert.Equal(9, f.Network.StockSnapshot.Items[Material]);
         f.Send(Changes(new Change(new Item(11, Material, 90), Increase: 5)), 300, "synthetic-foreign");
-        Assert.Equal(9, f.Network.StockSnapshot.Items[Material]); Assert.Empty(f.Receipts);
+        Assert.Equal(9, f.Network.StockSnapshot.Items[Material]);
     }
 
     [Fact]
-    public void QualifiedReceiptIsOwnBoundAndMarkedAsAlreadyCoveredByCommittedLoot()
+    public void ARepeatedAcquisitionStaysTheSameQuantityOfTheSameCharacter()
     {
         using var f = new Fixture(); f.Login(new Item(11, Material, 3));
         f.Send(Changes(new Change(new Item(11, Material, 5), Increase: 5)), 200);
-        var receipt = Assert.Single(f.Receipts);
-        Assert.Equal(ItemReceiptKind.Acquisition, receipt.Kind); Assert.Equal(2, receipt.Quantity);
-        Assert.Equal(At.AddMilliseconds(200), receipt.At); Assert.True(receipt.CoveredByCommittedLoot);
-        Assert.Same(f.Network.OwnCharacterSnapshot, receipt.Character);
         f.Send(Changes(new Change(new Item(11, Material, 5), Increase: 5)), 250);
-        Assert.Single(f.Receipts);
+        var stock = f.Network.StockSnapshot;
+        Assert.Equal(5, stock.Items[Material]); Assert.Equal(At.AddMilliseconds(250), stock.ObservedAt);
+        Assert.Same(f.Network.OwnCharacterSnapshot, stock.Character);
     }
 
     [Theory]
@@ -72,31 +69,29 @@ public sealed class NetworkStockSourceTests
     {
         using var f = new Fixture(); f.Login(new Item(11, Material, 3));
         f.Send(lateList ? Snapshot(new Item(11, Material, 99)) : [0x1B, 0x56], 200);
-        Assert.False(f.Network.StockSnapshot.Available); Assert.Empty(f.Receipts);
+        Assert.False(f.Network.StockSnapshot.Available);
     }
 
     [Fact]
-    public void OwnChangeClearsOldMinimaAndReentrantQueuedReceipts()
+    public void AnOwnChangeDuringAnUpdateClearsTheOldStock()
     {
         using var f = new Fixture(); f.Login(new Item(11, Material, 3));
         var old = f.Network.OwnCharacterSnapshot;
         f.Network.FarmDropGained += _ => f.Network.ObserveIdentity(Game, new(8, 9, 301, "SyntheticOther"), At.AddMilliseconds(250));
         f.Send(Changes(new Change(new Item(11, Material, 5), Increase: 5)), 200);
         Assert.NotSame(old, f.Network.OwnCharacterSnapshot);
-        Assert.False(f.Network.StockSnapshot.Available); Assert.Empty(f.Receipts);
+        Assert.False(f.Network.StockSnapshot.Available);
     }
 
     private sealed class Fixture : IDisposable
     {
         private readonly string _directory = Path.Combine(Path.GetTempPath(), "soulcrest-stock-network-" + Guid.NewGuid().ToString("N"));
         internal NetworkLootService Network { get; }
-        internal List<ItemReceipt> Receipts { get; } = [];
         internal Fixture()
         {
             Directory.CreateDirectory(_directory);
             Network = new(new ProgressService(Path.Combine(_directory, "progress.json"), new PetCatalog([])), worldContext: new(WorldContextTestCatalog.Create()));
             Network.Running = true;
-            Network.ItemReceived += Receipts.Add;
         }
         internal void Login(params Item[] items)
         {

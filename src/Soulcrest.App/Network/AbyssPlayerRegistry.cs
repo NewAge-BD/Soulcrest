@@ -85,21 +85,6 @@ internal sealed class AbyssPlayerRegistry
         return Add(player.EntityKey, entry);
     }
 
-    /// <summary>
-    /// A complete CharDie consumes the victim even for a different caster or an unclassified victim.
-    /// Only a previously proven PC and an explicit current own caster produce a kill candidate.
-    /// Calling this pure join does not enable any wire capability or emit a source event.
-    /// </summary>
-    internal bool TryConsumeOwnKill(Context context, AbyssPlayerCasterDeathObservation death,
-        DateTimeOffset at, DateTimeOffset now, out string? opponentName)
-        => TryConsumeOwnKillWithMetadata(context, death, at, now, out opponentName, out _, out _);
-
-    internal bool TryConsumeOwnKillWithMetadata(Context context, AbyssPlayerCasterDeathObservation death,
-        DateTimeOffset at, DateTimeOffset now, out string? opponentName,
-        out string? opponentClassId, out int? opponentAbyssRankGrade)
-        => TryConsumeOwnResult(context, death, at, now, false, out _, out opponentName,
-            out opponentClassId, out opponentAbyssRankGrade);
-
     /// <summary>One own positive-damage observation, held only on an already proven live PC entry.</summary>
     internal bool ObserveOwnDamage(Context context, int casterEntity, int victimEntity, bool positiveDamage,
         DateTimeOffset at, DateTimeOffset now)
@@ -117,18 +102,13 @@ internal sealed class AbyssPlayerRegistry
     }
 
     /// <summary>
-    /// User-authorized 2026-10-29 estimate: a different explicit PC caster kills an independently
-    /// proven victim within thirty seconds of own positive damage. This never establishes credit.
+    /// A complete CharDie consumes the victim even for a different caster or an unclassified victim. Only a previously
+    /// proven PC and an explicit current own caster produce a kill. User-authorized 2026-10-29 estimate: a different explicit
+    /// PC caster kills an independently proven victim within thirty seconds of own positive damage. This never establishes credit.
     /// </summary>
     internal bool TryConsumeOwnTakedownWithMetadata(Context context, AbyssPlayerCasterDeathObservation death,
         DateTimeOffset at, DateTimeOffset now, out bool estimatedAssist, out string? opponentName,
-        out string? opponentClassId, out int? opponentAbyssRankGrade) =>
-        TryConsumeOwnResult(context, death, at, now, true, out estimatedAssist, out opponentName,
-            out opponentClassId, out opponentAbyssRankGrade);
-
-    private bool TryConsumeOwnResult(Context context, AbyssPlayerCasterDeathObservation death,
-        DateTimeOffset at, DateTimeOffset now, bool allowEstimatedAssist, out bool estimatedAssist,
-        out string? opponentName, out string? opponentClassId, out int? opponentAbyssRankGrade)
+        out string? opponentClassId, out int? opponentAbyssRankGrade)
     {
         estimatedAssist = false;
         opponentName = null;
@@ -147,7 +127,7 @@ internal sealed class AbyssPlayerRegistry
             && SameOwnIdentity(context.Own, death.CasterServerId, death.CasterName);
         if (!ownCaster)
         {
-            if (!allowEstimatedAssist || death.CasterEntityKey == context.Own.Identity.EntityKey
+            if (death.CasterEntityKey == context.Own.Identity.EntityKey
                 || SameOwnIdentity(context.Own, death.CasterServerId, death.CasterName)
                 || victim.OwnDamageAt is not { } damageAt || damageAt > at
                 || at - damageAt > AssistParticipationWindow) return false;
@@ -186,9 +166,7 @@ internal sealed class AbyssPlayerRegistry
             || !ReferenceEquals(current.Own, context.Own) || current.Stream != context.Stream
             || !ReferenceEquals(current.Transport, context.Transport) || current.Revision != context.Revision
             || !ReferenceEquals(current.World, context.World)
-            || context.Own.ObservedAt is not { } ownAt || ownAt == default
-            || context.World.ObservedAt is not { } worldAt || worldAt == default
-            || at == default || at < ownAt || at < worldAt || at > now
+            || !context.Own.KnownAt(at) || !context.World.ConfirmedFor(context.Own, at) || at > now
             || death.VictimEntityKey != context.Own.Identity.EntityKey
             || death.CasterEntityKey == death.VictimEntityKey
             || !ValidPlayer(death.CasterEntityKey, death.CasterServerId, death.CasterName)
@@ -206,11 +184,8 @@ internal sealed class AbyssPlayerRegistry
         if (context.Transport is null || string.IsNullOrEmpty(context.Stream) || context.Revision < 0
             || !ObserveCapture(context.CaptureGeneration) || Overflowed
             || own.Generation <= 0 || own.Identity.CharacterId <= 0 || own.Identity.ServerId <= 0
-            || own.Identity.EntityKey <= 0 || own.ObservedAt is not { } ownAt || ownAt == default
-            || context.World is not { Status: WorldContextStatus.Confirmed, Kind: WorldContextKind.Instance,
-                Category: "Abyss", ObservedAt: { } worldAt }
-            || context.World.BindingGeneration != own.Generation || worldAt == default
-            || at == default || at < ownAt || at < worldAt || at > now) return false;
+            || own.Identity.EntityKey <= 0 || !own.KnownAt(at)
+            || !context.World.IsAbyss || !context.World.ConfirmedFor(own, at) || at > now) return false;
         if (_context is not { } previous || !ReferenceEquals(previous.Own, own)
             || previous.Stream != context.Stream || !ReferenceEquals(previous.Transport, context.Transport)
             || previous.CaptureGeneration != context.CaptureGeneration || previous.Revision != context.Revision

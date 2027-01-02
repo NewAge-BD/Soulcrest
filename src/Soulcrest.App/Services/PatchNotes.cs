@@ -28,9 +28,6 @@ public static partial class PatchNotes
     /// <summary>The notes in <paramref name="language"/> ("de" German, everything else English).</summary>
     public static IReadOnlyList<Release> For(string language) => language == "de" ? German.Value : English.Value;
 
-    /// <summary>The notes in the interface language.</summary>
-    public static IReadOnlyList<Release> All => For(UiText.Language);
-
     /// <summary>
     /// The part of a GitHub release text in <paramref name="language"/>: the release workflow writes the German
     /// section first and the English one second, both starting with "## &lt;version&gt;" (older releases: German only).
@@ -43,9 +40,6 @@ public static partial class PatchNotes
 
     /// <summary>The tab starts with 0.1.28 (user decision 2026-10-07); older notes stay in the file.</summary>
     public static readonly Version FirstShown = new(0, 1, 28);
-
-    public static IReadOnlyList<Release> Shown =>
-        [.. All.Where(r => System.Version.TryParse(r.Version, out var v) && v >= FirstShown)];
 
     internal static IReadOnlyList<Release> Parse(string markdown)
     {

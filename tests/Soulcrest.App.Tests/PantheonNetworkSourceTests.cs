@@ -1,7 +1,6 @@
 using System.Text;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
-using Soulcrest.Core.Network;
 using Soulcrest.Core.Pets;
 using Xunit;
 
@@ -15,11 +14,12 @@ public sealed class PantheonNetworkSourceTests
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), "soulcrest-pantheon-network-" + Guid.NewGuid().ToString("N"));
         internal NetworkLootService Network { get; }
+        internal ExplorationService Exploration { get; }
         internal Fixture()
         {
             Directory.CreateDirectory(_root);
-            Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])),
-                new ExplorationService(Path.Combine(_root, "exploration.json"), []));
+            Exploration = new(Path.Combine(_root, "exploration.json"), []);
+            Network = new(new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([])), Exploration);
             Network.Running = true;
         }
         internal void Send(byte[] message, int second, string stream = "synthetic-own") =>
@@ -253,6 +253,19 @@ public sealed class PantheonNetworkSourceTests
         Assert.Equal(owned, result.Facts["ownedDecorationsMissingInCatalogue"]);
         Assert.Equal(placed, result.Facts["placedDecorationsMissingInCatalogue"]);
         Assert.Equal(ids, result.Facts["missingDecorationIds"]);
+        Assert.Null(result.Facts["godStatEffectsWithoutAmount"]);
+    }
+
+    [Fact]
+    public void TheDiagnosisCountsTheGodStatEffectsWithoutAKnownBaseValue()
+    {
+        using var f = new Fixture(); f.Login();
+        using var skills = new OwnSkillStateService(f.Network, f.Exploration);
+        using var character = new CharacterCombatStateService(f.Network, skills, f.Exploration);
+        var result = Assert.Single(DiagnosticContributors.Create(new DiagnosticServiceRegistry(f.Network, character)), item => item.FeatureIds.Contains("combat-pantheon")).Collect("combat-pantheon");
+        Assert.Equal(false, result.Facts["combatScoreAvailable"]);
+        // Attack, defense, accuracy, evasion, critical hit, block, HP and MP; the other twelve are percentages themselves.
+        Assert.Equal(8, result.Facts["godStatEffectsWithoutAmount"]);
     }
 
     private static byte[] List(params (int Id, byte Slot)[] rows) => Packet(0x8AAF, writer =>

@@ -1,6 +1,4 @@
-using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
@@ -119,6 +117,36 @@ public sealed class OverlayManualLockTests : IDisposable
     });
 
     [Theory]
+    [InlineData("loot", "OverlayX", "OverlayY")]
+    [InlineData("boss", "BossOverlayX", "BossOverlayY")]
+    [InlineData("leveling", "LevelingOverlayX", "LevelingOverlayY")]
+    public Task ADraggedOverlayReturnsToItsSavedPlaceWhenThePlaceCannotBeSaved(string field, string xProperty, string yProperty) => RunOnSta(() =>
+    {
+        using var host = new MainForm();
+        var panel = PreparePanel(host, field);
+        var settings = host.Services.GetRequiredService<SettingsService>();
+        settings.Current.BossRushEnabled = true; // Otherwise the boss panel has nothing to show.
+        // A place that fits every screen. Build machines are 1024 pixels wide, where the usual place is moved to the edge.
+        var area = Screen.PrimaryScreen!.WorkingArea;
+        Save(settings.Current, xProperty, area.Left + 90);
+        Save(settings.Current, yProperty, area.Top + 80);
+        ClickLock(panel);
+        var (before, saved) = (panel.Location, new Point(Setting(settings.Current, xProperty), Setting(settings.Current, yProperty)));
+        panel.PressMouse(new(30, 30));
+        panel.DragMouse(new(70, 60));
+        Assert.Equal(before + new Size(40, 30), panel.Location);
+
+        using (new UnwritableSettings())
+            Assert.True(Record.Exception(((InteractiveOverlayForm)panel).ToggleManualInteraction) is IOException or UnauthorizedAccessException);
+
+        Assert.Equal(saved, panel.Location);
+        Assert.Equal((saved.X, saved.Y), (Setting(settings.Current, xProperty), Setting(settings.Current, yProperty)));
+        Assert.False(ManualInteraction(panel));
+        Assert.False(panel.Capture);
+        AssertClickThrough(panel, true);
+    });
+
+    [Theory]
     [InlineData("loot")]
     [InlineData("boss")]
     [InlineData("leveling")]
@@ -196,7 +224,7 @@ public sealed class OverlayManualLockTests : IDisposable
         RefreshLeveling(panel);
         ClickLock(panel);
         host.SetOverlayInteractionEnabled(false);
-        var button = NextButton(panel);
+        var button = NextButton(finished: 0);
         SendMouse(panel, MouseDown, button);
         SendMouse(panel, MouseUp, button);
         Assert.Equal(new RouteProgress(1, 4), targets.GetRouteProgress("first"));
@@ -206,7 +234,7 @@ public sealed class OverlayManualLockTests : IDisposable
         RefreshLeveling(panel);
         Assert.Equal(new RouteProgress(1, 4), targets.GetRouteProgress("first"));
         Assert.Equal(new RouteProgress(2, 4), targets.GetSavedRouteProgress("other"));
-        button = NextButton(panel);
+        button = NextButton(finished: 1);
         SendMouse(panel, MouseDown, button);
         exploration.Select(bob);
         SendMouse(panel, MouseUp, button);
@@ -226,7 +254,7 @@ public sealed class OverlayManualLockTests : IDisposable
         var panel = (LevelingOverlayForm)PreparePanel(host, "leveling");
         var targets = host.Services.GetRequiredService<MapTargetsService>();
         ClickLock(panel);
-        var button = NextButton(panel);
+        var button = NextButton(finished: 0);
         SendMouse(panel, MouseDown, button);
         if (interruption == "lock") ClickLock(panel);
         if (interruption == "placement") { panel.SetPlacementHidden(true); panel.SetPlacementHidden(false); }
@@ -332,9 +360,7 @@ public sealed class OverlayManualLockTests : IDisposable
         {
             settings.Current.OverlayEnabled = true;
             // Lock behavior needs an active soul notification; an empty/focus-only panel stays hidden.
-            var progress = host.Services.GetRequiredService<ProgressService>();
-            progress._recent.Insert(0,
-                new(DateTimeOffset.Now, "synthetic-manual-lock-pet", 1, "network", "synthetic notification"));
+            SoulPickup.Receive(host);
             pet.RefreshLayout();
         }
         if (panel is LevelingOverlayForm leveling)
@@ -362,16 +388,17 @@ public sealed class OverlayManualLockTests : IDisposable
     private static void SendMouse(Form panel, int message, Point point) =>
         SendMessage(panel.Handle, message, message == MouseUp ? 0 : 1, (nint)((point.Y << 16) | (point.X & 0xffff)));
 
-    private static Point NextButton(LevelingOverlayForm panel)
+    /// <summary>The panel lists up to three finished and three open stations of the four.</summary>
+    private static Point NextButton(int finished)
     {
-        var snapshot = panel._snapshot!;
-        var button = LevelingOverlayForm.ButtonBounds(LevelingOverlayAction.Next, snapshot.Window.Count);
+        var button = LevelingOverlayForm.ButtonBounds(LevelingOverlayAction.Next, Math.Min(finished, 3) + Math.Min(4 - finished, 3));
         return new Point((int)button.X + 10, (int)button.Y + 10);
     }
 
     private static void RefreshLeveling(LevelingOverlayForm panel) => panel.RefreshPanel();
 
     private static OverlayLockButton LockButton(Form panel) => ((InteractiveOverlayForm)panel).LockButton;
+    private static void Save(AppSettings settings, string property, int value) => typeof(AppSettings).GetProperty(property)!.SetValue(settings, value);
     private static int Setting(AppSettings settings, string property) => (int)typeof(AppSettings).GetProperty(property)!.GetValue(settings)!;
 
     private static bool ManualInteraction(Form panel) => panel switch

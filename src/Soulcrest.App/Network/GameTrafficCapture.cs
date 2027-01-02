@@ -1,6 +1,4 @@
-using PacketDotNet;
 using SharpPcap;
-using SharpPcap.LibPcap;
 using Soulcrest.Core.Network;
 
 namespace Soulcrest.App.Network;

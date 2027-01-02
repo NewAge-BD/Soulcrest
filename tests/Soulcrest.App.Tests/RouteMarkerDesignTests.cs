@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Drawing.Imaging;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
@@ -39,7 +38,7 @@ public sealed class RouteMarkerDesignTests
     {
         using var icon = Icon();
         var icons = Chain().ToDictionary(t => t.Item1.Id, _ => (Bitmap?)icon);
-        using var bitmap = RouteOverlayForm.Draw(Placement(), Chain(), targetIcons: icons);
+        using var bitmap = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, Placement(), Chain(), targetIcons: icons);
         var save = Environment.GetEnvironmentVariable("SOULCREST_MARKER_PNG");
         if (!string.IsNullOrEmpty(save))
             bitmap.Save(save, ImageFormat.Png);

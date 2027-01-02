@@ -221,8 +221,8 @@ public sealed class AbyssPlayerRegistryTests
         Assert.True(Appear(registry, context, Player with { ClassId = "Templar", AbyssRankGrade = 13 }, 3));
         Assert.True(Appear(registry, context, Player with { ClassId = "Ranger", AbyssRankGrade = 1 }, 2));
         Assert.True(Appear(registry, context, Player with { ClassId = "Assassin", AbyssRankGrade = 17 }, 3));
-        Assert.True(registry.TryConsumeOwnKillWithMetadata(context, Kill, At.AddSeconds(4), At.AddHours(1),
-            out var name, out var classId, out var grade));
+        Assert.True(registry.TryConsumeOwnTakedownWithMetadata(context, Kill, At.AddSeconds(4), At.AddHours(1),
+            out _, out var name, out var classId, out var grade));
         Assert.Equal(Player.Name, name); Assert.Equal("Templar", classId); Assert.Equal(13, grade);
     }
 
@@ -233,8 +233,8 @@ public sealed class AbyssPlayerRegistryTests
         var registry = new AbyssPlayerRegistry(); var context = Context();
         Assert.True(Appear(registry, context, Player with { ClassId = "Cleric", AbyssRankGrade = 19 }));
         Assert.True(Appear(registry, context, Player with { ClassId = nextClass, AbyssRankGrade = nextGrade }, 2));
-        Assert.True(registry.TryConsumeOwnKillWithMetadata(context, Kill, At.AddSeconds(3), At.AddHours(1),
-            out var name, out var classId, out var grade));
+        Assert.True(registry.TryConsumeOwnTakedownWithMetadata(context, Kill, At.AddSeconds(3), At.AddHours(1),
+            out _, out var name, out var classId, out var grade));
         Assert.Equal(Player.Name, name); Assert.Null(classId); Assert.Null(grade);
     }
 
@@ -244,8 +244,8 @@ public sealed class AbyssPlayerRegistryTests
         var registry = new AbyssPlayerRegistry(); var context = Context();
         Assert.True(Appear(registry, context, Player with { ClassId = "Cleric", AbyssRankGrade = 19 }));
         Assert.True(Appear(registry, context, Player with { ClassId = "Templar", AbyssRankGrade = 13 }, 5));
-        Assert.True(registry.TryConsumeOwnKillWithMetadata(context, Kill, At.AddSeconds(4), At.AddHours(1),
-            out var name, out var classId, out var grade));
+        Assert.True(registry.TryConsumeOwnTakedownWithMetadata(context, Kill, At.AddSeconds(4), At.AddHours(1),
+            out _, out var name, out var classId, out var grade));
         Assert.Equal(Player.Name, name); Assert.Null(classId); Assert.Null(grade);
     }
 
@@ -262,8 +262,8 @@ public sealed class AbyssPlayerRegistryTests
             case "context": registry.Invalidate(); break;
         }
         Assert.False(Appear(registry, context, Player with { ClassId = "Cleric", AbyssRankGrade = 19 }, 3));
-        Assert.False(registry.TryConsumeOwnKillWithMetadata(context, Kill, At.AddSeconds(4), At.AddHours(1),
-            out var name, out var classId, out var grade));
+        Assert.False(registry.TryConsumeOwnTakedownWithMetadata(context, Kill, At.AddSeconds(4), At.AddHours(1),
+            out _, out var name, out var classId, out var grade));
         Assert.Null(name); Assert.Null(classId); Assert.Null(grade);
     }
 
@@ -273,8 +273,8 @@ public sealed class AbyssPlayerRegistryTests
         var registry = new AbyssPlayerRegistry(); var context = Context();
         Assert.False(Appear(registry, context, Player with { EntityKey = 0, ClassId = "Cleric", AbyssRankGrade = 19 }));
         Assert.True(Appear(registry, context, Player with { ClassId = "Cleric", AbyssRankGrade = 19 }));
-        Assert.False(registry.TryConsumeOwnKillWithMetadata(context, Kill with { CasterEntityKey = 900 },
-            At.AddSeconds(2), At.AddHours(1), out var name, out var classId, out var grade));
+        Assert.False(registry.TryConsumeOwnTakedownWithMetadata(context, Kill with { CasterEntityKey = 900 },
+            At.AddSeconds(2), At.AddHours(1), out _, out var name, out var classId, out var grade));
         Assert.Null(name); Assert.Null(classId); Assert.Null(grade);
     }
 
@@ -373,7 +373,7 @@ public sealed class AbyssPlayerRegistryTests
         registry.ObserveAppearance(context, player ?? Player, At.AddSeconds(seconds), At.AddHours(1));
     private static bool Consume(AbyssPlayerRegistry registry, AbyssPlayerRegistry.Context context,
         AbyssPlayerCasterDeathObservation death, out string? name, int seconds = 2) =>
-        registry.TryConsumeOwnKill(context, death, At.AddSeconds(seconds), At.AddHours(1), out name);
+        registry.TryConsumeOwnTakedownWithMetadata(context, death, At.AddSeconds(seconds), At.AddHours(1), out _, out name, out _, out _);
     private static AbyssPlayerRegistry.Context Context()
     {
         var own = new OwnCharacterContext(Identity, 1) { ObservedAt = At };

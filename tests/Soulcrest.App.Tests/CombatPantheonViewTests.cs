@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using MouseEventArgs = Microsoft.AspNetCore.Components.Web.MouseEventArgs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -46,24 +45,25 @@ public sealed class CombatPantheonViewTests
     }
 
     [Fact]
-    public async Task CollectionUsesCategorySideButtonsAndKeepsTheSeventeenSlotGroupsInTheRightSidebar()
+    public async Task TheCircleHoldsSeventeenPlacesBesideTheInventory()
     {
         await using var fixture = new Fixture("en", "asmodian");
         var html = await fixture.Render(PantheonSnapshot.Empty);
-        Assert.Contains("data-pantheon-layout=\"collection-sidebar\"", html);
-        Assert.True(html.IndexOf("data-pantheon-browser", StringComparison.Ordinal)
-            < html.IndexOf("data-pantheon-sidebar", StringComparison.Ordinal));
+        // God Stats, circle and inventory follow each other like in the game.
+        var order = new[] { "data-pantheon-god=", "data-pantheon-circle", "data-pantheon-browser", "data-pantheon-decor=" }.Select(part => html.IndexOf(part, StringComparison.Ordinal)).ToArray();
+        Assert.DoesNotContain(-1, order); Assert.Equal(order.Order(), order);
+        Assert.Equal(PantheonPlanner.Stats.Order(), Regex.Matches(html, "data-pantheon-god=\"([^\"]+)\"").Select(match => match.Groups[1].Value).Order());
         Assert.Equal(new[] { "", "Colossus", "Statue", "Artwork" },
             Regex.Matches(html, "<button[^>]*data-pantheon-category=\"([^\"]*)\"").Select(match => match.Groups[1].Value));
-        foreach (var (category, count) in new[] { ("Colossus", 1), ("Statue", 4), ("Artwork", 12) })
-            Assert.Contains("data-pantheon-slot-category=\"" + category + "\" data-slot-count=\"" + count + "\"", html);
+        foreach (var (kind, count) in new[] { ("colossus", 1), ("statue", 4), ("artwork", 12) })
+            Assert.Equal(count, Regex.Count(html, "class=\"pn-place " + kind));
+        Assert.Equal(17, Regex.Matches(html, "style=\"(left:[0-9.]+%;top:[0-9.]+%)\"").Select(match => match.Groups[1].Value).Distinct().Count());
         Assert.Equal(114, Regex.Matches(html, "role=\"listitem\"").Count);
-        Assert.Contains("Pantheon Display Effect", html);
         Assert.DoesNotContain("src=\"\"", html);
         foreach (var item in fixture.Items.Where(item => string.IsNullOrWhiteSpace(item.IconPath)))
         {
             var card = Regex.Match(html, "<article[^>]*data-pantheon-decor=\"" + item.Id + "\"[^>]*>.*?</article>", RegexOptions.Singleline).Value;
-            Assert.Contains("pt-icon-missing", card);
+            Assert.Contains("◇", card);
         }
         html = await fixture.Click("data-pantheon-category", "Artwork");
         Assert.All(Ids(html), id => Assert.Equal(PantheonDecorCategory.Artwork, PantheonCatalog.Default.Find(id)!.Category));
@@ -86,16 +86,15 @@ public sealed class CombatPantheonViewTests
         var html = await fixture.Render(snapshot);
         Assert.Contains("data-pantheon-source=\"saved\"", html);
         Assert.DoesNotContain("private-fixture-profile", html);
+        // The inventory comes first; what is missing is one click away.
+        Assert.Equal([item.Id], Ids(html));
+        html = await fixture.Click("data-pantheon-filter", "all");
         Assert.Single(Regex.Matches(html, "data-ownership=\"owned\""));
         Assert.Equal(113, Regex.Matches(html, "data-ownership=\"missing\"").Count);
         Assert.Equal(2, Regex.Matches(html, "data-slot-known=\"true\"").Count);
-        foreach (var (stat, amount) in new[] { ("Justice", 12), ("Time", 7) })
-        {
-            var effect = Regex.Match(html, "<div[^>]*data-pantheon-effect=\"" + stat + "\"[^>]*>.*?</div>", RegexOptions.Singleline).Value;
-            Assert.Contains(stat, effect); Assert.Contains("<dd>" + amount + "</dd>", effect);
-        }
+        foreach (var (stat, amount) in new[] { ("Justice", 12), ("Time", 7), ("Life", 0) })
+            Assert.Matches("data-pantheon-god=\"" + stat + "\" data-points=\"" + amount + "\".*?<b>" + amount + "</b>", html.ReplaceLineEndings(" "));
         Assert.Contains(item.IconPath, html); Assert.Contains(item.Name("en"), html);
-        Assert.DoesNotContain("data-pantheon-equip-action", html);
     }
 
     [Fact]
@@ -111,7 +110,7 @@ public sealed class CombatPantheonViewTests
         Assert.Equal(16, Regex.Matches(html, "data-slot-known=\"false\"").Count);
         Assert.Equal(114, Regex.Matches(html, "data-ownership=\"unknown\"").Count);
         Assert.Contains("data-pantheon-effects-known=\"false\"", html);
-        Assert.DoesNotContain("data-pantheon-effect=", html);
+        Assert.DoesNotMatch("data-points=\"[0-9]", html);
         Assert.Contains("data-pantheon-source=\"live\"", html);
     }
 
@@ -234,9 +233,8 @@ public sealed class CombatPantheonViewTests
         }
         internal async Task<string> Render(PantheonSnapshot snapshot)
         {
-            // These tests cover the collection; the calculator is the default view.
             _view = await _renderer.RenderAsync<CombatPantheonView>((nameof(CombatPantheonView.Snapshot), snapshot),
-                (nameof(CombatPantheonView.Faction), _faction), (nameof(CombatPantheonView.StartWithCollection), true));
+                (nameof(CombatPantheonView.Faction), _faction));
             return await _view.Html();
         }
         internal Task<string> Click(string attribute, string value) => _view!.Click($"[{attribute}='{value}']");

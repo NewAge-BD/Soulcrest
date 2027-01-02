@@ -1,0 +1,33 @@
+@* One God Stat above the circle: its points, its combat score and a click for the values behind it. *@
+@using Soulcrest.App.Services
+@using Soulcrest.Core.Combat
+
+<article class="pn-stat @Class @(Open ? "open" : "") @(Total == 0 ? "zero" : "")" data-pantheon-god="@Stat.Id" data-points="@Total" data-limit="@Limit">
+    <button type="button" class="pn-stat-open" data-pantheon-stat="@Stat.Id" aria-expanded="@(Open ? "true" : "false")" title="@UiText.T("Zeigen, welche Werte dieser God Stat erhöht")" @onclick="Toggle">
+        @if (CombatWorkspaceCatalog.IconPath(Stat.Id) is { } icon) { <img src="@icon" alt="" /> }<span>@CombatWorkspaceCatalog.StatLabel(Stat)</span><b>@(Total?.ToString() ?? "–")</b>
+    </button>
+    @ChildContent
+    @if (Rated)
+    {
+        <p class="pn-stat-score"><CombatScoreTag Share="Share" />@Beside</p>
+        @if (Share is { Value: > 0 } known && Highest > 0) { <i aria-hidden="true" style="width:@(Math.Round(100 * known.Value / Highest).ToString(System.Globalization.CultureInfo.InvariantCulture))%"></i> }
+    }
+    else if (Beside is not null) { <p class="pn-stat-score">@Beside</p> }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public CombatStatOverviewRowDefinition Stat { get; set; } = null!;
+    /// <summary>Null while the points are unknown.</summary>
+    [Parameter] public int? Total { get; set; }
+    [Parameter] public int? Limit { get; set; }
+    [Parameter] public bool Rated { get; set; }
+    [Parameter] public CombatScoreShare? Share { get; set; }
+    /// <summary>The highest share of all God Stats; the bar shows this one in proportion to it.</summary>
+    [Parameter] public double Highest { get; set; }
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback Toggle { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>A short note beside the combat score.</summary>
+    [Parameter] public RenderFragment? Beside { get; set; }
+}

@@ -18,7 +18,9 @@ public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
     private readonly SettingsService _settings;
     private readonly GameCaptureService _capture;
     private readonly Func<Size, double?> _uiScale;
+    private readonly GameMenuWatch? _menus;
     private readonly GameMenuSearch? _search;
+    private readonly MerchantShopPresence? _shop;
     private readonly CancellationTokenSource _stop = new();
     private readonly System.Windows.Forms.Timer _visibility = new() { Interval = 100 };
     private Task? _worker;
@@ -29,7 +31,7 @@ public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
     private Rectangle _shownBounds;
     private long _shownFrameAt;
     private IReadOnlyList<Badge> _shownBadges = [];
-    private bool _inRecordings, _placementHidden, _foregroundSuppressed;
+    private bool _placementHidden, _foregroundSuppressed;
     private bool PresentationHidden => _placementHidden || _foregroundSuppressed;
     internal static MerchantOverlayHealth Health { get; } = new();
 
@@ -40,13 +42,15 @@ public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
         IReadOnlyList<Badge> Badges);
 
     public MerchantOverlayForm(MerchantService merchant, SettingsService settings, GameCaptureService capture, Func<Size, double?>? uiScale = null,
-        GameMenuWatch? menus = null)
+        GameMenuWatch? menus = null, MerchantShopPresence? shop = null)
     {
         _merchant = merchant;
         _settings = settings;
         _capture = capture;
         _uiScale = uiScale ?? (_ => null);
+        _menus = menus;
         _search = menus is null ? null : new(menus);
+        _shop = shop;
         _visibility.Tick += (_, _) => CheckVisibility();
     }
 
@@ -105,11 +109,13 @@ public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
             Picture? picture = null;
             var retainPicture = false;
             GameMenuLook? menu = null;
+            Rectangle? window = null;
+            var cardsShown = false;
             try
             {
                 var snapshot = _merchant.Snapshot;
                 Health.ObserveOffers(snapshot?.Offers.Count, null, null);
-                var bounds = CurrentGameBounds();
+                var bounds = window = CurrentGameBounds();
                 if (!_settings.Current.MerchantOverlayEnabled || snapshot is null || snapshot.Offers.Count != 10 || bounds is null)
                 {
                     stability.Reset();
@@ -126,21 +132,19 @@ public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
                 {
                     // Read only the game's WGC surface. There is deliberately no screen/monitor fallback.
                     var scale = Math.Min(1.0, 1920.0 / bounds.Value.Width);
-                    using var image = _capture.TryGrabGameWindowOnly(bounds.Value, scale);
-                    var frameAt = GameCaptureService.GrabbedFrameAt;
-                    if (image is null)
+                    using var captured = _capture.TryGrabGameWindowOnly(bounds.Value, scale);
+                    if (captured is not { Image: var image, FrameAt: var frameAt })
                     {
                         // A transient busy/missing WGC read is not a new image proving the shop is gone.
                         // Keep the previous picture only within its original one-second freshness limit.
                         retainPicture = stability.RetainAfterMissingCapture(snapshot, bounds.Value, Fresh(stability.ConfirmedFrameAt));
                         Health.Observe(retainPicture ? "capture-held" : "capture-missing", stability.ConfirmedFrameAt);
                     }
-                    else if (!GameCaptureService.GrabbedGameWindowOnly || !Fresh(frameAt)
+                    else if (!Fresh(frameAt)
                         || !MerchantLayoutStability.MatchesCaptureSize(bounds.Value.Size, scale, new Size(image.Width, image.Height)))
                     {
                         stability.Reset();
-                        Health.Observe(!GameCaptureService.GrabbedGameWindowOnly ? "not-window-capture" : !Fresh(frameAt)
-                            ? "frame-stale" : "frame-size-mismatch", frameAt);
+                        Health.Observe(!Fresh(frameAt) ? "frame-stale" : "frame-size-mismatch", frameAt);
                     }
                     else
                     {
@@ -158,7 +162,7 @@ public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
                                 (int)Math.Round(anchor.PriceBounds.Height / scale)), Scale = anchor.Scale / scale
                         }).ToArray();
                         if (anchors.Length == 10) _search?.Found();
-                        var ready = stability.Update(snapshot, bounds.Value, frameAt, anchors);
+                        var ready = cardsShown = stability.Update(snapshot, bounds.Value, frameAt, anchors);
                         Health.Observe(anchors.Length != 10 ? "layout-missing" : !ready ? "confirming-layout" : "layout-ready", frameAt);
                         if (ready && ReferenceEquals(snapshot, _merchant.Snapshot)
                             && CurrentGameBounds() == bounds)
@@ -191,10 +195,20 @@ public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
                 Health.Observe("capture-error", 0);
                 Trace.TraceWarning("Merchant overlay capture failed: {0}: {1}", error.GetType().Name, error.Message);
             }
+            _shop?.Observe(cardsShown, () => WindowOpen(window));
             if (!retainPicture) Queue(picture);
             try { await Task.Delay(200, token).ConfigureAwait(false); }
             catch (OperationCanceledException) { break; }
         }
+    }
+
+    /// <summary>A failed look is no answer; the next turn asks again.</summary>
+    private bool? WindowOpen(Rectangle? window)
+    {
+        if (_menus is null || window is not { } bounds) return null;
+        try { return _menus.Look(bounds).Open; }
+        catch (Exception error) when (CaptureReadback.IsBusy(error) || error is InvalidOperationException or ExternalException or ArgumentException or
+            OpenCvSharp.OpenCVException or IOException) { return null; }
     }
 
     internal static IReadOnlyList<Badge> BuildBadges(Size gameSize, IReadOnlyList<MerchantCardAnchor> anchors,
@@ -304,11 +318,7 @@ public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
             return;
         }
         _shownFrameAt = picture.FrameAt;
-        if (_settings.Current.OverlaysInRecordings != _inRecordings)
-        {
-            _inRecordings = _settings.Current.OverlaysInRecordings;
-            NativeMethods.SetCaptureVisibility(Handle, _inRecordings);
-        }
+        VisibleInRecordings = _settings.Current.OverlaysInRecordings;
         if (ReferenceEquals(_shownSnapshot, picture.Snapshot) && _shownBounds == picture.GameBounds &&
             _shownBadges.SequenceEqual(picture.Badges) && Visible) return;
 
@@ -541,13 +551,6 @@ public sealed class MerchantOverlayForm : OverlayForm, IOverlayWindow
         shadowArea.Offset(0, scale);
         graphics.DrawString(text, font, shadow, shadowArea, format);
         graphics.DrawString(text, font, ink, area, format);
-    }
-
-    protected override void OnHandleCreated(EventArgs e)
-    {
-        base.OnHandleCreated(e);
-        _inRecordings = _settings.Current.OverlaysInRecordings;
-        NativeMethods.SetCaptureVisibility(Handle, _inRecordings);
     }
 
     protected override void Dispose(bool disposing)

@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
-using OpenCvSharp;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Soulcrest.Ocr.MapTracking;
@@ -26,20 +24,20 @@ public sealed class OverlayCostExploration(ITestOutputHelper output)
         var scale = 1440.0 / 8192;
         var fix = new MapFix(scale, 0, 560, 0, scale, 0, 100, 100, 0.3, false);
         var placement = new MapPlacement("altgard", fix, 1, new Rectangle(0, 0, 2560, 1440), default, 1, true);
-        RouteOverlayForm.Draw(placement, [], pets).Dispose();
+        RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, [], pets).Dispose();
         var watch = Stopwatch.StartNew();
         for (var i = 0; i < 5; i++)
         {
-            using var bitmap = RouteOverlayForm.Draw(placement, [], pets);
+            using var bitmap = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, [], pets);
             var h = bitmap.GetHbitmap(Color.FromArgb(0));
             NativeMethods.DeleteObject(h);
         }
         output.WriteLine($"{pets.Count} Pets: {watch.Elapsed.TotalMilliseconds / 5:0} ms pro Bild (Zeichnen + HBITMAP)");
         watch.Restart();
-        for (var i = 0; i < 5; i++) RouteOverlayForm.Draw(placement, [], []).Dispose();
+        for (var i = 0; i < 5; i++) RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, [], []).Dispose();
         output.WriteLine($"leer zeichnen: {watch.Elapsed.TotalMilliseconds / 5:0} ms");
         watch.Restart();
-        for (var i = 0; i < 5; i++) RouteOverlayForm.Draw(placement, [], pets).Dispose();
+        for (var i = 0; i < 5; i++) RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, [], pets).Dispose();
         output.WriteLine($"mit Pets zeichnen: {watch.Elapsed.TotalMilliseconds / 5:0} ms");
         watch.Restart();
         for (var i = 0; i < 5; i++) RouteOverlayForm.RenderFrame(placement, [], pets).Dispose();

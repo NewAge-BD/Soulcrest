@@ -51,7 +51,6 @@ public sealed class ExplorationProgressViewTests
             html = System.Net.WebUtility.HtmlDecode(html);
             Assert.Contains(title, html);
             Assert.Contains("data-progress-source=\"network\"", html);
-            Assert.DoesNotContain("data-scan-state", html);
             Assert.DoesNotContain(">Stronghold</button>", html); // the old single tabs are gone
             if (provider.GetRequiredService<ExplorationService>().Places.Any(p => p.Map == "altgard"))
             {

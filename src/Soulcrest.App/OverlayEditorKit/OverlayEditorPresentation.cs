@@ -11,10 +11,8 @@ namespace Soulcrest.App.OverlayEditorKit;
 /// <summary>Pure formatting of already qualified session facts. No price requests, journals or audio.</summary>
 internal static class OverlayEditorPresentation
 {
-    private static readonly Lazy<HashSet<int>> ItemIds = new(ReadItemIds);
     private static readonly ConcurrentDictionary<string, IReadOnlyList<OverlayLootItem>> Catalogs = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, HashSet<string>> CatalogKeys = new(StringComparer.Ordinal);
-    private static readonly int[] CrystalItemIds = [531900005, 531900004, 531900006, 531900007, 531900008];
 
     internal static LootTrackerSession? CurrentSession(UnifiedLootOverlayState state, DateTimeOffset now) =>
         state.TrackingAvailable && state.At != default && state.At <= now
@@ -271,40 +269,22 @@ internal static class OverlayEditorPresentation
     {
         var items = new List<OverlayLootItem>();
         var catalog = MonsterLootItemCatalog.Default;
-        void Add(string key, string name)
+        void Add(LootKey drop)
         {
+            var key = drop.ToString();
+            var name = drop.Name(selected)!;
             var rarity = catalog.DropRarity(key);
             items.Add(new(key, name, "", MonsterLootIconCatalog.Default.DropAsset(key),
                 MonsterLootItemCatalog.IsExceptional(rarity), Tooltip: name + " · " + key, Rarity: rarity));
         }
-        foreach (var id in ItemIds.Value.Order()) Add("Item:" + id.ToString(CultureInfo.InvariantCulture), catalog.Name(id, selected));
-        for (var index = 0; index < CrystalItemIds.Length; index++) Add("SoulCrystal:" + (index + 1), catalog.Name(CrystalItemIds[index], selected));
-        Add("UniversalSoulCrystal:" + Network.NetworkFarmDrop.UniversalSoulCrystalItemId,
-            catalog.Name(Network.NetworkFarmDrop.UniversalSoulCrystalItemId, selected));
-        foreach (var pet in PetIdTable.All.Values.OrderBy(pet => pet.Id)) Add("PetSoul:" + pet.Id, pet.En);
+        foreach (var id in catalog.Rarities.Select(item => item.Key).Order()) Add(new(Network.NetworkFarmDropKind.Item, id));
+        foreach (var crystal in LootKey.Crystals) Add(crystal);
+        foreach (var pet in PetIdTable.All.Values.OrderBy(pet => pet.Id)) Add(new(Network.NetworkFarmDropKind.PetSoul, pet.Id));
         return Array.AsReadOnly(items.ToArray());
     });
 
-    internal static string LootName(string key, string fallback, string language)
-    {
-        if (MonsterLootItemCatalog.TryItemId(key, out var id) && ItemIds.Value.Contains(id)) return MonsterLootItemCatalog.Default.Name(id, language);
-        var parts = key.Split(':', 2);
-        if (parts.Length == 2 && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var value))
-        {
-            if (parts[0] == "SoulCrystal" && value is >= 1 and <= 5) return MonsterLootItemCatalog.Default.Name(CrystalItemIds[value - 1], language);
-            if (parts[0] == "UniversalSoulCrystal" && ItemIds.Value.Contains(value)) return MonsterLootItemCatalog.Default.Name(value, language);
-            if (parts[0] == "PetSoul" && PetIdTable.Find(value) is { } pet) return pet.En;
-        }
-        return string.IsNullOrWhiteSpace(fallback) ? key : fallback;
-    }
-
-    private static HashSet<int> ReadItemIds()
-    {
-        using var stream = typeof(MonsterLootItemCatalog).Assembly.GetManifestResourceStream("Soulcrest.LootItems.json")
-            ?? throw new InvalidDataException("Missing embedded loot item labels.");
-        using var document = JsonDocument.Parse(stream);
-        return document.RootElement.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetInt32()).ToHashSet();
-    }
+    internal static string LootName(string key, string fallback, string language) =>
+        LootKey.Parse(key)?.Name(language) ?? (string.IsNullOrWhiteSpace(fallback) ? key : fallback);
 
     private static long? Nonnegative(long? value) => value is >= 0 ? value : null;
     private static string Amount(long? value, CultureInfo culture, bool signed = false) => value is null ? "—"
@@ -368,6 +348,7 @@ internal static class OverlayEditorPresentation
                 + text("Ältester Preis") + ": " + At(market.OldestLastKnownAt) : null,
             market.FilteredRows > 0 ? text("Überhöhte Ausrüstungspreise durch üblichen 30-Tage-Preis ersetzt") + ": " + market.FilteredRows.ToString("N0", culture) : null,
             market.UnverifiedRows > 0 ? text("Hohe Ausrüstungspreise ohne ausreichenden Verlauf nicht gezählt") + ": " + market.UnverifiedRows.ToString("N0", culture) : null,
+            market.SwitchedOffRows > 0 ? text("Im Loot-Tab ausgeschaltetes Gear nicht gezählt") + ": " + market.SwitchedOffRows.ToString("N0", culture) : null,
             historical ? text("Historische Ersatzpreise") + ": "
                 + text("Ältester historischer Preis") + ": " + At(market.OldestHistoricalSeenAt) + " · "
                 + text("Neuester historischer Preis") + ": " + At(market.NewestHistoricalSeenAt) : null,
@@ -391,6 +372,7 @@ internal static class OverlayEditorPresentation
         ["Aktuelle Preiszeilen"] = "Current price rows", ["24h-Ersatzwerte"] = "24h fallback rows",
         ["Überhöhte Ausrüstungspreise durch üblichen 30-Tage-Preis ersetzt"] = "Inflated equipment prices replaced by the usual 30-day price",
         ["Hohe Ausrüstungspreise ohne ausreichenden Verlauf nicht gezählt"] = "Expensive equipment offers without enough price history not counted",
+        ["Im Loot-Tab ausgeschaltetes Gear nicht gezählt"] = "Gear switched off in the loot tab not counted",
         ["Letzter bekannter Preis genutzt"] = "Last known price used",
         ["Durchschnittsfenster"] = "Average window", ["Preisbeobachtungen"] = "Price observations",
         ["Marktwert netto / Stunde"] = "Net market value / hour", ["Marktwert unbekannt"] = "Market value unknown",

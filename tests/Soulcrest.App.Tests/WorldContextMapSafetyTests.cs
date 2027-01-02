@@ -1,4 +1,3 @@
-using System.Drawing;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Network;

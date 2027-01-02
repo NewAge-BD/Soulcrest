@@ -83,13 +83,8 @@ public sealed partial class NetworkLootService
         // This is independent of the unknown cumulative farm counter and any kill attribution.
         if (amount > 0)
         {
-            var gain = new NetworkAbyssPointGain(at, sequence, own, amount);
-            foreach (var subscriber in AbyssPointsGained?.GetInvocationList().Cast<Action<NetworkAbyssPointGain>>() ?? [])
-            {
-                if (!AbyssPointBindingMatches(own, stream, captureGeneration, revision)) break;
-                try { subscriber(gain); }
-                catch (Exception error) { LogFile.Error("Abyss-Punkte-Netzwerkereignis", error); }
-            }
+            SafeEvent.Raise(AbyssPointsGained, new(at, sequence, own, amount), "Abyss-Punkte-Netzwerkereignis",
+                () => AbyssPointBindingMatches(own, stream, captureGeneration, revision));
         }
         if (AbyssPointBindingMatches(own, stream, captureGeneration, revision))
             SafeEvent.Raise(Changed, "Abyss-Punkte-Netzwerkstatus");

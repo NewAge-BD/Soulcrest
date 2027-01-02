@@ -22,7 +22,7 @@ public sealed class AbyssProgressStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         _path = Path.GetFullPath(path); _replace = replace;
-        ValidateLocalPath(_path);
+        SafeStorage.CheckFile(_path);
     }
 
     public SavedAbyssProgress? Read(string profileId)
@@ -42,13 +42,13 @@ public sealed class AbyssProgressStore
             if (records.Count > MaximumProfiles) throw new InvalidDataException("Too many Abyss character records.");
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new Document(1, records), Options);
             if (bytes.Length > MaximumBytes) throw new InvalidDataException("Abyss cache is too large.");
-            JsonFile.Retry(() => Write(bytes));
+            JsonFile.Retry(() => SafeStorage.Write(_path, bytes, _replace));
         }
     }
 
     private Dictionary<string, SavedAbyssProgress> ReadAll()
     {
-        ValidateLocalPath(_path);
+        SafeStorage.CheckFile(_path);
         if (!File.Exists(_path)) return new(StringComparer.Ordinal);
         using var stream = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (stream.Length > MaximumBytes) throw new InvalidDataException("Abyss cache is too large.");
@@ -71,26 +71,6 @@ public sealed class AbyssProgressStore
         }
         catch (Exception error) when (error is JsonException or ArgumentException)
         { throw new InvalidDataException("Invalid Abyss cache JSON.", error); }
-    }
-
-    private void Write(byte[] bytes)
-    {
-        ValidateLocalPath(_path);
-        var directory = Path.GetDirectoryName(_path)!;
-        Directory.CreateDirectory(directory); ValidateLocalPath(_path);
-        var temporary = Path.Combine(directory, ".abyss-progress-" + Guid.NewGuid().ToString("N") + ".tmp");
-        try
-        {
-            ValidateLocalPath(temporary);
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            { stream.Write(bytes); stream.Flush(flushToDisk: true); }
-            ValidateLocalPath(_path); ValidateLocalPath(temporary); _replace(temporary, _path);
-        }
-        finally
-        {
-            try { ValidateLocalPath(temporary); if (File.Exists(temporary)) File.Delete(temporary); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { }
-        }
     }
 
     private static void Validate(SavedAbyssProgress record)
@@ -117,22 +97,6 @@ public sealed class AbyssProgressStore
         }
         else if (element.ValueKind == JsonValueKind.Array)
             foreach (var item in element.EnumerateArray()) RejectDuplicates(item);
-    }
-
-    private static void ValidateLocalPath(string path)
-    {
-        var root = Path.GetPathRoot(path)!;
-        if (path.StartsWith(@"\\", StringComparison.Ordinal) || path[root.Length..].Contains(':')
-            || new DriveInfo(root).DriveType == DriveType.Network)
-            throw new InvalidDataException("Abyss cache requires a local regular path.");
-        for (string? current = path; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
-        {
-            FileAttributes attributes;
-            try { attributes = File.GetAttributes(current); }
-            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { continue; }
-            if ((attributes & FileAttributes.ReparsePoint) != 0 || current == path && (attributes & FileAttributes.Directory) != 0)
-                throw new InvalidDataException("Abyss cache cannot use directories or reparse points.");
-        }
     }
 
     private sealed record Document(int SchemaVersion, Dictionary<string, SavedAbyssProgress>? Characters);

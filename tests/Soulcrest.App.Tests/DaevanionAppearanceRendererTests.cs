@@ -1,4 +1,3 @@
-using System.Drawing;
 using Soulcrest.App.Overlay;
 using Soulcrest.Core.Daevanion;
 using Soulcrest.Ocr.Daevanion;

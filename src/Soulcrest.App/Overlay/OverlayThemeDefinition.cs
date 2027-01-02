@@ -53,7 +53,6 @@ internal sealed class OverlayThemeDefinition
     internal Color Secondary { get; }
     internal Color Gold { get; }
     internal Color Mint { get; }
-    internal int Spacing => 8;
     internal static bool IsKnown(string? id) => id == "aion2" || All.Any(theme => theme.Id == id);
     internal static string NormalizeId(string? id) => All.FirstOrDefault(theme => theme.Id == id)?.Id ?? DefaultId;
     internal static OverlayThemeDefinition Resolve(string? id) => All.FirstOrDefault(theme => theme.Id == id) ?? Aion2;

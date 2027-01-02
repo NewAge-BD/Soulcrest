@@ -1,13 +1,10 @@
-using System.Drawing;
 using System.Drawing.Imaging;
-using System.Reflection;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Soulcrest.App.OverlayEditorKit;
 using Soulcrest.App.Services;
 using Xunit;
 using Xunit.Abstractions;
-using BrowserView = Microsoft.Web.WebView2.WinForms.WebView2;
 
 namespace Soulcrest.App.Tests;
 

@@ -19,6 +19,11 @@ public sealed record ExchangeMarketProfileSettings
     public bool HasValidFees => SalesTaxPercent is >= 0 and <= 100
         && RegistrationFeePercent is >= 0 and <= 100 && SalesTaxPercent + RegistrationFeePercent <= 100;
 
+    /// <summary>What a sale brings after both fees, rounded down to whole Kina.</summary>
+    /// <exception cref="OverflowException">The result is no possible Kina amount.</exception>
+    internal long Net(decimal unitPrice, long quantity) => checked((long)decimal.Floor(
+        unitPrice * quantity * (1m - SalesTaxPercent / 100m - RegistrationFeePercent / 100m)));
+
     internal static bool IsProfileId(string? value) => Guid.TryParseExact(value, "N", out var id) && id != Guid.Empty;
 
     internal static ExchangeMarketProfileSettings Normalize(ExchangeMarketProfileSettings? value)

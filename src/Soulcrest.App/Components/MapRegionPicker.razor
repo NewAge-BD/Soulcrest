@@ -27,6 +27,7 @@
     private string? SourceText => Source switch
     {
         MinimapSource.Game => UiText.T("aus dem Spiel"),
+        MinimapSource.Default => UiText.T("Standardposition im Spiel"),
         MinimapSource.Saved => UiText.T("zuletzt gespeichert"),
         MinimapSource.Manual => UiText.T("von Hand markiert"),
         MinimapSource.Shared => UiText.T("für alle Charaktere markiert"),

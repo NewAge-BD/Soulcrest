@@ -1,5 +1,3 @@
-using System.Drawing;
-
 namespace Soulcrest.App.Overlay;
 
 /// <summary>Geometry of a route line on the in-game map: clipping to the map area, arrow positions.</summary>

@@ -189,7 +189,7 @@
     private Task SetRule(string context, bool enabled) => Save(s =>
     {
         var old = OverlayVisibilityPolicy.Get(s, _selected);
-        s.OverlayVisibility[_selected] = context switch { "worldmap" => old with { WorldMap = enabled }, "menu" => old with { Menu = enabled }, "instances" => old with { Instances = enabled }, _ => old with { MissingMinimap = enabled } };
+        OverlayVisibilityPolicy.Set(s, _selected, context switch { "worldmap" => old with { WorldMap = enabled }, "menu" => old with { Menu = enabled }, "instances" => old with { Instances = enabled }, _ => old with { MissingMinimap = enabled } });
     });
     private Task SetScale(ChangeEventArgs e) => double.TryParse(e.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var n) ? SaveLayout(OverlayRegistry.ReadLayout(Settings.Current, _selected) with { Scale = n / 100d }) : Task.CompletedTask;
     private Task SetWidth(ChangeEventArgs e) => int.TryParse(e.Value?.ToString(), out var n) ? SaveLayout(OverlayRegistry.ReadLayout(Settings.Current, _selected) with { Width = n }) : Task.CompletedTask;

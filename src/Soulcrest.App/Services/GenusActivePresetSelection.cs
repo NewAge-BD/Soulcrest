@@ -16,7 +16,6 @@ internal sealed class GenusActivePresetSelection(Func<long>? clock = null)
     private byte? _observed;
     private bool _networkValid;
 
-    internal byte? Resolve(CharacterCombatSnapshot character, bool current, GenusMenuSnapshot menu) => Evaluate(character, current, menu).Preset;
     internal GenusPresetSelectionResult Evaluate(CharacterCombatSnapshot character, bool current, GenusMenuSnapshot menu)
     {
         lock (_gate)

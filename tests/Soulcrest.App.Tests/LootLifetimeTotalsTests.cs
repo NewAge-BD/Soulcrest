@@ -65,8 +65,46 @@ public sealed class LootLifetimeTotalsTests : IDisposable
         Assert.Equal(7, Assert.Single(read.Loot).Quantity);
     }
 
+    /// <summary>User request 2027-01-02: "from day X to day Y" also counts sessions that are deleted by now.</summary>
+    [Fact]
+    public void KinaOfDeletedSessionsIsKeptPerDayTheyBegan()
+    {
+        var first = LootTabSessionsTests.Session((Material, 1), (LootTabSessionsTests.BlueGear, 1), (LootTabSessionsTests.GreenGear, 1)) with { KinaBound = 20 };
+        LootSessionMarketValue market = new(ImmutableDictionary<string, LootItemMarketValue>.Empty.Add("Item:" + Material, new(100, 0, LootValueGap.None))
+            .Add("Item:" + LootTabSessionsTests.BlueGear, new(30, 0, LootValueGap.None)).Add("Item:" + LootTabSessionsTests.GreenGear, new(7, 0, LootValueGap.None)), null, null);
+        var day = LootLifetimeDay.Of(first.StartedAt);
+        var midnight = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue));
+        var store = Open();
+        foreach (var (session, value) in new[] { (first with { StartedAt = midnight.AddDays(1).AddSeconds(-1) }, market), (first with { StartedAt = midnight, KinaUnbound = 5 }, market),
+            (first with { StartedAt = midnight.AddSeconds(-1), KinaBound = null }, null) })
+        { store.Note("session", LootLifetimeTotals.Of(session, value)); store.Count(); }
+        store.Settle();
+
+        var read = Open().Totals;
+        Assert.Equal([new LootLifetimeDay(day.AddDays(-1), 1),
+            new LootLifetimeDay(day, 2) { KinaUnbound = 5, KinaBound = 40, MarketKina = 200, BlueGearMarketKina = 60, GreenGearMarketKina = 14 }], read.Days.ToArray());
+        Assert.Equal((0L, 274L, 214L, 200L), (read.SessionsWithoutDay, read.Days[1].Market(new()), read.Days[1].Market(new() { LegendGear = false }), read.Days[1].Market(new() { LegendGear = false, RareGear = false })));
+        Assert.Null(read.Days[0].Market(new()));
+    }
+
+    /// <summary>The counter of the first version knew no days; its sessions stay counted and belong to none.</summary>
+    [Fact]
+    public void ACounterWithoutDaysStaysReadable()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Saved, "{\"SchemaVersion\":1,\"Totals\":{\"Sessions\":149,\"Items\":900,\"KinaBound\":70,\"Loot\":[]},\"Pending\":null}");
+        var store = Open(); store.Note("session", Contribution()); store.Count(); store.Settle();
+        var read = Open().Totals;
+        Assert.Equal((150L, 903L, 90L, 149L), (read.Sessions, read.Items, read.KinaBound, read.SessionsWithoutDay));
+        Assert.Equal(20, Assert.Single(read.Days).KinaBound);
+    }
+
     [Theory]
     [InlineData("not json")]
+    [InlineData("{\"SchemaVersion\":1,\"Totals\":{\"Sessions\":1,\"Days\":null},\"Pending\":null}")]
+    [InlineData("{\"SchemaVersion\":1,\"Totals\":{\"Sessions\":1,\"Days\":[{\"Day\":\"2027-01-01\",\"Sessions\":2}]},\"Pending\":null}")]
+    [InlineData("{\"SchemaVersion\":1,\"Totals\":{\"Sessions\":1,\"Days\":[{\"Day\":\"2027-01-01\",\"Sessions\":1,\"KinaBound\":-1}]},\"Pending\":null}")]
+    [InlineData("{\"SchemaVersion\":1,\"Totals\":{\"Sessions\":2,\"Days\":[{\"Day\":\"2027-01-01\",\"Sessions\":1},{\"Day\":\"2027-01-01\",\"Sessions\":1}]},\"Pending\":null}")]
     [InlineData("{\"SchemaVersion\":2,\"Totals\":{},\"Pending\":null}")]
     [InlineData("{\"SchemaVersion\":1,\"Totals\":{\"Sessions\":-1},\"Pending\":null}")]
     [InlineData("{\"SchemaVersion\":1,\"Totals\":null,\"Pending\":null}")]
@@ -82,11 +120,12 @@ public sealed class LootLifetimeTotalsTests : IDisposable
     }
 
     [Fact]
-    public void TheFileHoldsSumsOnlyAndNoCharacterTimeOrPlace()
+    public void TheFileHoldsSumsPerDayAndNoCharacterTimeOfDayOrPlace()
     {
         var store = Open(); var session = LootTabSessionsTests.Session((Material, 3)) with { Location = "Altgard" };
         store.Note(session.Id, LootLifetimeTotals.Of(session)); store.Count(); store.Settle();
         var text = File.ReadAllText(Saved);
         foreach (var removed in new[] { session.Id, session.Character!.ProfileId!, session.Character.Name!, "Altgard", "StartedAt" }) Assert.DoesNotContain(removed, text);
+        Assert.Matches("\"Day\": \"\\d{4}-\\d\\d-\\d\\d\"", text); Assert.DoesNotMatch("\\d\\d:\\d\\d", text);
     }
 }

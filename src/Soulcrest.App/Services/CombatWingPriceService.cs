@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Net.Http;
 using Soulcrest.App.Combat;
 using Soulcrest.App.Network;
 using Soulcrest.Core.Network;
@@ -41,7 +40,7 @@ public sealed class CombatWingPriceService
         INetworkFarmSource source, ExplorationService profiles)
         : this(settings, client, cache, () =>
         {
-            var own = source.Running ? source is NetworkLootService native ? native.OwnCharacterSnapshot : source.OwnCharacter : null;
+            var own = source.Running ? source.OwnCharacterSnapshot : null;
             return Context(own, profiles);
         }) { }
 

@@ -116,7 +116,6 @@ public static class CombatSourceCategoryPresentation
         return label == "Item " + itemId.ToString(CultureInfo.InvariantCulture) ? UiText.T("Nicht zugeordneter Gegenstand") : label;
     }
 
-    public static string PetLabel(int petId) => PetIdTable.Find(petId)?.En ?? UiText.T("Nicht zugeordnetes Pet");
     public static string SkillLabel(int skillId) => CombatEffectCatalog.Default.GetSkill(skillId) is not null
         ? CombatEffectCatalog.Default.SkillLabel(skillId, UiText.Language) : UiText.T("Nicht zugeordneter Skill");
     public static string SourceTitle(CombatSourceReport source, int index) =>

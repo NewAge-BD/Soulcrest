@@ -20,8 +20,6 @@ public sealed class EventTimersDashboardTests
         var html = await fixture.Render();
         Assert.Equal(4, Regex.Matches(html, "data-event-options=").Count);
         Assert.Empty(Expanded(html));
-        Assert.DoesNotContain("workspace-event-cards", html);
-        Assert.DoesNotContain("workspace-event-select", html);
         Assert.Contains(settings, html);
         foreach (var id in new[] { "shugo", "rift", "invasion", "abyss" })
         {

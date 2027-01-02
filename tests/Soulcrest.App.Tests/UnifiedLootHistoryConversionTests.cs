@@ -67,16 +67,16 @@ public sealed partial class UnifiedLootTrackerServiceTests
     }
 
     [Fact]
-    public async Task ClosingAndDeletingDuringTheConversionStillWaitForTheFindsBeforeThem()
+    public async Task ClosingDuringTheConversionStillWaitsForTheFindsBeforeIt()
     {
         using var history = new SlowHistory();
         await using var f = new Fixture(readLegacy: history.Read);
         f.Source.Drop(7, 3, 1);
-        var deleting = f.Service.DeleteSessionAsync(new string('c', 32)); // an unknown session: answered in turn, changes nothing
+        var asked = f.Service.FlushAsync();
         var closing = f.Service.DisposeAsync().AsTask();
-        Assert.False(deleting.IsCompleted); Assert.False(closing.IsCompleted);
+        Assert.False(asked.IsCompleted); Assert.False(closing.IsCompleted);
         history.Finish();
-        await deleting.WaitAsync(TimeSpan.FromSeconds(10)); await closing.WaitAsync(TimeSpan.FromSeconds(10));
+        await asked.WaitAsync(TimeSpan.FromSeconds(10)); await closing.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(3, Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions).ItemCount);
     }
 

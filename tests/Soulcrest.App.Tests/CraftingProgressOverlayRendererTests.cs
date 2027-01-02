@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Drawing;
 using System.Drawing.Imaging;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;

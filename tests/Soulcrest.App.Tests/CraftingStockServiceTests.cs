@@ -140,7 +140,6 @@ public sealed class CraftingStockServiceTests
         public NetworkStockSnapshot StockSnapshot { get; private set; } = NetworkStockSnapshot.Empty;
         public event Action? Changed;
         public event Action? OwnCharacterChanged;
-        public event Action<ItemReceipt>? ItemReceived { add { } remove { } }
         internal void Publish(long quantity, bool complete = false, int itemId = Material)
         {
             var sequence = ++_sequence;

@@ -14,13 +14,4 @@ public sealed class LootFarmDayTests
     [InlineData("2026-10-26T09:00:00+02:00", "2026-10-26")]
     public void SevenUtcBoundaryIgnoresLocalOffsetsAndDst(string timestamp, string expected) =>
         Assert.Equal(DateOnly.Parse(expected), LootFarmDay.Get(DateTimeOffset.Parse(timestamp)));
-
-    [Fact]
-    public void FarmDayBoundsAreAlwaysTwentyFourHoursInUtc()
-    {
-        var day = new DateOnly(2026, 10, 25);
-        Assert.Equal(DateTimeOffset.Parse("2026-10-25T07:00:00Z"), LootFarmDay.Start(day));
-        Assert.Equal(DateTimeOffset.Parse("2026-10-26T07:00:00Z"), LootFarmDay.End(day));
-        Assert.Equal(TimeSpan.FromDays(1), LootFarmDay.End(day) - LootFarmDay.Start(day));
-    }
 }

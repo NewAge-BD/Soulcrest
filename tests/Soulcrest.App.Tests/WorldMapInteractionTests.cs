@@ -1,6 +1,4 @@
-using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Soulcrest.Ocr.MapTracking;
@@ -103,7 +101,7 @@ public sealed class WorldMapInteractionTests : IDisposable
     [InlineData(true)]
     public void PassiveMinimapAndWorldMapContinueDrawingTargetsPetsAndResources(bool worldMap)
     {
-        using var image = RouteOverlayForm.Draw(Placement(new Rectangle(0, 0, 600, 400), worldMap), [(Target(), 0)],
+        using var image = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, Placement(new Rectangle(0, 0, 600, 400), worldMap), [(Target(), 0)],
             [new RouteOverlayForm.PetSymbol(200, 100, null, "Pet", false)],
             [new RouteOverlayForm.ResourceSymbol(300, 100, null)]);
         Assert.True(image.GetPixel(112, 100).A > 0); // marked target ring

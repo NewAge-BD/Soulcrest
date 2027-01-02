@@ -1,6 +1,4 @@
-using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Xunit;
@@ -35,15 +33,6 @@ public sealed class AlertsOverlayTests : IDisposable
         UiText.Language = _originalLanguage;
         Directory.Delete(_directory, recursive: true);
     }
-
-    [Theory]
-    [InlineData(false, 0, false)]
-    [InlineData(false, 1, false)]
-    [InlineData(true, 0, false)]
-    [InlineData(true, 1, true)]
-    [InlineData(true, 12, true)]
-    public void PanelNeedsEnabledOverlayAndAtLeastOneCountdown(bool enabled, int rows, bool expected) =>
-        Assert.Equal(expected, AlertsOverlayForm.PanelVisible(new AppSettings { AlertsOverlayEnabled = enabled }, rows));
 
     [Theory]
     [InlineData(-1, 0)]
@@ -299,7 +288,7 @@ public sealed class AlertsOverlayTests : IDisposable
         RefreshPanel(panel);
         Assert.False(panel.Visible);
         Assert.False(LockButton(panel).Visible);
-        Assert.Single(alerts.OverlayRows);
+        Assert.Contains(alerts.TimerOverlayRows, row => row.Key == "event:sample-event");
         settings.Current.AlertsOverlayEnabled = true;
         RefreshPanel(panel);
         Assert.True(panel.Visible);

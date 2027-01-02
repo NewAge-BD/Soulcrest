@@ -36,7 +36,6 @@ public sealed class ProgressProfile
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public JsonElement? LegacyServerSnapshot { get; set; }
     public Dictionary<int, NetworkPetProgress> NetworkPets { get; set; } = [];
-    public DateTimeOffset? NetworkBaselineAt { get; set; }
     [JsonPropertyName("pets")] public Dictionary<string, PetProgressEntry> Pets { get; set; } = new(StringComparer.Ordinal);
 
     public PetProgressEntry Get(string petId) =>
@@ -85,9 +84,8 @@ public sealed record SoulThresholds(IReadOnlyList<int> Steps)
     public int SoulsInLevel(int totalSouls) =>
         IsMax(totalSouls) ? 0 : Math.Max(0, totalSouls - TotalForLevel(Level(totalSouls)));
 
-    /// <summary>Souls the next level needs in total (5, 25 or 75); 0 at max level.</summary>
-    public int NeededForNextLevel(int totalSouls) =>
-        IsMax(totalSouls) ? 0 : Steps[Level(totalSouls)];
+    /// <summary>Souls it takes to get from this level to the next one (5, 25 or 75); 0 at max level.</summary>
+    public int NeededForNextLevel(int level) => level >= MaxLevel ? 0 : Steps[level];
 
     /// <summary>Total from a game-style entry: reached level plus souls towards the next one.</summary>
     public int Total(int level, int soulsInLevel)

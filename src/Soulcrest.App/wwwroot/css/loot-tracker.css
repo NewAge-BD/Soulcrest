@@ -65,6 +65,17 @@
 .loot-simple-total p { margin: 0; color: var(--muted); font-size: 1rem; }
 .loot-simple-total p b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .loot-simple-total small { margin-top: .4rem; color: var(--muted); font-size: .93rem; }
+.loot-range { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .9rem; margin: .55rem 0 .35rem; color: var(--muted); font-size: 1rem; }
+.loot-range-dates { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .4rem .5rem; }
+.loot-range-dates label { display: inline-flex; align-items: center; gap: .45rem; }
+.loot-range-dates input { padding: .28rem .5rem; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
+.loot-range-dates.chosen input { border-color: var(--loot-gold); }
+.loot-kina-split { display: flex; flex-wrap: wrap; gap: .3rem 3rem; margin: .2rem 0; }
+.loot-kina-split > div { display: grid; min-width: 0; }
+.loot-kina-split > div > span { color: var(--muted); font-size: 1rem; }
+.loot-kina-split strong { color: var(--loot-gold); font-size: 2.5rem; font-weight: 700; line-height: 1.1; letter-spacing: -.03em; }
+.loot-kina-split .loot-kina b { font-weight: inherit; }
+.loot-kina-split .loot-kina-icon { width: .8em; height: .8em; }
 .loot-kina { display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .loot-kina em { color: var(--muted); font-style: normal; font-weight: 400; }
 .loot-kina-icon { display: inline-flex; flex: none; width: 1.15em; height: 1.15em; }

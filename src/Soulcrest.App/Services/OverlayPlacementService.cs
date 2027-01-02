@@ -1,4 +1,3 @@
-using System.Drawing;
 using Soulcrest.App.Capture;
 using Soulcrest.App.OverlayEditorKit;
 

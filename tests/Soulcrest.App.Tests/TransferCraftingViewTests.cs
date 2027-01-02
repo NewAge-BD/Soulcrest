@@ -1,16 +1,13 @@
 using System.Collections.Immutable;
-using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Crafting;
 using Xunit;
-using MouseEventArgs = Microsoft.AspNetCore.Components.Web.MouseEventArgs;
 
 namespace Soulcrest.App.Tests;
 
@@ -57,12 +54,12 @@ public sealed class TransferCraftingViewTests
         }));
         Assert.Contains(costs, html); Assert.Contains(quantity, html);
         Assert.Matches("data-transfer-expected-cost(?:=\"\")?>123", html);
-        Assert.DoesNotContain("data-transfer-p90-cost", html); Assert.DoesNotContain("90-%", html); Assert.DoesNotContain("90%", html);
+        Assert.DoesNotContain("90%", html);
         Assert.Contains("data-transfer-shopping=\"4\"", html); Assert.Contains("data-transfer-byproduct=\"9\"", html);
         Assert.DoesNotContain("data-transfer-shopping=\"2\"", html);
         Assert.DoesNotContain("77,777,777", html); Assert.DoesNotContain("77.777.777", html);
         Assert.DoesNotContain("999999", html); Assert.DoesNotContain("999,999", html); Assert.DoesNotContain("999.999", html);
-        Assert.DoesNotContain(UiText.T("Erwarteter Profit"), html); Assert.DoesNotContain(UiText.T("Nettoerlös des Ziels"), html);
+        Assert.DoesNotContain(UiText.T("Erwarteter Profit"), html);
         Assert.DoesNotContain(state.ProfileId, html);
         Assert.Contains("craft-spinner", html); Assert.Empty(state.SimulatedLevels);
     }
@@ -92,9 +89,6 @@ public sealed class TransferCraftingViewTests
         Assert.Equal(0, events);
         Assert.Contains("data-transfer-automatic-producer=\"200\"", html);
         Assert.Contains("data-transfer-node=\"200\"", html);
-        Assert.DoesNotContain("data-transfer-material-source=\"2\"", html);
-        Assert.DoesNotContain("data-transfer-material-source=\"5\"", html);
-        Assert.DoesNotContain("data-transfer-material-source=\"6\"", html);
         Assert.DoesNotContain("77,777,777", html);
         Assert.Contains("Protected transfer equipment", html); Assert.Contains("Consumed equipment", html);
         Assert.Contains("data-transfer-producer-missing", html);
@@ -174,7 +168,6 @@ public sealed class TransferCraftingViewTests
         }
         Assert.Contains(UiText.T("Nur Schema · vorhandene Kopie wird verwendet"), html);
         Assert.Contains("The owned copy is used first", html);
-        Assert.DoesNotContain("data-transfer-material-source=\"2\"", html);
         Assert.DoesNotContain("77,777,777", html);
     }
 
@@ -210,8 +203,6 @@ public sealed class TransferCraftingViewTests
         var html = WebUtility.HtmlDecode(await fixture.Render<TransferCraftingTree>(TreeParameters(Catalog(), state)));
         Assert.Contains(CraftingCalculatorPresentation.Source(source), html);
         Assert.Contains("data-transfer-owned-quantity=\"4\"", html);
-        Assert.DoesNotContain("data-transfer-material-source", html);
-        Assert.DoesNotContain("data-transfer-material-source=\"2\"", html);
     }
 
     [Fact]

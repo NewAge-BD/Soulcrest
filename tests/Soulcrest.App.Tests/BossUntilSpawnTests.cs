@@ -66,9 +66,8 @@ public sealed class BossUntilSpawnTests
         Assert.Null(fixture.Bosses.UntilSpawnNotice(original.Id));
         Assert.Empty(fixture.Bosses.Alerts);
         Assert.Empty(fixture.Alerts.NotificationRows);
-        Assert.Empty(fixture.Alerts.Active);
         Assert.False(Assert.Single(fixture.Bosses.Schedule).Spawned);
-        Assert.False(Assert.Single(fixture.Alerts.CountdownRows).Started);
+        Assert.False(Assert.Single(fixture.Alerts.TimerOverlayRows).Started);
         Assert.Single(fixture.Delivered);
         fixture.Refresh();
         fixture.Alerts.Tick();
@@ -87,7 +86,6 @@ public sealed class BossUntilSpawnTests
         fixture.Clock.Advance(TimeSpan.FromSeconds(10));
         fixture.ClockMessage(serverStart + 120000);
         Assert.Empty(fixture.Alerts.NotificationRows);
-        Assert.Empty(fixture.Alerts.Active);
         Assert.Null(fixture.Bosses.UntilSpawnNotice(id));
         Assert.Empty(fixture.Bosses.Alerts);
         Assert.False(Assert.Single(fixture.Bosses.Schedule).Spawned);
@@ -133,7 +131,6 @@ public sealed class BossUntilSpawnTests
         Assert.Equal(original.Expires, Assert.Single(fixture.Alerts.NotificationRows).Expires);
         fixture.Clock.Advance(TimeSpan.FromSeconds(2));
         Assert.Empty(fixture.Alerts.NotificationRows);
-        Assert.Empty(fixture.Alerts.Active);
         Assert.Empty(fixture.Bosses.Alerts);
         Assert.Single(fixture.Delivered);
     }
@@ -176,7 +173,6 @@ public sealed class BossUntilSpawnTests
         Assert.Single(fixture.Delivered);
         fixture.Clock.Advance(TimeSpan.FromSeconds(4));
         Assert.Empty(fixture.Alerts.NotificationRows);
-        Assert.Empty(fixture.Alerts.Active);
         Assert.Null(fixture.Bosses.UntilSpawnNotice(id));
         Assert.Single(fixture.Delivered);
     }
@@ -283,7 +279,6 @@ public sealed class BossUntilSpawnTests
         else Assert.True(fixture.Bosses.SetReminder("1110:111001", new() { Enabled = false }));
         Assert.Empty(fixture.Bosses.Alerts);
         Assert.Empty(fixture.Alerts.NotificationRows);
-        Assert.Empty(fixture.Alerts.Active);
         Assert.Single(fixture.Delivered);
     }
 
@@ -326,7 +321,6 @@ public sealed class BossUntilSpawnTests
         Assert.Single(fixture.Alerts.NotificationRows);
         fixture.Clock.Advance(TimeSpan.FromSeconds(1));
         Assert.Empty(fixture.Alerts.NotificationRows);
-        Assert.Empty(fixture.Alerts.Active);
         Assert.Single(fixture.Delivered);
     }
 
@@ -368,7 +362,7 @@ public sealed class BossUntilSpawnTests
     }
 
     [Fact]
-    public async Task SoundLegacyWindowAndReceiptHistoryChangesDoNotRepeatOrExtendTheActiveWindow()
+    public async Task ChangingSoundAndOverlayDoesNotRepeatOrExtendTheActiveWindow()
     {
         await using var fixture = new Fixture();
         fixture.Configure();
@@ -377,15 +371,12 @@ public sealed class BossUntilSpawnTests
         fixture.Clock.Advance(TimeSpan.FromSeconds(6));
         Assert.True(fixture.Alerts.SetBossPresentation("1110:111001", new()
         {
-            PlaySound = true, Sound = "beep", ShowOverlay = false, OverlayLeadMinutes = 0
+            PlaySound = true, Sound = "beep", ShowOverlay = false
         }));
-        var receipts = fixture.Alerts._receipts;
-        receipts.Clear();
         fixture.Alerts.Tick();
         Assert.Equal(original.Key, Assert.Single(fixture.Alerts.NotificationRows).Key);
         Assert.Equal(original.Expires, Assert.Single(fixture.Alerts.NotificationRows).Expires);
         Assert.True(Assert.Single(fixture.Alerts.NotificationRows).ShowOverlay);
-        Assert.Empty(fixture.Alerts.CountdownRows);
         Assert.Single(fixture.Delivered);
         fixture.Clock.Advance(TimeSpan.FromSeconds(54));
         Assert.Empty(fixture.Alerts.NotificationRows);
@@ -402,19 +393,18 @@ public sealed class BossUntilSpawnTests
         Assert.Equal(fixture.Clock.GetUtcNow().AddMinutes(1), window.Expires);
         fixture.Clock.Advance(TimeSpan.FromMinutes(1));
         Assert.Empty(fixture.Alerts.NotificationRows);
-        Assert.Empty(fixture.Alerts.Active);
         Assert.Empty(fixture.Bosses.Alerts);
         Assert.Single(fixture.Delivered);
         Assert.Null(fixture.Bosses.View.Boss);
     }
 
     [Theory]
-    [InlineData(false, 600, true, 5)]
-    [InlineData(false, 900, false, 0)]
-    [InlineData(true, 600, true, 5)]
-    [InlineData(true, 900, false, 0)]
-    public async Task TenAndFifteenMinuteRemindersAlwaysProduceAnIndependentBannerDespiteLegacyWindows(
-        bool until, int lead, bool legacyShow, int legacyWindow)
+    [InlineData(false, 600, true)]
+    [InlineData(false, 900, false)]
+    [InlineData(true, 600, true)]
+    [InlineData(true, 900, false)]
+    public async Task TenAndFifteenMinuteRemindersAlwaysProduceAnIndependentBannerDespiteTheLegacyOverlayChoice(
+        bool until, int lead, bool legacyShow)
     {
         await using var fixture = new Fixture();
         fixture.Configure(until: until, duration: 13, lead: lead);
@@ -424,7 +414,7 @@ public sealed class BossUntilSpawnTests
         fixture.Settings.Current.TimerOverlayShowInstances = false;
         Assert.True(fixture.Alerts.SetBossPresentation("1110:111001", new()
         {
-            ShowOverlay = legacyShow, AlwaysShowOverlay = false, OverlayLeadMinutes = legacyWindow, PlaySound = true
+            ShowOverlay = legacyShow, PlaySound = true
         }));
         fixture.Observe(fixture.Upcoming(1, lead));
         var notice = Assert.Single(fixture.Alerts.NotificationRows);
@@ -433,7 +423,6 @@ public sealed class BossUntilSpawnTests
         Assert.False(notice.Preview);
         Assert.Equal(fixture.Clock.GetUtcNow().AddSeconds(lead), notice.At);
         Assert.Equal(fixture.Clock.GetUtcNow().AddSeconds(until ? lead : 13), notice.Expires);
-        Assert.Empty(fixture.Alerts.CountdownRows);
         Assert.Empty(fixture.Alerts.TimerOverlayRows);
         fixture.Alerts.Tick();
         Assert.Single(fixture.Delivered);
@@ -446,14 +435,13 @@ public sealed class BossUntilSpawnTests
         fixture.Configure(duration: 13, lead: 900);
         Assert.True(fixture.Alerts.SetBossPresentation("1110:111001", new()
         {
-            ShowOverlay = false, AlwaysShowOverlay = false, OverlayLeadMinutes = 0
+            ShowOverlay = false
         }));
         fixture.Bosses.PreviewAlert("1110:111001");
         var preview = Assert.Single(fixture.Alerts.NotificationRows);
         Assert.True(preview.Preview);
         Assert.True(preview.ShowOverlay);
         Assert.Equal(fixture.Clock.GetUtcNow().AddSeconds(13), preview.Expires);
-        Assert.Empty(fixture.Alerts.CountdownRows);
         fixture.Clock.Advance(TimeSpan.FromSeconds(13));
         Assert.Empty(fixture.Alerts.NotificationRows);
         Assert.Single(fixture.Delivered);
@@ -523,12 +511,11 @@ public sealed class BossUntilSpawnTests
         fixture.Clock.Advance(TimeSpan.FromSeconds(3));
         Assert.True(fixture.Alerts.SetBossPresentation("1110:111001", new()
         {
-            PlaySound = true, Sound = "beep", ShowOverlay = false, AlwaysShowOverlay = false, OverlayLeadMinutes = 0
+            PlaySound = true, Sound = "beep", ShowOverlay = false
         }));
         fixture.Alerts.Tick();
         Assert.Equal(original, Assert.Single(fixture.Alerts.NotificationRows));
         Assert.False(fixture.Alerts.GetBossPresentation("1110:111001").ShowOverlay);
-        Assert.Empty(fixture.Alerts.CountdownRows);
         Assert.Single(fixture.Delivered);
         fixture.Clock.Advance(TimeSpan.FromSeconds(10));
         Assert.Empty(fixture.Alerts.NotificationRows);
@@ -593,7 +580,6 @@ public sealed class BossUntilSpawnTests
         else Assert.True(fixture.Bosses.SetReminder("1110:111001", new() { Enabled = false }));
         Assert.Empty(fixture.Bosses.Alerts);
         Assert.Empty(fixture.Alerts.NotificationRows);
-        Assert.Empty(fixture.Alerts.Active);
         Assert.Single(fixture.Delivered);
     }
 

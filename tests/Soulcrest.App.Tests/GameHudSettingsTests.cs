@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Drawing;
 using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -8,7 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Components;
 using Soulcrest.App.Services;
-using Soulcrest.Core.Network;
 using Xunit;
 
 namespace Soulcrest.App.Tests;
@@ -88,7 +86,9 @@ public sealed class GameHudSettingsTests
             (3, GameHudFile.Character(GameHudFile.Hud(), 9)), (4, GameHudFile.Character(GameHudFile.Hud(sizeStep: 1))), (5, "{\"Version\":102}"),
             (6, GameHudFile.Character(GameHudFile.Hud(width: 0))), (7, "not json"), (8, GameHudFile.Character(GameHudFile.Hud(hide: true))), (9, GameHudFile.Character(GameHudFile.Hud(horizontal: 0))));
         Assert.Equal(-11.75, game.Minimaps[1].OffsetX);
-        Assert.Equal(new long[] { 1, 8, 9 }, game.Minimaps.Keys.Order());
+        Assert.Equal(new long[] { 1, 2, 5, 8, 9 }, game.Minimaps.Keys.Order());
+        Assert.Equal((GameHudSettings.DefaultMinimap, GameHudSettings.DefaultMinimap), (game.Minimaps[2], game.Minimaps[5])); // never edited
+        Assert.False(game.ListsEveryCharacter);
         Assert.True(game.Minimaps[8].Hidden);
         Assert.Null(game.MinimapArea(9, Window));
         Assert.Null(game.MinimapArea(99, Window));
@@ -131,28 +131,78 @@ public sealed class GameHudSettingsTests
         finally { File.Delete(path); }
     }
 
-    [Fact]
-    public void SteamAndPurpleAreBothKnownAndTheClientPlayedLastCounts()
+    [Fact] // User report 2027-01-02: on another computer the file was not found in the two folders known until then.
+    public void EverySaveFolderIsSearchedAndTheClientPlayedLastCounts()
     {
-        Assert.Equal(["Saved_Steam", "Saved_Global"], GameHudSettings.DefaultFiles.Select(path => Path.GetRelativePath(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), path).Split(Path.DirectorySeparatorChar)[1]));
-        var folder = Directory.CreateTempSubdirectory("soulcrest-hud-").FullName;
-        try
+        Assert.EndsWith(Path.DirectorySeparatorChar + "AION2", GameHudSettings.SearchFolder);
+        using var folder = new SaveFolders();
+        Assert.Equal(new(null, GameHudFileState.Missing), GameHudSettings.Read(null, folder.Root));
+        Assert.Equal(GameHudFileState.Missing, GameHudSettings.Read(null, Path.Combine(folder.Root, "missing")).State);
+        folder.Write("Saved", GameHudFile.Write(2), hours: 0);
+        folder.Write("Backup", GameHudFile.Write(0), hours: 9); // not a save folder of the game
+        Assert.Equal((2, GameHudFileState.Read), (GameHudSettings.Read(null, folder.Root).Game!.UiSizeStep, GameHudSettings.Read(null, folder.Root).State));
+        foreach (var (name, step, hours) in new[] { ("Saved_Steam", -1, 1), ("Saved_Global", 1, 2), ("Saved_Other", -2, 3) })
         {
-            var (steam, purple) = (Path.Combine(folder, "steam.dat"), Path.Combine(folder, "purple.dat"));
-            Assert.Null(GameHudSettings.LoadNewest([steam, purple]));
-            File.WriteAllBytes(purple, GameHudFile.Write(2));
-            Assert.Equal(2, GameHudSettings.LoadNewest([steam, purple])!.UiSizeStep);
-            File.WriteAllBytes(steam, GameHudFile.Write(-1));
-            File.SetLastWriteTimeUtc(steam, DateTime.UtcNow.AddHours(-1));
-            Assert.Equal(2, GameHudSettings.LoadNewest([steam, purple])!.UiSizeStep);
-            File.SetLastWriteTimeUtc(steam, DateTime.UtcNow.AddHours(1));
-            Assert.Equal(-1, GameHudSettings.LoadNewest([steam, purple])!.UiSizeStep);
-            File.WriteAllBytes(steam, new byte[64]); // another format: the other client still serves
-            File.SetLastWriteTimeUtc(steam, DateTime.UtcNow.AddHours(1));
-            Assert.Equal(2, GameHudSettings.LoadNewest([steam, purple])!.UiSizeStep);
+            folder.Write(name, GameHudFile.Write(step), hours);
+            Assert.Equal(step, GameHudSettings.Read(null, folder.Root).Game!.UiSizeStep);
         }
-        finally { Directory.Delete(folder, recursive: true); }
+        folder.Write("Saved_Other", new byte[64], hours: 4); // another format: the other client still serves
+        Assert.Equal(1, GameHudSettings.Read(null, folder.Root).Game!.UiSizeStep);
+    }
+
+    [Fact]
+    public void AMissingAndAnUnreadableFileAreToldApart()
+    {
+        using var folder = new SaveFolders();
+        folder.Write("Saved_Steam", new byte[64], hours: 0);
+        Assert.Equal(new(null, GameHudFileState.Unreadable), GameHudSettings.Read(null, folder.Root));
+    }
+
+    [Fact]
+    public void TheChosenFileWinsWhileItExistsAndOtherFilesAreNeverOpened()
+    {
+        using var folder = new SaveFolders();
+        folder.Write("Saved_Steam", GameHudFile.Write(-1), hours: 5);
+        var chosen = folder.Write("Elsewhere", GameHudFile.Write(2), hours: 0);
+        Assert.Equal(2, GameHudSettings.Read(chosen, folder.Root).Game!.UiSizeStep);
+        var other = Path.Combine(folder.Root, "Game.ini");
+        File.Copy(chosen, other);
+        Assert.Equal(-1, GameHudSettings.Read(other, folder.Root).Game!.UiSizeStep); // the name decides, not the content
+        File.Delete(chosen);
+        Assert.Equal(-1, GameHudSettings.Read(chosen, folder.Root).Game!.UiSizeStep);
+    }
+
+    [Fact]
+    public void AHudThatWasNeverEditedUsesTheGamesOwnPlace()
+    {
+        // Measured edges of the map on the user picture live-2026-10-03-screen.png (2560×1440, UI size "Small").
+        var expected = Rectangle.FromLTRB(2220, 125, 2534, 334);
+        var game = GameHudFile.Settings(-1, (11, GameHudFile.Character(GameHudFile.Hud())), (12, "{\"Version\":102}"));
+        Assert.Equal(expected, game.MinimapArea(12, Window));
+        Assert.Equal(expected, game.DefaultMinimapArea(99, Window)); // not listed at all
+        Assert.Null(game.DefaultMinimapArea(11, Window));
+        Assert.Null(game.DefaultMinimapArea(99, new(0, 0, 2560, 1600)));
+        Assert.Null(GameHudFile.Settings(null, (11, GameHudFile.Character(GameHudFile.Hud()))).DefaultMinimapArea(99, Window)); // UI size unknown: no guess
+        // A file that was not understood completely leaves open whether the character has its own layout.
+        Assert.Null(GameHudFile.Settings(-1, (11, "not json")).DefaultMinimapArea(99, Window));
+        var cut = GameHudFile.Write(-1, (11, GameHudFile.Character(GameHudFile.Hud())), (12, GameHudFile.Character(GameHudFile.Hud())));
+        Assert.Null(GameHudSettings.Parse(cut.AsSpan(0, cut.Length - 3))!.DefaultMinimapArea(99, Window));
+    }
+
+    private sealed class SaveFolders : IDisposable
+    {
+        public string Root { get; } = Directory.CreateTempSubdirectory("soulcrest-hud-").FullName;
+
+        public string Write(string name, byte[] data, int hours)
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(Root, name, "PersistentDownloadDir", "UserSetting")).FullName;
+            var path = Path.Combine(folder, GameHudSettings.FileName);
+            File.WriteAllBytes(path, data);
+            File.SetLastWriteTimeUtc(path, new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(hours));
+            return path;
+        }
+
+        public void Dispose() => Directory.Delete(Root, recursive: true);
     }
 }
 
@@ -347,6 +397,101 @@ public sealed class GameHudServiceTests
         Assert.Equal(MinimapSource.Game, other.Hud.Minimap.Source);
     }
 
+    [Fact] // User report 2027-01-02: the second character got the minimap place of the first.
+    public void ACharacterTheFileDoesNotListGetsTheGamesPlaceWithoutKeepingIt()
+    {
+        using var f = new Fixture();
+        f.Bind(11, 1);
+        var first = f.Hud.Minimap;
+        f.Bind(99, 2);
+        Assert.Equal(MinimapSource.Default, f.Hud.Minimap.Source);
+        Assert.NotEqual(first.Area, f.Hud.Minimap.Area);
+        Assert.Null(f.Exploration.CurrentMinimapOwner().Minimap);
+        Assert.False(f.Hud.GameKnowsCharacter);
+        f.File = GameHudFile.Settings(-2, (99, GameHudFile.Character(GameHudFile.Hud(y: 200))));
+        Assert.True(f.Hud.Refresh());
+        Assert.Equal(MinimapSource.Game, f.Hud.Minimap.Source);
+        var marked = new Rectangle(1700, 300, 400, 380);
+        f.Bind(98, 3);
+        Assert.Equal(MinimapSource.Default, f.Hud.Minimap.Source);
+        f.Hud.Mark(marked);
+        Assert.Equal(new MinimapPlace(marked, .5, .5, MinimapSource.Manual), f.Hud.Minimap);
+    }
+
+    [Fact]
+    public void AChosenFileIsKeptOnlyWhenItHasTheRightNameAndCanBeRead()
+    {
+        using var f = new Fixture(file: false);
+        f.Settings.Current.GameSettingsFile = null;
+        var (good, bad) = (Path.Combine("X", GameHudSettings.FileName), Path.Combine("Y", GameHudSettings.FileName));
+        var asked = new List<string?>();
+        using var hud = new GameHudService(f.Settings, f.Exploration, path =>
+        {
+            asked.Add(path);
+            return path == good ? new(GameHudFile.Settings(1), GameHudFileState.Read) : new(null, path == bad ? GameHudFileState.Unreadable : GameHudFileState.Missing);
+        }, () => null);
+        var changes = 0;
+        hud.Changed += () => changes++;
+        Assert.Equal(GameHudFileState.Missing, hud.FileState);
+        Assert.Equal(GameHudFileState.WrongFile, hud.ChooseFile(Path.Combine("X", "Game.ini")));
+        Assert.Equal([null], asked); // another file is not even opened
+        Assert.Equal(GameHudFileState.Unreadable, hud.ChooseFile(bad));
+        Assert.Equal((null, GameHudFileState.Missing, 0), (hud.ChosenFile, hud.FileState, changes));
+        Assert.Equal(GameHudFileState.Read, hud.ChooseFile(good));
+        Assert.Equal((good, GameHudFileState.Read, 1, 1), (hud.ChosenFile, hud.FileState, hud.UiSizeStep, changes));
+        Assert.Equal(good, new SettingsService().Current.GameSettingsFile); // survives a restart
+        Assert.True(hud.Refresh());
+        Assert.Equal(good, asked[^1]);
+        Assert.False(hud.SearchFile());
+        Assert.Equal((null, GameHudFileState.Missing, 1), (hud.ChosenFile, hud.FileState, hud.UiSizeStep)); // the values read so far stay
+        Assert.Null(asked[^1]);
+    }
+
+    [Theory]
+    [InlineData("en", "Choose file …", "How to find the file", "did not find", "named exactly", "Search automatically again")]
+    [InlineData("de", "Datei angeben …", "So findest du die Datei", "nicht gefunden", "Sie muss genau", "Wieder automatisch suchen")]
+    public async Task TheOptionsExplainAMissingFileAndTakeTheChosenOne(string language, string button, string guide, string missing, string wrong, string search)
+    {
+        var previous = UiText.Language;
+        using var f = new Fixture(file: false);
+        var good = Path.Combine(GameHudSettings.SearchFolder, "Saved_Example", GameHudSettings.FileName);
+        using var hud = new GameHudService(f.Settings, f.Exploration,
+            path => path == good ? new(GameHudFile.Settings(0), GameHudFileState.Read) : new(null, GameHudFileState.Missing), () => null);
+        f.Settings.Current.UiLanguage = language; // saving a setting applies it
+        string? picked = null;
+        try
+        {
+            UiText.Language = language;
+            await using var services = new ServiceCollection().BuildServiceProvider();
+            await using var renderer = new ViewRenderer(services, NullLoggerFactory.Instance);
+            var view = await renderer.RenderAsync<GameSettingsRefresh>(("Hud", hud), ("Picker", (Func<Task<string?>>)(() => Task.FromResult(picked))));
+            var html = await view.Html();
+            Preview("missing", await view.Markup());
+            foreach (var text in new[] { button, guide, missing, GameHudSettings.FileName, "Saved_Steam", "Saved_Global", "PersistentDownloadDir", "UserSetting" }) Assert.Contains(text, html);
+            Assert.DoesNotContain(wrong, await view.Click("button", button)); // cancelled
+            picked = Path.Combine("X", "Game.ini");
+            html = await view.Click("button", button);
+            Assert.Contains(wrong, html);
+            Assert.Contains(guide, html);
+            picked = good;
+            html = await view.Click("button", button);
+            Preview("chosen", await view.Markup());
+            Assert.DoesNotContain(guide, html);
+            Assert.DoesNotContain("status error", html);
+            Assert.Contains(search, html);
+            Assert.Contains(@"%LOCALAPPDATA%\AION2\Saved_Example", html);
+            Assert.DoesNotContain(Environment.UserName + Path.DirectorySeparatorChar, html);
+            Assert.Contains(guide, await view.Click("button", search));
+        }
+        finally { UiText.Language = previous; }
+
+        void Preview(string state, string markup)
+        {
+            if (Environment.GetEnvironmentVariable("SOULCREST_GAME_SETTINGS_PREVIEW") is { Length: > 0 } output)
+                File.WriteAllText(Path.Combine(output, $"{language}-{state}.html"), markup);
+        }
+    }
+
     [Fact]
     public async Task TrackingUsesTheAreaOfTheCharacterAndStartsOnceTheGameSuppliesIt()
     {
@@ -387,6 +532,7 @@ public sealed class GameHudServiceTests
         var result = contributor.Collect("minimap-layout");
         Assert.Equal(DiagnosticStatus.Healthy, result.Status);
         Assert.Equal((true, -2, 2, true), (result.Facts["gameSettingsRead"], result.Facts["uiSizeStep"], result.Facts["charactersWithMinimap"], result.Facts["currentCharacterKnown"]));
+        Assert.Equal(("Read", false), (result.Facts["gameSettingsFile"], result.Facts["gameSettingsChosen"]));
         Assert.DoesNotContain("Synthetic", System.Text.Json.JsonSerializer.Serialize(result));
         Assert.Equal((reads, windows), (f.Reads, f.Windows));
         f.File = GameHudFile.Settings(-2, (11, GameHudFile.Character(GameHudFile.Hud(hide: true))));

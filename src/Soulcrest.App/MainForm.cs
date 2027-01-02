@@ -4,7 +4,6 @@ using Microsoft.Web.WebView2.Core;
 using Soulcrest.App.Components;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
-using Soulcrest.Core.Daevanion;
 
 namespace Soulcrest.App;
 
@@ -23,7 +22,7 @@ public sealed class MainForm : Form
     private readonly AlertSoundDelivery _alertSoundDelivery;
     private readonly AlertsService _alerts;
     private StigmaLevelRecorder? _stigmaLevels;
-    internal readonly SettingsService _settings;
+    private readonly SettingsService _settings;
     private readonly AppThemeRuntime _appThemes;
     private Microsoft.Web.WebView2.WinForms.WebView2? _themeBrowser;
     private bool _themePageReady, _themeApplying;
@@ -37,11 +36,12 @@ public sealed class MainForm : Form
     private readonly UnifiedLootTrackerService _lootSessions;
     private readonly MapTrackingService _map;
     private readonly GameViewService _gameView;
+    private readonly GameSituation _situation;
     private readonly WorldContextService _worldContext;
     private readonly Capture.GameCaptureService _gameCapture;
     internal IDisposable? _watchdog;
     private readonly System.Windows.Forms.Timer _overlayInteractionTimer = new() { Interval = 25 };
-    internal bool _closing;
+    private bool _closing;
     private bool _cleanupStarted;
     private bool _trackingStopped;
     private bool _overlayKeyboardStarted;
@@ -50,8 +50,6 @@ public sealed class MainForm : Form
     private bool _lootContextSuppressed;
     private int _contextUpdatePending;
     private long _foregroundCheckedAt;
-    private bool _gameInForeground, _gameWindowAvailable;
-    private Rectangle? _editorGameBounds;
     private OverlayEditorLiveHostCoordinator? _editorLive;
     private Soulcrest.App.OverlayEditorKit.OverlayEditorLiveContext _editorContext = new(false, false, false, null, new());
 
@@ -128,7 +126,11 @@ public sealed class MainForm : Form
         services.AddSingleton<ExplorationService>();
         services.AddSingleton<GameHudService>();
         services.AddSingleton<GameMenuWatch>();
+        services.AddSingleton<MerchantShopPresence>();
         services.AddSingleton<GameViewService>();
+        services.AddSingleton(provider => new GameSituation(provider.GetRequiredService<SettingsService>(), provider.GetRequiredService<WorldContextService>(),
+            provider.GetRequiredService<MapTrackingService>(), provider.GetRequiredService<GameViewService>(),
+            () => provider.GetRequiredService<Soulcrest.App.OverlayEditorKit.IOverlayService>().Overlays));
         services.AddSingleton<MapTrackingService>();
         services.AddSingleton<MapTargetsService>();
         services.AddSingleton<MinimapButtonsService>();
@@ -140,7 +142,8 @@ public sealed class MainForm : Form
             sp.GetRequiredService<MapTrackingService>(), sp.GetRequiredService<ProgressService>(),
             combat: sp.GetRequiredService<Network.INetworkAbyssCombatSource>(),
             deleteLegacy: sp.GetRequiredService<UnifiedLootLegacyHistory>().Delete,
-            readLegacyHistory: sp.GetRequiredService<UnifiedLootLegacyHistory>().ReadSessions));
+            readLegacyHistory: sp.GetRequiredService<UnifiedLootLegacyHistory>().ReadSessions,
+            merchantShopOpen: () => sp.GetRequiredService<MerchantShopPresence>().IsOpen));
         services.AddSingleton<ICommittedLootFactSource>(sp => sp.GetRequiredService<UnifiedLootTrackerService>());
         services.AddSingleton(sp => new AbyssProgressService(sp.GetRequiredService<SettingsService>(),
             sp.GetRequiredService<Network.INetworkAbyssSource>(), sp.GetRequiredService<ExplorationService>(),
@@ -220,15 +223,17 @@ public sealed class MainForm : Form
         var menus = _services.GetRequiredService<GameMenuWatch>();
         _gameView = _services.GetRequiredService<GameViewService>();
         _gameView.Changed += ScheduleOverlayContext;
-        var merchantOverlay = new MerchantOverlayForm(_services.GetRequiredService<MerchantService>(), _settings, _gameCapture, hud.UiScaleFor, menus);
-        var arcanaOverlay = new ArcanaOverlayForm(_gameCapture, _services.GetRequiredService<Network.NetworkLootService>(),
-            _services.GetRequiredService<ArcanaDraft>(), _settings,
-            own => _services.GetRequiredService<ExplorationService>().TryGetBoundCharacter(own)?.ProfileId, hud.UiScaleFor, menus);
-        var soulBindingOverlay = new SoulBindingOverlayForm(_gameCapture, _services.GetRequiredService<Network.NetworkLootService>(),
-            _services.GetRequiredService<ArcanaDraft>(), _settings,
-            own => _services.GetRequiredService<ExplorationService>().TryGetBoundCharacter(own)?.ProfileId,
+        _situation = _services.GetRequiredService<GameSituation>();
+        var merchantOverlay = new MerchantOverlayForm(_services.GetRequiredService<MerchantService>(), _settings, _gameCapture, hud.UiScaleFor, menus,
+            _services.GetRequiredService<MerchantShopPresence>());
+        var pictures = new GamePictures(_gameCapture, menus, hud.UiScaleFor);
+        string? ProfileOf(Soulcrest.Core.Network.OwnCharacterContext own) => _services.GetRequiredService<ExplorationService>().TryGetBoundCharacter(own)?.ProfileId;
+        var arcanaOverlay = new ArcanaOverlayForm(pictures, _services.GetRequiredService<Network.NetworkLootService>(),
+            _services.GetRequiredService<ArcanaDraft>(), _settings, ProfileOf);
+        var soulBindingOverlay = new SoulBindingOverlayForm(pictures, _services.GetRequiredService<Network.NetworkLootService>(),
+            _services.GetRequiredService<ArcanaDraft>(), _settings, ProfileOf,
             (profile, job) => _services.GetRequiredService<ExplorationService>().SavedGear(profile) is { Items: { } items } gear
-                && gear.ClassId == job ? items : [], hud.UiScaleFor, menus);
+                && gear.ClassId == job ? items : []);
         _services.GetRequiredService<DaevanionBoardMemory>();
         _services.GetRequiredService<DaevanionNodeScoreService>(); // Records measured nodes; no view shows them.
         _services.GetRequiredService<DaevanionDistributionService>().FollowLive(_services.GetRequiredService<DaevanionBoardPlanner>());
@@ -477,7 +482,7 @@ public sealed class MainForm : Form
             (window, snapshot) => Soulcrest.App.OverlayEditorKit.OverlayEditorLivePolicy.IsVisible(window.Settings, snapshot, _editorContext),
             preferredMonitor: () =>
             {
-                var screen = Screen.FromRectangle(_editorGameBounds ?? Bounds);
+                var screen = Screen.FromRectangle(_situation.Window ?? Bounds);
                 return new OverlayMonitor(screen.DeviceName, screen.DeviceName, screen.Bounds, screen.WorkingArea);
             },
             // User request 2026-11-09: editor windows own their recording preference; retain the safe capture gate.
@@ -516,14 +521,7 @@ public sealed class MainForm : Form
     private void ApplyOverlayContext()
     {
         if (_closing || _cleanupStarted || _placement.Active) return;
-        var networkEnabled = _settings.Current.LootTrackingEnabled && _worldContext.HasLocationFacts;
-        var source = _worldContext.Snapshot;
-        var networkInInstance = networkEnabled ? EffectiveFeaturePolicy.ConfirmedInstance(source) : null;
-        var mode = EffectiveFeaturePolicy.TrackingMode(networkEnabled, source);
-        var inInstance = networkInInstance ?? (!networkEnabled && _map.InInstance);
-        var context = (!_map.Running && _gameView.Current is { } view ? OverlayContext.FromMenuCheck(view, inInstance, networkInInstance)
-            : new OverlayContext(_map.Running, _map.Found, _map.WorldMapOpen, _map.EscMenuOpen, inInstance, networkInInstance))
-            with { VisualObservationSuspended = mode == MapTrackingMode.NetworkSuspended, FullWindowOpen = _map.FullWindowOpen };
+        var context = _situation.ForOverlays();
         _lootContextSuppressed = OverlayVisibilityPolicy.IsSuppressed(_settings.Current, "loot", context);
         _overlays.ApplyContext(_settings.Current, context);
         UpdateEditorLiveContext();
@@ -539,14 +537,10 @@ public sealed class MainForm : Form
             if (_foregroundCheckedAt == 0 || now - _foregroundCheckedAt >= 100)
             {
                 var foreground = Soulcrest.App.Capture.MonitorCapture.ForegroundGameWindowBounds();
-                _gameInForeground = foreground is not null;
-                _editorGameBounds = foreground ?? Soulcrest.App.Capture.MonitorCapture.GameWindowBounds();
-                _gameWindowAvailable = _editorGameBounds is not null;
                 _foregroundCheckedAt = now;
-                _gameView.Update(_editorGameBounds, !_map.Running && _editorLive is not null && VisibilityRulesNeedView(),
-                    _gameInForeground || _settings.Current.OverlayShowMode == "always");
+                _situation.Observe(foreground ?? Soulcrest.App.Capture.MonitorCapture.GameWindowBounds(), foreground is not null, mayLook: _editorLive is not null);
             }
-            UpdateForegroundVisibility(_gameInForeground);
+            UpdateForegroundVisibility(_situation.InForeground);
             UpdateEditorLiveContext();
         }
         var alt = OverlayInteraction.IsAltHeld;
@@ -561,14 +555,10 @@ public sealed class MainForm : Form
         }
     }
 
-    private bool VisibilityRulesNeedView() => OverlayVisibilityPolicy.NeedsView(_settings.Current)
-        || _services.GetRequiredService<Soulcrest.App.OverlayEditorKit.IOverlayService>().Overlays
-            .Any(window => Soulcrest.App.OverlayEditorKit.OverlayEditorLivePolicy.NeedsView(window.Settings));
-
     private void UpdateOverlayAudioContext(bool placementHidden = false) => _overlayAudio.SetContextAllowed(
         _overlaysStarted && !_closing && !_cleanupStarted && !SmokeTest.Enabled
         && !placementHidden && !_placementPresented && !_placement.Active
-        && !OverlayVisibilityPolicy.IsForegroundSuppressed(_settings.Current, _gameInForeground));
+        && !OverlayVisibilityPolicy.IsForegroundSuppressed(_settings.Current, _situation.InForeground));
 
     private void ObserveDiagnosticOverlays()
     {
@@ -579,10 +569,7 @@ public sealed class MainForm : Form
 
     private void UpdateEditorLiveContext()
     {
-        var next = new Soulcrest.App.OverlayEditorKit.OverlayEditorLiveContext(_gameWindowAvailable, _gameInForeground,
-            _settings.Current.OverlayShowMode == "always",
-            Soulcrest.App.OverlayEditorKit.OverlayEditorLivePolicy.Area(_settings.Current.LootTrackingEnabled && _worldContext.HasLocationFacts, _worldContext.Snapshot),
-            _map.OverlayVisualContext.With(_gameView.Current));
+        var next = _situation.ForEditorWindows();
         if (next == _editorContext) return;
         _editorContext = next;
         _editorLive?.Invalidate();

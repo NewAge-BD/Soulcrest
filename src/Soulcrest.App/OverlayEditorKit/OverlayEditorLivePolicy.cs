@@ -48,7 +48,7 @@ public static class OverlayEditorLivePolicy
         !networkEnabled || world.Status != WorldContextStatus.Confirmed ? null : world.Kind switch
         {
             WorldContextKind.OpenWorld => OverlayTriggerArea.OpenWorld,
-            WorldContextKind.Instance when world.Category == "Abyss" => OverlayTriggerArea.Abyss,
+            WorldContextKind.Instance when world.IsAbyss => OverlayTriggerArea.Abyss,
             WorldContextKind.Instance => OverlayTriggerArea.Instances,
             _ => null,
         };

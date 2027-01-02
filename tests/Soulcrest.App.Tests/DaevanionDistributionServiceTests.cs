@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.Net;
 using System.Text.RegularExpressions;
@@ -305,33 +304,29 @@ public sealed class DaevanionDistributionServiceTests
         Assert.Equal("{ broken", File.ReadAllText(f.File));
     }
 
+    /// <summary>The recorded values are only evidence; the file is what remains of them.</summary>
     [Fact]
-    public void MeasuredNodesCountForEqualNodesAndSkillNodesFollowTheirLevel()
+    public void MeasuredNodesAreKeptPerCharacterAndEffect()
     {
         using var f = new Fixture();
         var node = Nezekan.Nodes.First(n => n.Effects is [{ StatId: "HPMax" }]);
         var same = Nezekan.Nodes.Last(n => n.Effects is [{ StatId: "HPMax" }] && n.Effects[0].Amount == node.Effects[0].Amount);
-        Assert.NotEqual(node.Id, same.Id);
-        f.Publish([], 0);
-        // Before the first purchase the own weights give a range; a stat without own weight stays unknown.
-        Assert.Equal(new DaevanionNodeScore(20, 21, Estimated: true), f.Scores.For(Fixture.Key, node));
-        Assert.Null(f.Scores.For(Fixture.Key, DaevanionCatalog.Default.GetBoard("Cleric", "ariel")!.Nodes.First(n => n.Effects is [{ StatId: "PvEAddDamage" }])));
-        Assert.All(MarchutanBoard.For(Nezekan).Nodes.Where(n => n.Effects.All(e => e.StatId is not null)), n => Assert.Null(f.Scores.For(Fixture.Key, n)));
-        f.Publish([], 0, score: new(node.Id, 19, At)); f.Publish([], 0, score: new(same.Id, 20, At)); f.Publish([], 0, score: new(same.Id, -4000, At));
-        Assert.Equal(new DaevanionNodeScore(19, 20), f.Scores.For(Fixture.Key, same));
-        Assert.True(f.Scores.For("other/Cleric", same)!.Estimated);
-        // One value with another change in the same moment (seen: 221 instead of 21) does not widen the range.
-        f.Publish([], 0, score: new(node.Id, 221, At));
-        Assert.Equal(new DaevanionNodeScore(19, 20), f.Scores.For(Fixture.Key, same));
-        using (var reloaded = new DaevanionNodeScoreService(f.Character, f.Source, f.ScoreFile))
-            Assert.Equal("+19 – +20", reloaded.For(Fixture.Key, node)!.Text("de"));
         var skill = Nezekan.Nodes.First(n => n.Effects.Any(e => e.SkillId == 17150000));
-        Assert.Equal(DaevanionSkillKind.Active, DaevanionCatalog.Default.GetSkill(17150000)!.Kind);
-        f.SkillLevel = 15; f.Publish([], 0);
-        Assert.Equal(new DaevanionNodeScore(900, 900, 16), f.Scores.For(Fixture.Key, skill));
-        f.Publish([skill.Id], 2); Assert.Equal(100, f.Scores.For(Fixture.Key, skill)!.Min);
-        f.Publish([skill.Id], 2, score: new(skill.Id, 5, At)); Assert.Equal(100, f.Scores.For(Fixture.Key, skill)!.Min);
+        Assert.NotEqual(node.Id, same.Id);
+        f.Publish([], 0, score: new(node.Id, 19, At)); f.Publish([], 0, score: new(same.Id, 20, At));
+        // A refund of something else in the same moment and a skill node are no measurement.
+        f.Publish([], 0, score: new(same.Id, -4000, At)); f.Publish([skill.Id], 2, score: new(skill.Id, 900, At));
+        Assert.Equal([19, 20], Recorded(f.ScoreFile, Fixture.Key)); Assert.Equal(1, f.Scores.Measured);
+        f.Profile = "profile-b"; f.Publish([], 0, score: new(node.Id, 30, At));
+        Assert.Equal([30], Recorded(f.ScoreFile, "profile-b/Cleric")); Assert.Equal([19, 20], Recorded(f.ScoreFile, Fixture.Key));
+        using (var reloaded = new DaevanionNodeScoreService(f.Character, f.Source, f.ScoreFile)) Assert.Equal(2, reloaded.Measured);
+        // Equipment changes the worth over time: only the latest six values stay.
+        foreach (var score in Enumerable.Range(31, 6)) f.Publish([], 0, score: new(node.Id, score, At));
+        Assert.Equal([31, 32, 33, 34, 35, 36], Recorded(f.ScoreFile, "profile-b/Cleric"));
     }
+
+    private static long[] Recorded(string file, string character) => System.Text.Json.JsonSerializer
+        .Deserialize<Dictionary<string, Dictionary<string, long[]>>>(File.ReadAllText(file))![character].Single().Value;
 
     [Fact]
     public void ThePanelNamesOneStepAndEveryState()

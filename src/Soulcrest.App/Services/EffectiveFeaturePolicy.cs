@@ -7,8 +7,7 @@ public static class EffectiveFeaturePolicy
 {
     // Abyss retains its native Instance kind in WorldContext. An explicit supported-map bridge
     // preserves the existing open-PvP map/HUD permissions for this particular native category.
-    private static bool SupportedAbyss(WorldContextSnapshot context) => context.Kind == WorldContextKind.Instance
-        && context.Category == "Abyss" && !string.IsNullOrEmpty(context.SoulcrestMapId)
+    private static bool SupportedAbyss(WorldContextSnapshot context) => context.IsAbyss && !string.IsNullOrEmpty(context.SoulcrestMapId)
         && (context.DungeonId is null || context.InstanceLayer == false);
 
     public static bool? ConfirmedInstance(WorldContextSnapshot? context) =>

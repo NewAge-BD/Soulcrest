@@ -21,7 +21,6 @@ public static class TimerOverlayPresentation
     {
         settings.TimerOverlayTimerIds = NormalizeIds(settings.TimerOverlayTimerIds);
         settings.TimerOverlayGap = Math.Clamp(settings.TimerOverlayGap, 4, 48);
-        settings.TimerOverlayLeadMinutes = Math.Clamp(settings.TimerOverlayLeadMinutes, 0, 10080);
     }
 
     internal static IReadOnlyList<TimerOverlayChoice> Choices(IReadOnlyList<TimerOverlayCandidate> candidates,
@@ -33,14 +32,12 @@ public static class TimerOverlayPresentation
     }
 
     internal static IReadOnlyList<AlertDisplayRow> Rows(IReadOnlyList<TimerOverlayCandidate> candidates,
-        IEnumerable<string>? ids, DateTimeOffset now, int leadMinutes)
+        IEnumerable<string>? ids)
     {
         var selected = Selection(candidates, ids);
-        var lead = TimeSpan.FromMinutes(Math.Clamp(leadMinutes, 0, 10080));
         // Keep slots stable while countdowns change; schedule order does not move icons every tick.
         return candidates.Where(candidate => selected.Contains(candidate.Key))
             .Select(candidate => candidate.Row).OfType<AlertDisplayRow>()
-            .Where(row => leadMinutes <= 0 || row.Started || row.At - now <= lead)
             .OrderBy(row => Order(row.Key)).ThenBy(row => row.Key, StringComparer.Ordinal).ToArray();
     }
 
@@ -82,7 +79,7 @@ public static class TimerOverlayPresentation
         try { at = now + timer.Remaining; }
         catch (ArgumentOutOfRangeException) { at = timer.Remaining < TimeSpan.Zero ? DateTimeOffset.MinValue : DateTimeOffset.MaxValue; }
         return new(key, title, iconId, legacySelected, new(key, title, "", "#ef4444", at, timer.Spawned,
-            timer.Cached || !timer.Spawned && timer.Remaining <= TimeSpan.Zero, IconId: iconId));
+            timer.Unconfirmed, IconId: iconId));
     }
 
     internal static TimerOverlayCandidate FromCustom(EventAlert alert, DateTimeOffset now)

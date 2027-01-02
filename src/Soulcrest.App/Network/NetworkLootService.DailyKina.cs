@@ -15,8 +15,7 @@ public sealed partial class NetworkLootService
     private long? _dailyKinaTotal;
     private DateTimeOffset? _dailyKinaAt;
     private long _dailyKinaSequence, _dailyKinaMessageRevision;
-    private readonly Queue<NetworkKinaGain> _dailyKinaGains = [];
-    private bool _dispatchingDailyKina;
+    private readonly OrderedDelivery<NetworkKinaGain> _dailyKinaGains = new("Monster-Kina-Gewinn", MaximumPendingKinaGains);
 
     /// <summary>Canonical bound monster income from consecutive daily totals, never added to wallet income.</summary>
     public event Action<NetworkKinaGain>? MonsterKinaGained;
@@ -40,7 +39,7 @@ public sealed partial class NetworkLootService
             : DailyMonsterKinaMessage.TryParseUpdate(message);
         if (_ownCharacter is null)
         {
-            if (_entryCandidate is not { } candidate || candidate.Stream != stream) return;
+            if (_entryCandidate?.On(stream) is not { } candidate) return;
             if (opcode != DailyMonsterKinaMessage.InitialOpcode || observation is null || candidate.Prepared || candidate.DailyKinaSeen)
             {
                 candidate.DailyKinaRejected = true;
@@ -70,21 +69,17 @@ public sealed partial class NetworkLootService
         // but no local-day or reset-time meaning is invented from the opaque message tail.
         if (previous is { } before && observation.Total > before)
         {
-            if (_dailyKinaGains.Count >= MaximumPendingKinaGains) ResetDailyKinaContext();
-            else
+            var world = WorldContext.Snapshot;
+            // User-confirmed 2026-11-18: the current capped monster reward is bound Kina.
+            // Keep the qualified daily counter as the sole producer, independently of wallet changes.
+            var income = new NetworkKinaGain(at, _dailyKinaSequence, character, 0)
             {
-                var world = WorldContext.Snapshot;
-                // User-confirmed 2026-11-18: the current capped monster reward is bound Kina.
-                // Keep the qualified daily counter as the sole producer, independently of wallet changes.
-                _dailyKinaGains.Enqueue(new(at, _dailyKinaSequence, character, 0)
-                {
-                    BoundKina = observation.Total - before,
-                    InInstance = world.Status == WorldContextStatus.Confirmed && world.Kind == WorldContextKind.Instance
-                        && world.BindingGeneration == character.Generation
-                });
-            }
+                BoundKina = observation.Total - before,
+                InInstance = world.Kind == WorldContextKind.Instance && world.ConfirmedFor(character, at)
+            };
+            if (!_dailyKinaGains.Send(income, gain => Running && ReferenceEquals(gain.Character, _ownCharacter)
+                && ReferenceEquals(_dailyKinaCharacter, _ownCharacter), () => MonsterKinaGained)) ResetDailyKinaContext();
         }
-        DispatchDailyKinaGains();
         SafeEvent.Raise(Changed, "Monster-Kina-Tagesstand");
     }
 
@@ -95,24 +90,6 @@ public sealed partial class NetworkLootService
         _dailyKinaTotal = value.Total;
         _dailyKinaAt = candidate.DailyKinaAt;
         _dailyKinaSequence++;
-    }
-
-    private void DispatchDailyKinaGains()
-    {
-        if (_dispatchingDailyKina) return;
-        _dispatchingDailyKina = true;
-        try
-        {
-            while (_dailyKinaGains.TryDequeue(out var gain))
-                foreach (var subscriber in MonsterKinaGained?.GetInvocationList().Cast<Action<NetworkKinaGain>>() ?? [])
-                {
-                    if (!Running || !ReferenceEquals(gain.Character, _ownCharacter)
-                        || !ReferenceEquals(_dailyKinaCharacter, _ownCharacter)) break;
-                    try { subscriber(gain); }
-                    catch (Exception error) { LogFile.Error("Monster-Kina-Gewinn", error); }
-                }
-        }
-        finally { _dispatchingDailyKina = false; }
     }
 
     private void ResetDailyKinaContext()

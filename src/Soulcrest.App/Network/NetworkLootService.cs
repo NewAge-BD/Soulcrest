@@ -1,7 +1,4 @@
 using System.Text;
-using PacketDotNet;
-using SharpPcap;
-using SharpPcap.LibPcap;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
 using Soulcrest.Core.Progress;
@@ -61,21 +58,21 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
         _exploration = exploration;
         WorldContext = worldContext ?? new();
         Capture = new(_gate, this);
+        _worldChange = new(stream => (Capture.Generation, Capture.TransportOf(stream)));
     }
+
+    private readonly WorldChange _worldChange;
 
     public WorldContextService WorldContext { get; }
     public NetworkDiagnosticRecorder DiagnosticRecorder => Capture.DiagnosticRecorder;
     private readonly List<NetworkSoul> _recent = [];
-    private static readonly TimeSpan EntryCandidateLifetime = TimeSpan.FromMinutes(2);
     // A tentative login transaction, never an identity. Only a matching complete Own after one
     // Prepare can authorize its fresh full snapshots; unrelated/unanchored prefixes are discarded.
-    private sealed class EntryCandidate(string stream, long characterId, int entityKey, DateTimeOffset startedAt)
+    private sealed class EntryCandidate(long characterId, int entityKey)
     {
-        public string Stream { get; } = stream;
         public long CharacterId { get; } = characterId;
         public int EntityKey { get; } = entityKey;
-        public DateTimeOffset StartedAt { get; } = startedAt;
-        public bool Prepared { get; set; }
+        public bool Prepared => PreparedAt is not null;
         public DateTimeOffset? PreparedAt { get; set; }
         public List<(byte[] Message, DateTimeOffset At)> Baselines { get; } = [];
         public HashSet<ushort> Sources { get; } = [];
@@ -104,7 +101,7 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
         public int CombatMessages { get; set; }
         public int Bytes { get; set; }
     }
-    private EntryCandidate? _entryCandidate;
+    private Held<EntryCandidate>? _entryCandidate;
     private bool _pendingProgressOverflow;
     private string? _identityStream;
     private OwnCharacterIdentity? _identity;
@@ -143,7 +140,7 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
         {
             lock (_gate) return new(_identity is not null, _identityBindings, _contextResets, _lastResetReason, _lastResetAt,
                 _rejectedProgressMessages, _lastRejectedOpcode, _lastRejectedAt, _acceptedSoulMessages, _acceptedSoulPoints,
-                _lastSoulAt, _entryCandidate?.Baselines.Count ?? 0, _entryCandidate?.Bytes ?? 0, _pendingProgressOverflow)
+                _lastSoulAt, _entryCandidate?.Value?.Baselines.Count ?? 0, _entryCandidate?.Value?.Bytes ?? 0, _pendingProgressOverflow)
             { Events = _progressEvents.ToArray(), UnboundSoulMessages = 0, UnboundSoulPoints = 0 };
         }
     }
@@ -178,11 +175,10 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
 
     public event Action? Changed;
 
-    /// <summary>A soul was counted (also for the session totals of the loot tracker).</summary>
+    /// <summary>A soul was counted.</summary>
     public event Action<NetworkSoul>? SoulGained;
 
-    /// <summary>The own character entered the world (after a loading screen): its name.</summary>
-    public event Action<string>? CharacterEntered;
+    /// <summary>The own character entered the world (after a loading screen).</summary>
     public event Action<OwnCharacterIdentity>? OwnCharacterEntered;
     /// <summary>Own identity/class was bound or invalidated; read OwnCharacter atomically in the handler.</summary>
     public event Action? OwnCharacterChanged;
@@ -208,26 +204,6 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
     public void Start() => Capture.Start();
     public void Stop() => Capture.Stop();
 
-    /// <summary>Reads a recorded capture file (diagnosis/tests); returns the souls found, changes nothing.</summary>
-    public static List<(DateTimeOffset At, SoulGain Gain)> ReadCaptureFile(string path, IReadOnlySet<int> serverPorts)
-    {
-        var found = new List<(DateTimeOffset, SoulGain)>();
-        var streams = new Dictionary<(string, int, int), (TcpReassembler, GameMessageStream)>();
-        using var device = new CaptureFileReaderDevice(path);
-        device.Open();
-        while (device.GetNextPacket(out var capture) == GetPacketStatus.PacketRead)
-        {
-            var raw = capture.GetPacket();
-            var at = new DateTimeOffset(raw.Timeval.Date);
-            foreach (var received in GameStreamFeed.Read(streams, raw, serverPorts, null))
-            {
-                if (LootMessage.TryParse(received.Data) is { } gains)
-                    found.AddRange(gains.Select(g => (at, g)));
-            }
-        }
-        return found;
-    }
-
     void IGameTrafficSink.MessageReceived(string stream, byte[] message, DateTimeOffset at)
     {
         ProcessProgressMessage(stream, message, at);
@@ -247,10 +223,7 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
         lock (_gate)
         {
             if (stream == "*" || _walletContinuity?.Stream == stream) RevokeWalletContinuity();
-            var titleOwnershipAffected = InvalidateTitleOwnershipForGap(stream);
-            InvalidateUnprefixedGatheringEntry(stream);
-            InvalidateAbyssFarmEntry(stream);
-            InvalidateLoginLists(stream);
+            _worldChange.Interrupt(stream);
             var characterAffected = stream == "*" || _identityStream == stream || _entryCandidate?.Stream == stream;
             var characterGeneration = _progressGeneration;
             var ownCharacterChanged = characterAffected && _ownCharacter is not null;
@@ -281,7 +254,7 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
                 ResetProgressContext(DiagnosticResetReason(reason));
             else if (!characterAffected && merchantAffected) ResetMerchantContext();
             if (ownCharacterChanged) SafeEvent.Raise(OwnCharacterChanged, "Eigener Charakter");
-            if (characterAffected || petAffected || titleOwnershipAffected) SafeEvent.Raise(Changed, "Netzwerk-Fortschritt");
+            if (characterAffected || petAffected) SafeEvent.Raise(Changed, "Netzwerk-Fortschritt");
         }
         // Boss schedules can belong to a different stream; notify only after revoking stale Own authority.
         BossStreamGap?.Invoke(stream);
@@ -417,7 +390,7 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
                 CompleteWalletTransitionReset(continuity);
                 if (Capture.Generation != captureGeneration || _progressGeneration != candidateGeneration || _identity is not null) return;
                 if (tentative is not null)
-                    _entryCandidate = new(stream, tentative.CharacterId, tentative.EntityKey, at);
+                    _entryCandidate = _worldChange.Hold<EntryCandidate>(stream, at, new(tentative.CharacterId, tentative.EntityKey));
                 else
                 {
                     RecordProgressRejection(opcode, at);
@@ -437,14 +410,13 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
                 var kinaRevision = _kinaMessageRevision;
                 var dailyKinaRevision = _dailyKinaMessageRevision;
                 var dailyGatheringRevision = _dailyGatheringMessageRevision;
-                var lists = candidate == null && _loginLists is { Prepared: null } held && held.Stream == stream &&
-                    at >= held.Last && at - held.Last <= LoginListGap ? held with { Prepared = at } : null;
+                var lists = candidate is null && OpenLoginLists(stream, at) is { } open ? _loginLists!.With(open with { Prepared = at }) : null;
                 var unprefixedGathering = PrepareUnprefixedGatheringEntry(stream, at);
                 var abyssFarm = PrepareAbyssFarmEntry(stream, at);
                 var unprefixedSkills = candidate is null ? PrepareUnprefixedSkillEntry(stream, at, login: lists is not null) : null;
                 var continuity = PrepareWalletContinuity(stream, at);
                 ResetProgressContextCore("world-entry-preparation", at, continuity,
-                    candidate is not null ? new(stream, candidate.CharacterId, null)
+                    candidate?.Value is { } entering ? new(stream, entering.CharacterId, null)
                         : _ownCharacter is { } currentOwn
                             ? new(stream, currentOwn.Identity.CharacterId, currentOwn.Identity.ServerId) : null);
                 CompleteWalletTransitionReset(continuity);
@@ -452,22 +424,21 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
                 _loginLists = lists;
                 _unprefixedSkillEntry = unprefixedSkills;
                 _abyssFarmEntry = abyssFarm;
-                if (candidate is { Prepared: false })
+                if (candidate?.Value is { Prepared: false } entry)
                 {
                     if (_kinaMessageRevision != kinaRevision)
                     {
-                        candidate.KinaRejected = true;
-                        candidate.KinaList = null;
+                        entry.KinaRejected = true;
+                        entry.KinaList = null;
                     }
                     if (_dailyKinaMessageRevision != dailyKinaRevision)
                     {
-                        candidate.DailyKinaRejected = true;
-                        candidate.DailyKina = null;
+                        entry.DailyKinaRejected = true;
+                        entry.DailyKina = null;
                     }
                     if (_dailyGatheringMessageRevision != dailyGatheringRevision)
-                        candidate.GatheringLimitRejected = true;
-                    candidate.Prepared = true;
-                    candidate.PreparedAt = at;
+                        entry.GatheringLimitRejected = true;
+                    entry.PreparedAt = at;
                     _entryCandidate = candidate;
                 }
                 else if (_dailyGatheringMessageRevision == dailyGatheringRevision)
@@ -484,9 +455,7 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
             }
             if (opcode is 0x3633 or 0x3621)
             {
-                InvalidateUnprefixedGatheringEntry(stream);
-                InvalidateAbyssFarmEntry(stream);
-                InvalidateLoginLists(stream);
+                _worldChange.Interrupt(stream);
                 if (_identityStream == stream || _entryCandidate?.Stream == stream || _walletContinuity?.Stream == stream)
                 {
                     RecordProgressRejection(opcode, at);
@@ -784,14 +753,14 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
 
     private void ExpireEntryCandidate(DateTimeOffset at)
     {
-        if (_entryCandidate is not { } candidate || at >= candidate.StartedAt && at - candidate.StartedAt <= EntryCandidateLifetime) return;
+        if (_entryCandidate is not { } candidate || WorldChange.InTime(candidate.Since, at)) return;
         ResetProgressContext("entry-candidate-expired", at);
         SafeEvent.Raise(Changed, "Netzwerk-Fortschritt");
     }
 
     private void BufferEntryBaseline(string stream, ushort opcode, byte[] message, DateTimeOffset at)
     {
-        if (_entryCandidate is not { } candidate || candidate.Stream != stream || _pendingProgressOverflow ||
+        if (_entryCandidate?.On(stream) is not { } candidate || _pendingProgressOverflow ||
             opcode is not (0x8D09 or 0x9232)) return;
         // One candidate globally and one packet per full source are stricter than the former
         // eight-stream/256-message/4 MiB caps; keep the former 2 MiB per-stream bound as well.
@@ -869,26 +838,28 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
             ExpireWalletContinuity(stream, at);
             ExpireEntryCandidate(at);
             var captureGeneration = Capture.Generation;
-            var transaction = _entryCandidate is { Prepared: true } candidate && candidate.Stream == stream &&
-                candidate.CharacterId == identity.CharacterId && candidate.EntityKey == identity.EntityKey ? candidate : null;
-            var lists = transaction == null && combatObservation != null && _loginLists is { Prepared: {} prepared } held &&
-                held.Stream == stream && at >= prepared && at - held.At <= EntryCandidateLifetime ? held : null;
-            var pending = transaction?.Baselines.ToArray() ?? [];
-            var rejectedSources = transaction?.RejectedSources.ToArray() ?? [];
+            var entry = _entryCandidate?.For(stream, at) is { Prepared: true } candidate &&
+                candidate.CharacterId == identity.CharacterId && candidate.EntityKey == identity.EntityKey ? _entryCandidate : null;
+            // A login without an entry prefix; its lists, skills and gathering total belong to this complete Own alone.
+            var unprefixed = entry is null && combatObservation is not null;
+            var loginLists = unprefixed && _loginLists?.For(stream, at)?.Prepared <= at ? _loginLists : null;
+            var gatheringEntry = unprefixed ? _unprefixedGatheringEntry : null;
+            var skillEntry = unprefixed ? _unprefixedSkillEntry : null;
             var ownGeneration = _progressGeneration + 1;
             var kinaRevision = _kinaMessageRevision;
             var dailyKinaRevision = _dailyKinaMessageRevision;
             var dailyGatheringRevision = _dailyGatheringMessageRevision;
-            var gatheringLimit = transaction is { GatheringLimitRejected: false } ? transaction.GatheringLimit : null;
-            if (transaction is null && combatObservation is not null)
-                gatheringLimit = ReadUnprefixedGatheringBaseline(stream, identity, at);
             var skillRevision = _skillMessageRevision;
-            var skillEntry = transaction is null && combatObservation is not null ? _unprefixedSkillEntry : null;
-            var abyssFarm = ReadAbyssFarmEntry(stream, identity, at);
+            var abyssFarm = _abyssFarmEntry;
             var continuity = BeginWalletRebind(stream, identity, at);
             ResetProgressContextCore("world-entry", at, continuity, new(stream, identity.CharacterId, identity.ServerId));
             CompleteWalletTransitionReset(continuity);
             if (Capture.Generation != captureGeneration || _progressGeneration != ownGeneration || _identity is not null) return;
+            // The reset may have called back into a gap. What it interrupted confirms nothing for this character.
+            var transaction = entry?.Value;
+            var lists = loginLists?.Value;
+            var pending = transaction?.Baselines.ToArray() ?? [];
+            var rejectedSources = transaction?.RejectedSources.ToArray() ?? [];
             _identity = identity;
             Volatile.Write(ref _ownCharacter, new OwnCharacterContext(identity, ownGeneration)
             {
@@ -916,7 +887,7 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
             if (transaction is not { FarmInventoryRejected: true }) BindAbyssBaseline(wallets?.List, wallets?.At, stream);
             BindWalletContinuity(continuity, stream, at);
             BindAbyssRankBaseline(abyssRankPoints, at);
-            BindAbyssFarmBaseline(abyssFarm);
+            BindAbyssFarmBaseline(abyssFarm, stream, at);
             BindFarmDropBaseline(transaction is { KinaRejected: false, FarmInventoryRejected: false } ? transaction.KinaList : null);
             if (transaction is not null && _dailyKinaMessageRevision != dailyKinaRevision)
             {
@@ -924,6 +895,8 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
                 transaction.DailyKina = null;
             }
             BindDailyKinaBaseline(transaction);
+            var gatheringLimit = transaction is null ? ReadUnprefixedGatheringBaseline(gatheringEntry, stream, identity, at)
+                : transaction.GatheringLimitRejected ? null : transaction.GatheringLimit;
             if (_dailyGatheringMessageRevision == dailyGatheringRevision
                 && gatheringLimit is not null && gatheringLimit.At <= at)
                 _dailyGatheringLimit = gatheringLimit;
@@ -947,7 +920,6 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
             UpdateProgressStatus();
             BossSessionReset?.Invoke();
             OwnCharacterEntered?.Invoke(identity);
-            CharacterEntered?.Invoke(identity.Name);
             foreach (var item in pending)
             {
                 if (!OwnBindingMatches(stream, identity, context, captureGeneration)) break;
@@ -962,15 +934,15 @@ public sealed partial class NetworkLootService : INetworkLootSource, INetworkMer
     internal void ResetProgressContext(string reason = "manual", DateTimeOffset? at = null) =>
         ResetProgressContextCore(reason, at, null);
 
-    private void ResetProgressContextCore(string reason, DateTimeOffset? at, WalletContinuity? continuity,
+    private void ResetProgressContextCore(string reason, DateTimeOffset? at, Held<WalletContinuity>? continuity,
         TitleOwnershipEntry? titleEntry = null)
     {
         lock (_gate)
         {
             // Default resets are hard. Only the explicit validated soft entry paths retain
             // their same, still live RAM ticket; nested hard resets can never resurrect it.
-            if (continuity is null || !ReferenceEquals(_walletContinuity, continuity)) RevokeWalletContinuity();
-            else continuity.Resetting = true;
+            if (continuity?.Value is not { } wallets || !ReferenceEquals(_walletContinuity, continuity)) RevokeWalletContinuity();
+            else wallets.Resetting = true;
             if (reason == "manual") Capture.DropUnprovenPackets();
             _contextResets++;
             _lastResetReason = reason;

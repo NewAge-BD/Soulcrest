@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.Text.Json;
 using OpenCvSharp;
@@ -119,13 +118,13 @@ public sealed class RouteOverlayPreparationTests
         var pets = RouteOverlayForm.VisiblePets(placement, prepared);
         var souls = RouteOverlayForm.VisibleSoulMonsters(placement, prepared);
         var guards = RouteOverlayForm.VisibleGuardZones(placement, prepared);
-        using var actual = RouteOverlayForm.Draw(placement, onMap, pets, resources, souls, guards, prepared.TargetIcons);
+        using var actual = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, onMap, pets, resources, souls, guards, prepared.TargetIcons);
         var expectedTargets = fixture.InitialTargets.Skip(1).Select((t, i) => (Target: t, Index: i + 1)).ToList();
         expectedTargets[0] = (expectedTargets[0].Target with { Name = "Source monster 6/25 · 60 m" }, 1);
         expectedTargets.Add((fixture.Targets.Progression! with { Name = "Dungeon · 80 m" }, -1));
         expectedTargets.Add((fixture.Targets.BossNavigationTargets[0] with { Name = "Boss · 100 m" }, -2));
         expectedTargets.Add((fixture.Targets.BossNavigationTargets[1] with { Name = "Preview · 120 m" }, -3));
-        using var expected = RouteOverlayForm.Draw(placement, expectedTargets,
+        using var expected = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, expectedTargets,
             [new(30, 20, null, fixture.Progress.PetMapLabel("p"), false), new(60, 20, null, fixture.Progress.PetMapLabel("q"), false)],
             [new(80, 20, null), new(70, 20, null, "#ffffff", .28f), new(90, 20, null)], [new(35, 20)],
             new([new(25, 20)], 10));

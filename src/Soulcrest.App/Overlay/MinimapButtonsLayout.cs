@@ -1,5 +1,3 @@
-using System.Drawing;
-
 namespace Soulcrest.App.Overlay;
 
 public enum MinimapButtonsPart { None, Tracking, BossRush, Routes, Progression, Menu, Row, Scrollbar, Choice, Switch }

@@ -33,6 +33,8 @@ public sealed record OverlayEditorMarketSnapshot
     public int UnverifiedRows { get; init; }
     /// <summary>Rows whose bundled trade category is unknown; a public offer for the exact ID may still price them.</summary>
     public int UnclassifiedRows { get; init; }
+    /// <summary>Sellable equipment left out by the gear switches of the loot tab.</summary>
+    public int SwitchedOffRows { get; init; }
     public int EligibleRows { get; init; }
     public int UnknownRows => EligibleRows - PricedRows;
     public long PricedQuantity { get; init; }
@@ -52,15 +54,15 @@ public sealed record OverlayEditorMarketSnapshot
 
 internal readonly record struct OverlayEditorMarketItemFacts(bool Excluded, bool TradeKnown, bool Equipment)
 {
+    /// <summary>Sellable, but not counted because of the gear switches of the loot tab.</summary>
+    internal bool SwitchedOff { get; init; }
+
     internal static OverlayEditorMarketItemFacts ForItem(int id)
     {
         var catalog = MonsterLootItemCatalog.Default;
         var trade = catalog.TradeFacts(id);
-        return new(catalog.IsAutomaticallyConsumedSoul(id) || catalog.IsCurrency(id)
-            // User decision 2026-12-31: Common gear is practically never sold on the market.
-            || catalog.IsGear(id) && catalog.Rarity(id) == LootItemRarity.Common
-            || trade.HasTradeCategory == false
-            || trade.ExchangeType is LootItemExchangeType.NonExchangeable or LootItemExchangeType.SoulBindOnAcquire,
+        // User decision 2026-12-31: Common gear is practically never sold on the market.
+        return new(catalog.IsUnsellable(id) || catalog.IsGear(id) && catalog.Rarity(id) == LootItemRarity.Common,
             trade.HasTradeCategory == true && trade.ExchangeType != LootItemExchangeType.Unknown,
             catalog.IsGear(id));
     }
@@ -78,18 +80,22 @@ internal static class OverlayEditorMarketProjection
         foreach (var row in session.Loot)
         {
             if (row.Kind != LootTrackerLootKind.Item || row.Quantity <= 0) continue;
-            if (!ExchangeLootValuation.TryItemId(row.Id, out var id))
+            if (!LootKey.TryItem(row.Id, out var id))
             {
                 result.Add(new(null, row.Quantity, new(false, false, false)));
                 continue;
             }
             var classification = facts(id);
-            if (classification.Excluded) continue;
+            if (classification.Excluded || classification.SwitchedOff) continue;
             quantities[id] = checked(quantities.GetValueOrDefault(id) + row.Quantity);
         }
         result.AddRange(quantities.OrderBy(pair => pair.Key).Select(pair => new Item(pair.Key, pair.Value, facts(pair.Key))));
         return result;
     }
+
+    private static int SwitchedOff(LootTrackerSession session, Func<int, OverlayEditorMarketItemFacts> facts) => session.Loot
+        .Where(row => row.Kind == LootTrackerLootKind.Item && row.Quantity > 0)
+        .Select(row => LootKey.TryItem(row.Id, out var id) ? id : 0).Distinct().Count(id => id > 0 && facts(id).SwitchedOff);
 
     internal static OverlayEditorMarketSnapshot Project(LootTrackerSession session,
         ExchangeMarketProfileSettings model, bool online, ExchangeMarketServer? server,
@@ -168,8 +174,7 @@ internal static class OverlayEditorMarketProjection
                     windowStart = windowStart is null || average.RangeStart < windowStart ? average.RangeStart : windowStart;
                     windowEnd = windowEnd is null || average.RangeEnd > windowEnd ? average.RangeEnd : windowEnd;
                 }
-                var value = checked((long)decimal.Floor(checked(unitPrice * item.Quantity)
-                    * (1m - model.SalesTaxPercent / 100m - model.RegistrationFeePercent / 100m)));
+                var value = model.Net(unitPrice, item.Quantity);
                 net = checked(net + value); pricedQuantity = checked(pricedQuantity + item.Quantity); pricedRows++;
                 if (item.Facts.Equipment) { equipmentNet = checked(equipmentNet + value); pricedEquipment = true; }
                 oldest = oldest is null || observedAt < oldest ? observedAt : oldest;
@@ -184,6 +189,7 @@ internal static class OverlayEditorMarketProjection
                 Uses24HourAverage = averageRows > 0, CurrentRows = currentRows, AverageRows = averageRows,
                 EligibleRows = items.Count, PricedRows = pricedRows,
                 LastKnownRows = lastKnownRows, OldestLastKnownAt = oldestLastKnown, FilteredRows = filteredRows, UnverifiedRows = unverifiedRows,
+                SwitchedOffRows = SwitchedOff(session, facts),
                 UnclassifiedRows = items.Count(item => item.Id is not null && !item.Facts.TradeKnown),
                 EligibleQuantity = eligibleQuantity, PricedQuantity = pricedQuantity,
                 HasEquipmentReference = items.Any(item => item.Facts.Equipment),

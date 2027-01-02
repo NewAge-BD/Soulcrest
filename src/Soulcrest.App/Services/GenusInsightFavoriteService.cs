@@ -13,7 +13,10 @@ public sealed record GenusInsightFavoriteSnapshot(ImmutableHashSet<GenusInsightF
     public bool Contains(GenusInsightFavoriteKey key) => Favorites.Contains(key);
 }
 
-/// <summary>Global desired stats with explicit slot exceptions (user request 2026-11-12), independent of observed rolls.</summary>
+/// <summary>
+/// Desired stats per slot, independent of observed rolls. Stats once chosen for every slot (user request 2026-11-12, list removed
+/// 2026-12-25) stay stored and keep applying until the star of a slot says otherwise.
+/// </summary>
 public sealed class GenusInsightFavoriteService
 {
     private const int MaximumFileBytes = 512 * 1024;
@@ -49,42 +52,15 @@ public sealed class GenusInsightFavoriteService
     public GenusInsightFavoriteSnapshot Snapshot { get { lock (_gate) return _snapshot; } }
     public bool CanSave => _writable;
     public bool SaveFailed { get { lock (_gate) return _saveFailed; } }
-    public bool Contains(GenusInsightFavoriteKey key) => Snapshot.Contains(key);
 
-    /// <summary>Records the opposite effective value as an explicit local exception.</summary>
+    /// <summary>Records the opposite effective value for this slot.</summary>
     public void Toggle(GenusInsightFavoriteKey key)
     {
         if (!Selectable(key)) throw new ArgumentOutOfRangeException(nameof(key), "Stat is not available in this genus slot.");
         lock (_gate)
         {
             RequireWritable();
-            Save(_snapshot.GlobalStats, _snapshot.SlotOverrides.SetItem(key, !_snapshot.Contains(key)));
-        }
-        SafeEvent.Raise(Changed, "Gattungs-Favoriten");
-    }
-
-    /// <summary>Changes inheritance in every valid slot pool while preserving explicit local exceptions.</summary>
-    public void ToggleGlobal(string statId)
-    {
-        if (_catalog.FindStat(statId) is null) throw new ArgumentOutOfRangeException(nameof(statId), "Unknown Genus Insight stat.");
-        lock (_gate)
-        {
-            RequireWritable();
-            var next = _snapshot.GlobalStats.Contains(statId) ? _snapshot.GlobalStats.Remove(statId) : _snapshot.GlobalStats.Add(statId);
-            Save(next, _snapshot.SlotOverrides);
-        }
-        SafeEvent.Raise(Changed, "Gattungs-Favoriten");
-    }
-
-    /// <summary>Removes a local exception so this pair inherits the global desired-stat choice again.</summary>
-    public void ResetOverride(GenusInsightFavoriteKey key)
-    {
-        if (!Selectable(key)) throw new ArgumentOutOfRangeException(nameof(key), "Stat is not available in this genus slot.");
-        lock (_gate)
-        {
-            RequireWritable();
-            if (!_snapshot.SlotOverrides.ContainsKey(key)) return;
-            Save(_snapshot.GlobalStats, _snapshot.SlotOverrides.Remove(key));
+            Save(_snapshot.SlotOverrides.SetItem(key, !_snapshot.Contains(key)));
         }
         SafeEvent.Raise(Changed, "Gattungs-Favoriten");
     }
@@ -107,8 +83,9 @@ public sealed class GenusInsightFavoriteService
     }
 
     /// <summary>Failed persistence preserves the last accepted snapshot and emits no success event.</summary>
-    private void Save(ImmutableHashSet<string> globalStats, ImmutableDictionary<GenusInsightFavoriteKey, bool> slotOverrides)
+    private void Save(ImmutableDictionary<GenusInsightFavoriteKey, bool> slotOverrides)
     {
+        var globalStats = _snapshot.GlobalStats;
         var next = Materialize(globalStats, slotOverrides);
         var file = new Envelope
         {

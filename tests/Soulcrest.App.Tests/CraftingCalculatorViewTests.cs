@@ -1,16 +1,13 @@
 using System.Collections.Immutable;
-using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Crafting;
 using Xunit;
-using MouseEventArgs = Microsoft.AspNetCore.Components.Web.MouseEventArgs;
 
 namespace Soulcrest.App.Tests;
 
@@ -40,7 +37,7 @@ public sealed class CraftingCalculatorViewTests
             [nameof(CraftingCalculatorView.Catalog)] = Catalog(), [nameof(CraftingCalculatorView.State)] = state
         }));
         Assert.Contains(item, html); Assert.Contains(quantityLabel, html); Assert.Contains(profitLabel, html);
-        Assert.DoesNotContain("craft-budget", html); Assert.DoesNotContain("90-%", html); Assert.DoesNotContain("90%", html);
+        Assert.DoesNotContain("90%", html);
         Assert.Contains("data-crafting-calculator", html); Assert.Contains("data-crafting-combo=\"4\"", html);
         Assert.Equal(6, Regex.Matches(html, "data-crafting-profession=").Count);
         Assert.Contains("100,000", language == "en" ? html : html.Replace("100.000", "100,000"));
@@ -158,7 +155,7 @@ public sealed class CraftingCalculatorViewTests
             {
                 SelectedRecipeId = recipe.Id, TargetItemId = recipe.OutputItemId, TargetAttempts = 100,
                 Faction = "Asmodians", ObservedLevels = levels, SimulatedLevels = levels, BuyPrices = prices, SellPrices = prices,
-                ServerName = language == "de" ? "Beispielmarkt" : "Example market", Result = result, Status = "Beispielrechnung mit manuellen Preisen."
+                ServerName = language == "de" ? "Beispielmarkt" : "Example market", Result = result, Status = "Kalkulation aktualisiert."
             }
         });
         var wwwroot = Path.Combine(repository, "src", "Soulcrest.App", "wwwroot");

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Soulcrest.App.Services;
 using Xunit;
 
@@ -26,7 +25,6 @@ public sealed partial class UnifiedLootSessionStoreTests
     public void LegacyAbyssJournalRemainsKillAndDeathOnlyWithoutReconstructingAssistHistory()
     {
         using var fixture = new Fixture();
-        var store = new FarmLootSessionStore(fixture.Root);
         var session = Session(fixture.Id, abyss: true) with
         {
             UnifiedVersion = 0, TimelineVersion = 0,
@@ -34,15 +32,12 @@ public sealed partial class UnifiedLootSessionStoreTests
             CombatEvents = [new(Guid.NewGuid().ToString("N"), LootTrackerCombatKind.Kill, Start.AddSeconds(1), TimeSpan.FromSeconds(1)),
                 new(Guid.NewGuid().ToString("N"), LootTrackerCombatKind.Death, Start.AddSeconds(2), TimeSpan.FromSeconds(2))]
         };
-        store.Append(session);
-        using var record = JsonDocument.Parse(File.ReadAllLines(fixture.Journal)[0]);
-        Assert.Equal(4, record.RootElement.GetProperty("SchemaVersion").GetInt32());
-        Assert.DoesNotContain("IsEstimated", File.ReadAllText(fixture.Journal), StringComparison.Ordinal);
+        new OldFarmJournal(fixture.Root).Append(session);
         var read = new FarmLootSessionStore(fixture.Root).Read();
         Assert.Empty(read.Issues);
         Assert.All(Assert.Single(read.Sessions).CombatEvents, row => Assert.False(row.IsEstimated));
-        Assert.Throws<InvalidDataException>(() => store.Append(session with
-        { CombatEvents = session.CombatEvents.Add(Assist(2, estimated: true) with { Origin = null, OpponentClassId = null, OpponentAbyssRankGrade = null }) }));
+        OldFarmJournal.AssertLastRefused(session, session with
+        { CombatEvents = session.CombatEvents.Add(Assist(2, estimated: true) with { Origin = null, OpponentClassId = null, OpponentAbyssRankGrade = null }) });
     }
 
     [Theory]

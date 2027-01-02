@@ -16,37 +16,33 @@ public sealed class LootRetentionPolicyTests
         Status = LootTrackerSessionStatus.Completed, StartedAt = At, TimelineEvents = [.. facts]
     };
 
-    private static bool Small(LootTrackerSession session, long threshold) => new LootRetentionPolicy(threshold, 0, 0).Expired([session]).Count == 1;
+    private static bool Small(LootTrackerSession session, long threshold) => new LootRetentionPolicy(threshold, 0).Expired([session]).Count == 1;
 
     private static LootTrackerSession Ended(int day, double minutes, LootTrackerSessionKind kind = LootTrackerSessionKind.Mixed) => Timeline() with
     { Id = day.ToString(System.Globalization.CultureInfo.InvariantCulture), Kind = kind, StartedAt = At.AddDays(day), Elapsed = TimeSpan.FromMinutes(minutes), ItemCount = 100 };
 
+    /// <summary>User decision 2027-01-02: only short and small sessions are deleted, never one because of its age.</summary>
     [Fact]
-    public void ShortSessionsGoFirstAndOnlyTheNewestOthersStay()
+    public void OnlyShortAndSmallSessionsGoHoweverManyThereAre()
     {
-        LootTrackerSession[] history = [Ended(1, 30), Ended(6, 4.99), Ended(3, 5, LootTrackerSessionKind.Abyss), Ended(5, 60), Ended(2, 90, LootTrackerSessionKind.Abyss),
+        LootTrackerSession[] history = [Ended(1, 30), Ended(6, 4.99), Ended(3, 5, LootTrackerSessionKind.Abyss), Ended(5, 60) with { ItemCount = 19 },
             Ended(4, 1, LootTrackerSessionKind.Abyss), Ended(7, 0) with { Status = LootTrackerSessionStatus.Live }];
-        var expired = new LootRetentionPolicy(20, 5, 2).Expired(history).Select(session => session.Id);
-        Assert.Equal(["1", "2", "4", "6"], expired.Order()); // 5 and 3 stay; the running one takes no place.
-        Assert.Equal(["4", "6"], new LootRetentionPolicy(20, 5, 0).Expired(history).Select(session => session.Id).Order());
-        Assert.Empty(new LootRetentionPolicy(0, 0, 0).Expired(history));
+        Assert.Equal(["4", "5", "6"], new LootRetentionPolicy(20, 5).Expired(history).Select(session => session.Id).Order());
+        Assert.Equal(["4", "6"], new LootRetentionPolicy(0, 5).Expired(history).Select(session => session.Id).Order());
+        Assert.Empty(new LootRetentionPolicy(0, 0).Expired(history));
+        Assert.Empty(new SettingsService().GetLootRetention().Expired(Enumerable.Range(1, 1_000).Select(day => Ended(day, 30))));
     }
 
-    /// <summary>User request 2027-01-01: the newest 100 sessions stay, whatever order they are listed in.</summary>
+    /// <summary>Builds of 2027-01-01 delete every session above this number and read zero as "keep all".</summary>
     [Fact]
-    public void TheDefaultRuleKeepsExactlyTheNewestHundred()
+    public void TheRetiredNumberIsZeroSoThatOlderBuildsDeleteNothingForIt()
     {
-        var policy = new LootRetentionPolicy(LootRetentionPolicy.DefaultItemThreshold, LootRetentionPolicy.DefaultMinimumMinutes, LootRetentionPolicy.DefaultMaximumSessions);
-        Assert.Empty(policy.Expired(Enumerable.Range(1, 100).Select(day => Ended(day, 30))));
-        Assert.Equal(["1", "2", "3"], policy.Expired(Enumerable.Range(1, 103).Select(day => Ended(day, 30))).Select(session => session.Id).Order());
-    }
-
-    [Fact]
-    public void SettingsStartWithTheRequestedLimitsAndStayInRange()
-    {
-        var settings = new AppSettings();
-        Assert.Equal((5, 100), (settings.LootTrackerMinimumSessionMinutes, settings.LootTrackerMaximumSessions));
-        Assert.Equal((0, LootRetentionPolicy.HighestMaximumSessions), (LootRetentionPolicy.NormalizeMinimumMinutes(-5), LootRetentionPolicy.NormalizeMaximumSessions(int.MaxValue)));
+        var settings = new AppSettings { LootTrackerMaximumSessions = 100, LootTab = new() { ListedSessions = -1 } };
+        Assert.Equal((0, 5, 100), (new AppSettings().LootTrackerMaximumSessions, new AppSettings().LootTrackerMinimumSessionMinutes, new AppSettings().LootTab.ListedSessions));
+        SettingsRules.Normalize(settings);
+        Assert.Equal((0, 0), (settings.LootTrackerMaximumSessions, settings.LootTab.ListedSessions));
+        Assert.Equal(LootTabFilter.HighestListedSessions, LootTabFilter.Normalize(new() { ListedSessions = int.MaxValue }).ListedSessions);
+        Assert.Equal(0, LootRetentionPolicy.NormalizeMinimumMinutes(-5));
     }
 
     [Theory]

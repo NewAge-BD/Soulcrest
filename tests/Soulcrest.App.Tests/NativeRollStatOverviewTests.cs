@@ -75,7 +75,6 @@ public sealed class NativeRollStatOverviewTests
         Assert.Equal(12345, observation.CurrentCombatScore);
         Assert.Equal(37, observation.NativeStats.Values![590]);
         Assert.DoesNotContain("anonymous-stats-profile", CombatStatObservationPresentation.Serialize(observation));
-        Assert.Empty(CombatEffectCatalog.Default.NativeForwardRules);
     }
 
     private static CharacterDisplayStats Project(IReadOnlyDictionary<ushort, int> values) => CharacterDisplayStatProjection.Project(new()

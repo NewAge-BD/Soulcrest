@@ -1,5 +1,4 @@
-﻿using System.Drawing;
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Diagnostics;
 using OpenCvSharp;
 using Windows.Security.Authorization.AppCapabilityAccess;
@@ -107,20 +106,8 @@ public sealed class GameCaptureService : IDisposable
     }
 
     /// <summary>
-    /// When the picture of this thread's last <see cref="Grab"/> came from the screen (Stopwatch timestamp,
-    /// WGC frame arrival or the GDI copy), to measure how far the overlay trails behind the game.
-    /// </summary>
-    [ThreadStatic] public static long GrabbedFrameAt;
-
-    /// <summary>The actual source of this thread's last frame; a window session can still fall back to GDI.</summary>
-    [ThreadStatic] public static bool GrabbedGameWindowOnly;
-
-    /// <summary>Stages of this thread's last successful WGC grab; default for missing/GDI/failed pictures.</summary>
-    [ThreadStatic] internal static CaptureTiming GrabbedTiming;
-
-    /// <summary>
-    /// Waits only for a newer publication in the same shared game-window session. No capture lock,
-    /// pixel read or change to this thread's grab metadata; other consumers cannot consume the wake.
+    /// Waits only for a newer publication in the same shared game-window session. No capture lock
+    /// or pixel read; other consumers cannot consume the wake.
     /// Missing sources, session changes and timeouts simply leave the usual next Grab in control.
     /// </summary>
     internal ValueTask<long?> WaitForFrameAfterAsync(CaptureTiming previous, TimeSpan timeout, CancellationToken token)
@@ -134,9 +121,8 @@ public sealed class GameCaptureService : IDisposable
     }
 
     /// <summary>Picture of a screen rectangle as BGR image, optionally scaled.</summary>
-    public Mat Grab(Rectangle area, double scale = 1.0)
+    public CapturedPicture Grab(Rectangle area, double scale = 1.0)
     {
-        GrabbedTiming = default;
         var grabStartedAt = Stopwatch.GetTimestamp();
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         Interlocked.Increment(ref _grabs);
@@ -144,7 +130,6 @@ public sealed class GameCaptureService : IDisposable
         lock (_gate)
         {
             var gateWait = Stopwatch.GetTimestamp() - gateStarted;
-            CaptureTiming timing = default;
             try
             {
                 ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -167,19 +152,15 @@ public sealed class GameCaptureService : IDisposable
                         if (capture.CaptureMat(area, scale, Stage) is { } picture)
                         {
                             _lastFailure = null;
-                            GrabbedFrameAt = capture.ReadFrameAt;
-                            GrabbedGameWindowOnly = capture.IsWindow;
-                            timing = capture.LastTiming;
-                            return picture;
+                            return Captured(picture, capture);
                         }
                     }
                 }
                 Stage("GDI-Bildschirmkopie");
                 Interlocked.Increment(ref _gdiFallbacks);
-                GrabbedFrameAt = System.Diagnostics.Stopwatch.GetTimestamp();
-                GrabbedGameWindowOnly = false;
+                var copiedAt = Stopwatch.GetTimestamp();
                 using var bitmap = scale < 1 ? ScreenCapture.CaptureScaled(area, scale) : ScreenCapture.Capture(area);
-                return BitmapMat.ToBgr(bitmap);
+                return new(BitmapMat.ToBgr(bitmap), copiedAt, false);
             }
             catch (Exception error)
             {
@@ -193,8 +174,10 @@ public sealed class GameCaptureService : IDisposable
             {
                 UpdateSnapshot();
                 Stage("Bereit");
-                GrabbedTiming = timing.WithOuterTiming(gateWait, Stopwatch.GetTimestamp() - grabStartedAt);
             }
+
+            CapturedPicture Captured(Mat picture, MonitorCapture capture) => new(picture, capture.ReadFrameAt, capture.IsWindow)
+                { Timing = capture.LastTiming.WithOuterTiming(gateWait, Stopwatch.GetTimestamp() - grabStartedAt) };
         }
     }
 
@@ -203,19 +186,15 @@ public sealed class GameCaptureService : IDisposable
     /// this path never starts a monitor session or copies desktop pixels through GDI. Native failures
     /// retain the same diagnostics/exception behavior as <see cref="Grab"/>.
     /// </summary>
-    public Mat? TryGrabGameWindowOnly(Rectangle area, double scale = 1.0)
+    public CapturedPicture? TryGrabGameWindowOnly(Rectangle area, double scale = 1.0)
     {
-        GrabbedTiming = default;
         var grabStartedAt = Stopwatch.GetTimestamp();
-        GrabbedFrameAt = 0;
-        GrabbedGameWindowOnly = false;
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         Interlocked.Increment(ref _grabs);
         var gateStarted = Stopwatch.GetTimestamp();
         lock (_gate)
         {
             var gateWait = Stopwatch.GetTimestamp() - gateStarted;
-            CaptureTiming timing = default;
             try
             {
                 ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -245,10 +224,7 @@ public sealed class GameCaptureService : IDisposable
                 Stage("WGC-Bild / GPU-Lesekopie");
                 if (capture.CaptureMat(area, scale, Stage) is not { } picture) return null;
                 _lastFailure = null;
-                GrabbedFrameAt = capture.ReadFrameAt;
-                GrabbedGameWindowOnly = true;
-                timing = capture.LastTiming;
-                return picture;
+                return Captured(picture, capture);
             }
             catch (Exception error)
             {
@@ -262,8 +238,10 @@ public sealed class GameCaptureService : IDisposable
             {
                 UpdateSnapshot();
                 Stage("Bereit");
-                GrabbedTiming = timing.WithOuterTiming(gateWait, Stopwatch.GetTimestamp() - grabStartedAt);
             }
+
+            CapturedPicture Captured(Mat picture, MonitorCapture capture) => new(picture, capture.ReadFrameAt, capture.IsWindow)
+                { Timing = capture.LastTiming.WithOuterTiming(gateWait, Stopwatch.GetTimestamp() - grabStartedAt) };
         }
     }
 

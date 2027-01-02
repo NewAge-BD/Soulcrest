@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Reflection;
 using System.Text;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
@@ -85,6 +84,8 @@ public sealed class NetworkAbyssFarmSourceTests
     [InlineData("foreign")]
     [InlineData("gap")]
     [InlineData("gap-everywhere")]
+    [InlineData("gap-inside-preparation")]
+    [InlineData("gap-inside-own")]
     [InlineData("unknown-own")]
     [InlineData("reset")]
     [InlineData("truncated")]
@@ -93,20 +94,23 @@ public sealed class NetworkAbyssFarmSourceTests
     [InlineData("stopped")]
     public void AnEntryTotalNeedsOneFreshUnbrokenEntryOfItsOwnStream(string broken)
     {
-        using var f = new Fixture(); var own = 3;
+        using var f = new Fixture(); var own = 3; var inside = false;
+        f.Network.WorldContext.Changed += () => { if (inside) { inside = false; f.Network.ProcessProgressGap(Game); } };
         if (broken == "before-preparation") f.Entry(717_422, 7_000_000, -1);
+        if (broken == "gap-inside-preparation") { f.Prepare(-2); f.Entry(717_422, 7_000_000, -1); inside = true; }
         f.Prepare(0);
         if (broken == "foreign") f.Send(FarmPacket(717_422), At.AddSeconds(1), Foreign);
         else if (broken == "backward") f.Entry(717_422, 7_000_000, -1);
         else if (broken == "stopped") { f.Network.Running = false; f.Entry(717_422, 7_000_000, 1); f.Network.Running = true; }
-        else if (broken != "before-preparation") f.Entry(717_422, 7_000_000, 1);
+        else if (broken is not ("before-preparation" or "gap-inside-preparation")) f.Entry(717_422, 7_000_000, 1);
         if (broken == "gap") f.Network.ProcessProgressGap(Game);
         if (broken == "gap-everywhere") f.Network.ProcessProgressGap("*");
         if (broken == "unknown-own") f.Send(OwnPacket(1_000)[..^1], At.AddSeconds(2));
         if (broken == "reset") f.Network.ResetProgressContext("manual", At.AddSeconds(2));
         if (broken == "truncated") f.Send(FarmPacket(717_423)[..^1], At.AddSeconds(2));
         if (broken == "expired") own = 121;
-        f.Own(seconds: own);
+        if (broken == "gap-inside-own") inside = true;
+        f.Own(seconds: own); Assert.False(inside);
         Assert.NotNull(f.Network.OwnCharacter);
         Assert.Null(f.Network.AbyssSnapshot.FarmedAbyssPoints); Assert.Null(f.Network.AbyssSnapshot.AbyssPointLimit);
         // The next own total of this binding still counts.

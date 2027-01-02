@@ -7,6 +7,8 @@ public interface INetworkFarmSource
 {
     bool Running { get; }
     OwnCharacterContext? OwnCharacter { get; }
+    /// <summary>The same character without waiting for the message being read; for everything that only looks.</summary>
+    OwnCharacterContext? OwnCharacterSnapshot => OwnCharacter;
     NetworkDailyMonsterKinaSnapshot DailyMonsterKinaSnapshot { get; }
     event Action? Changed;
     event Action? OwnCharacterChanged;

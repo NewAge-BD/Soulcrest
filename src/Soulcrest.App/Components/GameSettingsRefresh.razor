@@ -1,18 +1,42 @@
-@* Reads minimap places and UI size again from the game's settings file (user request 2027-01-01). *@
+@* Reads minimap places and UI size again from the game's settings file (user request 2027-01-01) and lets the player show
+   where that file is (user request 2027-01-02). *@
 <div class="row">
     <button type="button" class="btn" disabled="@_busy" @onclick="Refresh">@(_busy ? UiText.T("Wird gelesen …") : UiText.T("Spieleinstellungen aktualisieren"))</button>
+    <button type="button" class="btn @(Missing ? "primary" : "")" disabled="@(_busy || _choosing)" @onclick="Choose">@(_choosing ? UiText.T("Auswahl ist geöffnet …")
+        : Hud.ChosenFile is null ? UiText.T("Datei angeben …") : UiText.T("Andere Datei angeben …"))</button>
     @if (Hud.UiSizeStep is { } step && SizeName(step) is { } size)
     {
-        <span class="sv-chip @(_result == true ? "ok flash" : "")">@(_result == true ? UiText.T("✓ gelesen · ") : "")@UiText.F("UI-Größe: {0}", size)</span>
+        <span class="sv-chip @(_done ? "ok flash" : "")">@(_done ? UiText.T("✓ gelesen · ") : "")@UiText.F("UI-Größe: {0}", size)</span>
     }
     else
     {
         <span class="sv-chip warn">@UiText.T("UI-Größe unbekannt")</span>
     }
 </div>
-@if (_result == false)
+@if (Hud.ChosenFile is { } chosen)
 {
-    <div class="status error">@UiText.T("Die Einstellungsdatei von Aion 2 wurde nicht gefunden oder ist nicht lesbar. Die bisherigen Werte bleiben.")</div>
+    <div class="row">
+        <span class="note">@UiText.T("Von dir angegeben:")</span>
+        <span class="game-file-path">@Shown(chosen)</span>
+        <button type="button" class="btn" disabled="@(_busy || _choosing)" @onclick="Search">@UiText.T("Wieder automatisch suchen")</button>
+    </div>
+}
+@if (Problem is { } problem)
+{
+    <div class="status error">@problem</div>
+}
+@if (Missing)
+{
+    <div class="game-file-guide">
+        <strong>@UiText.T("So findest du die Datei")</strong>
+        <ol>
+            <li>@UiText.T("Klicke auf „Datei angeben …“. Es öffnet sich direkt der Ordner") <code>@(Directory.Exists(GameHudSettings.SearchFolder) ? @"AppData\Local\AION2" : @"AppData\Local")</code></li>
+            <li>@UiText.T("Öffne den Ordner, der mit „Saved“ beginnt, zum Beispiel") <code>Saved_Steam</code> @UiText.T("oder") <code>Saved_Global</code></li>
+            <li>@UiText.T("Öffne darin nacheinander") <code>PersistentDownloadDir</code> @UiText.T("und") <code>UserSetting</code></li>
+            <li>@UiText.T("Wähle die Datei") <code>@GameHudSettings.FileName</code></li>
+        </ol>
+        <p>@UiText.T("Nichts gefunden? Suche im Auswahlfenster oben rechts nach") <code>@GameHudSettings.FileName</code></p>
+    </div>
 }
 @if (Hud.MinimapHidden)
 {
@@ -22,8 +46,20 @@
 
 @code {
     [Parameter, EditorRequired] public GameHudService Hud { get; set; } = null!;
-    private bool _busy;
-    private bool? _result;
+    /// <summary>Stands in for the Windows dialog in tests.</summary>
+    [Parameter] public Func<Task<string?>>? Picker { get; set; }
+    private bool _busy, _choosing, _done;
+    private GameHudFileState? _refused;
+
+    private bool Missing => Hud.FileState == GameHudFileState.Missing;
+
+    private string? Problem => (_refused ?? Hud.FileState) switch
+    {
+        GameHudFileState.WrongFile => UiText.F("Das ist eine andere Datei. Sie muss genau {0} heißen.", GameHudSettings.FileName),
+        GameHudFileState.Unreadable => UiText.T("Die Einstellungsdatei von Aion 2 ist da, aber nicht lesbar. Die bisherigen Werte bleiben."),
+        GameHudFileState.Missing => UiText.T("Soulcrest hat die Einstellungsdatei von Aion 2 nicht gefunden."),
+        _ => null,
+    };
 
     // Names as in the game's own option.
     internal static string? SizeName(int step) => step switch
@@ -31,14 +67,45 @@
         -2 => UiText.T("Sehr klein"), -1 => UiText.T("Klein"), 0 => UiText.T("Mittel"), 1 => UiText.T("Groß"), 2 => UiText.T("Sehr groß"), _ => null,
     };
 
-    private async Task Refresh()
+    /// <summary>Without the Windows user name, which players would otherwise show on a stream.</summary>
+    internal static string Shown(string path)
     {
-        (_busy, _result) = (true, null);
-        try { _result = await Task.Run(Hud.Refresh); }
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + Path.DirectorySeparatorChar;
+        return path.StartsWith(local, StringComparison.OrdinalIgnoreCase) ? @"%LOCALAPPDATA%\" + path[local.Length..] : "…" + Path.DirectorySeparatorChar + Path.GetFileName(path);
+    }
+
+    private Task Refresh() => Run(() => Hud.Refresh() ? GameHudFileState.Read : Hud.FileState);
+    private Task Search() => Run(() => Hud.SearchFile() ? GameHudFileState.Read : Hud.FileState);
+
+    private async Task Choose()
+    {
+        (_choosing, _refused) = (true, null);
+        string? path;
+        try { path = await (Picker?.Invoke() ?? Dialog()); }
+        catch (Exception error) { LogFile.Error("Game settings picker", error); return; }
+        finally { _choosing = false; }
+        if (path is not null) await Run(() => Hud.ChooseFile(path));
+    }
+
+    private Task<string?> Dialog()
+    {
+        var folder = Hud.ChosenFile is { } chosen && Path.GetDirectoryName(chosen) is { } last && Directory.Exists(last) ? last
+            : Directory.Exists(GameHudSettings.SearchFolder) ? GameHudSettings.SearchFolder : Path.GetDirectoryName(GameHudSettings.SearchFolder);
+        return LocalFileDialog.ChooseAsync(UiText.F("{0} auswählen", GameHudSettings.FileName), GameHudSettings.FileName + "|" + GameHudSettings.FileName, folder);
+    }
+
+    private async Task Run(Func<GameHudFileState> read)
+    {
+        (_busy, _done, _refused) = (true, false, null);
+        GameHudFileState state;
+        try { state = await Task.Run(read); }
         finally { _busy = false; }
+        // A refused choice changes nothing, so the state of the file in use says nothing about it.
+        _refused = state == GameHudFileState.Read || state == Hud.FileState ? null : state;
+        _done = state == GameHudFileState.Read;
         StateHasChanged();
-        if (_result != true) return;
+        if (!_done) return;
         await Task.Delay(2500);
-        _result = null;
+        _done = false;
     }
 }

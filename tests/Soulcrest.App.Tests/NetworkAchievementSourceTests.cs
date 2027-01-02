@@ -212,10 +212,6 @@ public sealed class NetworkAchievementSourceTests
         Assert.Equal(1, diagnostics.AcceptedRewards);
         Assert.True(diagnostics.CharacterBound);
         Assert.True(diagnostics.SourceFresh);
-        var report = DiagnosticsService.FormatAchievementIngressDiagnostics(diagnostics);
-        Assert.Contains("Own3633Framed: 3; Own3633Parsed: 2; OwnBindings: 2", report);
-        Assert.DoesNotContain("SyntheticAlpha", report);
-        Assert.DoesNotContain("synthetic-own", report);
         Assert.DoesNotContain("SyntheticAlpha", fixture.Network.AchievementSnapshot.ToString());
     }
 

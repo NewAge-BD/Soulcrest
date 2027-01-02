@@ -41,9 +41,8 @@ public sealed record AlertDisplayRow(string Key, string Title, string Message, s
     string? InlineLabel = null);
 public sealed record BossAlertPresentation
 {
+    /// <summary>Choice of the former combined overlay; it only preselects the timer strip.</summary>
     public bool ShowOverlay { get; init; } = true;
-    public bool AlwaysShowOverlay { get; init; }
-    public int OverlayLeadMinutes { get; init; } = 5;
     public bool PlaySound { get; init; }
     public string Sound { get; init; } = "standard";
     public string? SoundFile { get; init; }
@@ -70,9 +69,9 @@ public sealed class AlertsService : IDisposable
     private List<EventAlert> _items = [];
     private string[] _soundFiles = [];
     private readonly Dictionary<string, DateTimeOffset> _activatedAt = new(StringComparer.Ordinal);
-    internal List<Receipt> _receipts = [];
+    private List<Receipt> _receipts = [];
     private Dictionary<string, BossAlertPresentation> _bossPresentation = new(StringComparer.Ordinal);
-    private Dictionary<string, EventTimerPresentation> _eventPresentation = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, EventTimerPresentation> _eventPresentation = new(StringComparer.Ordinal);
     private readonly List<DisplayedNotice> _active = [];
     private readonly HashSet<string> _bossPreviewKeys = new(StringComparer.Ordinal);
     private readonly Queue<string> _bossPreviewOrder = new();
@@ -134,7 +133,7 @@ public sealed class AlertsService : IDisposable
                     if (!string.IsNullOrEmpty(key) && presentation is not null && ValidPresentation(presentation))
                         _bossPresentation[key] = presentation with { Sound = SafeSound(presentation.Sound) };
                 foreach (var (key, presentation) in saved.EventPresentation ?? [])
-                    if (EventCatalog.Find(key) is not null && presentation is not null && ValidPresentation(presentation))
+                    if (EventCatalog.Find(key) is not null && presentation is not null)
                         _eventPresentation[key] = presentation;
                 _soundFiles = SoundFiles.Take(128).ToArray();
             }
@@ -160,7 +159,7 @@ public sealed class AlertsService : IDisposable
         }
     }
 
-    /// <summary>Selected strip countdowns; does not alter the legacy HUD, banners or timeline.</summary>
+    /// <summary>Selected strip countdowns; does not alter banners or timeline.</summary>
     public IReadOnlyList<AlertDisplayRow> TimerOverlayRows
     {
         get
@@ -169,7 +168,7 @@ public sealed class AlertsService : IDisposable
             {
                 var now = Now;
                 return TimerOverlayPresentation.Rows(TimerOverlayCandidates(now),
-                    _settings?.Current.TimerOverlayTimerIds, now, _settings?.Current.TimerOverlayLeadMinutes ?? 0);
+                    _settings?.Current.TimerOverlayTimerIds);
             }
         }
     }
@@ -272,44 +271,7 @@ public sealed class AlertsService : IDisposable
         }
     }
 
-    public bool SetEventPresentation(string id, EventTimerPresentation presentation)
-    {
-        var saved = false;
-        lock (_gate)
-        {
-            if (_disposed) return false;
-            if (EventCatalog.Find(id) is null || presentation is null || !ValidPresentation(presentation))
-                _status = ValidationMessage("event-presentation");
-            else
-            {
-                var updated = new Dictionary<string, EventTimerPresentation>(_eventPresentation, StringComparer.Ordinal) { [id] = presentation };
-                if (Persist(_items, _receipts, _bossPresentation, updated))
-                {
-                    _eventPresentation = updated;
-                    _status = UiText.T("Event-Overlay gespeichert.");
-                    saved = true;
-                }
-            }
-        }
-        SafeEvent.Raise(Changed, "Alerts");
-        return saved;
-    }
-
-    public IReadOnlyList<AlertNotice> Active
-    {
-        get
-        {
-            lock (_gate)
-            {
-                RefreshUntilSpawnBanners();
-                var now = Now;
-                return _active.Where(row => (row.UntilSpawnSourceId is not null || row.Notice.CreatedAt <= now) && row.Notice.Expires > now)
-                    .Select(row => row.Notice).ToArray();
-            }
-        }
-    }
-
-    /// <summary>Transient notification banners; intentionally independent of minimap/HUD suppression.</summary>
+    /// <summary>Transient notification banners; intentionally independent of the timer strip and its suppression.</summary>
     public IReadOnlyList<AlertNotice> NotificationRows
     {
         get
@@ -322,76 +284,6 @@ public sealed class AlertsService : IDisposable
                     BossNoticeAllowed(row))
                     .Select(row => row.Notice).ToArray();
             }
-        }
-    }
-
-    /// <summary>The ordinary HUD contains countdowns only, never transient notification banners.</summary>
-    public IReadOnlyList<AlertDisplayRow> CountdownRows => DisplayRows(includeNotifications: false);
-
-    /// <summary>Compatibility snapshot combining countdowns and transient banners.</summary>
-    public IReadOnlyList<AlertDisplayRow> OverlayRows => DisplayRows(includeNotifications: true);
-
-    private IReadOnlyList<AlertDisplayRow> DisplayRows(bool includeNotifications)
-    {
-        lock (_gate)
-        {
-            RefreshUntilSpawnBanners();
-            var now = Now;
-            var rows = new Dictionary<string, AlertDisplayRow>(StringComparer.Ordinal);
-            foreach (var alert in _items.Where(alert => alert.Enabled && alert.ShowOverlay &&
-                !alert.Id.StartsWith(EventCatalog.ReminderPrefix, StringComparison.Ordinal)))
-            {
-                if (AlertSchedules.Next(alert.Schedule, now) is not { } at) continue;
-                if (!alert.AlwaysShowOverlay && at - now > TimeSpan.FromMinutes(alert.OverlayLeadMinutes)) continue;
-                var owner = "event:" + alert.Id;
-                rows[owner] = new(owner, alert.Title, alert.Message, alert.Color, at, false);
-            }
-            foreach (var definition in EventCatalog.All)
-            {
-                var presentation = EventPresentation(definition.Id);
-                if (!presentation.ShowOverlay || TimerSnapshot(definition, now) is not { } timer) continue;
-                var window = timer.Window;
-                if (!window.IsActive && !presentation.AlwaysShowOverlay &&
-                    window.StartsAt - now > TimeSpan.FromMinutes(presentation.OverlayLeadMinutes)) continue;
-                // Only Invasion shares the next-start display override. Keep the
-                // legacy phase targets of every other event unchanged.
-                var display = definition.Id == "invasion" ? EventTimerDisplay.From(timer) : null;
-                var at = display?.CountdownAt ?? (window.Phase == EventWindowPhase.PortalOpen ? window.PortalEndsAt!.Value :
-                    window.IsActive ? window.EndsAt : window.StartsAt);
-                var label = display?.CountdownLabel ?? (window.Phase == EventWindowPhase.PortalOpen ? "Portal schließt in" :
-                    window.IsActive ? "Endet in" : "Startet in");
-                var owner = "event:" + EventCatalog.ReminderId(definition.Id);
-                rows[owner] = new(owner, UiText.T(definition.Title), "", definition.Color, at,
-                    window.IsActive, CountdownLabel: UiText.T(label));
-            }
-            if (_bosses is not null && _settings?.Current.BossAlertsEnabled == true)
-            {
-                var selected = (_settings.Current.BossAlertIds ?? []).ToHashSet(StringComparer.Ordinal);
-                foreach (var boss in _bosses.Schedule.Where(row => selected.Contains(row.Place.Key)))
-                {
-                    var presentation = BossPresentation(boss.Place.Key);
-                    if (!presentation.ShowOverlay || !presentation.AlwaysShowOverlay &&
-                        (boss.Spawned || boss.Remaining > TimeSpan.FromMinutes(presentation.OverlayLeadMinutes))) continue;
-                    var owner = "boss:" + boss.Place.Key;
-                    rows[owner] = new(owner, BossName(boss.Place.Boss), "", "#ef4444",
-                        SafeAdd(now, boss.Remaining), boss.Spawned, boss.Cached || (!boss.Spawned && boss.Remaining <= TimeSpan.Zero));
-                }
-            }
-            if (includeNotifications)
-            {
-                foreach (var active in _active.Where(row => (row.UntilSpawnSourceId is not null || row.Notice.CreatedAt <= now) && row.Notice.Expires > now && row.Notice.ShowOverlay))
-                {
-                    if (!BossNoticeAllowed(active)) continue;
-                    var notice = active.Notice;
-                    // Captured boss state and catalog phase take precedence over an older notification.
-                    if (rows.ContainsKey(active.Owner) && (active.Owner.StartsWith("event:catalog:", StringComparison.Ordinal) ||
-                        active.Owner.StartsWith("boss:", StringComparison.Ordinal) && !active.Notice.Preview && active.UntilSpawnSourceId is null)) continue;
-                    rows[active.Owner] = new(active.Owner, notice.Title, notice.Message, notice.Color, notice.At,
-                        notice.At <= now);
-                }
-            }
-            return rows.Values.OrderByDescending(row => row.Started).ThenBy(row => row.At)
-                .ThenBy(row => row.Key, StringComparer.Ordinal).ToArray();
         }
     }
 
@@ -684,14 +576,13 @@ public sealed class AlertsService : IDisposable
         SafeEvent.Raise(Changed, "Alerts");
     }
 
-    private bool Persist(List<EventAlert> items, List<Receipt> receipts, Dictionary<string, BossAlertPresentation> presentations,
-        Dictionary<string, EventTimerPresentation>? eventPresentations = null)
+    private bool Persist(List<EventAlert> items, List<Receipt> receipts, Dictionary<string, BossAlertPresentation> presentations)
     {
         if (_unsupportedStore) { _status = UiText.T("Alerts-Datei konnte nicht sicher geöffnet werden."); return false; }
         try
         {
             JsonFile.Save(_path, new Store { Items = items, Receipts = receipts, BossPresentation = presentations,
-                EventPresentation = eventPresentations ?? _eventPresentation, SoundFiles = _soundFiles });
+                EventPresentation = _eventPresentation, SoundFiles = _soundFiles });
             return true;
         }
         catch (Exception error) when (StorageError(error))
@@ -712,7 +603,6 @@ public sealed class AlertsService : IDisposable
         return new(definition, window, reminder is null ? null : Clone(reminder), EventPresentation(definition.Id));
     }
     private EventTimerPresentation EventPresentation(string key) => _eventPresentation.GetValueOrDefault(key) ?? new();
-    private static bool ValidPresentation(EventTimerPresentation value) => value.OverlayLeadMinutes is >= 0 and <= 10080;
     private static EventAlert CatalogSchedule(EventAlert alert)
     {
         if (alert?.Id is not { Length: > 0 } id || !id.StartsWith(EventCatalog.ReminderPrefix, StringComparison.Ordinal)) return alert!;
@@ -735,7 +625,7 @@ public sealed class AlertsService : IDisposable
     private static string SafeColor(string? color) => color is not null && ColorPattern.IsMatch(color) ? color : "#a78bfa";
     // User request 2026-10-12: one generated standard tone; old built-in values load without losing reminders.
     private static string SafeSound(string? sound) => sound == "custom" ? "custom" : "standard";
-    private static bool ValidPresentation(BossAlertPresentation value) => value.OverlayLeadMinutes is >= 0 and <= 10080 &&
+    private static bool ValidPresentation(BossAlertPresentation value) =>
         Sounds.Contains(value.Sound ?? "") && ValidSoundChoice(value.Sound, value.SoundFile);
     private static bool ValidSoundChoice(string? sound, string? soundFile) =>
         (sound != "custom" || ValidSoundFile(soundFile)) && (string.IsNullOrEmpty(soundFile) || ValidSoundFile(soundFile));
@@ -834,7 +724,6 @@ public sealed class AlertsService : IDisposable
         "source" => "Die Quellenadresse muss eine HTTPS-Adresse sein.",
         "limit" => "Maximal 128 eigene Alerts sind möglich.",
         "presentation" => "Bitte gültige Boss-Alert-Einstellungen wählen.",
-        "event-presentation" => "Bitte gültige Event-Overlay-Einstellungen wählen.",
         _ => "Bitte einen gültigen Alert-Zeitplan angeben."
     });
 

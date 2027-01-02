@@ -1,15 +1,11 @@
-using System.Drawing.Imaging;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
-using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Xunit;
-using MouseEventArgs = Microsoft.AspNetCore.Components.Web.MouseEventArgs;
 
 namespace Soulcrest.App.Tests;
 
@@ -115,7 +111,6 @@ public sealed class ExchangeMarketUiTests
             [nameof(ExchangeMarketSettings.LoadServers)] = EventCallback.Factory.Create(this, () => calls++),
         });
         Assert.Equal(0, calls);
-        Assert.DoesNotContain("exchange-market-enabled", html);
         Assert.Contains("data-exchange-market-always-on", html);
         Assert.Contains("Synthetic EU", html);
         Assert.DoesNotContain("<option value=\"2\">", html);

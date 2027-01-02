@@ -1,6 +1,4 @@
-using System.Drawing;
 using System.Runtime.CompilerServices;
-using System.Windows.Forms;
 
 namespace Soulcrest.App.Tests;
 
@@ -15,6 +13,7 @@ internal static class WindowEvents
     public static void ReleaseMouse(this Control window, Point at, MouseButtons button = MouseButtons.Left) => OnMouseUp(window, Mouse(at, button));
     public static void ClickAt(this Control window, Point at) { window.PressMouse(at); window.ReleaseMouse(at); }
     public static void LoseCapture(this Control window) => OnMouseCaptureChanged(window, EventArgs.Empty);
+    public static void GainFocus(this Form window) => OnActivated(window, EventArgs.Empty);
     public static void LoseFocus(this Form window) => OnDeactivate(window, EventArgs.Empty);
     public static void ChangeDpi(this Form window, DpiChangedEventArgs change) => OnDpiChanged(window, change);
     public static void PaintOn(this Control window, Graphics graphics) =>
@@ -51,6 +50,7 @@ internal static class WindowEvents
     [UnsafeAccessor(UnsafeAccessorKind.Method)] private static extern void OnPaint(Control window, PaintEventArgs e);
     [UnsafeAccessor(UnsafeAccessorKind.Method)] private static extern bool ProcessCmdKey(Control window, ref Message message, Keys key);
     [UnsafeAccessor(UnsafeAccessorKind.Method)] private static extern void OnDeactivate(Form window, EventArgs e);
+    [UnsafeAccessor(UnsafeAccessorKind.Method)] private static extern void OnActivated(Form window, EventArgs e);
     [UnsafeAccessor(UnsafeAccessorKind.Method)] private static extern void OnDpiChanged(Form window, DpiChangedEventArgs e);
     [UnsafeAccessor(UnsafeAccessorKind.Method)] private static extern void OnFormClosing(Form window, FormClosingEventArgs e);
 }

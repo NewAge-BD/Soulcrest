@@ -18,6 +18,9 @@ public sealed class PantheonPlanServiceTests : IDisposable
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "soulcrest-pantheon-plan-" + Guid.NewGuid().ToString("N"));
     private string Store => Path.Combine(_folder, "pantheon-planner.json");
     public void Dispose() { if (Directory.Exists(_folder)) Directory.Delete(_folder, true); }
+    /// <summary>What the "Max." button does.</summary>
+    private static void Maximize(PantheonPlanService planner, string stat) =>
+        planner.SetGoal(stat, planner.Limit(stat) ?? planner.Goals.GetValueOrDefault(stat));
 
     private static PantheonSnapshot Snapshot(string profile, params int[] owned) => new()
     { ProfileId = profile, SourceKind = PantheonSourceKind.Saved, IsOwnershipKnown = true, OwnedIds = owned.ToImmutableHashSet() };
@@ -31,7 +34,7 @@ public sealed class PantheonPlanServiceTests : IDisposable
         planner.Follow(Snapshot("a"), "asmodian");
         var open = planner.Limit("Wisdom");
         Assert.Equal(planner.OpenLimits["Wisdom"], open);
-        planner.Maximize("Illusion");
+        Maximize(planner, "Illusion");
         Assert.True(planner.Limit("Wisdom") < open);
         Assert.Equal(open, planner.OpenLimits["Wisdom"]);
         planner.SetGoal("Wisdom", 5000);
@@ -60,7 +63,7 @@ public sealed class PantheonPlanServiceTests : IDisposable
         var owned = Artworks("Wisdom", 5);
         var planner = new PantheonPlanService();
         planner.Follow(Snapshot("a", owned), "asmodian");
-        planner.Maximize("Wisdom");
+        Maximize(planner, "Wisdom");
         planner.SetOwnedOnly(true);
         Assert.False(planner.Plan!.Reachable);
         Assert.Equal(owned.Order(), planner.Plan.Items.Select(item => item.Id).Order());
@@ -103,11 +106,11 @@ public sealed class PantheonPlanServiceTests : IDisposable
         var statues = PantheonCatalog.Default.Items.Where(item => item.IncludesFaction("asmodian") && item.EffectAmount("Death") == 10).Take(2).ToArray();
         int[] owned = [.. Artworks("Wisdom", 5), .. statues.Select(item => item.Id)];
         planner.Follow(Snapshot("a", owned), "asmodian");
-        planner.Maximize("Wisdom"); planner.SetGoal("Death", 30);
+        Maximize(planner, "Wisdom"); planner.SetGoal("Death", 30);
         planner.SetOwnedOnly(true);
         Assert.False(planner.Plan!.Reachable);
         Assert.Null(planner.Limit("Illusion"));
-        planner.Maximize("Illusion"); planner.SetGoal("Illusion", 5);
+        Maximize(planner, "Illusion"); planner.SetGoal("Illusion", 5);
         Assert.False(planner.Goals.ContainsKey("Illusion"));
         var html = await Render(planner, Snapshot("a", owned), "asmodian");
         Assert.Contains("disabled", Regex.Match(html, "<button[^>]*data-pantheon-max=\"Illusion\"[^>]*>").Value);
@@ -189,7 +192,7 @@ public sealed class PantheonPlanServiceTests : IDisposable
     [Theory]
     [InlineData("de")]
     [InlineData("en")]
-    public async Task CalculatorIsTheDefaultViewAndShowsLoweredLimitsAndOwnership(string language)
+    public async Task TheCalculatorShowsLoweredLimitsAndOwnership(string language)
     {
         var previous = UiText.Language; UiText.Language = language;
         try
@@ -199,7 +202,7 @@ public sealed class PantheonPlanServiceTests : IDisposable
                 new Dictionary<string, int>()).Items;
             var snapshot = PantheonStateService.Project("private-fixture-profile",
                 best.Take(5).ToImmutableDictionary(item => item.Id, item => (byte)0), DateTimeOffset.UnixEpoch, PantheonSourceKind.Saved);
-            planner.Follow(snapshot, "asmodian"); planner.Maximize("Illusion");
+            planner.Follow(snapshot, "asmodian"); Maximize(planner, "Illusion");
             var html = await Render(planner, snapshot, "asmodian");
             Assert.Equal(PantheonPlanner.Stats.Order(), Regex.Matches(html, "data-pantheon-god=\"([^\"]+)\"").Select(match => match.Groups[1].Value).Order());
             Assert.Equal(17, Regex.Matches(html, "data-pantheon-plan-item=").Count);
@@ -214,49 +217,13 @@ public sealed class PantheonPlanServiceTests : IDisposable
         finally { UiText.Language = previous; }
     }
 
-    [DiagnosticTheory]
-    [Trait("Category", "Diagnostic")]
-    [InlineData("de")]
-    [InlineData("en")]
-    public async Task ExportCalculatorWithSampleData(string language)
-    {
-        var repository = TestPrerequisites.RepositoryRoot;
-        var folder = Path.GetFullPath(TestPrerequisites.RequiredValue("SOULCREST_PANTHEON_UI_EXPORT"));
-        Assert.StartsWith(Path.GetFullPath(Path.Combine(repository, "output", "social-media")) + Path.DirectorySeparatorChar,
-            folder, StringComparison.OrdinalIgnoreCase);
-        var previous = UiText.Language; UiText.Language = language;
-        try
-        {
-            // An invented collection: every second decoration owned, the first ones of each category placed.
-            var owned = PantheonCatalog.Default.Items.Where(item => item.IncludesFaction("asmodian")).Where((_, i) => i % 2 == 0).ToArray();
-            var decorations = owned.ToImmutableDictionary(item => item.Id, _ => (byte)0);
-            foreach (var slots in PantheonCatalog.Default.Slots.GroupBy(slot => slot.Category))
-                foreach (var (slot, item) in slots.Zip(owned.Where(item => item.Category == slots.Key))) decorations = decorations.SetItem(item.Id, (byte)slot.Id);
-            var snapshot = PantheonStateService.Project("sample", decorations, DateTimeOffset.UnixEpoch.AddYears(56), PantheonSourceKind.Saved);
-            var planner = new PantheonPlanService();
-            planner.Follow(snapshot, "asmodian");
-            planner.Maximize("Wisdom"); planner.SetGoal("Illusion", 20); planner.Maximize("Freedom");
-            var html = await Render(planner, snapshot, "asmodian");
-            var wwwroot = Path.Combine(repository, "src", "Soulcrest.App", "wwwroot");
-            var css = string.Join("\n", new[] { "css/app.css", "combat-score-calculator.css", "pantheon.css" }.Select(file => File.ReadAllText(Path.Combine(wwwroot, file))));
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "pantheon-calculator-" + language + ".html"), "<!doctype html><html lang=\"" + language
-                + "\"><head><meta charset=\"utf-8\"><base href=\"" + new Uri(wwwroot + Path.DirectorySeparatorChar).AbsoluteUri + "\"><style>" + css
-                + "\nhtml,body{height:auto;overflow:auto}</style></head><body>" + html + "</body></html>");
-        }
-        finally { UiText.Language = previous; }
-    }
-
     private static async Task<string> Render(PantheonPlanService planner, PantheonSnapshot snapshot, string faction)
     {
         var services = new ServiceCollection(); services.AddLogging();
         await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-        return await renderer.Dispatcher.InvokeAsync(async () => WebUtility.HtmlDecode((await renderer.RenderComponentAsync<CombatPantheonView>(
-            ParameterView.FromDictionary(new Dictionary<string, object?>
-            {
-                [nameof(CombatPantheonView.Snapshot)] = snapshot, [nameof(CombatPantheonView.Faction)] = faction,
-                [nameof(CombatPantheonView.Planner)] = planner
-            }))).ToHtmlString()));
+        await using var renderer = new ViewRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        var view = await renderer.RenderAsync<CombatPantheonView>((nameof(CombatPantheonView.Snapshot), snapshot), (nameof(CombatPantheonView.Faction), faction),
+            (nameof(CombatPantheonView.Planner), planner));
+        return await view.Click("[data-pantheon-view='calculator']");
     }
 }

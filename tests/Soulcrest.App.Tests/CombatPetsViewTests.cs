@@ -1,8 +1,6 @@
-using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Combat;
@@ -42,7 +40,7 @@ public sealed class CombatPetsViewTests
         Assert.Contains("data-pet-effect-value=\"0\"", html);
         Assert.Equal(4, Regex.Matches(html, "<img ").Count);
         Assert.All(new[] { "intellect", "feral", "nature", "trans" }, icon => Assert.Contains("creatureslot_" + icon + "_sprite.png", html));
-        Assert.DoesNotContain("data-source-pet-level", html); Assert.DoesNotContain("data-source-model-section", html);
+        Assert.DoesNotContain("data-source-model-section", html);
         Assert.DoesNotContain("data-title-passive-filter", html); Assert.DoesNotContain("<a ", html);
     }
 

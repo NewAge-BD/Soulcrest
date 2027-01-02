@@ -16,19 +16,17 @@ public sealed partial class NetworkLootService
     /// The total and limit of a world entry arrive between its preparation and the own character. A map change on the same
     /// connection sends neither, so the last confirmed fact of the same character crosses it.
     /// </summary>
-    private sealed record AbyssFarmEntry(string Stream, DateTimeOffset PreparedAt, AbyssFarmTotalObservation? Farm, DateTimeOffset At,
-        (long CharacterId, int ServerId)? Character);
-    private AbyssFarmEntry? _abyssFarmEntry;
+    private sealed record AbyssFarmEntry(AbyssFarmTotalObservation? Farm, DateTimeOffset At, (long CharacterId, int ServerId)? Character);
+    private Held<AbyssFarmEntry>? _abyssFarmEntry;
 
     private void ProcessAbyssFarmMessage(string stream, byte[] message, DateTimeOffset at)
     {
         if (!Running) return;
         if (_ownCharacter is null)
         {
-            if (_abyssFarmEntry is not { } entry || entry.Stream != stream) return;
+            if (_abyssFarmEntry is not { } held || held.On(stream) is null) return;
             // Anything but a fresh complete fact leaves this entry without a farm total.
-            _abyssFarmEntry = at >= entry.PreparedAt && AbyssFarmTotalMessage.TryParse(message) is { } farm
-                ? entry with { Farm = farm, At = at, Character = null } : null;
+            _abyssFarmEntry = at >= held.Since && AbyssFarmTotalMessage.TryParse(message) is { } farm ? held.With(new(farm, at, null)) : null;
             return;
         }
         if (_ownCharacter is not { } own || _identity is null || _identityStream != stream
@@ -60,34 +58,22 @@ public sealed partial class NetworkLootService
     }
 
     /// <summary>Called before the preparation resets the previous context.</summary>
-    private AbyssFarmEntry PrepareAbyssFarmEntry(string stream, DateTimeOffset at)
+    private Held<AbyssFarmEntry> PrepareAbyssFarmEntry(string stream, DateTimeOffset at)
     {
         // A repeated preparation continues the same entry: the game does not send the total again for it.
-        if (_ownCharacter is null && _abyssFarmEntry is { Farm: not null } pending && pending.Stream == stream
-            && at >= pending.PreparedAt && at >= pending.At && at - pending.PreparedAt <= EntryCandidateLifetime)
-            return pending with { PreparedAt = at };
-        return _ownCharacter is { } own && _identityStream == stream && ReferenceEquals(_abyssFarmCharacter, own)
-            && _abyssFarmAt is { } observed && observed <= at
-            ? new(stream, at, _abyssFarm, observed, (own.Identity.CharacterId, own.Identity.ServerId))
-            : new(stream, at, null, default, null);
+        return _worldChange.Hold(stream, at,
+            _ownCharacter is null && _abyssFarmEntry?.For(stream, at) is { Farm: not null } pending && at >= pending.At ? pending
+            : _ownCharacter is { } own && _identityStream == stream && ReferenceEquals(_abyssFarmCharacter, own)
+                && _abyssFarmAt is { } observed && observed <= at
+                ? new(_abyssFarm, observed, (own.Identity.CharacterId, own.Identity.ServerId)) : new(null, default, null));
     }
 
-    /// <summary>Between preparation and own character nothing else ties this stream to the entry.</summary>
-    private void InvalidateAbyssFarmEntry(string stream)
+    private void BindAbyssFarmBaseline(Held<AbyssFarmEntry>? held, string stream, DateTimeOffset at)
     {
-        if (stream == "*" || _abyssFarmEntry?.Stream == stream) _abyssFarmEntry = null;
-    }
-
-    /// <summary>Called before the own character resets the prepared context.</summary>
-    private AbyssFarmEntry? ReadAbyssFarmEntry(string stream, OwnCharacterIdentity identity, DateTimeOffset at) =>
-        _abyssFarmEntry is { Farm: not null } entry && entry.Stream == stream && entry.At <= at
-            && at >= entry.PreparedAt && at - entry.PreparedAt <= EntryCandidateLifetime
-            && (entry.Character is null || entry.Character == (identity.CharacterId, identity.ServerId)) ? entry : null;
-
-    private void BindAbyssFarmBaseline(AbyssFarmEntry? entry)
-    {
-        if (_ownCharacter is null || entry is null || entry.At == default || entry.At > DateTimeOffset.UtcNow) return;
-        _abyssFarmCharacter = _ownCharacter;
+        if (_ownCharacter is not { } own || held?.For(stream, at) is not { Farm: not null } entry
+            || entry.At == default || entry.At > at || entry.At > DateTimeOffset.UtcNow
+            || entry.Character is { } character && character != (own.Identity.CharacterId, own.Identity.ServerId)) return;
+        _abyssFarmCharacter = own;
         _abyssFarm = entry.Farm;
         _abyssFarmAt = entry.At;
         _abyssSequence++;

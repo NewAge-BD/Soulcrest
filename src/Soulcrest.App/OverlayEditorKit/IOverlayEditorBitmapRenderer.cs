@@ -1,5 +1,3 @@
-using System.Drawing;
-
 namespace Soulcrest.App.OverlayEditorKit;
 
 /// <summary>Renders only the supplied editor content; never acquires live data or captures another window.</summary>

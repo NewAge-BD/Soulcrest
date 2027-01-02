@@ -199,7 +199,7 @@ public sealed class NetworkGenusInsightSourceTests
         using var f = new Fixture(); f.Send(Full(), 0); var before = AssertCurrent(f); var reset = false;
         f.Progress.Changed += () =>
         {
-            if (reset || f.Progress.NetworkBaselineAt != At.AddSeconds(1)) return;
+            if (reset || f.Progress.EntrySnapshot(f.PetId).UpdatedAt != At.AddSeconds(1)) return;
             reset = true; f.Network.ProcessProgressGap(OwnStream);
         };
         f.Send(Full(value: 77), 1);

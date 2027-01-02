@@ -694,6 +694,46 @@ public sealed class OverlayEditorMarketTests
         Assert.False(fixture.Cache.NeedsServerScan(fixture.Model.ServerId!.Value, fixture.Clock.GetUtcNow()));
     }
 
+    /// <summary>User request 2027-01-02: the gear switches of the loot tab also decide what the Market-Kina widgets count.</summary>
+    [Theory]
+    [InlineData(true, true, 3_200, 0)]
+    [InlineData(false, true, 2_200, 1)]
+    [InlineData(true, false, 2_000, 1)]
+    [InlineData(false, false, 1_000, 2)]
+    public async Task GearSwitchedOffInTheLootTabHasNoMarketValue(bool blue, bool green, long expected, int switchedOff)
+    {
+        await using var fixture = new Fixture(Session(Item(LootTabSessionsTests.Material, 10), Item(LootTabSessionsTests.BlueGear, 1),
+            Item(LootTabSessionsTests.GreenGear, 3), Item(LootTabSessionsTests.CommonGear, 5)));
+        fixture.Model = Model(tax: 0, fee: 0);
+        fixture.Cache.PutQuotes([fixture.CurrentQuote(LootTabSessionsTests.Material, 100), fixture.CurrentQuote(LootTabSessionsTests.BlueGear, 1_000),
+            fixture.CurrentQuote(LootTabSessionsTests.GreenGear, 400), fixture.CurrentQuote(LootTabSessionsTests.CommonGear, 9_000)]);
+        await using var service = new OverlayEditorMarketService(() => fixture.State, _ => fixture.Model, () => true, fixture.Client,
+            fixture.Cache, fixture.Clock, filter: () => new() { LegendGear = blue, RareGear = green, CommonGear = blue });
+        // Common gear never has a market value, so its switch changes nothing and is not reported.
+        Assert.Equal((expected, switchedOff, 0), (service.Snapshot.NetKina, service.Snapshot.SwitchedOffRows, service.Snapshot.UnknownRows));
+        var facts = DiagnosticContributors.Create(new ExistingProvider(service, fixture.Cache))
+            .Single(contributor => contributor.FeatureIds.Contains("loot-market")).Collect("loot-market").Facts;
+        Assert.Equal(switchedOff, facts["liveMarketSwitchedOffRows"]);
+    }
+
+    [Fact]
+    public async Task SwitchedOffGearIsOnlyPricedOnceItCountsAgain()
+    {
+        await using var fixture = new Fixture(Session(Item(LootTabSessionsTests.Material), Item(LootTabSessionsTests.BlueGear)));
+        fixture.Client.CurrentPrice = 100;
+        var filter = new LootTabFilter { LegendGear = false };
+        await using var service = new OverlayEditorMarketService(() => fixture.State, _ => fixture.Model, () => true, fixture.Client,
+            fixture.Cache, fixture.Clock, filter: () => filter);
+        using var lease = service.Acquire();
+        await service.RefreshAsync();
+        Assert.Equal(88, service.Snapshot.NetKina);
+        Assert.Equal([LootTabSessionsTests.Material], fixture.Client.CurrentRequests.SelectMany(request => request.Items));
+        filter = new();
+        await service.RefreshAsync();
+        Assert.Equal(176, service.Snapshot.NetKina);
+        Assert.Equal([LootTabSessionsTests.Material, LootTabSessionsTests.BlueGear], fixture.Client.CurrentRequests.SelectMany(request => request.Items));
+    }
+
     private sealed class ScanClient(Client inner, Func<int, ImmutableArray<ExchangeMarketHistoricalQuote>> scan)
         : IExchangeMarketClient, IExchangeMarketAverageClient, IExchangeMarketReferenceClient, IExchangeMarketScanClient
     {

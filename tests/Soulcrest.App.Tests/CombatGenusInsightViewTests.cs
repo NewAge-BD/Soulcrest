@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -49,7 +48,6 @@ public sealed class CombatGenusInsightViewTests
         {
             html = await fixture.ChooseGenus(genus);
             Assert.DoesNotContain("data-genus-options=", html); Assert.Contains("data-genus-choose", html);
-            Assert.DoesNotContain("data-genus-global", html);
             Assert.Equal(Enumerable.Range(1, 9), Regex.Matches(html, "data-genus-slot=\"([0-9]+)\"")
                 .Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)));
             Assert.Contains("type=\"button\"", Button(html, "data-genus-category", genus));

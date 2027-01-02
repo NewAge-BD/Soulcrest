@@ -113,9 +113,9 @@
         ? Save(settings => settings.AlertsOverlayScale = Math.Clamp(value, 60, 200) / 100d) : Task.CompletedTask;
     private Task SetGap(ChangeEventArgs e) => int.TryParse(e.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
         ? Save(settings => settings.TimerOverlayGap = Math.Clamp(value, 4, 48)) : Task.CompletedTask;
-    private Task SetWorldMap(ChangeEventArgs e) => Save(settings => { settings.TimerOverlayShowWorldMap = e.Value is true; settings.OverlayVisibility["alerts"] = OverlayVisibilityPolicy.Get(settings, "alerts") with { WorldMap = e.Value is true }; });
-    private Task SetMenu(ChangeEventArgs e) => Save(settings => { settings.TimerOverlayShowMenu = e.Value is true; settings.OverlayVisibility["alerts"] = OverlayVisibilityPolicy.Get(settings, "alerts") with { Menu = e.Value is true }; });
-    private Task SetInstances(ChangeEventArgs e) => Save(settings => { settings.TimerOverlayShowInstances = e.Value is true; settings.OverlayVisibility["alerts"] = OverlayVisibilityPolicy.Get(settings, "alerts") with { Instances = e.Value is true }; });
+    private Task SetWorldMap(ChangeEventArgs e) => Save(settings => { settings.TimerOverlayShowWorldMap = e.Value is true; OverlayVisibilityPolicy.Set(settings, "alerts", OverlayVisibilityPolicy.Get(settings, "alerts") with { WorldMap = e.Value is true }); });
+    private Task SetMenu(ChangeEventArgs e) => Save(settings => { settings.TimerOverlayShowMenu = e.Value is true; OverlayVisibilityPolicy.Set(settings, "alerts", OverlayVisibilityPolicy.Get(settings, "alerts") with { Menu = e.Value is true }); });
+    private Task SetInstances(ChangeEventArgs e) => Save(settings => { settings.TimerOverlayShowInstances = e.Value is true; OverlayVisibilityPolicy.Set(settings, "alerts", OverlayVisibilityPolicy.Get(settings, "alerts") with { Instances = e.Value is true }); });
     private Task SelectTimer(string key, bool selected)
     {
         if (Disabled || !Alerts.TimerOverlayChoices.Any(choice => choice.Key == key)) return Task.CompletedTask;

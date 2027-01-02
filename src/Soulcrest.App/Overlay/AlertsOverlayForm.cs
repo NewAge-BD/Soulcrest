@@ -56,7 +56,6 @@ public class AlertsOverlayForm : InteractiveOverlayForm
         LayeredOverlayPresenter.Configure(this, !_notification || !_theme.IsLegacy, .95);
     }
 
-    internal double OverlayScale => _renderScale;
     protected override void OnSizeChanged(EventArgs e)
     {
         base.OnSizeChanged(e);
@@ -86,7 +85,6 @@ public class AlertsOverlayForm : InteractiveOverlayForm
                 var oldRegion = Region; Region = null; oldRegion?.Dispose();
                 if (theme.IsLegacy && _notification) OnSizeChanged(EventArgs.Empty);
                 LockButton.SetTheme(theme);
-                NativeMethods.SetCaptureVisibility(Handle, settings.OverlaysInRecordings);
                 NativeMethods.SetClickThrough(Handle, Locked);
             }
         }
@@ -116,7 +114,6 @@ public class AlertsOverlayForm : InteractiveOverlayForm
         LockButton.RefreshTarget();
     }
 
-    internal static bool PanelVisible(AppSettings settings, int rows) => settings.AlertsOverlayEnabled && rows > 0;
     internal static int LogicalHeight(int rows, OverlayThemeDefinition? theme = null) =>
         NotificationLayout.Create(PanelWidth, rows, theme ?? OverlayThemeDefinition.Legacy).Size.Height;
 
@@ -490,7 +487,7 @@ public class AlertsOverlayForm : InteractiveOverlayForm
         if (!_notification) area = StripArea(area, _renderScale);
         Location = new Point(Math.Clamp(Left, area.Left, Math.Max(area.Left, area.Right - Width)),
             Math.Clamp(Top, area.Top, Math.Max(area.Top, area.Bottom - Height)));
-        _settings.Update(s =>
+        SavePlace(s =>
         {
             if (_notification)
             {

@@ -90,7 +90,6 @@ public sealed class CharacterDisplayStatProjectionTests
         var result = CharacterDisplayStatProjection.Project(Input(new Dictionary<ushort, int> { [12] = 50, [18] = 60, [3] = 99 }));
         Assert.DoesNotContain(result.Rows, row => row.Id is "Light" or "Dark");
         Assert.DoesNotContain(gods.SelectMany(rule => rule.FlatInputs), term => term.NativeId is 12 or 18);
-        Assert.Empty(CombatEffectCatalog.Default.NativeForwardRules);
         Assert.Equal("character-display-26262663-v7-main-all-classes20261222", result.Version);
     }
 
@@ -365,7 +364,6 @@ public sealed class CharacterDisplayStatProjectionTests
         var result = CharacterDisplayStatProjection.Project(Input(new Dictionary<ushort, int> { [564] = 320, [559] = 1000 }));
         Assert.All(result.Rows, row => Assert.Null(row.Value));
         Assert.DoesNotContain(CharacterDisplayStatProjection.Rules.SelectMany(rule => rule.FlatInputs), term => term.NativeId is 564 or 559);
-        Assert.Empty(CombatEffectCatalog.Default.NativeForwardRules);
         Assert.Null(CombatEffectCatalog.Default.GetNativeNormalized(193, 19059));
     }
 

@@ -316,12 +316,6 @@
         }
         finally { _busy = false; }
     }
-    private string Countdown(DateTimeOffset at)
-    {
-        var remaining = at - Alerts.Now;
-        if (remaining <= TimeSpan.Zero) return UiText.T("Jetzt");
-        return remaining.TotalDays >= 1 ? UiText.F("{0} T. {1:00}:{2:00}", (int)remaining.TotalDays, remaining.Hours, remaining.Minutes) : $"{(int)remaining.TotalHours:00}:{remaining.Minutes:00}:{remaining.Seconds:00}";
-    }
     private static DateTimeOffset InZone(DateTimeOffset at, string zone)
     {
         try { return TimeZoneInfo.ConvertTime(at, TimeZoneInfo.FindSystemTimeZoneById(zone)); }

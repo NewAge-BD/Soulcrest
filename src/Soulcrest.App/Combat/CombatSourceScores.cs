@@ -1,5 +1,4 @@
 using System.Globalization;
-using Soulcrest.App.Services;
 using Soulcrest.Core.Combat;
 using Soulcrest.Core.Daevanion;
 using Soulcrest.Core.Network;

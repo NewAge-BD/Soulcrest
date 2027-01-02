@@ -56,7 +56,6 @@ public sealed class GenusInsightOverlayTests : IDisposable
         Assert.Equal(new[] { "1", "3", "4", "5" }, Regex.Matches(html, "data-genus-label=\"([1-5])\"").Select(match => match.Groups[1].Value));
         Assert.Contains("left:5.555556%;color:" + GenusInsightPresentation.RankColor(1), html);
         Assert.Contains("left:72.222222%;color:" + GenusInsightPresentation.RankColor(5), html);
-        Assert.DoesNotContain("overlay-genus-columns-rail", html);
         Assert.Contains(">10–20</span>", html);
         Assert.Contains(">50–100</span>", html);
     }

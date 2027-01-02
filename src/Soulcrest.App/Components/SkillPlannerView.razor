@@ -241,7 +241,7 @@
                 new("stigma", T("Stigma-Skills"), new(stigma.Sum(), 0), false, F("{0} Skills im Plan", stigma.Count(score => score > 0)))];
         }
     }
-    private static string Score((int Score, bool Estimated) value) => new DaevanionNodeScore(value.Score, value.Score, Estimated: value.Estimated).Text(Language);
+    private static string Score((int Score, bool Estimated) value) => CombatScoreShareText.SkillLevels(value.Score, value.Estimated);
     private static DaevanionCatalog Catalog => DaevanionCatalog.Default;
     private int _cooldownRevision, _liveRevision;
     private (bool, int) FieldKey => (Live, Live ? _liveRevision : Draft.Revision);

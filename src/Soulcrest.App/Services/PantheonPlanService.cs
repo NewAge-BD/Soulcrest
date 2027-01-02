@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text.Json;
 using Soulcrest.Core.Pantheon;
 
 namespace Soulcrest.App.Services;
@@ -22,7 +21,7 @@ public sealed class PantheonPlanService
     private sealed record State(PantheonPlan? Plan, bool Failed, bool Calculating);
 
     private readonly object _gate = new(), _saveGate = new();
-    private readonly string? _path;
+    private readonly ProtectedFile _file;
     private readonly bool _background;
     private readonly Dictionary<string, Choice> _choices = new(StringComparer.Ordinal);
     // Entered since the last answer, in order. Each one is limited by the goals before it.
@@ -32,8 +31,7 @@ public sealed class PantheonPlanService
     private Inputs? _solved;
     private CancellationTokenSource? _run;
     private State _state = new(null, false, false);
-    private volatile bool _storageError;
-    public bool StorageError => _storageError;
+    public bool StorageError => _file.Error;
 
     /// <summary>Raised on a worker thread after a calculation in the background.</summary>
     public event Action? Changed;
@@ -63,26 +61,13 @@ public sealed class PantheonPlanService
     public PantheonPlanService(string? path = null, bool background = false)
     {
         _background = background;
-        if (path is null) return;
-        try
-        {
-            if (File.Exists(path))
-            {
-                if (new FileInfo(path).Length > MaximumFileBytes) throw new InvalidDataException();
-                foreach (var (profile, choice) in JsonSerializer.Deserialize<Dictionary<string, Choice?>>(File.ReadAllText(path)) ?? [])
-                    if (choice?.Goals is { } goals)
-                        _choices[profile] = choice with
-                        {
-                            Goals = goals.Where(goal => PantheonPlanner.Stats.Contains(goal.Key) && goal.Value is > 0 and <= MaximumGoal).ToDictionary()
-                        };
-            }
-            _path = path;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
-        {
-            // Never replace a file we could not read.
-            _storageError = true;
-        }
+        _file = new(path, MaximumFileBytes);
+        foreach (var (profile, choice) in _file.Load<Dictionary<string, Choice?>>(_ => true) ?? [])
+            if (choice?.Goals is { } goals)
+                _choices[profile] = choice with
+                {
+                    Goals = goals.Where(goal => PantheonPlanner.Stats.Contains(goal.Key) && goal.Value is > 0 and <= MaximumGoal).ToDictionary()
+                };
     }
 
     /// <summary>Follows the shown character. Unchanged facts never calculate again.</summary>
@@ -155,8 +140,6 @@ public sealed class PantheonPlanService
         return next;
     }
 
-    public void Maximize(string stat) { if (Limit(stat) is { } limit) SetGoal(stat, limit); }
-
     /// <summary>The next useful value. Stats found only on a colossus jump between the values of those items.</summary>
     public int Step(string stat, int direction)
     {
@@ -180,13 +163,12 @@ public sealed class PantheonPlanService
 
     private void Save()
     {
-        if (_path is null) return;
+        if (!_file.Stores) return;
         lock (_saveGate)
         {
             Dictionary<string, Choice> choices;
             lock (_gate) choices = new(_choices);
-            try { JsonFile.Save(_path, choices); _storageError = false; }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _storageError = true; }
+            _file.Save(choices);
         }
     }
 

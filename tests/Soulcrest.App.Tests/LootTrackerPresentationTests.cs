@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Text.Json;
 using Soulcrest.App.Services;
 using Xunit;
@@ -140,7 +139,7 @@ public sealed class LootTrackerPresentationTests
         };
         var restored = JsonSerializer.Deserialize<LootTrackerSession>(JsonSerializer.Serialize(session))!;
         Assert.Equal(session.Character, restored.Character);
-        Assert.Equal(LootTrackerPresentation.CharacterProfileId(session), LootTrackerPresentation.CharacterProfileId(restored));
+        Assert.Equal(session.Character.ProfileId, LootTrackerPresentation.CharacterProfileId(restored));
         Assert.Equal(1840, restored.Character!.CombatScore);
         Assert.Equal(1260, restored.Character!.GearScore);
     }

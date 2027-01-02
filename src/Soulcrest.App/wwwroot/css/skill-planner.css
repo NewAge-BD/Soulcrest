@@ -1,7 +1,4 @@
 /* Shared skill allocation and gear controls */
-.arc-skills .sp-board-pin { grid-column:1/-1; justify-content:space-between; min-width:0; border-top:1px solid var(--line); padding-top:7px; }
-.sp-board-pin select { padding:4px; min-width:0; max-width:60%; }
-.arc-skills .sp-board-pin + small[role=alert] { grid-row:4; }
 .sp-budget,.sp-grid,.sg-grid { display:grid; gap:12px; margin:15px 0; }
 .sp-budget { grid-template-columns:1.6fr 1fr 1.4fr 1.4fr 1fr; border-block:1px solid var(--line); padding:14px 0; }
 .sp-budget>div { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:0 12px; }

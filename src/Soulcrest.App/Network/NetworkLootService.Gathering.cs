@@ -12,8 +12,7 @@ public sealed partial class NetworkLootService
     private readonly Dictionary<GatheringPairKey, PendingGathering> _gatheringCompletions = [];
     private readonly Dictionary<GatheringPairKey, DateTimeOffset> _gatheringWitnesses = [];
     private readonly Dictionary<GatheringPairKey, DateTimeOffset> _ambiguousGatherings = [];
-    private readonly Queue<(string Stream, NetworkGathering Gathering)> _gatheringDispatch = [];
-    private bool _dispatchingGatherings;
+    private readonly OrderedDelivery<NetworkGathering> _gatherings = new("Sammelbeute-Netzwerkereignis", MaximumPendingGatherings);
     private long _gatheringSequence, _gatheringWarningVersion;
     private string? _gatheringWarning;
 
@@ -75,8 +74,7 @@ public sealed partial class NetworkLootService
         NetworkGatheringObject? resource = _gatheringObjects.TryGetValue(candidate.TargetKey, out var target)
             ? new(target.DataId, target.OriginSpawnKey, target.SpawnUniqueKey) : null;
         var world = WorldContext.Snapshot;
-        var inInstance = world.Status == WorldContextStatus.Confirmed && world.Kind == WorldContextKind.Instance
-            && world.BindingGeneration == character.Generation && (world.ObservedAt is null || world.ObservedAt <= at);
+        var inInstance = world.Kind == WorldContextKind.Instance && world.ConfirmedFor(character, at);
         var pending = new PendingGathering(candidate, at, resource, inInstance);
         if (_gatheringWitnesses.Remove(completionKey)) { PublishGathering(stream, character, pending); return; }
         if (!GatheringPairCapacityAvailable()) return;
@@ -98,27 +96,8 @@ public sealed partial class NetworkLootService
             pending.Completion.TargetKey, failed ? [] : ImmutableArray.Create(new NetworkGatheringItem(reward.ItemId!.Value, reward.Quantity!.Value)))
             { Object = pending.Object, Outcome = failed ? NetworkGatheringOutcome.Failed : NetworkGatheringOutcome.Harvested,
                 InInstance = pending.InInstance };
-        if (_gatheringDispatch.Count >= MaximumPendingGatherings)
-        {
-            WarnGathering("Unvollständiger Sammelbeleg wurde nicht gezählt.");
-            return;
-        }
-        _gatheringDispatch.Enqueue((stream, observation));
-        // A subscriber can synchronously reenter the common source. Every subscriber must see
-        // sequence N before N+1, otherwise the recorder's duplicate guard would lose a real gain.
-        if (_dispatchingGatherings) return;
-        _dispatchingGatherings = true;
-        try
-        {
-            while (_gatheringDispatch.TryDequeue(out var queued))
-                foreach (var subscriber in GatheringCompleted?.GetInvocationList().Cast<Action<NetworkGathering>>() ?? [])
-                {
-                    if (!ReferenceEquals(queued.Gathering.Character, _ownCharacter) || _identityStream != queued.Stream || !Running) break;
-                    try { subscriber(queued.Gathering); }
-                    catch (Exception error) { LogFile.Error("Sammelbeute-Netzwerkereignis", error); }
-                }
-        }
-        finally { _dispatchingGatherings = false; }
+        if (!_gatherings.Send(observation, gathering => Running && ReferenceEquals(gathering.Character, _ownCharacter) && _identityStream == stream,
+            () => GatheringCompleted)) WarnGathering("Unvollständiger Sammelbeleg wurde nicht gezählt.");
     }
 
     private void ExpireGatheringPairs(DateTimeOffset at)
@@ -168,7 +147,7 @@ public sealed partial class NetworkLootService
     {
         _gatheringObjects.Clear();
         ClearGatheringPairs();
-        _gatheringDispatch.Clear();
+        _gatherings.Clear();
         _gatheringWarning = null;
         _dailyGatheringLimit = null;
         _unprefixedGatheringEntry = null;

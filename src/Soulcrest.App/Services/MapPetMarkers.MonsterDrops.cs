@@ -6,7 +6,6 @@ namespace Soulcrest.App.Services;
 public sealed record MapMonsterDropItem(string Id, string En, string? De, string? Icon, string Type)
 {
     public string Category => MapPetMarkers.CategoryKey("Monster Drops", Type);
-    public string In(string language) => language == "de" && !string.IsNullOrWhiteSpace(De) ? De : En;
 }
 
 /// <summary>Drop materials on one exact existing monster or boss marker, never an inferred position.</summary>

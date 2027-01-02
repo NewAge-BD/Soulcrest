@@ -1,5 +1,3 @@
-using System.Drawing;
-
 namespace Soulcrest.App.OverlayEditorKit;
 
 /// <summary>Only the mandatory control's portable position; unlocked interaction remains transient.</summary>

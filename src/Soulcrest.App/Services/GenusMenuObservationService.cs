@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Soulcrest.Core.Network;
-using System.Drawing;
 using System.Runtime.InteropServices;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
@@ -67,11 +66,8 @@ public sealed class GenusMenuObservationService : IDisposable
         {
             if (_bounds() is not { } bounds) return null;
             var scale = Math.Min(1d, 720d / bounds.Height);
-            var image = capture.TryGrabGameWindowOnly(bounds, scale);
-            var at = GameCaptureService.GrabbedFrameAt;
-            var timing = GameCaptureService.GrabbedTiming;
-            if (image is null) return null;
-            if (!GameCaptureService.GrabbedGameWindowOnly || !timing.Valid || timing.CaptureSessionId <= 0
+            if (capture.TryGrabGameWindowOnly(bounds, scale) is not { Image: var image, FrameAt: var at, Timing: var timing }) return null;
+            if (!timing.Valid || timing.CaptureSessionId <= 0
                 || !MerchantLayoutStability.MatchesCaptureSize(bounds.Size, scale, new(image.Width, image.Height)))
             { image.Dispose(); return null; }
             return new(image, bounds, at, timing.CaptureSessionId, timing.SourceFrameId);

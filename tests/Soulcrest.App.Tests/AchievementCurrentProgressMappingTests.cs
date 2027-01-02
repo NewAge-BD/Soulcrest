@@ -500,8 +500,6 @@ public sealed class AchievementCurrentProgressMappingTests
                 return WebUtility.HtmlDecode(root.ToHtmlString());
             });
             AssertCard(html, id, expectedStage, count, expectedTarget);
-            Assert.DoesNotContain("ca-reported", html);
-            Assert.DoesNotContain("data-achievement-reported", html);
             Assert.DoesNotContain("Reported value", html);
             Assert.DoesNotContain("Gemeldeter Wert", html);
             Assert.DoesNotContain("ca-card-conflict", html);

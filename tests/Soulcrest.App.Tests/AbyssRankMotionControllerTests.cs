@@ -25,12 +25,13 @@ public sealed class AbyssRankMotionControllerTests
     public void PointChangesWithinTheSameStageNeverAnimate()
     {
         var controller = new AbyssRankTransitionController();
-        controller.Observe(Input(3_000), 0);
-        controller.Observe(Input(11_999, 2), 100);
+        var next = AbyssRankCatalog.Default.Stages[2].Threshold;
+        controller.Observe(Input(AbyssRankCatalog.Default.Stages[1].Threshold), 0);
+        controller.Observe(Input(next - 1, 2), 100);
         Assert.Null(controller.Sample(100));
         Assert.Equal(1, controller.CurrentStageIndex);
-        Assert.Equal(11_999, controller.LatestConfirmedPoints);
-        controller.Observe(Input(12_000, 3), 200);
+        Assert.Equal(next - 1, controller.LatestConfirmedPoints);
+        controller.Observe(Input(next, 3), 200);
         Assert.True(controller.IsAnimating);
     }
 

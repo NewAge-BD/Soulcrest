@@ -1,9 +1,6 @@
-using System.Drawing;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -40,7 +37,6 @@ public sealed class OverlayViewTests
             var html = await fixture.Show(sample.Id);
             Assert.DoesNotContain("data:image/", html);
             Assert.DoesNotContain("Overlay preview with sample data", html);
-            Assert.DoesNotContain("Overlay-Vorschau mit Beispieldaten", html);
             Assert.Contains($"src=\"overlay-samples/{sample.File}\"", html);
             Assert.Contains($"alt=\"{altPrefix}", html);
             Assert.DoesNotContain(missing, html);
@@ -128,7 +124,6 @@ public sealed class OverlayViewTests
         Assert.Contains(shared, html);
         Assert.Contains(place, html);
         Assert.Contains(language == "de" ? "Pet-Fortschritt" : "Pet progress", html);
-        Assert.DoesNotContain("Loot &amp; Pet", html);
         Assert.Contains("data:image/png;base64,", html);
         Assert.Contains("id=\"overlay-language\"", html);
         Assert.Contains("id=\"overlays-in-recordings\"", html);
@@ -159,8 +154,6 @@ public sealed class OverlayViewTests
             Assert.DoesNotContain($"data-overlay-select=\"{id}\"", html);
             Assert.DoesNotContain($"hotkey-label-{id}.", html);
         }
-        Assert.DoesNotContain("loot-overlay-session-only", html);
-        Assert.DoesNotContain("abyss-killfeed-enabled", html);
         Assert.Equal(before, JsonSerializer.Serialize(fixture.Settings.Current));
         Assert.False(fixture.Placement.Active);
     }

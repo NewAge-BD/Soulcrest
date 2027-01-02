@@ -7,7 +7,7 @@
         + (total.Complete ? "" : " " + T("Für die obersten Stufen ist noch kein Wert bekannt, sie fehlen in der Summe."))
         + (total.Estimated ? " " + T(BoardPlannerView.EstimatedLevels) : "");
 }
-<small title="@hint" data-skill-total><CombatScoreIcon />Combat Score <b>@(total.Complete ? "" : T("mind.") + " ")@(new DaevanionNodeScore(total.Score, total.Score, Estimated: total.Estimated).Text(Language))</b></small>
+<small title="@hint" data-skill-total><CombatScoreIcon />Combat Score <b>@(total.Complete ? "" : T("mind.") + " ")@CombatScoreShareText.SkillLevels(total.Score, total.Estimated)</b></small>
 
 @code {
     /// <summary>What a skill adds in total at a level; the same text in Skill Planner and Board Planner.</summary>

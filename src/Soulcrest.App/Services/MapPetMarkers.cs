@@ -54,16 +54,12 @@ public static partial class MapPetMarkers
     /// <summary>Explicit cube groups and orientation connections from the local map package.</summary>
     public static IReadOnlyList<HiddenCubeGroup> HiddenCubeGroupsFor(string mapDataDirectory, string mapId) => Markers(mapDataDirectory, mapId).HiddenCubeGroups ?? [];
 
-    internal static IReadOnlyList<HiddenCubeGroup> LoadHiddenCubeGroups(string path) => Read(path).HiddenCubeGroups ?? [];
-
     /// <summary>Guards of a map (NPC "Guard", mostly at the Kibelisks: Altgard 304, Verteron 277 in the 2026-10 data).</summary>
     public static IReadOnlyList<GuardPost> GuardsFor(string mapDataDirectory, string mapId) => Markers(mapDataDirectory, mapId).Guards;
 
     /// <summary>The legend icon of a category by its name ("Sealed Dungeon"), for targets that carry no icon of their own.</summary>
     public static string? CategoryIcon(string mapDataDirectory, string mapId, string category) =>
         Markers(mapDataDirectory, mapId).CategoryIcons?.GetValueOrDefault(category);
-
-    internal static IReadOnlyList<GuardPost> LoadGuards(string path) => Read(path).Guards;
 
     /// <summary>
     /// The data names the guards only "Guard" (German "Wachmann"); the titles &lt;Dawn Legion&gt; and &lt;Vigilante
@@ -80,14 +76,6 @@ public static partial class MapPetMarkers
 
     private static MapMarkers Markers(string mapDataDirectory, string mapId) =>
         Cache.GetOrAdd(Path.GetFullPath(Path.Combine(mapDataDirectory, mapId, "data.js")), Read);
-
-    internal static IReadOnlyList<PetSpawn> Load(string path) => Read(path).Pets;
-
-    internal static IReadOnlyList<MapResource> LoadResources(string path) => Read(path).Resources;
-
-    internal static IReadOnlyList<PetSpawn> LoadSoulMonsters(string path) => Read(path).SoulMonsters;
-
-    internal static IReadOnlyList<MapResource> LoadSymbols(string path) => Read(path).Symbols ?? [];
 
     /// <summary>
     /// The monster at a pet symbol: pets are often named differently from the monster that drops their soul

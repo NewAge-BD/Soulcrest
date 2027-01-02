@@ -53,6 +53,7 @@
     <EmbeddedResource Include="Assets\esc-menu-icons.png" LogicalName="Soulcrest.EscMenuIcons.png" />
     <EmbeddedResource Include="Assets\map-window-emblem.png" LogicalName="Soulcrest.MapWindowEmblem.png" />
     <EmbeddedResource Include="Assets\world-map-controls.png" LogicalName="Soulcrest.WorldMapControls.png" />
+    <EmbeddedResource Include="Assets\minimap-title.png" LogicalName="Soulcrest.MinimapTitle.png" />
     <EmbeddedResource Include="Assets\AbyssRankAudio\*.wav" LogicalName="Soulcrest.AbyssRankAudio.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\daevanion-node-round-mask.png" LogicalName="Soulcrest.DaevanionNodeRoundMask.png" />
     <EmbeddedResource Include="Assets\daevanion-node-background.png" LogicalName="Soulcrest.DaevanionNodeBackground.png" />

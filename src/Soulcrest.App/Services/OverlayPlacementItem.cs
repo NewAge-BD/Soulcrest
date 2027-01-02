@@ -1,4 +1,3 @@
-using System.Drawing;
 using Soulcrest.App.OverlayEditorKit;
 
 namespace Soulcrest.App.Services;

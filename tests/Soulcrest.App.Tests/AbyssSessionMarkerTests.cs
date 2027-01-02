@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
@@ -152,7 +151,7 @@ public sealed class AbyssSessionMarkerTests
     }
 
     [Fact]
-    public async Task NewOwnGenerationRestartsCombatSequenceAndDeletedResidenceStaysDeleted()
+    public async Task NewOwnGenerationRestartsCombatSequenceInTheSameResidence()
     {
         await using var f = new Fixture(); await f.Ready(); f.Combat(10, NetworkAbyssCombatKind.Kill); await f.Ready();
         var id = Assert.Single(f.Service.Snapshot.Sessions).Id;
@@ -162,8 +161,6 @@ public sealed class AbyssSessionMarkerTests
         await f.Ready(); f.Combat(1, NetworkAbyssCombatKind.Death); await f.Ready();
         Assert.Equal(id, Assert.Single(f.Service.Snapshot.Sessions).Id);
         Assert.Equal(2, Assert.Single(f.Service.Snapshot.Sessions).CombatEvents.Length);
-        await f.Service.DeleteSessionAsync(id); f.Combat(2, NetworkAbyssCombatKind.Kill); f.Source.Notify(); await f.Ready();
-        Assert.Empty(f.Service.Snapshot.Sessions);
     }
 
     [Fact]
@@ -282,7 +279,7 @@ public sealed class AbyssSessionMarkerTests
         internal void Combat(long sequence, NetworkAbyssCombatKind kind) => Source.Emit(Outcome(sequence, kind));
         internal void Gather(long sequence, int item, long quantity) => Source.Emit(new NetworkGathering(Clock.GetUtcNow(), sequence,
             Source.OwnCharacter!, 999123999, [new(item, quantity)]) { InInstance = true, Object = new(123, 999456999, 999456999) });
-        internal Task Ready() => Service.DrainAsync();
+        internal Task Ready() => Service.FlushAsync();
         public async ValueTask DisposeAsync() { await Service.DisposeAsync(); if (Directory.Exists(Root)) Directory.Delete(Root, true); }
     }
     private sealed class FakeSource(ManualTime clock) : INetworkAbyssSource, INetworkFarmSource, INetworkKinaSource, INetworkGatheringSource, INetworkAbyssCombatSource

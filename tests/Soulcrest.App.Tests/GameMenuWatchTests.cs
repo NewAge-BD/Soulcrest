@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
 using OpenCvSharp;
 using Soulcrest.App.Services;
 using Xunit;
@@ -81,6 +80,26 @@ public sealed class GameMenuWatchTests
     }
 
     [Fact]
+    public void WithoutTheUiSizeMenusAreStillSearchedForTheButtons()
+    {
+        var game = new Game { UiScale = null, EscMenu = true };
+        Assert.True(game.Watch.MenuOpen(Window, null)); Assert.Equal(1, game.EscRows);
+        game.Wait(1); game.Open = true;
+        Assert.True(game.Watch.MenuOpen(Window, null)); Assert.Equal(1, game.EscRows);
+        game.Wait(1); (game.Open, game.EscMenu) = (false, false);
+        Assert.False(game.Watch.MenuOpen(Window, null));
+    }
+
+    [Fact] // The corner of a stream picture: a dialog over the pet window darkens everything behind it to about a quarter.
+    public void ADialogThatDarkensTheWindowDoesNotHideItsSymbol()
+    {
+        using var corner = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "tests", "fixtures", "ui-size", "genus-dialog-dimmed-corner.png"));
+        Assert.False(corner.Empty());
+        Assert.True(MapWindowEmblem.ShowsInCorner(corner, 1116, 1.0625));
+        Assert.True(MapWindowEmblem.ShowsInCorner(corner, 1116)); // UI size unknown
+    }
+
+    [Fact]
     public void TheKindOfWindowIsReadOncePerAnswerForAllAskers()
     {
         var game = new Game { EscMenu = true };
@@ -96,12 +115,17 @@ public sealed class GameMenuWatchTests
         Assert.Equal(new(false, false, true), game.Watch.View(Window));
         game.Wait(1); (game.Open, game.EscMenu) = (false, false);
         Assert.Equal(new(false, false, false), game.Watch.View(Window));
-        // No picture or an unknown UI size is no answer, and without the size nothing is read at all.
+        // No picture is no answer. An unknown UI size only means a search in every size.
         game.Wait(1); game.Open = null;
         Assert.Null(game.Watch.View(Window));
-        var corners = game.Corners;
-        (game.Open, game.UiScale) = (true, null);
-        Assert.Null(game.Watch.View(Window)); Assert.Equal(corners, game.Corners);
+        (game.Open, game.UiScale, game.WorldMap) = (true, null, true);
+        Assert.Equal(new(true, false, false), game.Watch.View(Window));
+        game.Wait(1); game.WorldMap = false;
+        Assert.Equal(new(false, false, true), game.Watch.View(Window));
+        game.Wait(1); (game.Open, game.EscMenu) = (false, true);
+        Assert.Equal(new(false, true, false), game.Watch.View(Window));
+        game.Wait(1); game.EscMenu = false;
+        Assert.Equal(new(false, false, false), game.Watch.View(Window));
     }
 
     [Fact]

@@ -14,6 +14,7 @@ public sealed class NetworkProgressSourceInvalidationTests
     private static string PetId => Pet.CatalogId ?? PetCatalog.Slug(Pet.En);
     private static NetworkProgressContext Context(long sequence, long generation = 1) =>
         new(new(101, 501, 1001, "Synthetic Alpha"), generation, sequence, At.AddSeconds(sequence));
+    private static PetProgressContext PetContext(long sequence, long generation = 1) => new(generation, sequence, At.AddSeconds(sequence));
     private static PetProgressSnapshot Pets(int level, int balance) => new(
         new Dictionary<int, int> { [Pet.Id] = level }, new Dictionary<int, int> { [Pet.Id] = balance });
     private static QuestProgressSnapshot Quests(byte status = 4) => new([new(2810001, status, 1, [1, 2], 7)]);
@@ -39,10 +40,10 @@ public sealed class NetworkProgressSourceInvalidationTests
     {
         using var folder = new Folder();
         var service = folder.Progress();
-        Assert.True(service.BindNetworkContext(Context(1)));
-        Assert.True(service.ApplyNetworkSnapshot(Pets(1, 24), Context(2)));
+        Assert.True(service.BindPetSession(PetContext(1)));
+        Assert.True(service.ApplyPetSnapshot(Pets(1, 24), PetContext(2)));
         service.ToggleFocus(PetId);
-        Assert.True(service.ApplyNetworkGain([new(Pet.Id, 1)], Context(3)));
+        Assert.True(service.ApplyPetGain([new(Pet.Id, 1)], PetContext(3)));
         Assert.Equal(30, service.Souls(PetId));
 
         service.MarkNetworkPetSourceStale();
@@ -52,7 +53,6 @@ public sealed class NetworkProgressSourceInvalidationTests
         Assert.True(service.IsFocus(PetId));
         Assert.Null(service.ObservedLevel(PetId));
         Assert.Null(service.AvailableSouls(PetId));
-        Assert.Null(service.NetworkBaselineAt);
         var persisted = folder.Read<ProgressProfile>("progress.json");
         var raw = persisted.NetworkPets[Pet.Id];
         Assert.False(raw.HasBaseline);
@@ -61,20 +61,19 @@ public sealed class NetworkProgressSourceInvalidationTests
         Assert.Equal(1, raw.Level);
         Assert.Equal(25, raw.AvailableSouls);
         Assert.Equal(30, raw.EarnedTotal);
-        Assert.Null(persisted.NetworkBaselineAt);
 
-        Assert.False(service.ApplyNetworkGain([new(Pet.Id, 1)], Context(3)));
-        Assert.True(service.ApplyNetworkGain([new(Pet.Id, 2)], Context(4)));
+        Assert.False(service.ApplyPetGain([new(Pet.Id, 1)], PetContext(3)));
+        Assert.True(service.ApplyPetGain([new(Pet.Id, 2)], PetContext(4)));
         Assert.Equal(32, service.Souls(PetId));
         Assert.Equal(1, service.Level(PetId));
         Assert.Null(service.AvailableSouls(PetId));
         Assert.Null(service.ObservedLevel(PetId));
         Assert.Equal(2, service.Recent().Count);
         Assert.Equal(2, System.IO.File.ReadAllLines(folder.File("events.jsonl")).Length);
-        Assert.True(service.ApplyNetworkSnapshot(Pets(2, 2), Context(5)));
+        Assert.True(service.ApplyPetSnapshot(Pets(2, 2), PetContext(5)));
         Assert.Equal(2, service.ObservedLevel(PetId));
         Assert.Equal(2, service.AvailableSouls(PetId));
-        Assert.Equal(Context(5).At, service.NetworkBaselineAt);
+        Assert.Equal(Context(5).At, service.EntrySnapshot(PetId).UpdatedAt);
         Assert.Equal(ProgressFreshness.Fresh, service.EntrySnapshot(PetId).Freshness);
         Assert.Equal(2, service.Recent().Count); // a replacement snapshot is never another pickup
     }
@@ -86,12 +85,12 @@ public sealed class NetworkProgressSourceInvalidationTests
         var progress = folder.Progress();
         var exploration = folder.Exploration();
         progress.SetSouls(PetId, 40);
-        Assert.True(progress.BindNetworkContext(Context(1)));
+        Assert.True(progress.BindPetSession(PetContext(1)));
         exploration.BindNetworkContext(Context(1));
-        Assert.True(progress.ApplyNetworkSnapshot(Pets(1, 3), Context(2)));
+        Assert.True(progress.ApplyPetSnapshot(Pets(1, 3), PetContext(2)));
         Assert.True(exploration.ApplyNetworkQuests(Quests(), Context(2)));
         Assert.True(exploration.ApplyNetworkTeleports(Teleports(), Context(3)));
-        Assert.True(progress.ApplyNetworkGain([new(Pet.Id, 2)], Context(3)));
+        Assert.True(progress.ApplyPetGain([new(Pet.Id, 2)], PetContext(3)));
         var manual = progress.EntrySnapshot(PetId);
         var character = exploration.ActiveId;
 
@@ -105,8 +104,8 @@ public sealed class NetworkProgressSourceInvalidationTests
         Assert.Equal(ProgressFreshness.Fresh, exploration.Snapshot().Progress["teleport"].RawFreshness);
         Assert.Equal(character, exploration.ActiveId);
 
-        Assert.False(progress.ApplyNetworkGain([new(Pet.Id, 2)], Context(3)));
-        Assert.True(progress.ApplyNetworkGain([new(Pet.Id, 2)], Context(4)));
+        Assert.False(progress.ApplyPetGain([new(Pet.Id, 2)], PetContext(3)));
+        Assert.True(progress.ApplyPetGain([new(Pet.Id, 2)], PetContext(4)));
         Assert.Equal(44, progress.Souls(PetId));
         Assert.True(exploration.ApplyNetworkQuests(Quests(2), Context(4)));
         Assert.True(exploration.ApplyNetworkTeleports(Teleports(false), Context(5)));
@@ -211,15 +210,15 @@ public sealed class NetworkProgressSourceInvalidationTests
         if (source == "pet")
         {
             var service = folder.Progress();
-            Assert.True(service.BindNetworkContext(Context(1)));
-            Assert.True(service.ApplyNetworkSnapshot(Pets(1, 3), Context(2)));
+            Assert.True(service.BindPetSession(PetContext(1)));
+            Assert.True(service.ApplyPetSnapshot(Pets(1, 3), PetContext(2)));
             System.IO.File.Delete(folder.File("progress.json"));
             Directory.CreateDirectory(folder.File("progress.json"));
             service.MarkNetworkPetSourceStale();
-            Assert.True(service.ApplyNetworkGain([new(Pet.Id, 2)], Context(3)));
+            Assert.True(service.ApplyPetGain([new(Pet.Id, 2)], PetContext(3)));
             Assert.Equal(10, service.Souls(PetId));
             Assert.Single(service.Recent());
-            Assert.False(service.ApplyNetworkGain([new(Pet.Id, 2)], Context(3)));
+            Assert.False(service.ApplyPetGain([new(Pet.Id, 2)], PetContext(3)));
         }
         else
         {
@@ -244,9 +243,9 @@ public sealed class NetworkProgressSourceInvalidationTests
         using var folder = new Folder();
         var progress = folder.Progress();
         var exploration = folder.Exploration();
-        Assert.True(progress.BindNetworkContext(Context(1)));
+        Assert.True(progress.BindPetSession(PetContext(1)));
         exploration.BindNetworkContext(Context(1));
-        Assert.True(progress.ApplyNetworkSnapshot(Pets(1, 3), Context(2)));
+        Assert.True(progress.ApplyPetSnapshot(Pets(1, 3), PetContext(2)));
         Assert.True(exploration.ApplyNetworkQuests(Quests(), Context(2)));
         Assert.True(exploration.ApplyNetworkTeleports(Teleports(), Context(3)));
         var petChanges = 0;
@@ -261,14 +260,14 @@ public sealed class NetworkProgressSourceInvalidationTests
         }
         Assert.Equal(1, petChanges);
         Assert.Equal(2, explorationChanges);
-        progress.MarkNetworkStale();
+        progress.MarkPetNetworkStale();
         exploration.MarkNetworkStale();
-        Assert.False(progress.ApplyNetworkGain([new(Pet.Id, 2)], Context(4)));
+        Assert.False(progress.ApplyPetGain([new(Pet.Id, 2)], PetContext(4)));
         Assert.False(exploration.ApplyNetworkQuests(Quests(), Context(4)));
         Assert.False(exploration.ApplyNetworkTeleports(Teleports(), Context(5)));
-        Assert.True(progress.BindNetworkContext(Context(1, generation: 2)));
+        Assert.True(progress.BindPetSession(PetContext(1, generation: 2)));
         exploration.BindNetworkContext(Context(1, generation: 2));
-        Assert.True(progress.ApplyNetworkGain([new(Pet.Id, 2)], Context(2, generation: 2)));
+        Assert.True(progress.ApplyPetGain([new(Pet.Id, 2)], PetContext(2, generation: 2)));
         Assert.True(exploration.ApplyNetworkQuests(Quests(), Context(2, generation: 2)));
         Assert.True(exploration.ApplyNetworkTeleports(Teleports(), Context(3, generation: 2)));
     }

@@ -1,5 +1,4 @@
 using Soulcrest.Core.Combat;
-using Soulcrest.Core.Daevanion;
 
 namespace Soulcrest.App.Services;
 
@@ -64,12 +63,12 @@ public sealed partial class ArcanaDraft
         if (Own(_builds) is { } saved)
         {
             // Do not display a partial plan while reloading a class.
-            Apply([], persist: false);
+            Show([]);
             _ = Submit(saved, restoring: true);
         }
         else
         {
-            Apply(Own(_drafts) ?? [], persist: false);
+            Show(Own(_drafts) ?? []);
             if (_showMaxima && !UseLiveGear) _ = Submit(Build);
         }
     }

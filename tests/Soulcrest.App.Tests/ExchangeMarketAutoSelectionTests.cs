@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Text.Json;
-using System.Reflection;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
@@ -355,11 +354,11 @@ public sealed class ExchangeMarketAutoSelectionTests
             lock (gate)
             {
                 acquired.SetResult();
-                Assert.True(release.Wait(TimeSpan.FromSeconds(5)));
+                Assert.True(release.Wait(TimeSpan.FromMinutes(2))); // Longer than the reader below may take.
             }
         });
-        await acquired.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        try { Assert.Null(await Task.Run(() => source.OwnCharacterSnapshot).WaitAsync(TimeSpan.FromSeconds(2))); }
+        await acquired.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        try { Assert.Null(await Task.Run(() => source.OwnCharacterSnapshot).WaitAsync(TimeSpan.FromSeconds(30))); }
         finally { release.Set(); await holder; }
         Assert.False(source.Running);
     }

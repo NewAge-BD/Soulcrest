@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Drawing.Imaging;
 using Soulcrest.App.Combat;
 using Soulcrest.App.Overlay;

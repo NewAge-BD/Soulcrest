@@ -26,17 +26,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
     }
 
     [Fact]
-    public async Task MarketDeletionHookRunsAfterSessionDeletionBeforeCompletionAndOnlyOnce()
-    {
-        await using var f = new Fixture(); await f.Ready(); f.Source.Drop(610530001, 1, 1); await f.Ready();
-        var id = Assert.Single(f.Service.Snapshot.Sessions).Id; var deleted = new List<string>();
-        f.Service.SessionDeleted += sessionId =>
-        { Assert.Empty(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions); deleted.Add(sessionId); };
-        await f.Service.DeleteSessionAsync(id); Assert.Equal(new[] { id }, deleted);
-        await f.Service.DeleteSessionAsync(id); Assert.Single(deleted);
-    }
-
-    [Fact]
     public async Task MarketAssumptionsAreCapturedBeforeSessionStartedCanChangeSettings()
     {
         await using var f = new Fixture(); await f.Ready();

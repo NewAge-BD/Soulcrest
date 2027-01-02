@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Reflection;
-using PacketDotNet;
 using SharpPcap;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;

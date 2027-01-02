@@ -1,7 +1,5 @@
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Network;

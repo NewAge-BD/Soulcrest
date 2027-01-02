@@ -1,5 +1,3 @@
-using System.Drawing;
-
 namespace Soulcrest.App.OverlayEditorKit;
 
 public interface IOverlayEditorLiveRenderer

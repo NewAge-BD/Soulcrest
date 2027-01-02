@@ -16,15 +16,13 @@ public sealed class GenusFavoriteWorkspaceTests
     [Fact]
     public async Task StoredGlobalFavoritesStayStarredAndCanBeClearedPerSlotAfterTheGlobalListWasRemoved()
     {
-        await using var f = new Fixture();
-        f.Favorites!.ToggleGlobal(Key.StatId);
+        await using var f = new Fixture(storedGlobal: Key.StatId);
         var html = await f.Render();
-        Assert.DoesNotContain("data-genus-global", html);
         var reads = f.Source.Reads;
         Assert.Contains("aria-pressed=\"true\"", Star(html));
 
         html = await f.ClickStar();
-        Assert.False(f.Favorites.Snapshot.Contains(Key));
+        Assert.False(f.Favorites!.Snapshot.Contains(Key));
         Assert.True(f.Favorites.Snapshot.Contains(Key with { Slot = 5 }));
         Assert.Contains("aria-pressed=\"false\"", Star(html));
 
@@ -85,9 +83,10 @@ public sealed class GenusFavoriteWorkspaceTests
         internal GenusInsightFavoriteService? Favorites { get; }
         internal QuietSource Source { get; } = new();
         internal RenderedView? Page { get; private set; }
-        internal Fixture(bool includeFavorites = true, bool failSave = false)
+        internal Fixture(bool includeFavorites = true, bool failSave = false, string? storedGlobal = null)
         {
             Directory.CreateDirectory(_folder);
+            if (storedGlobal is not null) GenusInsightFavoriteServiceTests.StoreGlobal(Path, storedGlobal);
             UiText.Language = "en";
             _skills = new(Source, static _ => null);
             _character = new(Source, _skills, static _ => null);

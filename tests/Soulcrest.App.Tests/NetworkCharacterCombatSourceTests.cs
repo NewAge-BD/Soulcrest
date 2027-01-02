@@ -631,6 +631,7 @@ public sealed class NetworkCharacterCombatSourceTests
     [InlineData("server")]
     [InlineData("stream")]
     [InlineData("expired")]
+    [InlineData("unreadable-own")]
     public void UnprovenEntryContinuityCannotRestoreAnOlderCharactersTitleOwnership(string boundary)
     {
         using var f = new Fixture(); f.Login();
@@ -639,6 +640,7 @@ public sealed class NetworkCharacterCombatSourceTests
             case "other-candidate": f.Send(Candidate(character: 102), 4); break;
             case "unknown-candidate": f.Send([0x20, 0x36], 4); break;
             case "expired": f.Send(Candidate(), 4); f.Send(Prepare(), 5); break;
+            case "unreadable-own": f.Send(Prepare(), 4); f.Send([0x33, 0x36], 5); break;
         }
         f.Send(Own(server: boundary == "server" ? (ushort)502 : (ushort)501), boundary == "expired" ? 125 : 6,
             boundary == "stream" ? "synthetic-other" : "synthetic-own");

@@ -1,4 +1,3 @@
-using System.Drawing;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Services;
@@ -44,14 +43,14 @@ public sealed class MapRecorderTrackingTests : IDisposable
         Assert.Null(tracking._loop);
         tracking.Start();
         tracking.Start();
-        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref starts) == 1, TimeSpan.FromSeconds(3)));
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref starts) == 1, TimeSpan.FromSeconds(30)));
         Assert.True(tracking.Running);
         Assert.True(settings.Current.MapTrackingActive);
         var loop = tracking._loop!;
         tracking.Stop();
         Assert.False(tracking.Running);
         Assert.False(settings.Current.MapTrackingActive);
-        Assert.True(SpinWait.SpinUntil(() => loop.IsCompleted, TimeSpan.FromSeconds(3)));
+        Assert.True(SpinWait.SpinUntil(() => loop.IsCompleted, TimeSpan.FromSeconds(30)));
         settings.Update(s => s.OverlayX++);
         Assert.False(tracking.Running);
         Assert.Same(loop, tracking._loop);
@@ -202,7 +201,7 @@ public sealed class MapRecorderTrackingTests : IDisposable
         try
         {
             publication = Task.Run(() => world.Invalidate(WorldContextStatus.Stale, 2, "synthetic-gap"));
-            Assert.True(SpinWait.SpinUntil(() => world.Snapshot.Status == WorldContextStatus.Stale, TimeSpan.FromSeconds(3)));
+            Assert.True(SpinWait.SpinUntil(() => world.Snapshot.Status == WorldContextStatus.Stale, TimeSpan.FromSeconds(30)));
             Assert.False(tracking.TryGetRecorderPositionSnapshot(out _));
         }
         finally

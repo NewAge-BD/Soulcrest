@@ -1,8 +1,5 @@
 using System.Collections.Immutable;
-using System.Net;
 using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Combat;
@@ -77,7 +74,7 @@ public sealed class CombatSourceCategoryTests
         {
             Assert.Contains("data-combat-achievements", html); Assert.Contains("data-achievement-category-filter", html);
             Assert.DoesNotContain("data-source-model-section", html); Assert.DoesNotContain("cw-source-technical", html);
-            Assert.DoesNotContain("data-source-achievement", html); Assert.DoesNotContain("aria-valuenow", html);
+            Assert.DoesNotContain("aria-valuenow", html);
         }
         else Assert.DoesNotContain("<button", html);
         if (section == "pantheon")
@@ -109,25 +106,6 @@ public sealed class CombatSourceCategoryTests
         Assert.DoesNotContain("data-source-report-kind", html);
     }
 
-    [Theory]
-    [InlineData("de", "Modellverlust ohne Quelle")]
-    [InlineData("en", "Model loss without source")]
-    public async Task NoCombatScoreModelLossIsShownWithoutQualifiedWeights(string language, string label)
-    {
-        // User decision 2026-11-09: the product determines no combat score yet and bundles no community model.
-        var previous = UiText.Language; UiText.Language = language;
-        try
-        {
-            await using var fixture = new RendererFixture();
-            var snapshot = Snapshot();
-            snapshot = snapshot with { Breakdown = snapshot.Breakdown! with { Status = CombatKnowledgeStatus.Partial } };
-            var html = await fixture.Html(await fixture.Render("gear", snapshot));
-            Assert.DoesNotContain(label, html);
-            Assert.DoesNotContain("data-source-model-loss", html);
-        }
-        finally { UiText.Language = previous; }
-    }
-
     [Fact]
     public async Task PetsShowsGlobalSummaryNotCharacterRawRowsAndGenusUsesOnlyItsSelectedPanel()
     {
@@ -137,13 +115,10 @@ public sealed class CombatSourceCategoryTests
         Assert.Contains("data-combat-pets", pets);
         Assert.Equal(new[] { "cogni", "fera", "natura", "varian" }, Regex.Matches(pets, "data-pet-category=\"([^\"]+)\"")
             .Select(match => match.Groups[1].Value));
-        Assert.DoesNotContain("data-source-pet-level", pets);
         Assert.DoesNotContain("data-source-model-section", pets);
-        Assert.DoesNotContain("data-source-genus-option", pets);
 
         var genus = await fixture.Html(await fixture.Render("genus-insight", snapshot));
         Assert.Contains("data-genus-applied-stat=\"FixingDamage\"", genus);
-        Assert.DoesNotContain("data-source-pet-level", genus);
         Assert.DoesNotContain("data-source-model-section", genus);
         Assert.Null(CombatSourceCategoryPresentation.OptionValue(19, 3, CombatNativeValueDomain.EquipmentOptions));
         Assert.Null(CombatSourceCategoryPresentation.OptionValue(19, 3, CombatNativeValueDomain.GenusEffects));
@@ -156,11 +131,10 @@ public sealed class CombatSourceCategoryTests
         var view = await fixture.Render("pets", Snapshot());
         Assert.Contains("data-combat-pets", await view.Html());
         var genus = await Update("genus-insight", Snapshot());
-        Assert.Contains("data-genus-applied-stat=\"FixingDamage\"", genus); Assert.DoesNotContain("data-source-pet-level", genus);
+        Assert.Contains("data-genus-applied-stat=\"FixingDamage\"", genus);
         var expired = await Update("genus-insight", Snapshot() with { IsFresh = false });
         Assert.Contains("data-genus-current=\"false\"", expired);
         Assert.DoesNotContain("data-genus-applied-stat=", expired);
-        Assert.DoesNotContain("data-source-genus-option", expired);
         Assert.DoesNotContain("data-source-report-kind", expired);
 
         Task<string> Update(string section, CharacterCombatSnapshot snapshot) => view.Set((nameof(CombatSourceCategoryView.Section), section),
@@ -201,8 +175,6 @@ public sealed class CombatSourceCategoryTests
         Assert.Contains("data-pet-effect-stat=\"HPMax|Points\"", html);
         Assert.Contains("data-pet-effect-value=\"30\"", html);
         Assert.Equal(4, Regex.Matches(html, "data-pet-category=\"").Count);
-        Assert.DoesNotContain("data-source-pet-level", html);
-        Assert.DoesNotContain("data-source-genus-option", html);
         Assert.DoesNotContain("data-source-model-section", html);
     }
 

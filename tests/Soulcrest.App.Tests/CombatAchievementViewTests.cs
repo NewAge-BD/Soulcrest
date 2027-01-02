@@ -3,7 +3,6 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Combat;
@@ -37,12 +36,10 @@ public sealed class CombatAchievementViewTests
             Assert.Contains("data-achievement-progress-status=\"Unknown\"", html);
             Assert.Contains("data-achievement-card-progress=\"Unknown\"", html);
             Assert.Contains("data-achievement-current>—", html);
-            Assert.DoesNotContain("data-achievement-group-level", html); Assert.DoesNotContain("data-achievement-group-score", html);
             Assert.DoesNotContain("aria-valuenow", html); Assert.DoesNotContain("data-achievement-completed", html);
-            Assert.DoesNotContain("data-achievement-claimed", html); Assert.DoesNotContain("Collect Rewards", html);
+            Assert.DoesNotContain("data-achievement-claimed", html);
             Assert.DoesNotContain("123456789", html); Assert.DoesNotContain("2531456178", html);
             Assert.DoesNotContain("PRIVATE-ACH-PROFILE", html); Assert.DoesNotContain("PRIVATE-ACH-SOURCE", html);
-            Assert.DoesNotContain("data-source-achievement", html);
         }
         finally { UiText.Language = previous; }
     }
@@ -283,7 +280,6 @@ public sealed class CombatAchievementViewTests
             Assert.Contains("data-achievement-card-progress=\"Unknown\"", absent);
             Assert.Contains("data-current-stage-scope=\"Catalogue\"", absent);
             Assert.DoesNotContain("data-achievement-current-value=", absent); Assert.DoesNotContain("data-achievement-claimed=", absent);
-            Assert.DoesNotContain("data-achievement-group-level", html); Assert.DoesNotContain("data-achievement-group-score", html);
             Assert.DoesNotContain("9223372036854775807", html);
             soaring = Card(await fixture.ChangeStage(420101000, 420101001), 420101000);
             Assert.Contains("data-achievement-completed=\"true\"", soaring);

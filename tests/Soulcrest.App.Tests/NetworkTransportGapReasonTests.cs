@@ -217,7 +217,8 @@ public sealed class NetworkTransportGapReasonTests
         Assert.Null(f.Network.PetBaselineAt);
         Assert.Null(f.Network.QuestBaselineAt);
         Assert.Null(f.Network.TeleportBaselineAt);
-        Assert.Equal(f.BaselineAt, f.Progress.NetworkBaselineAt); // retained observation, not live authority
+        // The collected souls stay, including a gain from the closing packet; only their live authority ends.
+        Assert.Equal(f.BoundSouls + (after.AcceptedSoulPoints - before.AcceptedSoulPoints), f.Progress.Souls("fossa"));
         Assert.Equal(ProgressFreshness.Stale, f.Progress.EntrySnapshot("fossa").Freshness);
         Assert.False(f.Network.ProgressSources.IdentityIsLive);
         Assert.False(f.Network.ProgressSources.HasAnyBaseline);
@@ -292,7 +293,7 @@ public sealed class NetworkTransportGapReasonTests
         public ProgressService Progress { get; }
         public NetworkLootService Network { get; }
         public List<string> Gaps { get; } = [];
-        public DateTimeOffset? BaselineAt { get; private set; }
+        public int BoundSouls { get; private set; }
         public Dictionary<CaptureConnection, (TcpReassembler Tcp, GameMessageStream Messages)> Streams =>
             Network.Capture._streams;
 
@@ -317,8 +318,9 @@ public sealed class NetworkTransportGapReasonTests
             Assert.True(Network.ProgressDiagnostics.IdentityBound);
             Assert.True(Network.ProgressSources.InitialProgressConfirmed);
             Assert.Equal(1, Network.ProgressDiagnostics.IdentityBindings);
-            BaselineAt = Progress.NetworkBaselineAt;
-            Assert.NotNull(BaselineAt);
+            Assert.Equal(ProgressFreshness.Fresh, Progress.EntrySnapshot("fossa").Freshness);
+            BoundSouls = Progress.Souls("fossa");
+            Assert.True(BoundSouls > 0);
             Gaps.Clear();
         }
 

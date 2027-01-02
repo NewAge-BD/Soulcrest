@@ -92,13 +92,10 @@ public sealed class DaevanionOverlayForm : OverlayForm, IOverlayWindow
     private void ToggleNodeContent()
     {
         if (!CanToggleNodeContent()) return;
-        var previous = _settings.Current.DaevanionNodeContentVisible;
         var failed = false;
         try { _settings.Update(settings => settings.DaevanionNodeContentVisible = !settings.DaevanionNodeContentVisible); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            // Update mutates Current before its atomic write; do not pretend an unsaved preference stuck.
-            _settings.Current.DaevanionNodeContentVisible = previous;
             failed = true;
             System.Diagnostics.Trace.TraceWarning("Daevanion display preference: {0}", error.GetType().Name);
         }
@@ -113,14 +110,13 @@ public sealed class DaevanionOverlayForm : OverlayForm, IOverlayWindow
         if (!CanToggleNodeContent()) return;
         if (statId is not null && !_controlSource!.Board.Nodes.Any(node =>
             node.Kind == Soulcrest.Core.Daevanion.DaevanionNodeKind.Stat && node.Effects.Any(effect => effect.StatId == statId))) return;
-        var previous = _settings.Current.DaevanionHighlightedStatIds.ToList();
-        var selected = previous.ToHashSet(StringComparer.Ordinal);
+        var selected = SelectedStats();
         if (statId is null) selected.Clear(); else if (!selected.Remove(statId)) selected.Add(statId);
         var failed = false;
         try { _settings.Update(settings => settings.DaevanionHighlightedStatIds = selected.ToList()); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            _settings.Current.DaevanionHighlightedStatIds = previous; failed = true;
+            failed = true;
             System.Diagnostics.Trace.TraceWarning("Daevanion highlight preference: {0}", error.GetType().Name);
         }
         Present();
@@ -227,7 +223,8 @@ public sealed class DaevanionOverlayForm : OverlayForm, IOverlayWindow
         {
             RefreshControls(snapshot);
             if (!_settings.Current.DaevanionNodeContentVisible) { HideNodes(); return; }
-            NativeMethods.SetCaptureVisibility(Handle, _settings.Current.OverlaysInRecordings);
+            VisibleInRecordings = _settings.Current.OverlaysInRecordings;
+            _ = Handle;
             // A board/context change needs a new surface. Visibility-only publications can
             // update this surface in place, without dropping the unobscured board between frames.
             for (var attempt = 0; attempt < 2; attempt++)

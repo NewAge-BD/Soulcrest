@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
 using OpenCvSharp;
 using Soulcrest.App.Services;
 using Xunit;
@@ -115,10 +114,10 @@ public sealed class GameViewServiceTests
         return picture;
     }
 
-    private static bool ShowsMap(Mat screen, double uiScale)
+    private static bool ShowsMap(Mat screen, double? uiScale)
     {
         var area = WorldMapControls.AreaOf(new(0, 0, screen.Width, screen.Height), uiScale);
-        Assert.InRange((double)area.Width * area.Height / (screen.Width * screen.Height), 0, .004);
+        Assert.InRange((double)area.Width * area.Height / (screen.Width * screen.Height), 0, uiScale is null ? .006 : .004);
         using var cut = new Mat(screen, new Rect(area.X, area.Y, area.Width, area.Height));
         return WorldMapControls.ShowsInArea(cut, screen.Height, uiScale);
     }
@@ -144,6 +143,7 @@ public sealed class GameViewServiceTests
                     Cv2.Resize(corner, sized, new OpenCvSharp.Size(), uiScale * height / 1440, uiScale * height / 1440, InterpolationFlags.Area);
                     using (var target = new Mat(screen, new Rect(width - sized.Width, height - sized.Height, sized.Width, sized.Height))) sized.CopyTo(target);
                     Assert.True(ShowsMap(screen, uiScale), $"{name} {width}x{height} {uiScale}");
+                    Assert.True(ShowsMap(screen, null), $"{name} {width}x{height} {uiScale}, size unknown");
                 }
         }
     }
@@ -163,6 +163,7 @@ public sealed class GameViewServiceTests
     {
         using var picture = Picture(folder, name);
         Assert.False(ShowsMap(picture, uiScale));
+        Assert.False(ShowsMap(picture, null));
     }
 
     [Fact]

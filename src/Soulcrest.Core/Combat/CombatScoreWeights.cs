@@ -1,4 +1,3 @@
-using System.Globalization;
 using Soulcrest.Core.Daevanion;
 
 namespace Soulcrest.Core.Combat;
@@ -19,8 +18,6 @@ public sealed record CombatScoreWeight(string StatId, CombatStatUnit Unit, decim
 /// </summary>
 public static class CombatScoreWeights
 {
-    public const string Version = "own-measured-raw-linear-2026-11-09";
-
     public static IReadOnlyList<CombatScoreWeight> Stats { get; } = Array.AsReadOnly(new CombatScoreWeight[]
     {
         new("AdditionalHitResistRate", CombatStatUnit.Percent, 30m, 29.2857m, 30.7143m),
@@ -33,8 +30,6 @@ public static class CombatScoreWeights
         new("MaxMPRatio", CombatStatUnit.Percent, 9m, 8.5m, 9.5m),
         new("MPMax", CombatStatUnit.Points, 0.26m, 0.24m, 0.28m),
     });
-
-    public static CombatScoreWeight? Get(string statId) => Stats.FirstOrDefault(weight => weight.StatId == statId);
 
     // CP for the step L-1 -> L, measured on own skill ladders (Divine Aura 11-20, Earth's Retribution 3-12 incl. the
     // Original x Daevanion matrix, Heal Block 4-10). Equal CP was observed for two total-11 source configurations,
@@ -108,37 +103,6 @@ public static class CombatScoreWeights
             estimated |= known.Estimated;
         }
         return (total, estimated, true);
-    }
-
-    // Single purchases of one Cleric in the Season 2 client (2026-12-23), without the clear outliers. The game multiplies
-    // the node by the character's percentages and rounds, so equal nodes differ. Only for display, never for the optimizer.
-    private static readonly IReadOnlyDictionary<(string Stat, string Amount), (long Min, long Max)> MeasuredNodes =
-        new Dictionary<(string, string), (long, long)>
-        {
-            [("Critical", "5")] = (35, 42), [("CriticalResist", "5")] = (5, 5), [("Defense", "30")] = (12, 27),
-            [("FixingDamage", "3")] = (68, 109), [("HPMax", "100")] = (20, 21), [("MPMax", "50")] = (13, 14),
-            [("CombatSpeed", "1.5")] = (640, 640), [("CoolTimeDecrease", "1.5")] = (450, 538),
-            [("AmplifyAllDamage", "1.5")] = (425, 430), [("DecreaseDamage", "1.5")] = (282, 288),
-            [("AmplifyCriticalDamage", "1.5")] = (198, 198), [("AdditionalHitRate", "1.5")] = (177, 177)
-        };
-
-    /// <summary>
-    /// Range one stat node adds: own purchases of the same node first, then the own measured weight intervals. Null when one
-    /// of its stats has neither.
-    /// </summary>
-    public static (long Min, long Max)? NodeEstimate(DaevanionNode node)
-    {
-        decimal low = 0, high = 0;
-        if (node.Effects.Count == 0) return null;
-        if (node.Effects is [{ StatId: { } only } single] && MeasuredNodes.TryGetValue((only, single.Amount), out var measured)) return measured;
-        foreach (var effect in node.Effects)
-        {
-            if (effect.StatId is not { } id || !decimal.TryParse(effect.Amount, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) || Get(id) is not { } weight
-                || weight.Unit == CombatStatUnit.Percent != effect.DisplayAmount.En.EndsWith('%')) return null;
-            low += amount * weight.Lower;
-            high += amount * weight.Upper;
-        }
-        return ((long)Math.Round(low, MidpointRounding.AwayFromZero), (long)Math.Round(high, MidpointRounding.AwayFromZero));
     }
 
     /// <summary>Lowest level whose relative skill score is defined (0 at this level).</summary>

@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
@@ -19,7 +18,6 @@ public sealed partial class RouteOverlayForm : OverlayForm, IContextOverlayWindo
     private readonly SettingsService _settings;
     private readonly BossRushService _bosses;
     private readonly LatestFrameDispatcher<Frame> _frames;
-    private bool _inRecordings;
     internal volatile bool _suppressed;
     private volatile bool _placementHidden, _foregroundSuppressed;
     private bool PresentationHidden => _placementHidden || _foregroundSuppressed;
@@ -86,8 +84,6 @@ public sealed partial class RouteOverlayForm : OverlayForm, IContextOverlayWindo
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        _inRecordings = _settings.Current.OverlaysInRecordings;
-        NativeMethods.SetCaptureVisibility(Handle, _inRecordings);
         Schedule();
     }
 
@@ -209,11 +205,7 @@ public sealed partial class RouteOverlayForm : OverlayForm, IContextOverlayWindo
     {
         var uiEnteredAt = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_disposing || IsDisposed || !IsHandleCreated) return;
-        if (_settings.Current.OverlaysInRecordings != _inRecordings)
-        {
-            _inRecordings = _settings.Current.OverlaysInRecordings;
-            NativeMethods.SetCaptureVisibility(Handle, _inRecordings);
-        }
+        VisibleInRecordings = _settings.Current.OverlaysInRecordings;
         if (_suppressed || PresentationHidden || frame is null || !_settings.Current.MapOverlayEnabled
             || !_tracking.IsCurrentVisualContext(frame.Placement?.ContextGeneration ?? -1)
             || !MatchesCurrentPlacement(frame, _tracking.Placement, _tracking.ContextGeneration) || !MatchesCurrentTheme(frame, _settings.Current.OverlayTheme))
@@ -245,12 +237,6 @@ public sealed partial class RouteOverlayForm : OverlayForm, IContextOverlayWindo
         frame.ThemeId == OverlayThemeDefinition.Resolve(themeId).Id;
 
     /// <summary>The overlay picture for the marked map area: lines, arrows, rings and names (transparent elsewhere).</summary>
-    public static Bitmap Draw(MapPlacement placement, IReadOnlyList<(MapTarget Target, int Index)> targets, IReadOnlyList<PetSymbol>? pets = null,
-        IReadOnlyList<ResourceSymbol>? resources = null, IReadOnlyList<SoulMonster>? souls = null, GuardZones? guards = null,
-        IReadOnlyDictionary<string, Bitmap?>? targetIcons = null, IReadOnlyList<HiddenCubeGroup>? hiddenCubeGroups = null,
-        IReadOnlyDictionary<int, string>? bossCounters = null)
-        => DrawThemed(OverlayThemeDefinition.Legacy, placement, targets, pets, resources, souls, guards, targetIcons, hiddenCubeGroups, bossCounters);
-
     internal static Bitmap DrawThemed(OverlayThemeDefinition theme, MapPlacement placement,
         IReadOnlyList<(MapTarget Target, int Index)> targets, IReadOnlyList<PetSymbol>? pets = null,
         IReadOnlyList<ResourceSymbol>? resources = null, IReadOnlyList<SoulMonster>? souls = null, GuardZones? guards = null,

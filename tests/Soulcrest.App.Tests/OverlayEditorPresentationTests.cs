@@ -1,4 +1,3 @@
-using Soulcrest.App.Overlay;
 using Soulcrest.App.OverlayEditorKit;
 using Soulcrest.App.Services;
 using Xunit;

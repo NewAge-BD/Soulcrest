@@ -1,4 +1,3 @@
-using System.Drawing;
 using OpenCvSharp;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
@@ -315,7 +314,7 @@ public sealed class LevelingRoutesTests : IDisposable
             new Rectangle(0, 0, 700, 400), new Point2d(30, 200), WorldMap: true);
         var waypoint = new MapTarget("waypoint", "altgard", 200, 180, "", "Waypoint", null,
             Color: LevelingRouteStyle.MainQuest, Leveling: true);
-        using var image = RouteOverlayForm.Draw(placement, [(waypoint, 0)]);
+        using var image = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, [(waypoint, 0)]);
         Assert.True(image.GetPixel(212, 180).A > 0);
         var labelInk = 0;
         for (var x = 225; x < 500; x++)
@@ -344,7 +343,7 @@ public sealed class LevelingRoutesTests : IDisposable
         var next=new MapTarget("next","altgard",350,200,"Next","NPCs",null,Color:"#facc15",Leveling:true);
         using var icon=new Bitmap(20,20);
         using(var g=Graphics.FromImage(icon))g.Clear(Color.Red);
-        using var image=RouteOverlayForm.Draw(placement,[(past,0),(next,1)],resources:[new(100,100,icon,past.Color,0.28f),new(350,200,icon,next.Color)]);
+        using var image=RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement,[(past,0),(next,1)],resources:[new(100,100,icon,past.Color,0.28f),new(350,200,icon,next.Color)]);
         var faded=image.GetPixel(100,100);var bright=image.GetPixel(350,200);
         Assert.True(faded.A<bright.A);
         Assert.True(bright.R>200 && bright.G>150 && bright.B<80);

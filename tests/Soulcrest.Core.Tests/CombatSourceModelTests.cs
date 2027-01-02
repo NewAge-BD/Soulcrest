@@ -8,14 +8,14 @@ namespace Soulcrest.Core.Tests;
 
 public sealed class CombatSourceModelTests
 {
-    [Fact(Skip = PendingOwnWeights.Reason)]
+    [Fact]
     public void CompositionUsesTheScoringTermsAndRoundsOnlyTheirWholeSum()
     {
         var catalog = new CombatEffectCatalog("test", 1,
             [new() { StatId = "HPMax" }, new() { StatId = "Defense" }],
             [new("HPMax", .15m, CombatStatUnit.Points), new("Defense", 1.34m, CombatStatUnit.Points)]);
         var graph = Graph(Source("stats", new("HPMax", 3, Application: CombatApplication.Confirmed),
-            new("Defense", 2, Application: CombatApplication.Confirmed)), SkillSource("skill", 2));
+            new("Defense", 2, Application: CombatApplication.Confirmed)), SkillSource("skill", 5)); // The step from passive level 4 to 5 scores 100.
         var evaluation = CombatScoreModel.Evaluate(graph, catalog);
         var composition = evaluation.Composition;
         Assert.True(composition.IsComplete);
@@ -25,7 +25,6 @@ public sealed class CombatSourceModelTests
         Assert.Equal(103m, composition.RoundedSubtotal);
         Assert.Equal(-.13m, composition.RoundingAdjustment);
         Assert.Equal(evaluation.ModelTotal, composition.RoundedSubtotal);
-        Assert.Equal(CombatScoreModel.Calculate(graph, catalog).Total, composition.UnroundedSubtotal);
         Assert.Equal(composition.UnroundedSubtotal,
             composition.Stats.Sum(term => term.Contribution) + composition.Skills.Sum(term => term.Contribution));
         var hp = Assert.Single(composition.Stats, term => term.StatId == "HPMax");
@@ -34,12 +33,12 @@ public sealed class CombatSourceModelTests
         Assert.Throws<NotSupportedException>(() => ((IList<CombatScoreSkillTerm>)composition.Skills).Clear());
     }
 
-    [Fact(Skip = PendingOwnWeights.Reason)]
+    [Fact]
     public void CompositionKeepsUnknownWeightsAndValuesSeparateFromExplicitModelZero()
     {
         var catalog = new CombatEffectCatalog("test", 1,
             [new() { StatId = "HPMax" }, new() { StatId = "Defense" }, new() { StatId = "Unweighted" }, new() { StatId = "PvPAccuracy" }],
-            [new("HPMax", .15m, CombatStatUnit.Points), new("Defense", 1.34m, CombatStatUnit.Points)]);
+            [new("HPMax", .15m, CombatStatUnit.Points), new("Defense", 1.34m, CombatStatUnit.Points), new("PvPAccuracy", 0m, CombatStatUnit.Points)]);
         var graph = Graph(Source("known", new("HPMax", 1, Application: CombatApplication.Confirmed),
                 new("Unweighted", 7, Application: CombatApplication.Confirmed), new("PvPAccuracy", 5, Application: CombatApplication.Confirmed)),
             Source("unknown", new CombatEffect("Defense", 2)),
@@ -78,7 +77,6 @@ public sealed class CombatSourceModelTests
         Assert.All(catalog.StatDefinitions, row => Assert.True(row.RawDivisor > 0));
         var alias = catalog.SourceEffects.First(source => source.Aliases.Count != 0);
         Assert.Same(alias, catalog.GetSource(alias.SourceKind, alias.Aliases[0], alias.Channel));
-        Assert.StartsWith("own-", CombatScoreModel.Version, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -118,23 +116,22 @@ public sealed class CombatSourceModelTests
         var result = CombatScoreModel.Evaluate(graph, catalog);
         Assert.Equal(1m, result.ModelTotal); // round(.60)
         Assert.Equal(0m, result.Sources.Single(row => row.SourceId == "gain").ModelLoss); // round(.60-.45), not 1-0.
-        Assert.Equal(0.60m, CombatScoreModel.Calculate(graph, catalog).Total);
+        Assert.Equal(0.60m, result.Composition.UnroundedSubtotal);
     }
 
-    [Fact(Skip = PendingOwnWeights.Reason)]
+    [Fact]
     public void AdditiveSkillSourcesDriveOneSkillCurveAndOnePassiveCurve()
     {
         var passive = new CombatPassiveRule { SkillId = 1, EffectId = "hp", StatId = "HPMax", Start = 200,
             Step = 200, Application = CombatApplication.Confirmed };
         var catalog = Catalog(passives: [passive]);
-        var graph = Graph(SkillSource("original", 14), SkillSource("gear", 1));
-        var score = CombatScoreModel.Calculate(graph, catalog);
-        Assert.Equal(4500m, score.Total); // 15*200 HP + passive F(15)=1500.
+        var graph = Graph(SkillSource("original", 8), SkillSource("gear", 1));
+        Assert.Equal(2300m, CombatScoreModel.Evaluate(graph, catalog).ModelTotal); // 9*200 HP + five passive steps of 100 above level 4.
         var report = CombatScoreModel.Evaluate(graph, catalog).Sources.Single(row => row.SourceId == "gear");
-        Assert.Equal(400m, report.ModelLoss); // 200 HP + passive F(15)-F(14)=200.
-        var native = graph with { NativeSkillTotals = [new(1, 15)], NativeTotals = [new(10, 300000)] };
+        Assert.Equal(300m, report.ModelLoss); // 200 HP + the passive step from 8 to 9.
+        var native = graph with { NativeSkillTotals = [new(1, 9)], NativeTotals = [new(10, 180000)] };
         var evaluated = CombatScoreModel.Evaluate(native, catalog);
-        Assert.Equal(4500m, evaluated.ModelTotal); // Native total is not a second source.
+        Assert.Equal(2300m, evaluated.ModelTotal); // Native total is not a second source.
         Assert.Equal(0m, Assert.Single(evaluated.NativeComparisons).Difference);
         Assert.Equal(0, Assert.Single(evaluated.SkillComparisons).Difference);
         var partial = CombatScoreModel.Evaluate(graph with { Status = CombatKnowledgeStatus.Partial }, catalog);
@@ -144,25 +141,24 @@ public sealed class CombatSourceModelTests
             Assert.Null(source.ModelLoss); Assert.Empty(source.StatContributions);
             Assert.Contains("complete character source coverage", source.Reason);
         });
-        Assert.Equal(15, Assert.Single(partial.Skills).Level);
+        Assert.Equal(9, Assert.Single(partial.Skills).Level);
     }
 
-    [Fact(Skip = PendingOwnWeights.Reason)]
+    [Fact]
     public void PositiveFreshAbnormalWitnessQualifiesActivationWithoutInventingALevelEquality()
     {
         var passive = new CombatPassiveRule { SkillId = 1, EffectId = "hp", StatId = "HPMax", Start = 200,
             Step = 200, AbnormalId = 99, HasUnconditionalPassiveChain = true, Application = CombatApplication.Unknown };
         var catalog = Catalog(passives: [passive]);
-        var graph = Graph(SkillSource("original", 2));
-        Assert.Null(CombatScoreModel.Calculate(graph, catalog).Total);
+        var graph = Graph(SkillSource("original", 5));
+        Assert.Null(CombatScoreModel.Evaluate(graph, catalog).ModelTotal);
         graph = graph with { ActiveAbnormalStatus = CombatKnowledgeStatus.Partial, ActiveAbnormals = [new(99, 1, false)] };
         Assert.True(CombatStatDerivation.IsPassiveApplicable(graph, passive));
-        Assert.Equal(500m, CombatScoreModel.Calculate(graph, catalog).Total);
-        Assert.Null(CombatScoreModel.Calculate(graph with { ActiveAbnormalStatus = CombatKnowledgeStatus.Stale }, catalog).Total);
-        Assert.Null(CombatScoreModel.Calculate(graph with { ActiveAbnormals = [new(99, 1, true)] }, catalog).Total);
-        Assert.Null(CombatScoreModel.Calculate(graph with { ActiveAbnormals = [new(99, 1, false)] },
-            Catalog(passives: [passive with { HasUnconditionalPassiveChain = false }])).Total);
-        Assert.Equal(0m, CombatScoreModel.Calculate(Graph(SkillSource("zero", 0)), catalog).Total);
+        Assert.Equal(1100m, CombatScoreModel.Evaluate(graph, catalog).ModelTotal); // 5*200 HP + one passive step of 100.
+        Assert.Null(CombatScoreModel.Evaluate(graph with { ActiveAbnormalStatus = CombatKnowledgeStatus.Stale }, catalog).ModelTotal);
+        Assert.Null(CombatScoreModel.Evaluate(graph with { ActiveAbnormals = [new(99, 1, true)] }, catalog).ModelTotal);
+        Assert.Null(CombatScoreModel.Evaluate(graph with { ActiveAbnormals = [new(99, 1, false)] },
+            Catalog(passives: [passive with { HasUnconditionalPassiveChain = false }])).ModelTotal);
     }
 
     [Fact]
@@ -185,10 +181,10 @@ public sealed class CombatSourceModelTests
         Assert.Equal(0.825m, Assert.Single(result.Composition.Stats, term => term.StatId == "MaxHPRatio").Contribution);
         Assert.Equal(100.1m, Assert.Single(result.Composition.Stats, term => term.StatId == "HPMax").Contribution);
         Assert.Equal(7.5m, result.Stats.Single(row => row.StatId == "HPMax").IncreasePercent);
-        Assert.Equal(100.1m, CombatScoreModel.Calculate(graph with
-            { Sources = [graph.Sources[0], Source("god", new CombatEffect("CON", 0, Application: CombatApplication.Confirmed))] }, catalog).Total);
+        Assert.Equal(100.1m, CombatScoreModel.Evaluate(graph with
+            { Sources = [graph.Sources[0], Source("god", new CombatEffect("CON", 0, Application: CombatApplication.Confirmed))] }, catalog).Composition.UnroundedSubtotal);
         var outside = graph with { Sources = [graph.Sources[0], Source("god", new CombatEffect("CON", 2, Application: CombatApplication.Confirmed))] };
-        Assert.Null(CombatScoreModel.Calculate(outside, catalog).Total); // No extrapolation beyond an exact lookup.
+        Assert.Null(CombatScoreModel.Evaluate(outside, catalog).ModelTotal); // No extrapolation beyond an exact lookup.
     }
 
     [Fact]
@@ -202,7 +198,6 @@ public sealed class CombatSourceModelTests
         var partial = inactive with { Sources = [inactive.Sources[0], new() { Id = "missing", Status = CombatKnowledgeStatus.Unknown }] };
         var evaluation = CombatScoreModel.Evaluate(partial, Catalog());
         Assert.Null(evaluation.ModelTotal); Assert.Equal(100m, evaluation.KnownSubtotal); Assert.NotEmpty(evaluation.MissingRequirements);
-        Assert.Null(CombatScoreModel.Calculate(partial, Catalog()).Total);
         Assert.Null(evaluation.Sources.Single(row => row.SourceId == "base").ModelLoss);
         Assert.Equal(100m, Assert.Single(evaluation.Sources.Single(row => row.SourceId == "base").Effects).Value);
         Assert.All(evaluation.Sources, source => Assert.Empty(source.StatContributions));
@@ -354,7 +349,6 @@ public sealed class CombatSourceModelTests
         var ratio = Assert.Single(result.NativeComparisons, row => row.NativeStatId == 11);
         Assert.Equal(10m, ratio.NativeIncreasePercent); // Basispoint normalization yields percentage points, never a second /100.
         Assert.All(result.NativeComparisons, row => { Assert.Null(row.NativeValue); Assert.Null(row.Difference); });
-        Assert.Empty(catalog.NativeForwardRules);
     }
 
     [Fact]
@@ -414,7 +408,7 @@ public sealed class CombatSourceModelTests
                 nativeExpPointLevels: [new(44, 132), new(45, 136)], nativeExpPointQualification: invalid));
     }
 
-    [Fact(Skip = PendingOwnWeights.Reason)]
+    [Fact]
     public void ControlledNativeAttackMappingIsOnlyACharacterFlatComponentAndDoesNotFitTheScoreModel()
     {
         var catalog = CombatEffectCatalog.Default;
@@ -431,8 +425,6 @@ public sealed class CombatSourceModelTests
         var comparison = Assert.Single(CombatScoreModel.Evaluate(graph, catalog).NativeComparisons);
         Assert.Equal(17m, comparison.NormalizedComponent); Assert.Equal(17m, comparison.NativeFlat);
         Assert.Null(comparison.NativeValue); Assert.Null(comparison.Difference);
-        Assert.Equal(30m, CombatScoreModel.Rules.Single(rule => rule.StatId == "FixingDamage").Coefficient);
-        Assert.Empty(catalog.NativeForwardRules);
     }
 
     private static CombatEffectCatalog Catalog(decimal coefficient = 1, IReadOnlyList<CombatPassiveRule>? passives = null,

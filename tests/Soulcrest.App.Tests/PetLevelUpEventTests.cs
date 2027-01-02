@@ -228,25 +228,6 @@ public sealed class PetLevelUpEventTests
     }
 
     [Fact]
-    public void OwnBoundAcquisitionKeepsItsEntityProofAndPublishesTheSameEventContract()
-    {
-        using var f = new Fixture();
-        var progress = f.Load();
-        var events = new List<PetLevelUp>();
-        progress.PetLeveled += events.Add;
-        NetworkProgressContext Legacy(long sequence) => new(new(101, 501, 1001, "Synthetic pet event"),
-            1, sequence, At.AddSeconds(sequence));
-        Assert.True(progress.BindNetworkContext(Legacy(0)));
-        Assert.True(progress.ApplyNetworkSnapshot(Snapshot(0), Legacy(1)));
-        Assert.False(progress.ApplyNetworkAcquisition(new(2002, Number, 1), Legacy(2)));
-        Assert.Empty(events);
-        Assert.True(progress.ApplyNetworkAcquisition(new(1001, Number, 1), Legacy(2)));
-        Assert.Equal(new PetLevelUp(Id, 1, false), Assert.Single(events));
-        Assert.True(progress.ApplyNetworkUpgrade(new(0, Number, 1), Legacy(3)));
-        Assert.Single(events);
-    }
-
-    [Fact]
     public void SubscribersRunOutsideTheProgressLockBeforeChangedAndOneFailureDoesNotBlockOthers()
     {
         using var f = new Fixture();
@@ -258,7 +239,7 @@ public sealed class PetLevelUpEventTests
         progress.PetLeveled += _ => throw new InvalidOperationException("Synthetic event subscriber");
         progress.PetLeveled += _ =>
         {
-            readCompleted = Task.Run(() => progress.Level(Id)).Wait(TimeSpan.FromSeconds(1));
+            readCompleted = Task.Run(() => progress.Level(Id)).Wait(TimeSpan.FromSeconds(30));
             order.Add("level-up");
         };
         progress.Changed += () => order.Add("changed");

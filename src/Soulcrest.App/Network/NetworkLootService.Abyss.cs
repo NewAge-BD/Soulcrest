@@ -134,13 +134,8 @@ public sealed partial class NetworkLootService
         var sequence = ++_abyssSequence;
         if (delta != 0)
         {
-            var change = new NetworkAbyssRankChange(observation.At, sequence, observation.Character, delta);
-            foreach (var subscriber in RankPointsChanged?.GetInvocationList().Cast<Action<NetworkAbyssRankChange>>() ?? [])
-            {
-                if (!AbyssRankBindingMatches(observation)) break;
-                try { subscriber(change); }
-                catch (Exception error) { LogFile.Error("Rangpunkte-Netzwerkereignis", error); }
-            }
+            SafeEvent.Raise(RankPointsChanged, new(observation.At, sequence, observation.Character, delta), "Rangpunkte-Netzwerkereignis",
+                () => AbyssRankBindingMatches(observation));
         }
         if (AbyssRankBindingMatches(observation))
             SafeEvent.Raise(Changed, "Rangpunkte-Netzwerkstatus");

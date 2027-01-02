@@ -8,7 +8,7 @@ namespace Soulcrest.App.Services;
 
 internal enum LifeskillEventKind { Started, Harvested, Position, Gap, Completed, Interrupted, Failed }
 
-/// <summary>Local session journal, deliberately without network identities, socket keys or targets.</summary>
+/// <summary>One line of an old gathering journal, without network identities, socket keys or targets.</summary>
 internal sealed record LifeskillSessionEvent
 {
     public int SchemaVersion { get; init; } = 1;
@@ -28,14 +28,8 @@ internal sealed record LifeskillSessionEvent
     public bool StartsMovementSegment { get; init; }
 }
 
-internal sealed record LifeskillCheckpoint(int SchemaVersion, string SessionId, long ThroughSequence,
-    LootTrackerSessionStatus Status, DateTimeOffset StartedAt, DateTimeOffset? EndedAt,
-    DateTimeOffset? LastLootAt, TimeSpan Elapsed, LootTrackerCharacterSnapshot? Character,
-    string Location, long HarvestCount, long ItemCount, bool CoverageLimited)
-{
-    public long? FailedHarvestCount { get; init; }
-    public DateOnly? FarmDay { get; init; }
-}
+/// <summary>The summary holds more values; only these decide whether it belongs to the journal.</summary>
+internal sealed record LifeskillCheckpoint(int SchemaVersion, string SessionId, long ThroughSequence);
 
 internal sealed record LifeskillStoreRead(IReadOnlyList<LootTrackerSession> Sessions,
     IReadOnlyList<string> Issues)
@@ -44,116 +38,37 @@ internal sealed record LifeskillStoreRead(IReadOnlyList<LootTrackerSession> Sess
 }
 
 /// <summary>
-/// A private session directory owns one append-only journal and a small atomic checkpoint.
-/// Journal records are authoritative: recovery rebuilds them once, never adds them to checkpoint totals.
+/// Reads and deletes the gathering sessions that versions before the unified session wrote: one journal and a
+/// small checkpoint per directory. Journal records are authoritative and never added to checkpoint totals.
 /// </summary>
 public sealed class LifeskillSessionStore
 {
     internal const int MaximumRecordBytes = 256 * 1024;
     internal const long MaximumSessionRecords = 1_000_000;
     private static readonly UTF8Encoding Utf8 = new(false, true);
-    private readonly string _root;
-    private readonly Action<string, string> _append;
-    private readonly Action<string, object> _save;
-    private readonly Action<string, string> _move;
-    private readonly Action<string> _delete;
+    private readonly SessionFolders _folders;
 
-    public LifeskillSessionStore(string root) : this(root, AppendDurably,
-        (path, value) => JsonFile.Save(path, value)) { }
+    public LifeskillSessionStore(string root) : this(root, null, null) { }
 
-    internal LifeskillSessionStore(string root, Action<string, string> append, Action<string, object> save,
-        Action<string, string>? move = null, Action<string>? delete = null)
-    {
-        _root = Path.GetFullPath(root); _append = append; _save = save;
-        _move = move ?? Directory.Move; _delete = delete ?? (path => Directory.Delete(path, recursive: true));
-        ValidateLocalPath(_root);
-    }
+    internal LifeskillSessionStore(string root, Action<string, string>? move, Action<string>? delete) => _folders = new(root, move, delete);
 
-    /// <summary>The rename commits deletion atomically. A later cleanup failure cannot resurrect a session.</summary>
-    internal bool Delete(string id)
-    {
-        var directory = SessionDirectory(id);
-        ValidateLocalPath(directory);
-        ValidateTree(directory);
-        var tombstone = Path.Combine(_root, ".deleted-" + Guid.NewGuid().ToString("N"));
-        ValidateLocalPath(tombstone);
-        _move(directory, tombstone);
-        try { ValidateTree(tombstone); _delete(tombstone); return false; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
-        { return true; }
-    }
-
-    private bool CleanupDeleted()
-    {
-        var pending = false;
-        foreach (var directory in Directory.EnumerateDirectories(_root, ".deleted-*"))
-        {
-            var name = Path.GetFileName(directory);
-            if (!Guid.TryParseExact(name[9..], "N", out _)) continue;
-            try { ValidateLocalPath(directory); ValidateTree(directory); _delete(directory); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
-            { pending = true; }
-        }
-        return pending;
-    }
-
-    private static void ValidateTree(string directory)
-    {
-        ValidateLocalPath(directory);
-        foreach (var path in Directory.EnumerateFileSystemEntries(directory))
-        {
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("Reparse points are not valid session storage.");
-            if (Directory.Exists(path)) ValidateTree(path);
-        }
-    }
-
-    private static void ValidateLocalPath(string path)
-    {
-        if (path.StartsWith(@"\\", StringComparison.Ordinal)
-            || new DriveInfo(Path.GetPathRoot(path)!).DriveType == DriveType.Network)
-            throw new InvalidDataException("Session storage must be local.");
-        for (var current = new DirectoryInfo(path); current is not null; current = current.Parent)
-            if (current.Exists && (current.Attributes & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("Reparse points are not valid session storage.");
-    }
-
-    internal void Append(string id, LifeskillSessionEvent entry)
-    {
-        if (entry.Sequence > MaximumSessionRecords) throw new InvalidDataException("Session journal record limit reached.");
-        var directory = SessionDirectory(id);
-        Directory.CreateDirectory(directory);
-        var line = JsonSerializer.Serialize(entry) + "\n";
-        if (Utf8.GetByteCount(line) > MaximumRecordBytes) throw new InvalidDataException("Session journal record is too large.");
-        _append(Path.Combine(directory, "events-0001.jsonl"), line);
-    }
-
-    internal void Checkpoint(LifeskillSessionState state)
-    {
-        var session = state.Snapshot();
-        _save(Path.Combine(SessionDirectory(state.Id), "summary-v1.json"), new LifeskillCheckpoint(state.SchemaVersion,
-            state.Id, state.Sequence, session.Status, session.StartedAt, session.EndedAt,
-            session.LastLootAt, session.Elapsed, session.Character, session.Location,
-            session.HarvestCount ?? 0, session.ItemCount ?? 0, session.CoverageLimited)
-            { FailedHarvestCount = session.FailedHarvestCount, FarmDay = session.FarmDay });
-    }
+    internal bool Delete(string id) => _folders.Delete(id);
 
     internal LifeskillStoreRead Read()
     {
-        ValidateLocalPath(_root);
-        if (!Directory.Exists(_root)) return new([], []);
-        var cleanupPending = CleanupDeleted();
+        SafeStorage.Check(_folders.Root);
+        if (!Directory.Exists(_folders.Root)) return new([], []);
+        var cleanupPending = _folders.CleanUp();
         var sessions = new List<LootTrackerSession>();
         var issues = new List<string>();
-        foreach (var directory in Directory.EnumerateDirectories(_root).Order(StringComparer.Ordinal))
+        foreach (var directory in _folders.All())
         {
             var id = Path.GetFileName(directory);
-            if (!Guid.TryParseExact(id, "N", out _)) continue;
             var state = new LifeskillSessionState(id);
             var damaged = false;
             try
             {
-                ValidateLocalPath(directory);
+                SafeStorage.Check(directory);
                 var journal = Path.Combine(directory, "events-0001.jsonl");
                 if (File.Exists(journal) && (File.GetAttributes(journal) & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidDataException("Reparse journal rejected.");
@@ -171,7 +86,7 @@ public sealed class LifeskillSessionStore
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or DecoderFallbackException or InvalidDataException)
             { damaged = true; issues.Add("unreadable-session-journal"); }
             if (state.Started && state.HasAttempts)
-                sessions.Add(state.Snapshot(recovered: true) with { CoverageLimited = state.CoverageLimited || damaged });
+                sessions.Add(state.Recover() with { CoverageLimited = state.CoverageLimited || damaged });
         }
         return new(sessions.OrderByDescending(session => session.StartedAt).ToArray(), issues.Distinct(StringComparer.Ordinal).ToArray())
             { CleanupPending = cleanupPending };
@@ -214,26 +129,9 @@ public sealed class LifeskillSessionStore
         return true;
     }
 
-    private string SessionDirectory(string id)
-    {
-        if (!Guid.TryParseExact(id, "N", out _)) throw new InvalidDataException("Invalid local session ID.");
-        var path = Path.GetFullPath(Path.Combine(_root, id));
-        if (!path.StartsWith(_root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Session path escaped its root.");
-        ValidateLocalPath(path);
-        return path;
-    }
-
-    private static void AppendDurably(string path, string text)
-    {
-        var bytes = Utf8.GetBytes(text);
-        using var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
-        stream.Write(bytes);
-        stream.Flush(flushToDisk: true);
-    }
 }
 
-/// <summary>Deterministic journal reducer shared by the writer and recovery; contains no source logic.</summary>
+/// <summary>Rebuilds one session from its journal lines; contains no source logic.</summary>
 internal sealed class LifeskillSessionState(string id)
 {
     private readonly Dictionary<string, LootTrackerLoot> _loot = new(StringComparer.Ordinal);
@@ -245,29 +143,23 @@ internal sealed class LifeskillSessionState(string id)
     private readonly List<LootTrackerGatherVisit> _gatherVisits = [];
     private readonly HashSet<string> _visitIds = new(StringComparer.Ordinal);
     private int _routeSection;
-    private ImmutableArray<LootTrackerFarmRoutePoint> _farmRoute;
     private LootTrackerCharacterSnapshot? _character;
     private DateTimeOffset _startedAt;
     private DateOnly _farmDay;
     private DateTimeOffset? _lastLootAt, _lastAttemptAt;
-    private TimeSpan _elapsed, _lastAttemptElapsed;
+    private TimeSpan _lastAttemptElapsed;
     private LootTrackerSessionStatus _status = LootTrackerSessionStatus.Live;
     private long _harvestCount, _itemCount;
     private long? _failedHarvestCount;
     private string _location = "";
 
-    public string Id { get; } = id;
     public long Sequence { get; private set; }
     public bool Started { get; private set; }
     public bool CoverageLimited { get; private set; }
     public int SchemaVersion { get; private set; }
-    public long HarvestCount => _harvestCount;
     public bool HasAttempts => _harvestCount > 0 || _failedHarvestCount > 0;
-    public DateTimeOffset? LastLootAt => _lastLootAt;
-    public DateOnly FarmDay => _farmDay;
-    public int RouteSection => _routeSection;
 
-    public bool CanApply(LifeskillSessionEvent entry)
+    private bool CanApply(LifeskillSessionEvent entry)
     {
         if (entry.SchemaVersion is not (1 or 2 or 3 or 4) || Started && entry.SchemaVersion != SchemaVersion
             || !Enum.IsDefined(entry.Kind) || entry.Sequence != Sequence + 1
@@ -330,12 +222,11 @@ internal sealed class LifeskillSessionState(string id)
         if (entry.GatherVisit is { } visit)
         {
             _gatherVisits.Add(visit); _visitIds.Add(visit.Id); _break = false;
-            _farmRoute = default;
             if (_location.Length == 0) _location = visit.MapName;
         }
         if (entry.Kind is LifeskillEventKind.Harvested or LifeskillEventKind.Failed)
         {
-            var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{Id}:{entry.Sequence}"));
+            var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{id}:{entry.Sequence}"));
             _timeline.Add(new(new Guid(hash.AsSpan(0, 16)).ToString("N"),
                 entry.Kind == LifeskillEventKind.Harvested ? LootTrackerTimelineEventKind.HarvestSuccess : LootTrackerTimelineEventKind.HarvestFailure,
                 entry.At, entry.Elapsed) { Loot = entry.Items, GatherVisit = entry.GatherVisit, GatherableId = entry.GatherableId ?? entry.GatherVisit?.GatherableId });
@@ -351,13 +242,11 @@ internal sealed class LifeskillSessionState(string id)
                 _lastLootAt = entry.At;
                 _lastAttemptAt = entry.At;
                 _lastAttemptElapsed = entry.Elapsed;
-                _elapsed = entry.Elapsed;
                 break;
             case LifeskillEventKind.Failed:
                 _failedHarvestCount++;
                 _lastAttemptAt = entry.At;
                 _lastAttemptElapsed = entry.Elapsed;
-                _elapsed = entry.Elapsed;
                 break;
             case LifeskillEventKind.Position:
                 if ((SchemaVersion >= 4 ? entry.StartsMovementSegment || _movementBreak : _break)
@@ -376,7 +265,6 @@ internal sealed class LifeskillSessionState(string id)
             case LifeskillEventKind.Completed:
             case LifeskillEventKind.Interrupted:
                 _status = entry.Kind == LifeskillEventKind.Completed ? LootTrackerSessionStatus.Completed : LootTrackerSessionStatus.Interrupted;
-                _elapsed = _lastAttemptElapsed;
                 break;
         }
         Sequence = entry.Sequence;
@@ -396,42 +284,22 @@ internal sealed class LifeskillSessionState(string id)
 
     private static bool ValidCoordinate(double value, int size) => double.IsFinite(value) && value >= 0 && value <= size;
 
-    public LootTrackerSession Snapshot(TimeSpan? liveElapsed = null, bool recovered = false,
-        IReadOnlyList<LifeskillSessionEvent>? pendingMovement = null)
+    /// <summary>A journal without an end was interrupted; it counts up to its last attempt.</summary>
+    public LootTrackerSession Recover() => new()
     {
-        var final = recovered || _status != LootTrackerSessionStatus.Live;
-        if (_farmRoute.IsDefault) _farmRoute = LifeskillFarmRouteBuilder.Build(_gatherVisits);
-        var elapsed = final ? _lastAttemptElapsed : liveElapsed ?? _elapsed;
-        var segments = _segments.Select(segment => new LootTrackerRouteSegment(segment.MapId, segment.MapName,
-            segment.Points.Where(point => !final || point.Elapsed is { } at && at <= _lastAttemptElapsed).ToImmutableArray()))
-            .Where(segment => !segment.Points.IsDefaultOrEmpty).ToImmutableArray();
-        if (!final && pendingMovement is not null)
-        {
-            var live = segments.ToBuilder();
-            foreach (var point in pendingMovement)
-            {
-                var position = new LootTrackerRoutePoint(point.X!.Value, point.Y!.Value, point.At, point.Elapsed);
-                if (point.StartsMovementSegment || live.Count == 0 || live[^1].MapId != point.MapId)
-                    live.Add(new(point.MapId!, point.MapName ?? point.MapId!, [position]));
-                else live[^1] = live[^1] with { Points = live[^1].Points.Add(position) };
-            }
-            segments = live.ToImmutable();
-        }
-        return new()
-        {
-            Id = Id, Kind = LootTrackerSessionKind.Lifeskill,
-            Status = recovered && _status == LootTrackerSessionStatus.Live ? LootTrackerSessionStatus.Interrupted : _status,
-            StartedAt = _startedAt, EndedAt = final ? _lastAttemptAt : null, LastLootAt = _lastLootAt,
-            FarmDay = _farmDay,
-            Elapsed = elapsed, Character = _character, Location = _location,
-            HarvestCount = _harvestCount, FailedHarvestCount = _failedHarvestCount, ItemCount = _itemCount, CoverageLimited = CoverageLimited || recovered && _status == LootTrackerSessionStatus.Live,
-            FarmRouteVersion = SchemaVersion >= 3 ? 1 : 0,
-            GatherVisits = _gatherVisits.ToImmutableArray(),
-            FarmRoutePoints = _farmRoute,
-            Loot = _loot.Values.OrderBy(item => item.Id, StringComparer.Ordinal).ToImmutableArray(),
-            RouteSegments = segments,
-            TimelineVersion = 1,
-            TimelineEvents = _timeline.ToImmutableArray(),
-        };
-    }
+        Id = id, Kind = LootTrackerSessionKind.Lifeskill,
+        Status = _status == LootTrackerSessionStatus.Live ? LootTrackerSessionStatus.Interrupted : _status,
+        StartedAt = _startedAt, EndedAt = _lastAttemptAt, LastLootAt = _lastLootAt, FarmDay = _farmDay,
+        Elapsed = _lastAttemptElapsed, Character = _character, Location = _location,
+        HarvestCount = _harvestCount, FailedHarvestCount = _failedHarvestCount, ItemCount = _itemCount, CoverageLimited = CoverageLimited,
+        FarmRouteVersion = SchemaVersion >= 3 ? 1 : 0,
+        GatherVisits = _gatherVisits.ToImmutableArray(),
+        FarmRoutePoints = LifeskillFarmRouteBuilder.Build(_gatherVisits),
+        Loot = _loot.Values.OrderBy(item => item.Id, StringComparer.Ordinal).ToImmutableArray(),
+        RouteSegments = _segments.Select(segment => new LootTrackerRouteSegment(segment.MapId, segment.MapName,
+            segment.Points.Where(point => point.Elapsed is { } at && at <= _lastAttemptElapsed).ToImmutableArray()))
+            .Where(segment => !segment.Points.IsEmpty).ToImmutableArray(),
+        TimelineVersion = 1,
+        TimelineEvents = _timeline.ToImmutableArray(),
+    };
 }

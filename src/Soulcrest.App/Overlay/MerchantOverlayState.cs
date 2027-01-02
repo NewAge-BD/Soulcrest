@@ -1,4 +1,3 @@
-using System.Drawing;
 using Soulcrest.Ocr.Shop;
 
 namespace Soulcrest.App.Overlay;

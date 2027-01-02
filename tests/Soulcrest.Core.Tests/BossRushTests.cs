@@ -80,7 +80,7 @@ public sealed class BossRushTests
         Assert.True(state.Accept("game", ListForMap(20, entries)));
         Assert.Null(state.Snapshot!.Next);
         var selected = entries.Select(boss => $"20:{boss.SpawnId}").ToHashSet(StringComparer.Ordinal);
-        Assert.Empty(new BossAlertPolicy().Evaluate(state.Snapshot, selected, 3600));
+        Assert.Empty(new BossAlertPolicy().EvaluateMany(state.Snapshot, selected, _ => [3600]));
         time.Advance(3_600_000);
         Assert.Null(state.Snapshot!.Next);
         Assert.Equal(8, state.Snapshot.Bosses.Count);
@@ -88,7 +88,7 @@ public sealed class BossRushTests
         Assert.True(state.Snapshot!.Cached);
         Assert.Null(state.Snapshot.Next);
         Assert.All(state.Snapshot.Bosses, boss => Assert.Null(boss.SpawnUnixMs));
-        Assert.Empty(new BossAlertPolicy().Evaluate(state.Snapshot, selected, 3600));
+        Assert.Empty(new BossAlertPolicy().EvaluateMany(state.Snapshot, selected, _ => [3600]));
     }
 
     [Fact]

@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Text.Json;
 using OpenCvSharp;
 using Soulcrest.App.Capture;

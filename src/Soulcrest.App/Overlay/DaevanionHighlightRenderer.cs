@@ -8,20 +8,6 @@ namespace Soulcrest.App.Overlay;
 /// <summary>Stat selection is a separate presentation layer, independent of node artwork and activation.</summary>
 public sealed class DaevanionHighlightRenderer
 {
-    public Bitmap Render(Size size, DaevanionBoard board, IReadOnlyList<DaevanionNodeAnchor> anchors,
-        IReadOnlySet<string> selected, Point origin = default, double? spacing = null, double phase = 0)
-    {
-        var image = new Bitmap(Math.Max(1, size.Width), Math.Max(1, size.Height), PixelFormat.Format32bppPArgb);
-        try
-        {
-            using var graphics = Graphics.FromImage(image);
-            graphics.Clear(Color.Transparent);
-            Paint(graphics, board, anchors, selected, origin, spacing, phase);
-            return image;
-        }
-        catch { image.Dispose(); throw; }
-    }
-
     public void Paint(Graphics graphics, DaevanionBoard board, IReadOnlyList<DaevanionNodeAnchor> anchors,
         IReadOnlySet<string> selected, Point origin = default, double? spacing = null, double phase = 0)
     {

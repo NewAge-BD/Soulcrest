@@ -1,5 +1,3 @@
-using System.Drawing;
-using System.Windows.Forms;
 using Soulcrest.App.Capture;
 using Xunit;
 
@@ -16,8 +14,9 @@ public sealed class RegionSelectorTests
         {
             using var image = new Bitmap(100, 100);
             using var form = Create(image);
-            form._activated = true;
-            form._start = new Point(10, 10);
+            form.GainFocus();
+            form.PressMouse(new(10, 10));
+            form.DragMouse(new(40, 50));
             if (escape)
                 Assert.True(form.Press(Keys.Escape));
             else
@@ -35,11 +34,11 @@ public sealed class RegionSelectorTests
         {
             using var image = new Bitmap(100, 100);
             using var form = Create(image);
-            form._activated = true;
-            form._start = new Point(10, 10);
-            form._selection = new Rectangle(10, 10, 30, 40);
+            form.FormClosing += (_, _) => form.LoseFocus(); // Windows takes the focus away before the window is gone
+            form.GainFocus();
+            form.PressMouse(new(10, 10));
+            form.DragMouse(new(40, 50));
             form.ReleaseMouse(new(40, 50));
-            form.LoseFocus();
             Assert.Equal(new Rectangle(-90, 10, 30, 40), form.Result);
             Assert.Equal(DialogResult.OK, form.DialogResult);
         });

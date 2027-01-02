@@ -3,7 +3,6 @@ using Soulcrest.App.Capture;
 using Soulcrest.App.Network;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.OverlayEditorKit;
-using Soulcrest.Core.GenusInsight;
 using Soulcrest.Core.Network;
 
 namespace Soulcrest.App.Services;
@@ -217,6 +216,7 @@ public static partial class DiagnosticContributors
                 ("previewingOverlays", overlays.Count(overlay => editor.GetState(overlay.Id).Previewing)),
                 ("recordingRequestedOverlays", overlays.Count(overlay => !overlay.Settings.CaptureExcluded)),
                 ("recordingExcludedOverlays", overlays.Count(overlay => overlay.Settings.CaptureExcluded)),
+                ("recordingSettingRefusedWindows", RefusedRecordingWindows),
                 ("recordingSourceSafe", Existing<GameCaptureService>()?.CapturesGameWindowOnly),
                 ("widgets", overlays.Sum(overlay => overlay.Settings.Widgets.Count)), ("templates", editor.Templates.Count),
                 ("loadError", editor.LoadError is not null), ("templateError", editor.TemplateError is not null),
@@ -408,12 +408,23 @@ public static partial class DiagnosticContributors
                 : !health.Attached || health.Capturing ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy, facts.ToArray());
         }
 
+        private int RefusedRecordingWindows => (Existing<CaptureRefusals>() ?? OverlayCaptureVisibility.Refusals).Windows;
+
         private DiagnosticResult Overlay()
+        {
+            var result = OverlayState();
+            // The overlay itself works, but a recording shows or misses it against the setting.
+            return result.Status == DiagnosticStatus.Healthy && RefusedRecordingWindows > 0 
+                ? result with { Status = DiagnosticStatus.Warning, Summary = Summary(DiagnosticStatus.Warning) } : result;
+        }
+
+        private DiagnosticResult OverlayState()
         {
             if (Settings is not { } settings) return Missing();
             var overlayId = FeatureId[8..];
             var enabled = OverlayRegistry.IsEnabled(settings, overlayId);
-            var facts = new List<(string, object?)> { ("enabled", enabled), ("includedInRecordings", settings.OverlaysInRecordings) };
+            var facts = new List<(string, object?)> { ("enabled", enabled), ("includedInRecordings", settings.OverlaysInRecordings),
+                ("recordingSettingRefusedWindows", RefusedRecordingWindows) };
             var runtime = Existing<DiagnosticOverlayRuntime>()?.Get(overlayId);
             var age = runtime is null ? (double?)null : Math.Max(0, (DateTimeOffset.UtcNow - runtime.ObservedAt).TotalMilliseconds);
             facts.Add(("nativeVisibilityKnown", runtime is not null));
@@ -502,6 +513,7 @@ public static partial class DiagnosticContributors
                     facts.Add(("petRowCount", merchant?.Rows.Count));
                     facts.Add(("offers", offers?.Offers.Count));
                     facts.Add(("lastOfferAtUtc", offers?.At.ToUniversalTime()));
+                    facts.Add(("shopOpen", Existing<MerchantShopPresence>()?.IsOpen));
                     // Read already collected anonymous state; never create a Form or start a source.
                     merchantHealth = (Existing<MerchantOverlayHealth>() ?? MerchantOverlayForm.Health).Snapshot();
                     break;

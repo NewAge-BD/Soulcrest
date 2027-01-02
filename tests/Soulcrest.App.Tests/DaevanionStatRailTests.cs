@@ -1,12 +1,10 @@
 using System.Diagnostics;
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Daevanion;
 using Soulcrest.Core.Network;
-using Soulcrest.Ocr.Daevanion;
 using Xunit;
 
 namespace Soulcrest.App.Tests;

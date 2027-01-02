@@ -5,7 +5,11 @@ using System.Text.Json;
 namespace Soulcrest.App.Services;
 
 /// <summary>Old sessions whose final state was saved at this start, and those still read in the old format.</summary>
-public sealed record LootHistoryStorage(int Converted, int OldFormat);
+public sealed record LootHistoryStorage(int Converted, int OldFormat)
+{
+    /// <summary>Unchanged sessions whose own files were not opened at this start.</summary>
+    public int FromOverview { get; init; }
+}
 
 internal sealed record UnifiedLootStoreRead(IReadOnlyList<LootTrackerSession> Sessions, IReadOnlyList<string> Issues)
 {
@@ -14,6 +18,7 @@ internal sealed record UnifiedLootStoreRead(IReadOnlyList<LootTrackerSession> Se
     public int Converted { get; init; }
     /// <summary>Sessions still read from their journal because it is damaged or its final state could not be saved yet.</summary>
     public int OldFormat { get; init; }
+    public int FromOverview { get; init; }
     /// <summary>Sessions of which only a valid beginning or an uncertain state could be read.</summary>
     public IReadOnlySet<string> Damaged { get; init; } = new HashSet<string>();
 }
@@ -27,11 +32,10 @@ internal sealed record UnifiedLootStoreRead(IReadOnlyList<LootTrackerSession> Se
 public sealed partial class UnifiedLootSessionStore
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
-    private readonly string _root;
+    private readonly SessionFolders _folders;
+    private readonly SessionOverviewFile _overview;
     private readonly object _gate = new();
     private readonly Action<string, long, byte[]> _write;
-    private readonly Action<string, string> _move;
-    private readonly Action<string> _delete;
     /// <summary>Sessions saved by this instance, to check the next save against and to find what it changes.</summary>
     private readonly Dictionary<string, SavedSession> _saved = new(StringComparer.Ordinal);
     private readonly HashSet<string> _deleted = new(StringComparer.Ordinal);
@@ -42,11 +46,9 @@ public sealed partial class UnifiedLootSessionStore
     internal UnifiedLootSessionStore(string root, Action<string, long, byte[]> write,
         Action<string, string>? move = null, Action<string>? delete = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentNullException.ThrowIfNull(write);
-        _root = Path.GetFullPath(root); _write = write;
-        _move = move ?? Directory.Move; _delete = delete ?? (path => Directory.Delete(path, recursive: true));
-        ValidateLocalPath(_root);
+        _folders = new(root, move, delete); _write = write;
+        _overview = new(Path.Combine(_folders.Root, "session-overview-v1.jsonl"));
     }
 
     internal void Save(LootTrackerSession snapshot)
@@ -61,14 +63,14 @@ public sealed partial class UnifiedLootSessionStore
         ValidateSnapshot(snapshot);
         lock (_gate)
         {
-            var directory = SessionDirectory(snapshot.Id);
+            var directory = _folders.Of(snapshot.Id);
             if (_deleted.Contains(snapshot.Id)) throw new InvalidOperationException("Session was deleted.");
             if (_failedSaves.Contains(snapshot.Id)) throw new IOException("An earlier save of this session failed.");
             var path = Path.Combine(directory, StateFile);
             if (_saved.TryGetValue(snapshot.Id, out var previous)) ValidateTransition(previous.Session, snapshot);
             else if (File.Exists(path) || File.Exists(Path.Combine(directory, JournalFile)))
                 throw new InvalidDataException("A session read from disk cannot be continued.");
-            Directory.CreateDirectory(directory); ValidateLocalPath(directory);
+            Directory.CreateDirectory(directory); SafeStorage.Check(directory);
             try { _saved[snapshot.Id] = Write(path, snapshot, previous); }
             catch (Exception error)
             {
@@ -79,39 +81,49 @@ public sealed partial class UnifiedLootSessionStore
         }
     }
 
-    internal bool IsSaved(string id) { lock (_gate) return ValidId(id) && Directory.Exists(SessionDirectory(id)); }
+    internal bool IsSaved(string id) { lock (_gate) return ValidId(id) && Directory.Exists(_folders.Of(id)); }
 
     /// <summary>Beside the session folders; files at this level are never read as a session.</summary>
-    internal string LifetimePath => Path.Combine(_root, "deleted-sessions-v1.json");
+    internal string LifetimePath => Path.Combine(_folders.Root, "deleted-sessions-v1.json");
 
     /// <summary>
-    /// Reads the whole history. Sessions in the old format get their final state on the way, which happens once.
+    /// Reads the whole history, from the overview whatever did not change since. Sessions in the old format get their final state on the way, which happens once.
     /// Closing the app cancels the reading; a session is either converted completely or unchanged.
     /// </summary>
     internal UnifiedLootStoreRead Read(CancellationToken cancellation = default)
     {
         lock (_gate)
         {
-            ValidateLocalPath(_root);
-            if (!Directory.Exists(_root)) return new([], []);
-            var cleanupPending = CleanupDeleted();
+            SafeStorage.Check(_folders.Root);
+            if (!Directory.Exists(_folders.Root)) return new([], []);
+            var cleanupPending = _folders.CleanUp();
             var sessions = new List<LootTrackerSession>(); var issues = new List<string>();
             int converted = 0, oldFormat = 0; var uncertain = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var directory in Directory.EnumerateDirectories(_root).Order(StringComparer.Ordinal))
+            var overview = _overview.Read(); var copies = new List<SessionCopy>(overview.Count); var copied = 0;
+            foreach (var directory in _folders.All())
             {
                 var id = Path.GetFileName(directory);
-                if (!ValidId(id)) continue;
                 cancellation.ThrowIfCancellationRequested();
                 LootTrackerSession? session = null; var damaged = false;
                 try
                 {
-                    RejectLink(directory); // The root above it was checked in full once.
+                    SafeStorage.CheckEntry(directory); // The root above it was checked in full once.
                     var path = Path.Combine(directory, StateFile);
+                    var file = new FileInfo(path);
+                    if (overview.TryGetValue(id, out var copy) && copy.IsOf(file) && FromCopy(copy) is { } known)
+                    { sessions.Add(Recover(known)); copies.Add(copy); continue; }
                     var hasJournal = File.Exists(Path.Combine(directory, JournalFile));
-                    if (File.Exists(path))
+                    if (file.Exists)
                     {
                         // A kept journal still holds everything if the state that followed it cannot be read.
-                        try { session = ReadState(id, path, out damaged); Remove(Path.Combine(directory, PositionsFile)); }
+                        try
+                        {
+                            var stamp = FileStamp.Of(file); var content = ReadContent(path);
+                            session = ReadState(id, content, out damaged);
+                            var positions = Path.Combine(directory, PositionsFile);
+                            Remove(positions);
+                            if (!damaged && content.Length == stamp.Length && !File.Exists(positions)) { copies.Add(new(id, stamp, content)); copied++; }
+                        }
                         catch (Exception error) when (hasJournal && IsStorageError(error)) { }
                         if (damaged) issues.Add("damaged-unified-session");
                     }
@@ -131,9 +143,10 @@ public sealed partial class UnifiedLootSessionStore
                 session = Recover(session);
                 sessions.Add(session with { CoverageLimited = session.CoverageLimited || damaged });
             }
+            if (copied > 0 || copies.Count != overview.Count) _overview.Write(copies);
             return new(sessions.OrderByDescending(session => session.StartedAt).ThenBy(session => session.Id, StringComparer.Ordinal).ToArray(),
                 issues.Distinct(StringComparer.Ordinal).ToArray())
-                { CleanupPending = cleanupPending, Converted = converted, OldFormat = oldFormat, Damaged = uncertain };
+                { CleanupPending = cleanupPending, Converted = converted, OldFormat = oldFormat, FromOverview = copies.Count - copied, Damaged = uncertain };
         }
     }
 
@@ -142,28 +155,19 @@ public sealed partial class UnifiedLootSessionStore
     {
         lock (_gate)
         {
-            var directory = SessionDirectory(id);
-            if (!Directory.Exists(directory)) { _deleted.Add(id); _saved.Remove(id); return false; }
-            ValidateTree(directory);
-            var tombstone = Path.Combine(_root, ".deleted-" + Guid.NewGuid().ToString("N"));
-            ValidateLocalPath(tombstone);
-            _move(directory, tombstone);
-            _deleted.Add(id); _saved.Remove(id); _failedSaves.Remove(id);
-            try { ValidateTree(tombstone); _delete(tombstone); return false; }
-            catch (Exception error) when (IsStorageError(error)) { return true; }
+            var waiting = _folders.Delete(id);
+            _deleted.Add(id); _saved.Remove(id); _failedSaves.Remove(id); _overview.Delete(id);
+            return waiting;
         }
     }
 
-    private bool CleanupDeleted()
+    /// <summary>After the last of several deletions: removes their copies from the overview.</summary>
+    internal void FinishDeletions() { lock (_gate) _overview.RemoveDeleted(); }
+
+    private static LootTrackerSession? FromCopy(SessionCopy copy)
     {
-        var pending = false;
-        foreach (var directory in Directory.EnumerateDirectories(_root, ".deleted-*"))
-        {
-            if (!ValidId(Path.GetFileName(directory)[9..])) continue;
-            try { ValidateTree(directory); _delete(directory); }
-            catch (Exception error) when (IsStorageError(error)) { pending = true; }
-        }
-        return pending;
+        try { return ReadState(copy.Id, copy.Content, out var damaged) is { } session && !damaged ? session : null; }
+        catch (Exception error) when (IsStorageError(error)) { return null; }
     }
 
     private static LootTrackerSession Recover(LootTrackerSession session)
@@ -400,68 +404,11 @@ public sealed partial class UnifiedLootSessionStore
         Appended(previous.GatherVisits, next.GatherVisits);
     }
 
-    private string SessionDirectory(string id)
-    {
-        if (!ValidId(id)) throw new InvalidDataException("Invalid local session GUID.");
-        var path = Path.GetFullPath(Path.Combine(_root, id));
-        if (!path.StartsWith(_root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Session escaped its storage root.");
-        ValidateLocalPath(path); return path;
-    }
-
-    private static bool ValidId(string value) => Guid.TryParseExact(value, "N", out var id) && id != Guid.Empty;
+    private static bool ValidId(string value) => SessionFolders.ValidId(value);
     private static bool Text(string? value, int maximum, bool optional = false) =>
         value is null ? optional : value.Length <= maximum && (optional || !string.IsNullOrWhiteSpace(value)) && !value.Any(char.IsControl);
     private static bool FinitePosition(double x, double y) => double.IsFinite(x) && double.IsFinite(y) && x >= 0 && y >= 0;
     private static bool IsStorageError(Exception error) => error is IOException or UnauthorizedAccessException or JsonException
         or DecoderFallbackException or InvalidDataException or ArgumentException or OverflowException;
 
-    private static void ValidateLocalPath(string path)
-    {
-        var root = Path.GetPathRoot(path)!;
-        if (path.StartsWith(@"\\", StringComparison.Ordinal) || path[root.Length..].Contains(':') || new DriveInfo(root).DriveType == DriveType.Network)
-            throw new InvalidDataException("Farm sessions must use local regular paths.");
-        for (string? current = path; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
-        {
-            FileAttributes attributes;
-            try { attributes = File.GetAttributes(current); }
-            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { continue; }
-            RejectLink(attributes);
-        }
-    }
-
-    /// <summary>For an entry directly below a folder that <see cref="ValidateLocalPath"/> has just accepted.</summary>
-    private static void RejectLink(string path) => RejectLink(File.GetAttributes(path));
-    private static void RejectLink(FileAttributes attributes)
-    {
-        if ((attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("Reparse points are not valid farm session storage.");
-    }
-
-    private static void ValidateTree(string directory)
-    {
-        ValidateLocalPath(directory);
-        foreach (var path in Directory.EnumerateFileSystemEntries(directory))
-        { ValidateLocalPath(path); if (Directory.Exists(path)) ValidateTree(path); }
-    }
-
-    private static void WriteAtomically(string path, byte[] bytes)
-    {
-        JsonFile.Retry(() =>
-        {
-            ValidateLocalPath(path);
-            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                ValidateLocalPath(temp);
-                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                { stream.Write(bytes); stream.Flush(flushToDisk: true); }
-                ValidateLocalPath(path); ValidateLocalPath(temp); File.Move(temp, path, overwrite: true);
-            }
-            finally
-            {
-                try { ValidateLocalPath(temp); if (File.Exists(temp)) File.Delete(temp); }
-                catch (Exception error) when (IsStorageError(error)) { }
-            }
-        });
-    }
 }

@@ -1,7 +1,4 @@
-using System.Drawing;
-using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Alerts;
@@ -41,7 +38,6 @@ public sealed class AlertNotificationsTests
                 hud.SetSuppressed(true);
                 alerts.Preview("sample");
                 Assert.Single(alerts.NotificationRows);
-                Assert.Empty(alerts.CountdownRows);
                 notification.RefreshPanel();
                 hud.Show();
                 Assert.False(hud.Visible);

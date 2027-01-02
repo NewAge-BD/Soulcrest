@@ -1,4 +1,3 @@
-using Soulcrest.App.Network;
 using Soulcrest.App.Services;
 using Xunit;
 

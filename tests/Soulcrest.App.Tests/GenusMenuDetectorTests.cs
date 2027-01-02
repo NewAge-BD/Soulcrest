@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Diagnostics;
 using OpenCvSharp;
 using Soulcrest.App.Services;

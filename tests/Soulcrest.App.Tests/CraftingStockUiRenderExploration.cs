@@ -7,7 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using Soulcrest.App.Components;
-using Soulcrest.App.Network;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Crafting;
 using Soulcrest.Core.Network;

@@ -2,6 +2,7 @@ using System.Globalization;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
 using Soulcrest.Core.Pets;
+using Soulcrest.Core.Progress;
 using Xunit;
 
 namespace Soulcrest.App.Tests;
@@ -24,7 +25,7 @@ public sealed class NetworkPetLevelTransitionTests
 
     [Theory]
     [MemberData(nameof(LevelTransitions))]
-    public void InterleavedSoulGainsSurviveEveryLevelUpOrderAndRemainGlobal(int petNumber, int gain, int level, string order)
+    public void InterleavedSoulGainsSurviveEveryLevelUpOrderAndANewSession(int petNumber, int gain, int level, string order)
     {
         using var f = new Fixture();
         var source = Assert.IsType<PetIdEntry>(PetIdTable.Find(petNumber));
@@ -33,8 +34,8 @@ public sealed class NetworkPetLevelTransitionTests
         var acquiredBase = new[] { 5, 30, 105 }[level - 1];
         var expectedBalance = 1 + gain;
         var expectedTotal = acquiredBase + expectedBalance;
-        Assert.True(f.Progress.BindNetworkContext(Context(1)));
-        Assert.True(f.Progress.ApplyNetworkSnapshot(new(
+        Assert.True(f.Progress.BindPetSession(Context(1)));
+        Assert.True(f.Progress.ApplyPetSnapshot(new(
             new Dictionary<int, int> { [petNumber] = level - 1 },
             new Dictionary<int, int> { [petNumber] = cost + 1 }), Context(2)));
         f.Progress.ToggleFocus(petId);
@@ -45,9 +46,9 @@ public sealed class NetworkPetLevelTransitionTests
             var context = Context(++sequence);
             Assert.True(operation switch
             {
-                "gain" => f.Progress.ApplyNetworkGain([new(petNumber, gain)], context),
-                "acquire" => f.Progress.ApplyNetworkAcquisition(new(1001, petNumber, level), context),
-                "spend" => f.Progress.ApplyNetworkSpent([new(petNumber, cost)], context),
+                "gain" => f.Progress.ApplyPetGain([new(petNumber, gain)], context),
+                "acquire" => f.Progress.ApplyPetAcquisition(new(1001, petNumber, level), context),
+                "spend" => f.Progress.ApplyPetSpent([new(petNumber, cost)], context),
                 _ => throw new ArgumentOutOfRangeException(nameof(order)),
             });
         }
@@ -61,26 +62,15 @@ public sealed class NetworkPetLevelTransitionTests
         Assert.Single(File.ReadAllLines(f.EventsPath));
         Assert.Equal(level == 3, f.Progress.IsMax(petId));
 
-        // Legacy character and server bindings share the global pet collection.
-        Assert.True(f.Progress.BindNetworkContext(Context(++sequence, character: 202)));
-        Assert.Equal(expectedTotal, f.Progress.Souls(petId));
-        Assert.Equal(expectedBalance, f.Progress.AvailableSouls(petId));
-        Assert.Equal(level, f.Progress.Level(petId));
-        Assert.True(f.Progress.IsFocus(petId));
-
-        Assert.True(f.Progress.BindNetworkContext(Context(++sequence, character: 303, server: 502)));
-        Assert.Equal(expectedTotal, f.Progress.Souls(petId));
-        Assert.Equal(expectedBalance, f.Progress.AvailableSouls(petId));
-        Assert.True(f.Progress.IsFocus(petId));
-        Assert.True(f.Progress.BindNetworkContext(Context(++sequence, character: 404)));
+        // The next pickup still works after level-up and a new session.
+        Assert.True(f.Progress.BindPetSession(Context(0, generation: 2)));
         Assert.Equal(expectedTotal, f.Progress.Souls(petId));
         Assert.Equal(expectedBalance, f.Progress.AvailableSouls(petId));
         Assert.Equal(level, f.Progress.ObservedLevel(petId));
-
-        // The next pickup still works after level-up and a character/server round trip.
-        var next = Context(++sequence, character: 404);
-        Assert.True(f.Progress.ApplyNetworkGain([new(petNumber, 1)], next));
-        Assert.False(f.Progress.ApplyNetworkGain([new(petNumber, 1)], next));
+        Assert.True(f.Progress.IsFocus(petId));
+        var next = Context(1, generation: 2);
+        Assert.True(f.Progress.ApplyPetGain([new(petNumber, 1)], next));
+        Assert.False(f.Progress.ApplyPetGain([new(petNumber, 1)], next));
         Assert.Equal(expectedTotal + 1, f.Progress.Souls(petId));
         Assert.Equal(expectedBalance + 1, f.Progress.AvailableSouls(petId));
         Assert.Equal(1, f.Progress.Recent()[0].Quantity);
@@ -88,15 +78,13 @@ public sealed class NetworkPetLevelTransitionTests
         Assert.Equal(2, File.ReadAllLines(f.EventsPath).Length);
 
         var loaded = f.Load();
-        Assert.Null(loaded.ActiveServerId);
         Assert.Equal(expectedTotal + 1, loaded.Souls(petId));
         Assert.Equal(expectedBalance + 1, loaded.AvailableSouls(petId));
         Assert.Equal(level, loaded.ObservedLevel(petId));
         Assert.True(loaded.IsFocus(petId));
     }
 
-    private static NetworkProgressContext Context(long sequence, long character = 101, int server = 501) =>
-        new(new(character, server, 1001, "Synthetic pet transition"), 1, sequence, At.AddSeconds(sequence));
+    private static PetProgressContext Context(long sequence, long generation = 1) => new(generation, sequence, At.AddSeconds(sequence));
 
     private sealed class Fixture : IDisposable
     {

@@ -1,5 +1,3 @@
-using System.Drawing;
-using System.Windows.Forms;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
 using Xunit;

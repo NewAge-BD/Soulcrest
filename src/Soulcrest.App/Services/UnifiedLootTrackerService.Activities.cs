@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Soulcrest.App.Network;
 using Soulcrest.Core.Network;
 
@@ -23,7 +24,7 @@ public sealed partial class UnifiedLootTrackerService
         && at <= _time.GetUtcNow() && own.ObservedAt is { } entered && entered != default && entered <= at;
 
     private bool ChannelEnabled(GainChannel channel, WorldContextSnapshot world) => _settings.Current.LootTrackingEnabled
-        && (IsAbyss(world) ? _settings.Current.AbyssTrackingEnabled : channel == GainChannel.Harvest
+        && (world.IsAbyss ? _settings.Current.AbyssTrackingEnabled : channel == GainChannel.Harvest
             ? _settings.Current.LifeskillTrackingEnabled : _settings.Current.MonsterLootTrackingEnabled);
 
     private void QueueActivity(GainChannel channel, OwnCharacterContext own, DateTimeOffset at, long sequence,
@@ -48,7 +49,7 @@ public sealed partial class UnifiedLootTrackerService
     private void MonsterKina(NetworkKinaGain gain)
     {
         if (_farm.Running && ReferenceEquals(_farm.OwnCharacter, gain.Character) && !gain.InInstance
-            && !IsAbyss(_world()) && gain.BoundKina > 0)
+            && !_world().IsAbyss && gain.BoundKina > 0)
             QueueActivity(GainChannel.MonsterKina, gain.Character, gain.At, gain.Sequence, gain.BoundKina);
     }
 
@@ -56,7 +57,7 @@ public sealed partial class UnifiedLootTrackerService
     {
         var snapshot = _abyss.AbyssSnapshot;
         if (!_kina.Running || !_abyss.Running || !ReferenceEquals(_kina.OwnCharacter, gain.Character)
-            || !IsAbyss(_world())) return;
+            || !_world().IsAbyss) return;
         if (gain.UnboundKina > 0 && snapshot.KinaGainsQualified
             && QualifiedGain(snapshot, gain.Character, gain.At, snapshot.KinaGainsObservedAt))
             QueueActivity(GainChannel.AbyssKina, gain.Character, gain.At, gain.Sequence, gain.UnboundKina, inInstance: gain.InInstance);
@@ -66,9 +67,13 @@ public sealed partial class UnifiedLootTrackerService
 
     private void FarmDrop(NetworkFarmDrop drop)
     {
-        if (_farm.Running && ReferenceEquals(_farm.OwnCharacter, drop.Character) && drop.Quantity > 0 && drop.DataId > 0
-            && Enum.IsDefined(drop.Kind) && (drop.Kind != NetworkFarmDropKind.UniversalSoulCrystal
-                || drop.DataId == NetworkFarmDrop.UniversalSoulCrystalItemId))
+        if (!_farm.Running || !ReferenceEquals(_farm.OwnCharacter, drop.Character) || drop.Quantity <= 0 || drop.DataId <= 0
+            || !Enum.IsDefined(drop.Kind) || (drop.Kind == NetworkFarmDropKind.UniversalSoulCrystal
+                && drop.DataId != NetworkFarmDrop.UniversalSoulCrystalItemId)) return;
+        // User order 2027-01-02: souls bought from the Black Cloud Merchant are no loot. Their message looks like that of a drop.
+        // The pet collection counts them on its own way.
+        if (drop.Kind != NetworkFarmDropKind.Item && _merchantShopOpen()) Interlocked.Increment(ref _merchantSoulGains);
+        else
             QueueActivity(GainChannel.Drop, drop.Character, drop.At, drop.Sequence, drop.Quantity, drop, inInstance: drop.InInstance);
     }
 
@@ -132,7 +137,7 @@ public sealed partial class UnifiedLootTrackerService
                 _ => NetworkAbyssCombatKind.Assist
             }, activity.IsEstimated),
         GainChannel.AbyssPoints or GainChannel.RankPoints => _abyss.Running && ReferenceEquals(_abyss.OwnCharacter, activity.Own),
-        _ => IsAbyss(activity.World) ? _kina.Running && ReferenceEquals(_kina.OwnCharacter, activity.Own)
+        _ => activity.World.IsAbyss ? _kina.Running && ReferenceEquals(_kina.OwnCharacter, activity.Own)
             : _farm.Running && ReferenceEquals(_farm.OwnCharacter, activity.Own)
     };
 
@@ -162,7 +167,7 @@ public sealed partial class UnifiedLootTrackerService
         // Valid but switched-off observations still consume their own watermark; reenabling never replays an echo.
         _sequences[activity.Channel] = (activity.Own.Generation, activity.Sequence);
         if (!activity.Enabled || !ChannelEnabled(activity.Channel, world)) return;
-        var abyss = IsAbyss(world);
+        var abyss = world.IsAbyss;
         if (activity.Channel == GainChannel.Harvest && activity.InInstance != abyss) return;
         // A fact belongs to the farm day of its capture time, even when the reset passed while it was queued.
         // Only a session that already runs for a newer farm day cannot take an older fact.
@@ -255,7 +260,7 @@ public sealed partial class UnifiedLootTrackerService
     private ImmutableArray<LootTrackerLoot> Rewards(Activity activity)
     {
         if (activity.Channel == GainChannel.Drop && activity.Drop is { } drop)
-            return [new($"{drop.Kind}:{drop.DataId}", DropName(drop.Kind, drop.DataId),
+            return [new(new LootKey(drop.Kind, drop.DataId).ToString(), DropName(new(drop.Kind, drop.DataId)),
                 drop.Kind == NetworkFarmDropKind.Item ? LootTrackerLootKind.Item : LootTrackerLootKind.Soul, drop.Quantity)];
         if (activity.Channel != GainChannel.Harvest || activity.Items.IsDefaultOrEmpty) return [];
         var result = activity.Items.GroupBy(item => item.ItemId).Select(group => new LootTrackerLoot($"Item:{group.Key}",
@@ -324,10 +329,6 @@ public sealed partial class UnifiedLootTrackerService
         return AddFact(session with { MinuteIncome = bins.ToImmutable() }, kind, activity, elapsed, origin, activity.Amount);
     }
 
-    private string DropName(NetworkFarmDropKind kind, int id) => kind switch
-    {
-        NetworkFarmDropKind.Item or NetworkFarmDropKind.UniversalSoulCrystal => MonsterLootItemCatalog.Default.Name(id, _settings.Current.LootNameLanguage),
-        NetworkFarmDropKind.PetSoul => PetIdTable.Find(id)?.En ?? $"Pet #{id}",
-        _ => MonsterLootItemCatalog.Default.Name(id switch { 1 => 531900005, 2 => 531900004, 3 => 531900006, 4 => 531900007, 5 => 531900008, _ => 0 }, _settings.Current.LootNameLanguage)
-    };
+    private string DropName(LootKey key) => key.Name(_settings.Current.LootNameLanguage)
+        ?? (key.Kind == NetworkFarmDropKind.PetSoul ? "Pet #" : "Item ") + key.Id.ToString(CultureInfo.InvariantCulture);
 }

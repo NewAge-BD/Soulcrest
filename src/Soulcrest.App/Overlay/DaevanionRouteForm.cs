@@ -15,8 +15,7 @@ internal sealed class DaevanionRouteForm : OverlayForm
     private readonly System.Windows.Forms.Timer _refresh = new() { Interval = 16 };
     private DaevanionSnapshot? _shown;
     private string _selection = "";
-    private bool _recordings, _disposing;
-    private bool? _appliedRecordings;
+    private bool _disposing;
 
     internal DaevanionSnapshot? ShownSource => _shown;
 
@@ -25,13 +24,13 @@ internal sealed class DaevanionRouteForm : OverlayForm
     {
         _currentSource = currentSource; _distribution = distribution;
         AutoScaleMode = AutoScaleMode.None;
-        _refresh.Tick += (_, _) => RefreshRoute(_recordings);
+        _refresh.Tick += (_, _) => RefreshRoute(VisibleInRecordings);
     }
 
     internal void RefreshRoute(bool visibleInRecordings)
     {
         if (_disposing || IsDisposed) return;
-        _recordings = visibleInRecordings;
+        VisibleInRecordings = visibleInRecordings;
         var snapshot = _currentSource();
         var selection = snapshot is null ? null : Select(snapshot);
         if (snapshot is null || selection is null) { Suppress(); return; }
@@ -42,7 +41,7 @@ internal sealed class DaevanionRouteForm : OverlayForm
             // change of the artwork needs a new drawing, and it is redrawn at once instead of leaving an empty interval.
             for (var attempt = 0; attempt < 3; attempt++)
             {
-                if (TryPresent(snapshot, selection, visibleInRecordings)) return;
+                if (TryPresent(snapshot, selection)) return;
                 snapshot = _currentSource();
                 selection = snapshot is null ? null : Select(snapshot);
                 if (snapshot is null || selection is null) { Suppress(); return; }
@@ -57,7 +56,7 @@ internal sealed class DaevanionRouteForm : OverlayForm
     }
 
     /// <summary>False when source or steps changed meanwhile; nothing outdated has been shown then.</summary>
-    private bool TryPresent(DaevanionSnapshot snapshot, Selection selection, bool visibleInRecordings)
+    private bool TryPresent(DaevanionSnapshot snapshot, Selection selection)
     {
         var area = DaevanionOverlayForm.SurfaceBounds(snapshot);
         if (area.IsEmpty) { Suppress(); return true; }
@@ -67,7 +66,6 @@ internal sealed class DaevanionRouteForm : OverlayForm
 
         if (Visible && _shown is { } shown && _selection == selection.Key && SameArtwork(shown, snapshot))
         {
-            ApplyRecordingVisibility(visibleInRecordings);
             if (Unchanged() is not { } current) return false;
             _shown = current;
             BringForward();
@@ -79,7 +77,6 @@ internal sealed class DaevanionRouteForm : OverlayForm
         var target = new Rectangle(latest.GameBounds.X + area.X, latest.GameBounds.Y + area.Y, area.Width, area.Height);
         if (Bounds != target) Bounds = target;
         _ = Handle;
-        ApplyRecordingVisibility(visibleInRecordings);
         LayeredOverlayPresenter.Configure(this, true, 1);
 
         // Recheck source and steps after all handle/placement callbacks as well.
@@ -107,20 +104,13 @@ internal sealed class DaevanionRouteForm : OverlayForm
     }
 
     private void HideArtwork() { _shown = null; _selection = ""; Hide(); }
-    private void ApplyRecordingVisibility(bool value)
-    {
-        if (!IsHandleCreated || _appliedRecordings == value) return;
-        NativeMethods.SetCaptureVisibility(Handle, value); _appliedRecordings = value;
-    }
     private void BringForward()
     {
         if (Visible && IsHandleCreated) SetWindowPos(Handle, new nint(-1), 0, 0, 0, 0, 0x0010 | 0x0001 | 0x0002);
     }
 
-    protected override void OnHandleCreated(EventArgs e)
-    { base.OnHandleCreated(e); NativeMethods.SetCaptureVisibility(Handle, _recordings); _appliedRecordings = _recordings; }
     protected override void OnHandleDestroyed(EventArgs e)
-    { _shown = null; _appliedRecordings = null; base.OnHandleDestroyed(e); }
+    { _shown = null; base.OnHandleDestroyed(e); }
     protected override void OnDpiChanged(DpiChangedEventArgs e) { e.Cancel = true; base.OnDpiChanged(e); }
     protected override void OnPaintBackground(PaintEventArgs e) { }
     protected override void Dispose(bool disposing)

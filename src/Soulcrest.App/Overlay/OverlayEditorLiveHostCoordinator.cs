@@ -24,8 +24,9 @@ public sealed class OverlayEditorLiveHostCoordinator : IDisposable
     private CancellationTokenSource? _renderCancellation;
     private IDisposable? _lease;
     private bool? _leasedMarket;
-    internal bool _started, _paused, _disposed, _rendering, _requested, _acquiringLease;
-    internal long _epoch;
+    internal bool _disposed, _rendering, _requested;
+    private bool _started, _paused, _acquiringLease;
+    private long _epoch;
     private long _appliedEpoch;
 
     private sealed class Slot(IOverlayEditorLiveSurface window, IOverlayEditorLiveRenderSession session, OverlaySettings settings)

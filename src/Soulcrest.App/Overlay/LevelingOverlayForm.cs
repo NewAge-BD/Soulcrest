@@ -25,11 +25,11 @@ public sealed class LevelingOverlayForm : InteractiveOverlayForm
     private readonly MapTargetsService _targets;
     private readonly ExplorationService _exploration;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
-    internal LevelingOverlaySnapshot? _snapshot;
+    private LevelingOverlaySnapshot? _snapshot;
     private Point? _drag;
-    internal LevelingOverlayAction _pressed, _hover;
-    internal string? _pressedRouteId, _pressedCharacterId;
-    internal RouteProgress? _pressedProgress;
+    private LevelingOverlayAction _pressed, _hover;
+    private string? _pressedRouteId, _pressedCharacterId;
+    private RouteProgress? _pressedProgress;
     private OverlayThemeDefinition _theme = OverlayThemeDefinition.Legacy;
     private double _renderScale = 1;
     private bool _rendering;
@@ -511,16 +511,15 @@ public sealed class LevelingOverlayForm : InteractiveOverlayForm
         _pressed = _hover = LevelingOverlayAction.None;
         _pressedRouteId = _pressedCharacterId = null;
         _pressedProgress = null;
-        if (_drag is not null)
-        {
-            _drag = null;
-            Location = ClampLocation(Location, Size, Screen.FromRectangle(Bounds).WorkingArea);
-            SavePosition();
-        }
+        var dragged = _drag is not null;
+        _drag = null;
         if (Capture) Capture = false;
+        if (!dragged) return;
+        Location = ClampLocation(Location, Size, Screen.FromRectangle(Bounds).WorkingArea);
+        SavePosition();
     }
 
-    private void SavePosition() => _settings.Update(s =>
+    private void SavePosition() => SavePlace(s =>
     {
         s.LevelingOverlayX = Location.X;
         s.LevelingOverlayY = Location.Y;

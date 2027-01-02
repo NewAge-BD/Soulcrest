@@ -147,6 +147,22 @@ public sealed class NetworkKinaSourceTests
         Assert.Empty(f.Gains);
     }
 
+    [Theory]
+    [InlineData("preparation")]
+    [InlineData("own")]
+    public void AGapInsideTheEntryEndsItsListSoNoLaterDifferenceIsIncome(string during)
+    {
+        using var f = new Fixture(); var inside = false;
+        f.Network.WorldContext.Changed += () => { if (inside) { inside = false; f.Network.ProcessProgressGap(Game); } };
+        f.Begin(); f.Send(Snapshot(Unbound(100), Bound(50)), milliseconds: 20);
+        inside = during == "preparation"; f.Prepare();
+        inside = during == "own"; f.Bind(milliseconds: 100);
+        Assert.False(inside); Assert.NotNull(f.Source.OwnCharacter);
+        Assert.Null(f.Source.KinaSnapshot.UnboundBalance);
+        f.Send(Changes(Change(Unbound(150))), milliseconds: 200);
+        Assert.Empty(f.Gains);
+    }
+
     [Fact]
     public void ListAfterPreparationIsOutsideTheQualifiedLoginVariant()
     {

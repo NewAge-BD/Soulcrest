@@ -298,21 +298,6 @@ public sealed partial class UnifiedLootTrackerServiceTests
         Assert.Null(f.Service.OverlayState.Session); Assert.False(f.Service.OverlayState.TrackingAvailable);
     }
 
-    [Fact]
-    public async Task DeletingTheCurrentResidenceDoesNotImmediatelyCreateAnEmptyReplacementAndDoesNotDeleteAbsoluteCaches()
-    {
-        await using var f = new Fixture(abyss: true); await f.Ready();
-        f.Source.Daily(100); await f.Ready();
-        var id = Assert.Single(f.Service.Snapshot.Sessions).Id;
-        await f.Service.DeleteSessionAsync(id); f.Clock.Advance(TimeSpan.FromMinutes(5)); await f.Ready();
-        Assert.Empty(f.Service.Snapshot.Sessions);
-        f.Source.Harvest(1, new NetworkGatheringItem(7, 2)); f.Source.Points(20, 1); await f.Ready();
-        Assert.Empty(f.Service.Snapshot.Sessions); Assert.Empty(f.Accepted);
-        Assert.NotNull(f.Service.CachedDailyMonsterKina);
-        f.SetWorld(false); await f.Ready(); f.SetWorld(true); await f.Ready();
-        Assert.NotEqual(id, Assert.Single(f.Service.Snapshot.Sessions).Id);
-    }
-
     [Theory]
     [InlineData(false)] [InlineData(true)]
     public async Task HarvestInstanceFlagMustMatchTheConfirmedOutsideOrAbyssParent(bool abyss)
@@ -446,15 +431,14 @@ public sealed partial class UnifiedLootTrackerServiceTests
     }
 
     [Fact]
-    public async Task ExistingJournalsAreOnlyHistoryAndExplicitDeletionUsesTheLegacyDelegate()
+    public async Task ExistingJournalsAreOnlyHistoryAndNeverWrittenAgain()
     {
         var legacy = new LootTrackerSession { Id = Guid.NewGuid().ToString("N"), Kind = LootTrackerSessionKind.Grind,
             StartedAt = DateTimeOffset.UnixEpoch, LastLootAt = DateTimeOffset.UnixEpoch, Status = LootTrackerSessionStatus.Completed };
-        var deletes = 0;
-        await using var f = new Fixture(legacy: [legacy], deleteLegacy: session => { Assert.Equal(legacy, session); deletes++; return false; });
-        await f.Ready(); Assert.Single(f.Service.Snapshot.Sessions); Assert.Empty(f.Journal);
-        await f.Service.DeleteSessionAsync(legacy.Id); await f.Ready();
-        Assert.Equal(1, deletes); Assert.Empty(f.Service.Snapshot.Sessions); Assert.Empty(f.Journal);
+        await using var f = new Fixture(legacy: [legacy]);
+        await f.Ready(); Assert.Equal(legacy, Assert.Single(f.Service.Snapshot.Sessions)); Assert.Empty(f.Journal);
+        f.Source.Drop(7, 1, 1); await f.Ready();
+        Assert.NotEmpty(f.Journal); Assert.DoesNotContain(f.Journal, state => state.Contains(legacy.Id, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -473,16 +457,14 @@ public sealed partial class UnifiedLootTrackerServiceTests
     }
 
     [Fact]
-    public async Task AFailingLegacyDeleteCompletesWithItsErrorAndRecordingContinues()
+    public async Task AFailingLegacyDeleteKeepsTheSessionShowsTheProblemAndRecordingContinues()
     {
         var legacy = new LootTrackerSession { Id = Guid.NewGuid().ToString("N"), Kind = LootTrackerSessionKind.Grind,
             StartedAt = DateTimeOffset.UnixEpoch, LastLootAt = DateTimeOffset.UnixEpoch, Status = LootTrackerSessionStatus.Completed };
         await using var f = new Fixture(legacy: [legacy],
             deleteLegacy: _ => throw new KeyNotFoundException("The original session store is unavailable."));
-        await f.Ready();
-        var delete = f.Service.DeleteSessionAsync(legacy.Id);
-        Assert.Same(delete, await Task.WhenAny(delete, Task.Delay(TimeSpan.FromSeconds(10))));
-        await Assert.ThrowsAsync<KeyNotFoundException>(() => delete);
+        await f.Ready(); Assert.False(f.Service.StatusIsError);
+        f.Settings.Current.LootTrackerMinimumSessionMinutes = 5; f.Source.Notify(); await f.Ready();
         Assert.True(f.Service.StatusIsError);
         Assert.Equal(legacy.Id, Assert.Single(f.Service.Snapshot.Sessions).Id);
         f.Source.Drop(7, 1, 1); await f.Ready();
@@ -495,16 +477,18 @@ public sealed partial class UnifiedLootTrackerServiceTests
     {
         var legacy = new LootTrackerSession { Id = Guid.NewGuid().ToString("N"), Kind = LootTrackerSessionKind.Grind,
             StartedAt = DateTimeOffset.UnixEpoch, LastLootAt = DateTimeOffset.UnixEpoch, Status = LootTrackerSessionStatus.Completed };
-        using var worker = new ManualResetEventSlim();
+        using var held = new ManualResetEventSlim(); using var worker = new ManualResetEventSlim();
         await using var f = new Fixture(start: new(2026, 10, 27, 6, 59, 59, TimeSpan.Zero), legacy: [legacy],
-            deleteLegacy: _ => { worker.Wait(TimeSpan.FromSeconds(10)); return false; });
+            deleteLegacy: _ => { held.Set(); worker.Wait(TimeSpan.FromSeconds(10)); return false; });
         await f.Ready();
         // Hold the single worker so the capture-time fact is queued before the reset and processed after it.
-        var delete = f.Service.DeleteSessionAsync(legacy.Id);
+        f.Settings.Current.LootTrackerMinimumSessionMinutes = 5; f.Source.Notify();
+        Assert.True(held.Wait(TimeSpan.FromSeconds(10)));
+        f.Settings.Current.LootTrackerMinimumSessionMinutes = 0; // the short session of this test itself must stay
         f.Clock.Advance(TimeSpan.FromMilliseconds(900));
         f.Source.Drop(7, 1, 1);
         f.Clock.Advance(TimeSpan.FromMilliseconds(200));
-        worker.Set(); await delete; await f.Ready();
+        worker.Set(); await f.Ready();
         var session = Assert.Single(f.Service.Snapshot.Sessions);
         Assert.Equal(new DateOnly(2026, 10, 26), session.FarmDay);
         Assert.Single(f.Accepted);
@@ -563,6 +547,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
         internal List<string> Starts { get; } = [];
         internal List<string> Journal { get; } = [];
         internal bool Bound = true, FailAppend;
+        internal volatile bool ShopOpen;
         internal Action? BeforeBind;
         internal Action? BeforeAppend;
         internal Func<RecorderPositionSnapshot?> Position = () => null;
@@ -597,7 +582,8 @@ public sealed partial class UnifiedLootTrackerServiceTests
                     "Synthetic character") : null;
             }, World, store, Clock, position: () => Position(), itemName: id => "Synthetic item " + id,
                 legacyHistory: legacy, combat: Source, dailyStore: new(Path.Combine(Root, "daily.json")), deleteLegacy: deleteLegacy,
-                locationName: locationName, readLegacyHistory: readLegacy, startAfter: delayedStart ? null : TimeSpan.Zero); // UnifiedLootSessionStartTests
+                locationName: locationName, readLegacyHistory: readLegacy, startAfter: delayedStart ? null : TimeSpan.Zero, // UnifiedLootSessionStartTests
+                merchantShopOpen: () => ShopOpen);
             Service.DropAccepted += Accepted.Add; Service.SessionStarted += Starts.Add;
         }
         internal WorldContextSnapshot World() => new(WorldStatus, WorldKind, MapDataId, null, Category, null, "Synthetic map", "Synthetic map",
@@ -645,7 +631,9 @@ public sealed partial class UnifiedLootTrackerServiceTests
         internal void Notify() => Changed?.Invoke();
         internal void Drop(int item, long amount, long sequence, OwnCharacterContext? own = null) =>
             FarmDropGained?.Invoke(new(_clock.GetUtcNow(), sequence, own ?? OwnCharacter!, item, amount, NetworkFarmDropKind.Item, InInstance));
-        internal void Soul(long sequence) => FarmDropGained?.Invoke(new(_clock.GetUtcNow(), sequence, OwnCharacter!, 7, 1, NetworkFarmDropKind.PetSoul, InInstance));
+        internal void Soul(long sequence) => Gain(NetworkFarmDropKind.PetSoul, 7, sequence);
+        internal void Gain(NetworkFarmDropKind kind, int id, long sequence) =>
+            FarmDropGained?.Invoke(new(_clock.GetUtcNow(), sequence, OwnCharacter!, id, 1, kind, InInstance));
         internal void Harvest(long sequence, params NetworkGatheringItem[] rewards) => GatheringCompleted?.Invoke(
             new(_clock.GetUtcNow(), sequence, OwnCharacter!, 777_777, rewards.ToImmutableArray())
             { InInstance = InInstance, Object = new(42, 888_888, 999_999) });

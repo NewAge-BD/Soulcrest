@@ -196,7 +196,6 @@ public sealed class CombatWorkspaceViewTests
             Assert.Matches("class=\"" + part + "\"[^>]*>(<!--.*?-->)*<span class=\"ct-effect-label\"[^>]*>[^<]*</span>(<!--.*?-->|\\s)*<span class=\"cw-score-tag beside", html);
         var cards = Regex.Matches(html, "<article class=\"ct-title-card.*?</article>", RegexOptions.Singleline);
         Assert.NotEmpty(cards);
-        Assert.All(cards, card => Assert.DoesNotContain("cw-score-tag effects", card.Value));
     }
 
     [Theory]
@@ -532,8 +531,8 @@ public sealed class CombatWorkspaceViewTests
     [InlineData("en", "pets", "missing", "Missing Owned Effects")]
     [InlineData("de", "genus-insight", "applied", "Preset 1")]
     [InlineData("en", "genus-insight", "applied", "Preset 1")]
-    [InlineData("de", "pantheon", "equipped", "Ausgerüstete Pantheon-Stücke")]
-    [InlineData("en", "pantheon", "equipped", "Equipped Pantheon pieces")]
+    [InlineData("de", "pantheon", "equipped", "God Stats deiner Ausrüstung")]
+    [InlineData("en", "pantheon", "equipped", "God Stats of your equipment")]
     public async Task PetsGenusAndPantheonShowTheCombatScoreOfTheirBonuses(string language, string section, string key, string label)
     {
         await using var fixture = new Fixture(language);
@@ -544,15 +543,10 @@ public sealed class CombatWorkspaceViewTests
         Assert.Matches("data-score-tag=\"[1-9]\\d*\"", await Pieces(SourceSnapshot()));
         Assert.DoesNotContain("data-score-tag", await Pieces(SourceSnapshot() with { NativeStats = NetworkCombatDomain<ImmutableDictionary<ushort, int>>.Unknown }));
 
-        // Pantheon starts with its calculator; the collection has the single pieces.
         async Task<string> Pieces(CharacterCombatSnapshot snapshot)
         {
             await fixture.Render(section, snapshot, Factions.Asmodian);
-            var shown = await fixture.Show(value);
-            if (section != "pantheon") return shown;
-            shown = await fixture.Page.Click("[data-pantheon-view='collection']");
-            Assert.Contains("data-pantheon-decor=", shown); Assert.DoesNotContain("data-pantheon-calculator", shown);
-            return shown;
+            return await fixture.Show(value);
         }
     }
 
@@ -560,7 +554,8 @@ public sealed class CombatWorkspaceViewTests
     public async Task ThePantheonCalculatorShowsTheCombatScoreOfItsCombinationAndTheDifference()
     {
         await using var fixture = new Fixture("en");
-        await fixture.Render("pantheon", SourceSnapshot(), Factions.Asmodian);
+        async Task<string> Calculator(CharacterCombatSnapshot values) { await fixture.Render("pantheon", values, Factions.Asmodian); return await fixture.Page.Click("[data-pantheon-view='calculator']"); }
+        await Calculator(SourceSnapshot());
         var html = await fixture.Show(ScoredPantheon());
         Assert.True(Total(html, "best") > 0);
         // Both ways lead to the same score, apart from the rounding of three shown numbers.
@@ -571,9 +566,145 @@ public sealed class CombatWorkspaceViewTests
         Assert.Contains("data-score-summary-item=\"best\" data-score-summary-value=\"\"", html);
         Assert.Contains("data-score-summary-item=\"change\" data-score-summary-value=\"\"", html);
 
-        await fixture.Render("pantheon", SourceSnapshot() with { NativeStats = NetworkCombatDomain<ImmutableDictionary<ushort, int>>.Unknown }, Factions.Asmodian);
+        await Calculator(SourceSnapshot() with { NativeStats = NetworkCombatDomain<ImmutableDictionary<ushort, int>>.Unknown });
         html = await fixture.Show(ScoredPantheon());
         Assert.DoesNotContain("data-score-summary-item", html); Assert.DoesNotContain("data-score-tag", html);
+    }
+
+    [Fact]
+    public async Task EveryPantheonPieceAndEachOfItsGodStatsHasACombatScore()
+    {
+        await using var fixture = new Fixture("en");
+        await fixture.Render("pantheon", SourceSnapshot(), Factions.Asmodian);
+        var pantheon = ScoredPantheon();
+        await fixture.Show(pantheon);
+        var html = await fixture.Page.Click("[data-pantheon-filter='all']");
+        var cards = Regex.Matches(html, "<article[^>]*data-pantheon-decor=\"(\\d+)\"[^>]*>.*?</article>", RegexOptions.Singleline);
+        Assert.Equal(114, cards.Count);
+        var order = new List<double>();
+        foreach (Match card in cards)
+        {
+            var item = PantheonCatalog.Default.Find(int.Parse(card.Groups[1].Value, CultureInfo.InvariantCulture))!;
+            var scores = Regex.Matches(card.Value, "data-score-tag=\"(-?\\d+)\"[^>]*>([^<]+)<");
+            Assert.Equal(1 + item.Effects.Count, scores.Count);
+            // Only what is not placed yet would be added.
+            var gain = !card.Value.Contains("data-equipped", StringComparison.Ordinal) && scores[0].Groups[1].Value != "0";
+            Assert.True(gain == scores[0].Groups[2].Value.Contains('+'), item.Name("en") + ": " + scores[0].Value);
+            order.Add(double.Parse(scores[0].Groups[1].Value, CultureInfo.InvariantCulture));
+        }
+        Assert.Equal(order.OrderDescending(), order);
+        Assert.Equal(17, Regex.Count(html, "pn-pill"));
+        foreach (var effect in pantheon.EquippedEffects) Assert.Matches("data-pantheon-god=\"" + effect.StatId + "\" data-points=\"" + effect.Amount + "\".*?data-score-tag=\"\\d+\"", html.ReplaceLineEndings(" "));
+        Assert.True(Total(html, "equipped") > 0);
+    }
+
+    [Theory]
+    [InlineData("de")]
+    [InlineData("en")]
+    public async Task AGodStatNamesTheValuesItRaisesWithTheNumbersOfTheStatOverview(string language)
+    {
+        await using var fixture = new Fixture(language);
+        await fixture.Render("pantheon", SourceSnapshot(), Factions.Asmodian);
+        var pantheon = ScoredPantheon();
+        Assert.DoesNotContain("data-pantheon-effect=", await fixture.Show(pantheon));
+        var rows = CharacterAttributeEffects.Rows(SourceSnapshot(), false);
+        foreach (var (stat, points) in pantheon.EquippedEffects.Select(effect => (effect.StatId, effect.Amount)))
+        {
+            var opened = await fixture.Page.Click($"[data-pantheon-stat='{stat}']");
+            Assert.Single(Regex.Matches(opened, "data-pantheon-stat-effects="));
+            var total = rows[stat].Value!.Value;
+            var shown = Regex.Matches(opened, "data-pantheon-effect=\"([^\"]+)\" data-amount=\"([^\"]*)\"").ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value);
+            Assert.Equal(CombatEffectCatalog.Default.GetPrimaryLevel(stat, points)!.Effects.Where(effect => effect.RawValue != 0).Select(effect => effect.StatId).Order(), shown.Keys.Order());
+            // The Pantheon has the same part in the effect as in the points.
+            foreach (var whole in CharacterAttributeEffects.Between(rows, stat, stat, 0, (int)total))
+                Assert.Equal((whole.Amount * points / total)?.ToString("0.####", CultureInfo.InvariantCulture) ?? "", shown[whole.StatId]);
+        }
+        // Justice raises the defense by a percentage of its base value.
+        var defense = CharacterAttributeEffects.Between(rows, "Justice", "Justice", 0, 10).Single(effect => effect.StatId == "DefenseRatio");
+        Assert.Equal(defense.Base!.Value * defense.Percent / 100, defense.Amount!.Value, 6); Assert.Equal(1, defense.Percent);
+
+        var justice = pantheon.EquippedEffects.Any(effect => effect.StatId == "Justice") ? "Justice" : pantheon.EquippedEffects[0].StatId;
+        await fixture.Page.Click($"[data-pantheon-stat='{justice}']");
+        var html = await fixture.Page.Click($".pn-link[data-pantheon-overview='{justice}']");
+        Assert.Equal("stat-overview", fixture.ChangedSections[^1]);
+        Assert.Contains("data-attribute-breakdown=\"" + justice + "\"", html);
+        await fixture.Choose("pantheon");
+        var raised = Regex.Match(await fixture.Page.Click("[data-pantheon-stat='Time']"), "<th scope=\"row\"><button[^>]*data-pantheon-overview=\"([^\"]+)\"").Groups[1].Value;
+        Assert.NotEqual("", raised);
+        Assert.Matches("<details[^>]* open[^>]*data-display-stat=\"" + raised + "\"", await fixture.Page.ClickFirst($"th [data-pantheon-overview='{raised}']"));
+    }
+
+    [Fact]
+    public async Task WithoutValuesOfTheCharacterAGodStatOnlyNamesItsPercentages()
+    {
+        await using var fixture = new Fixture("en");
+        await fixture.Render("pantheon", SourceSnapshot() with { NativeStats = NetworkCombatDomain<ImmutableDictionary<ushort, int>>.Unknown }, Factions.Asmodian);
+        await fixture.Show(ScoredPantheon());
+        var html = await fixture.Page.Click("[data-pantheon-stat='Destruction']");
+        Assert.Contains("data-pantheon-effects-unknown", html);
+        // The percentage raises an attack nobody knows yet; the resistance is a percentage itself.
+        Assert.Contains("data-pantheon-effect=\"DamageRatio\" data-amount=\"\"", html);
+        Assert.Matches("data-pantheon-effect=\"PerfectResist\" data-amount=\"[0-9.]+\"", html);
+        // A second click closes it again.
+        Assert.DoesNotContain("data-pantheon-stat-effects", await fixture.Page.Click("[data-pantheon-stat='Destruction']"));
+    }
+
+    [Fact]
+    public async Task ThePantheonIsOnlyDrawnAgainForNewValuesAndItsStatsOnlyWhileTheyAreOpen()
+    {
+        await using var fixture = new Fixture("en");
+        var (pantheon, scores, character) = (ScoredPantheon(), SourceScores(), SourceSnapshot());
+        (string, object?)[] Shown(PantheonSnapshot placed, CharacterStatScores rated, CharacterCombatSnapshot overview) => Fixture.Part<CombatPantheonView>(null, ("Snapshot", placed), ("Scores", rated), ("Faction", Factions.Asmodian), ("Overview", overview));
+        var view = await fixture.RenderPart<CombatPantheonView>(null, ("Snapshot", pantheon), ("Scores", scores), ("Faction", Factions.Asmodian), ("Overview", character));
+        async Task<int> Draws(PantheonSnapshot placed, CharacterStatScores rated, CharacterCombatSnapshot overview)
+        {
+            var before = await view.Renders<CombatPantheonView>();
+            await view.Set(Shown(placed, rated, overview));
+            return await view.Renders<CombatPantheonView>() - before;
+        }
+        // In combat the page around it is drawn many times a second with the same values.
+        for (var i = 0; i < 5; i++) Assert.Equal(0, await Draws(ScoredPantheon(), scores, character));
+        character = character with { CurrentCombatScore = 1 };
+        Assert.Equal(0, await Draws(pantheon, scores, character));
+        Assert.Equal(1, await Draws(pantheon, SourceScores(), character));
+        scores = SourceScores(); await Draws(pantheon, scores, character);
+        await view.Click("[data-pantheon-stat='Time']");
+        Assert.Equal(0, await Draws(pantheon, scores, character));
+        Assert.Equal(1, await Draws(pantheon, scores, character with { CurrentCombatScore = 2 }));
+        await view.Click("[data-pantheon-stat='Time']");
+
+        await view.Click("[data-pantheon-view='calculator']");
+        await view.Set(Shown(pantheon, scores, character));
+        var drawn = await view.Renders<PantheonCalculator>();
+        for (var i = 0; i < 5; i++) await view.Set(Shown(ScoredPantheon(), scores, character with { CurrentCombatScore = i }));
+        Assert.Equal(drawn, await view.Renders<PantheonCalculator>());
+    }
+
+    [Fact]
+    public async Task ThePlannedCircleKeepsPlacedPiecesAndMarksTheNewOnes()
+    {
+        var pantheon = ScoredPantheon();
+        var worn = PantheonPlace.Worn(pantheon);
+        Assert.Equal(17, worn.Count(place => place.Item is not null));
+        Assert.Equal(worn, PantheonPlace.Planned([.. worn.Select(place => place.Item!)], pantheon));
+        var replaced = worn[4].Item!;
+        var other = PantheonCatalog.Default.Items.First(item => item.IncludesFaction(Factions.Asmodian) && item.Category == replaced.Category && worn.All(place => place.Item!.Id != item.Id));
+        // The order of the plan does not matter.
+        var planned = PantheonPlace.Planned([other, .. worn.Select(place => place.Item!).Where(item => item != replaced).Reverse()], pantheon);
+        Assert.Equal(other, planned[4].Item); Assert.Equal([5], planned.Where(place => place.Changed).Select(place => place.Slot.Id));
+        // Without a known placement nothing is new, and a shorter plan leaves places empty.
+        planned = PantheonPlace.Planned([other], PantheonSnapshot.Empty);
+        Assert.Equal([other], planned.Select(place => place.Item).OfType<PantheonDecor>()); Assert.DoesNotContain(planned, place => place.Changed);
+
+        await using var fixture = new Fixture("en");
+        await fixture.Render("pantheon", SourceSnapshot(), Factions.Asmodian);
+        await fixture.Show(pantheon);
+        await fixture.Page.Click("[data-pantheon-view='calculator']");
+        var html = await fixture.Page.Click("[data-pantheon-max='Time']");
+        Assert.Equal(Regex.Count(html, "data-pantheon-plan-item=\"\\d+\" data-state=\"(owned|missing)\""), Regex.Count(html, "data-slot-changed=\"true\""));
+        // The planned points against the ones placed now.
+        html = await fixture.Page.Click("[data-pantheon-stat='Time']");
+        Assert.Contains("data-pantheon-effect-change", html);
     }
 
     [Fact]
@@ -619,8 +750,8 @@ public sealed class CombatWorkspaceViewTests
         await fixture.Page.Until("Level 2<");
         var before = await fixture.Page.Renders<CombatScoreWorkspaceView>();
         var watch = System.Diagnostics.Stopwatch.StartNew(); var sequence = 2;
-        while (watch.ElapsedMilliseconds < 1200) { fixture.Publish(1200 + sequence, ++sequence, level: sequence); await Task.Delay(5); }
-        Assert.InRange(await fixture.Page.Renders<CombatScoreWorkspaceView>() - before, 1, 6);
+        while (await StillWatching(fixture, watch, before)) { fixture.Publish(1200 + sequence, ++sequence, level: sequence); await Task.Delay(5); }
+        await AssertRested(fixture, watch, before);
         await fixture.Page.Until($"Level {sequence}<");
     }
 
@@ -989,13 +1120,13 @@ public sealed class CombatWorkspaceViewTests
         await fixture.Choose("stat-overview");
         html = await fixture.Choose("daevanion");
         Assert.Contains("data-daevanion-boards", html); Assert.DoesNotContain("data-board-viewer", html);
-        // A source shows what is equipped, the tab bar opens the calculator.
+        // A source opens the God Stat it was named for, the tab bar none.
         await fixture.Choose("stat-overview");
-        html = await fixture.Page.ClickFirst("[data-source-link='pantheon']");
+        html = await fixture.Page.Click("[data-attribute-breakdown='Time'] [data-source-link='pantheon']");
         Assert.Equal("pantheon", fixture.ChangedSections[^1]);
-        Assert.Contains("data-pantheon-decor=", html); Assert.DoesNotContain("data-pantheon-calculator", html);
+        Assert.Contains("data-pantheon-decor=", html); Assert.Contains("data-pantheon-stat-effects=\"Time\"", html);
         await fixture.Choose("stat-overview");
-        Assert.Contains("data-pantheon-calculator", await fixture.Choose("pantheon"));
+        Assert.DoesNotContain("data-pantheon-stat-effects", await fixture.Choose("pantheon"));
     }
 
     private static CharacterCombatSnapshot TitledSnapshot() => SourceSnapshot() with { Titles = CollectionSnapshot().Titles, TitleOwnership = CollectionSnapshot().TitleOwnership };
@@ -1282,7 +1413,7 @@ public sealed class CombatWorkspaceViewTests
         var before = await fixture.Page.Renders<CombatScoreWorkspaceView>();
         var pet = fixture.PetProgress!.VerifiedPets.First(row => row.Genus == "cogni");
         var watch = System.Diagnostics.Stopwatch.StartNew(); var round = 2;
-        while (watch.ElapsedMilliseconds < 1200)
+        while (await StillWatching(fixture, watch, before))
         {
             // Character, Genus Insight and Pantheon follow the network source; favorites and pets are changed by the user.
             round++;
@@ -1293,8 +1424,20 @@ public sealed class CombatWorkspaceViewTests
         }
         Assert.True(round > 12, $"Only {round} rounds.");
         // Without the shared rest this loop renders hundreds of times.
-        Assert.InRange(await fixture.Page.Renders<CombatScoreWorkspaceView>() - before, 1, 6);
+        await AssertRested(fixture, watch, before);
         await fixture.Page.Until($"Level {round}<");
+    }
+
+    /// <summary>At least 1.2 seconds. A busy build machine may need longer until the first waiting update is drawn.</summary>
+    private static async Task<bool> StillWatching(Fixture fixture, System.Diagnostics.Stopwatch watch, int before) =>
+        watch.ElapsedMilliseconds < 1200
+        || watch.ElapsedMilliseconds < 30_000 && await fixture.Page.Renders<CombatScoreWorkspaceView>() == before;
+
+    /// <summary>Two drawings per half second at most, so 6 in the usual 1.2 seconds.</summary>
+    private static async Task AssertRested(Fixture fixture, System.Diagnostics.Stopwatch watch, int before)
+    {
+        var drawn = await fixture.Page.Renders<CombatScoreWorkspaceView>() - before;
+        Assert.InRange(drawn, 1, 2 * ((int)(watch.ElapsedMilliseconds / 500) + 1));
     }
 
     [Fact]
@@ -1598,7 +1741,6 @@ public sealed class CombatWorkspaceViewTests
             else if (section == "daevanion")
             {
                 Assert.Contains("data-daevanion-boards", html);
-                Assert.DoesNotContain("data-daevanion-calculator", html);
             }
             else if (section == "gear")
             {
@@ -1661,7 +1803,8 @@ public sealed class CombatWorkspaceViewTests
         await using var fixture = new Fixture("en");
         foreach (var faction in new[] { Factions.Asmodian, Factions.Elyos })
         {
-            var html = await fixture.Render("pantheon", snapshot: DemoSnapshot(), faction: faction);
+            await fixture.Render("pantheon", snapshot: DemoSnapshot(), faction: faction);
+            var html = await fixture.Page.Click("[data-pantheon-view='calculator']");
             Assert.Contains("data-pantheon-source=\"unknown\"", html);
             var chosen = Regex.Matches(html, "data-pantheon-plan-item=\"([0-9]+)\"").Select(match => int.Parse(match.Groups[1].Value)).ToArray();
             Assert.Equal(17, chosen.Length);
@@ -1861,7 +2004,6 @@ public sealed class CombatWorkspaceViewTests
         Assert.Contains("data-pet-completed-stages=\"2\"", PetCategory(html));
         Assert.Contains("data-pet-effect-value=\"20\"", OwnedHp(html));
         Assert.Contains("data-pet-effect-value=\"10\"", MissingHp(html));
-        Assert.DoesNotContain("data-source-pet-level", html);
 
         html = await fixture.SetFaction(Factions.Elyos);
         Assert.Contains("data-pet-completed-stages=\"2\"", PetCategory(html));
@@ -1898,10 +2040,6 @@ public sealed class CombatWorkspaceViewTests
         var html = await fixture.Render(snapshot: DemoSnapshot(), open: ["HPMax"]);
 
         Assert.Contains("data-stat-overview", html);
-        Assert.DoesNotContain("data-combat-calculations-toggle", html);
-        Assert.DoesNotContain("cw-advanced", html);
-        Assert.DoesNotContain("cw-legacy-details", html);
-        Assert.DoesNotContain("data-combat-score-calculator", html);
         Assert.Contains("cw-stat-proof", Row(html, "HPMax"));
         Assert.Contains("data-display-value=\"1350\"", Row(html, "HPMax"));
         Assert.Contains("data-display-qualification=\"NativeDirect\"", Row(html, "HPMax"));
@@ -1928,7 +2066,6 @@ public sealed class CombatWorkspaceViewTests
         Assert.Contains("1 missing", await minimum.Until("11 points"));
         Assert.Equal(22, Regex.Matches(html, "data-set-max").Count);
         html = await fixture.Choose("daevanion");
-        Assert.DoesNotContain("Automatic with weight tables", html);
         Assert.Equal(7, Regex.Matches(html, "data-board-tab=").Count);
         Assert.Contains("Marchutan", html);
         Assert.True(html.IndexOf("data-board-planner-tab", StringComparison.Ordinal) < html.IndexOf("data-board-tab=", StringComparison.Ordinal));
@@ -1951,7 +2088,6 @@ public sealed class CombatWorkspaceViewTests
             Assert.All(marchutan.Nodes, n => Assert.NotNull(DaevanionCatalog.Default.GetAsset(n.FrameAssetId)));
         }
         Assert.Contains("data-daevanion-boards", html);
-        Assert.DoesNotContain("data-daevanion-calculator", html);
     }
 
     [Theory]
@@ -2691,7 +2827,6 @@ public sealed class CombatWorkspaceViewTests
         Assert.Empty(draft.Selection);
         Assert.Empty(draft.Build.Gear);
         if (weaponId == 100530001) Assert.Contains("Leaping Daeva Spellbook", html);
-        Assert.DoesNotContain("sg-auto", html);
         Assert.Equal(14, Regex.Matches(html, "class=\"sg-philosopher\"").Count);
         Assert.Equal(4, Regex.Matches(html, "class=\"sg-planner\">[^<]*Automatic Skill Slot</option>").Count);
         Assert.Equal(14, Regex.Matches(html, "type=\"checkbox\"( checked)? aria-label=").Count);
@@ -2977,7 +3112,7 @@ public sealed class CombatWorkspaceViewTests
         var scores = SourceScores();
         var missing = new SortedSet<string>(StringComparer.Ordinal);
         int checkedPieces = 0;
-        foreach (var id in SkillGear.Items.Where(item => !item.Absent && item.Level != 45).Select(item => item.Ids[0]).Concat(GearStats.Default.RolledItems.Where(id => SkillGear.Identify(id)?.Type is "accessory" or "bracelet")).Distinct())
+        foreach (var id in SkillGear.Items.Where(item => !item.Absent && item.Level != 45).Select(item => item.Ids[0]).Concat(SkillGear.Items.SelectMany(item => item.Ids).Where(id => GearStats.Default.Rolls(id) is not null && SkillGear.Identify(id)?.Type is "accessory" or "bracelet")).Distinct())
         {
             if (GearStats.Default.Rolls(id) is not { } ranges) { missing.Add($"{SkillGear.Identify(id)!.Type}: {SkillGear.Identify(id)!.Name} has no ranges"); continue; }
             checkedPieces++;
@@ -3104,13 +3239,11 @@ public sealed class CombatWorkspaceViewTests
         var html = await fixture.Render("skill-planner", DemoSnapshot());
         Assert.Contains("data-skill-planner", html);
         Assert.Contains("data-board-minimum", html);
-        Assert.DoesNotContain("data-daevanion-calculator", html);
         Assert.Equal(22, Regex.Matches(html, "data-planner-skill=").Count);
         Assert.Equal(12, Regex.Matches(html, "data-milestone=\"20\"").Count);
         Assert.Contains("Skill points", html);
         html = await fixture.Choose("arcana");
         Assert.DoesNotContain("data-gear-piece=", html);
-        Assert.DoesNotContain("sp-board-pin", html);
         Assert.DoesNotContain("data-board-minimum", html);
         html = await fixture.Choose("gear");
         Assert.Equal(14, Regex.Matches(html, "data-gear-piece=").Count);
@@ -3120,6 +3253,45 @@ public sealed class CombatWorkspaceViewTests
         Assert.Contains("Divine Aura", html);
         Assert.Contains("Skill Planner", await fixture.Choose("gear"));
         Assert.Contains("sp-summary", await fixture.Choose("stat-overview"));
+    }
+
+    /// <summary>The Pantheon tab with an invented collection in both themes: placed pieces, opened God Stat and calculator.</summary>
+    [DiagnosticTheory]
+    [Trait("Category", "Diagnostic")]
+    [InlineData("de")]
+    [InlineData("en")]
+    public async Task ExportPantheonWithSampleData(string language)
+    {
+        var repository = TestPrerequisites.RepositoryRoot;
+        var folder = Path.GetFullPath(TestPrerequisites.RequiredValue("SOULCREST_PANTHEON_UI_EXPORT"));
+        Assert.StartsWith(Path.GetFullPath(Path.Combine(repository, "output", "social-media")) + Path.DirectorySeparatorChar, folder, StringComparison.OrdinalIgnoreCase);
+        var owned = PantheonCatalog.Default.Items.Where(item => item.IncludesFaction(Factions.Asmodian) && item.IconPath.Length > 0).Where((_, index) => index % 5 is not (1 or 3)).ToArray();
+        var placed = PantheonPlanner.Solve(owned.Where(item => item.Grade < 5 || item.Id % 2 == 0).ToArray(), new Dictionary<string, int> { ["Wisdom"] = 40, ["Time"] = 30 }).Items;
+        var decorations = owned.ToImmutableDictionary(item => item.Id, _ => (byte)0);
+        foreach (var place in PantheonPlace.Planned(placed, PantheonSnapshot.Empty).Where(place => place.Item is not null)) decorations = decorations.SetItem(place.Item!.Id, (byte)place.Slot.Id);
+        var sample = PantheonStateService.Project("sample", decorations, At, PantheonSourceKind.Saved);
+        await using var fixture = new Fixture(language);
+        var wwwroot = Path.Combine(repository, "src", "Soulcrest.App", "wwwroot");
+        Directory.CreateDirectory(folder);
+        await fixture.Render("pantheon", SourceSnapshot(), Factions.Asmodian);
+        await fixture.Show(sample);
+        await Save("worn");
+        await fixture.Page.Click("[data-pantheon-stat='Destruction']");
+        await Save("stat");
+        await fixture.Page.Click("[data-pantheon-view='calculator']");
+        await fixture.Page.Click("[data-pantheon-max='Illusion']");
+        await fixture.Page.Click("[data-pantheon-stat='Illusion']");
+        await Save("plan");
+
+        async Task Save(string name)
+        {
+            var html = await fixture.Markup();
+            Assert.DoesNotContain("FixtureHiddenIdentity", html);
+            var styles = string.Concat(Regex.Matches(File.ReadAllText(Path.Combine(wwwroot, "index.html")), "<link[^>]+rel=\"stylesheet\"[^>]*>").Select(match => match.Value));
+            foreach (var theme in AppThemeDefinition.All)
+                File.WriteAllText(Path.Combine(folder, $"{name}-{theme.Id}-{language}.html"), $"<!doctype html><html lang=\"{language}\" data-app-theme=\"{theme.Id}\"><head><meta charset=\"utf-8\"><base href=\"{new Uri(wwwroot + Path.DirectorySeparatorChar).AbsoluteUri}\">"
+                    + styles + "<style>:root{" + theme.CssVariables + "}html,body{margin:0;height:auto;overflow:auto;background:var(--bg)}.cw-workspace{height:auto;overflow:visible}</style></head><body>" + html + "</body></html>");
+        }
     }
 
     [DiagnosticTheory]

@@ -1,5 +1,4 @@
 using Soulcrest.App.Services;
-using System.Drawing;
 using System.Drawing.Drawing2D;
 
 namespace Soulcrest.App.Capture;
@@ -13,9 +12,9 @@ public sealed class RegionSelectorForm : Form
     private readonly Bitmap _screenshot;
     private readonly Rectangle _virtual;
     private readonly string _hint;
-    internal Point? _start;
-    internal Rectangle _selection;
-    internal bool _activated;
+    private Point? _start;
+    private Rectangle _selection;
+    private bool _activated;
     private bool _finished;
 
     internal RegionSelectorForm(Bitmap screenshot, Rectangle virtualScreen, string hint)

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Network;
 using Soulcrest.App.Overlay;

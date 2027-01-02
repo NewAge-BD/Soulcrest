@@ -1,7 +1,5 @@
-using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -13,6 +11,9 @@ namespace Soulcrest.App.Tests;
 [Collection("Settings file")]
 public sealed class LootDropAlertSettingsTests
 {
+    /// <summary>User request 2026-10-26: exactly these tiers have their own notice.</summary>
+    private static readonly LootItemRarity[] Tiers = [LootItemRarity.Unique, LootItemRarity.Epic, LootItemRarity.Mythic, LootItemRarity.Special];
+
     [Theory]
     [InlineData("de", "Seltenheits-Alerts", "Fundhinweis", "Ton testen")]
     [InlineData("en", "Rarity alerts", "Drop notice", "Test sound")]
@@ -25,7 +26,7 @@ public sealed class LootDropAlertSettingsTests
         Assert.Contains(title, html, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(notice, html, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(preview, html, StringComparison.OrdinalIgnoreCase);
-        foreach (var tier in DropRarityAlertSettings.SupportedRarities)
+        foreach (var tier in Tiers)
         {
             var key = tier.ToString().ToLowerInvariant();
             Assert.Contains($"data-rarity-alert=\"{key}\"", html);
@@ -50,7 +51,7 @@ public sealed class LootDropAlertSettingsTests
         Assert.True(fixture.Alerts.AddSoundFile(fixture.SoundFile));
         await fixture.RenderSettings();
         var card = LootAlertUiFixture.Card(tier);
-        var others = DropRarityAlertSettings.SupportedRarities.Where(other => other != tier)
+        var others = Tiers.Where(other => other != tier)
             .ToDictionary(other => other, fixture.Settings.GetLootDropRarityAlert);
 
         await fixture.View.Click($"{card} [data-sound='custom']");
@@ -102,7 +103,7 @@ public sealed class LootDropAlertSettingsTests
         var before = JsonSerializer.Serialize(fixture.Settings.Current);
         var html = await fixture.RenderSettings(disabled: true);
         Assert.Contains("disabled", html);
-        foreach (var tier in DropRarityAlertSettings.SupportedRarities)
+        foreach (var tier in Tiers)
         {
             Assert.True(await fixture.View.IsDisabled(LootAlertUiFixture.EnabledBox(tier)));
             foreach (var button in new[] { "[data-sound='off']", "[data-sound='standard']", ".event-reminder-custom", ".alert-sound-test button" })

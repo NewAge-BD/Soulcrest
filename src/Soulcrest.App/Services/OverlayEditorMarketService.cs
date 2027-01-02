@@ -41,11 +41,11 @@ public sealed class OverlayEditorMarketService : IDisposable, IAsyncDisposable
         IExchangeMarketClient client, ExchangeMarketCache cache, TimeProvider? time = null, Soulcrest.App.Network.INetworkFarmSource? ownSource = null)
         : this(() => source.OverlayState, profileId =>
         {
-            var own = ownSource?.Running == true ? ownSource is Soulcrest.App.Network.NetworkLootService native
-                ? native.OwnCharacterSnapshot : ownSource.OwnCharacter : null;
+            var own = ownSource?.Running == true ? ownSource.OwnCharacterSnapshot : null;
             return settings.GetExchangeMarketProfileForOwnServer(profileId, own?.Identity.ServerId);
         },
-            () => settings.Current.OnlineMarketPricesEnabled, client, cache, time ?? TimeProvider.System)
+            () => settings.Current.OnlineMarketPricesEnabled, client, cache, time ?? TimeProvider.System,
+            filter: () => settings.Current.LootTab)
     {
         source.Changed += SourcesChanged; settings.Changed += SourcesChanged;
         _detach.Add(() => source.Changed -= SourcesChanged);
@@ -55,10 +55,16 @@ public sealed class OverlayEditorMarketService : IDisposable, IAsyncDisposable
     internal OverlayEditorMarketService(Func<UnifiedLootOverlayState> readState,
         Func<string?, ExchangeMarketProfileSettings> profile, Func<bool> online,
         IExchangeMarketClient client, ExchangeMarketCache cache, TimeProvider time,
-        Func<int, OverlayEditorMarketItemFacts>? facts = null)
+        Func<int, OverlayEditorMarketItemFacts>? facts = null, Func<LootTabFilter>? filter = null)
     {
         _readState = readState; _profile = profile; _online = online; _client = client; _cache = cache;
-        _time = time; _facts = facts ?? OverlayEditorMarketItemFacts.ForItem;
+        _time = time; facts ??= OverlayEditorMarketItemFacts.ForItem;
+        // User request 2027-01-02: gear switched off in the loot tab has no market value here and needs no price either.
+        _facts = filter is null ? facts : id =>
+        {
+            var item = facts(id);
+            return item.Excluded || filter().Counts(id) ? item : item with { SwitchedOff = true };
+        };
         _worker = Task.Run(Run);
         _timer = time.CreateTimer(_ => SourcesChanged(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }

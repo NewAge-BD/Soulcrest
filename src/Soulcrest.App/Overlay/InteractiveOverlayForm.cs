@@ -11,7 +11,6 @@ public abstract class InteractiveOverlayForm : OverlayForm, IInteractiveOverlayW
     private protected readonly SettingsService _settings;
     private bool _suppressed, _placementHidden, _foregroundSuppressed;
     private bool _locked = true, _manualInteraction, _altRequested, _blockAltUntilRelease;
-    private (nint Handle, bool Visible)? _inRecordings;
 
     private protected InteractiveOverlayForm(SettingsService settings, OverlayLockButtonStyle lockStyle = OverlayLockButtonStyle.Default)
     {
@@ -19,7 +18,7 @@ public abstract class InteractiveOverlayForm : OverlayForm, IInteractiveOverlayW
         DoubleBuffered = true;
         LockButton = new(this, LockBounds, lockStyle);
         LockButton.SetTheme(OverlayThemeDefinition.Resolve(settings.Current.OverlayTheme));
-        LockButton.SetVisibleInRecordings(settings.Current.OverlaysInRecordings);
+        ApplyRecordingVisibility();
         LockButton.Toggled += ToggleManualInteraction;
     }
 
@@ -103,13 +102,14 @@ public abstract class InteractiveOverlayForm : OverlayForm, IInteractiveOverlayW
             return;
         }
         _locked = locked;
+        if (IsHandleCreated) NativeMethods.SetClickThrough(Handle, _locked);
+        Cursor = _locked ? Cursors.Default : UnlockedCursor;
         if (_locked)
         {
+            // Saving the place can fail; the window already lets clicks through by then.
             FinishGesture();
             Capture = false;
         }
-        if (IsHandleCreated) NativeMethods.SetClickThrough(Handle, _locked);
-        Cursor = _locked ? Cursors.Default : UnlockedCursor;
         RedrawOverlay();
     }
 
@@ -132,6 +132,17 @@ public abstract class InteractiveOverlayForm : OverlayForm, IInteractiveOverlayW
         SetInteractionEnabled(false);
     }
 
+    /// <summary>Saves where a gesture ended. When that fails, the window returns to the saved place.</summary>
+    private protected void SavePlace(Action<AppSettings> change)
+    {
+        try { _settings.Update(change); }
+        catch
+        {
+            RefreshOverlay();
+            throw;
+        }
+    }
+
     protected bool InteractionAllowed => CanInteract
         && (_manualInteraction || !_blockAltUntilRelease && AltHeld);
 
@@ -143,16 +154,8 @@ public abstract class InteractiveOverlayForm : OverlayForm, IInteractiveOverlayW
         return false;
     }
 
-    /// <summary>Follows the setting for recordings and screenshots; only a change reaches Windows.</summary>
-    protected void ApplyRecordingVisibility()
-    {
-        if (!IsHandleCreated) return;
-        var next = (Handle, _settings.Current.OverlaysInRecordings);
-        if (_inRecordings == next) return;
-        NativeMethods.SetCaptureVisibility(Handle, next.OverlaysInRecordings);
-        LockButton.SetVisibleInRecordings(next.OverlaysInRecordings);
-        _inRecordings = next;
-    }
+    /// <summary>Follows the setting for recordings and screenshots.</summary>
+    protected void ApplyRecordingVisibility() => VisibleInRecordings = LockButton.VisibleInRecordings = _settings.Current.OverlaysInRecordings;
 
     protected override void SetVisibleCore(bool value) => base.SetVisibleCore(value && !Hidden);
     protected override void OnVisibleChanged(EventArgs e)

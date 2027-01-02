@@ -1,5 +1,3 @@
-using System.Drawing;
-
 namespace Soulcrest.App.Services;
 
 /// <summary>User request 2026-11-11: one palette for the main WebView and its native window chrome.</summary>

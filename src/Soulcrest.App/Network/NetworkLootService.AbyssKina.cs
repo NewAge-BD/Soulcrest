@@ -14,8 +14,7 @@ public sealed partial class NetworkLootService
     {
         if (_ownCharacter is not { } own || _abyssKinaRejected || _kinaFormatRejected) return;
         var world = WorldContext.Snapshot;
-        if (world is not { Status: WorldContextStatus.Confirmed, Category: "Abyss", ObservedAt: { } worldAt }
-            || world.BindingGeneration != own.Generation) return;
+        if (!world.IsAbyss || !world.ConfirmedFor(own)) return;
         var records = changes?.AllChanges.Where(change => change.Item.ItemId == CurrencyInventoryMessage.UnboundKinaItemId
             || _abyssKinaWallet is { } wallet && change.Item.InstanceKey == wallet.InstanceKey).ToArray();
         if (records is { Length: 0 }) return;
@@ -23,7 +22,7 @@ public sealed partial class NetworkLootService
                 Item: { ItemId: CurrencyInventoryMessage.UnboundKinaItemId, Container: CurrencyInventoryMessage.WalletContainer,
                     InstanceKey: > 0, HasEquipmentData: false } } record]
             || changes.AllChanges.Count(change => change.Item.InstanceKey == record.Item.InstanceKey) != 1
-            || own.ObservedAt is not { } ownAt || ownAt == default || at == default || at < ownAt || at < worldAt
+            || !own.KnownAt(at) || !world.ConfirmedFor(own, at)
             || at > DateTimeOffset.UtcNow || _abyssKinaAt is { } previousAt && at < previousAt
             || _abyssKinaWallet is { } before && (!ReferenceEquals(_abyssKinaCharacter, own)
                 || before.InstanceKey != record.Item.InstanceKey || record.Item.Count < before.Count)

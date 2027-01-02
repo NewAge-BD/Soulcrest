@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Drawing.Imaging;
-using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Xunit;
 

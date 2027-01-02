@@ -15,7 +15,7 @@ internal static class OverlayEquipmentDropGroups
         for (var index = 0; index < rows.Length; index++)
         {
             var row = rows[index];
-            if (row.Quantity <= 0 || !MonsterLootItemCatalog.TryItemId(row.Key, out var id) || !catalog.IsGear(id)) continue;
+            if (row.Quantity <= 0 || !LootKey.TryItem(row.Key, out var id) || !catalog.IsGear(id)) continue;
             var rarity = catalog.Rarity(id);
             if (rarity is not (LootItemRarity.Common or LootItemRarity.Rare or LootItemRarity.Legend)) continue;
             if (!groups.TryGetValue(rarity, out var members)) groups[rarity] = members = [];

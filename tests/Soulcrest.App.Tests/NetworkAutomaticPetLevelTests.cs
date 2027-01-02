@@ -18,23 +18,23 @@ public sealed class NetworkAutomaticPetLevelTests
         // Synthetic reconstruction of the confirmed public target/counts; no captured identity or bytes.
         using var f = new Fixture(1062);
         var service = f.Load();
-        Assert.True(service.BindNetworkContext(Context(1)));
-        Assert.True(service.ApplyNetworkSnapshot(f.Snapshot(1, 21), Context(2)));
+        Assert.True(service.BindPetSession(Context(1)));
+        Assert.True(service.ApplyPetSnapshot(f.Snapshot(1, 21), Context(2)));
         var sequence = 2L;
-        for (var i = 0; i < 4; i++) Assert.True(service.ApplyNetworkGain([new(1062, 1)], Context(++sequence)));
+        for (var i = 0; i < 4; i++) Assert.True(service.ApplyPetGain([new(1062, 1)], Context(++sequence)));
         Assert.Equal(1, service.Level(f.PetId));
         Assert.Equal("25/25", service.SoulCount(f.PetId));
         Assert.Equal(30, service.Souls(f.PetId));
 
-        Assert.True(service.ApplyNetworkUpgrade(new(0, 1062, 2), Context(++sequence)));
+        Assert.True(service.ApplyPetUpgrade(new(0, 1062, 2), Context(++sequence)));
         Assert.Equal(2, service.ObservedLevel(f.PetId));
         Assert.Equal(25, service.AvailableSouls(f.PetId));
         Assert.Equal(30, service.Souls(f.PetId));
         Assert.Equal(4, service.Recent().Count);
-        Assert.True(service.ApplyNetworkSpent([new(1062, 25)], Context(++sequence)));
+        Assert.True(service.ApplyPetSpent([new(1062, 25)], Context(++sequence)));
         Assert.Equal(0, service.AvailableSouls(f.PetId));
         Assert.Equal(2, service.Level(f.PetId));
-        for (var i = 0; i < 2; i++) Assert.True(service.ApplyNetworkGain([new(1062, 1)], Context(++sequence)));
+        for (var i = 0; i < 2; i++) Assert.True(service.ApplyPetGain([new(1062, 1)], Context(++sequence)));
 
         Assert.Equal("2/75", service.SoulCount(f.PetId));
         Assert.Equal(32, service.Souls(f.PetId));
@@ -50,14 +50,14 @@ public sealed class NetworkAutomaticPetLevelTests
     {
         using var f = new Fixture(1029);
         var service = f.Load();
-        Assert.True(service.BindNetworkContext(Context(1)));
-        Assert.True(service.ApplyNetworkSnapshot(f.Snapshot(2, 43), Context(2)));
+        Assert.True(service.BindPetSession(Context(1)));
+        Assert.True(service.ApplyPetSnapshot(f.Snapshot(2, 43), Context(2)));
         var sequence = 2L;
         for (var i = 0; i < 31; i++)
-            Assert.True(service.ApplyNetworkGain([new(1029, i == 30 ? 2 : 1)], Context(++sequence)));
+            Assert.True(service.ApplyPetGain([new(1029, i == 30 ? 2 : 1)], Context(++sequence)));
         Assert.Equal("75/75", service.SoulCount(f.PetId));
-        Assert.True(service.ApplyNetworkUpgrade(new(0, 1029, 3), Context(++sequence)));
-        Assert.True(service.ApplyNetworkSpent([new(1029, 75)], Context(++sequence)));
+        Assert.True(service.ApplyPetUpgrade(new(0, 1029, 3), Context(++sequence)));
+        Assert.True(service.ApplyPetSpent([new(1029, 75)], Context(++sequence)));
         Assert.Equal(3, service.ObservedLevel(f.PetId));
         Assert.Equal(0, service.AvailableSouls(f.PetId));
         Assert.True(service.IsMax(f.PetId));
@@ -89,19 +89,19 @@ public sealed class NetworkAutomaticPetLevelTests
         var service = f.Load();
         var cost = new[] { 5, 25, 75 }[level - 1];
         var total = new[] { 5, 30, 105 }[level - 1] + 2;
-        Assert.True(service.BindNetworkContext(Context(1)));
-        Assert.True(service.ApplyNetworkSnapshot(f.Snapshot(level - 1, cost + 2), Context(2)));
+        Assert.True(service.BindPetSession(Context(1)));
+        Assert.True(service.ApplyPetSnapshot(f.Snapshot(level - 1, cost + 2), Context(2)));
         if (upgradeFirst)
         {
-            Assert.True(service.ApplyNetworkUpgrade(new(0, petNumber, level), Context(3)));
+            Assert.True(service.ApplyPetUpgrade(new(0, petNumber, level), Context(3)));
             Assert.Equal(cost + 2, service.AvailableSouls(f.PetId));
-            Assert.True(service.ApplyNetworkSpent([new(petNumber, cost)], Context(4)));
+            Assert.True(service.ApplyPetSpent([new(petNumber, cost)], Context(4)));
         }
         else
         {
-            Assert.True(service.ApplyNetworkSpent([new(petNumber, cost)], Context(3)));
+            Assert.True(service.ApplyPetSpent([new(petNumber, cost)], Context(3)));
             Assert.Equal(level - 1, service.Level(f.PetId)); // spending alone never supplies the level
-            Assert.True(service.ApplyNetworkUpgrade(new(0, petNumber, level), Context(4)));
+            Assert.True(service.ApplyPetUpgrade(new(0, petNumber, level), Context(4)));
         }
         Assert.Equal(level, service.Level(f.PetId));
         Assert.Equal(2, service.SoulsInLevel(f.PetId));
@@ -114,34 +114,33 @@ public sealed class NetworkAutomaticPetLevelTests
     }
 
     [Fact]
-    public void FailedInvalidForeignOldAndLowerResultsCannotChangeAnObservedPet()
+    public void FailedInvalidOldAndLowerResultsCannotChangeAnObservedPet()
     {
         using var f = new Fixture(1143);
         var service = f.Load();
-        Assert.True(service.BindNetworkContext(Context(1)));
-        Assert.True(service.ApplyNetworkSnapshot(f.Snapshot(2, 2), Context(2)));
+        Assert.True(service.BindPetSession(Context(1)));
+        Assert.True(service.ApplyPetSnapshot(f.Snapshot(2, 2), Context(2)));
         var before = File.ReadAllBytes(f.Path);
         var changes = 0;
         service.Changed += () => changes++;
         foreach (var result in new PetUpgradeResult[] { new(1, 0, 0), new(1, 1143, 3), new(0, 0, 2),
             new(0, 1143, 0), new(0, 1143, 4), new(0, 1143, 1) })
-            Assert.False(service.ApplyNetworkUpgrade(result, Context(3)));
-        foreach (var context in new[] { Context(2), Context(1), Context(3, character: 202),
-            Context(3, server: 502), Context(3, generation: 2) })
-            Assert.False(service.ApplyNetworkUpgrade(new(0, 1143, 3), context));
+            Assert.False(service.ApplyPetUpgrade(result, Context(3)));
+        foreach (var context in new[] { Context(2), Context(1), Context(3, generation: 2) })
+            Assert.False(service.ApplyPetUpgrade(new(0, 1143, 3), context));
         Assert.Equal(before, File.ReadAllBytes(f.Path));
         Assert.Equal(0, changes);
         Assert.Equal(2, service.ObservedLevel(f.PetId));
         Assert.Equal(2, service.AvailableSouls(f.PetId));
         Assert.Empty(service.Recent());
 
-        Assert.True(service.ApplyNetworkUpgrade(new(0, 1143, 2), Context(3)));
-        Assert.False(service.ApplyNetworkUpgrade(new(0, 1143, 2), Context(3)));
+        Assert.True(service.ApplyPetUpgrade(new(0, 1143, 2), Context(3)));
+        Assert.False(service.ApplyPetUpgrade(new(0, 1143, 2), Context(3)));
         before = File.ReadAllBytes(f.Path);
-        Assert.False(service.ApplyNetworkAcquisition(new(1001, 1143, 1), Context(4)));
-        Assert.False(service.ApplyNetworkUpgrade(new(0, 1143, 1), Context(4)));
+        Assert.False(service.ApplyPetAcquisition(new(1001, 1143, 1), Context(4)));
+        Assert.False(service.ApplyPetUpgrade(new(0, 1143, 1), Context(4)));
         Assert.Equal(before, File.ReadAllBytes(f.Path));
-        Assert.True(service.ApplyNetworkAcquisition(new(1001, 1143, 2), Context(4)));
+        Assert.True(service.ApplyPetAcquisition(new(1001, 1143, 2), Context(4)));
         Assert.Equal(2, service.ObservedLevel(f.PetId));
         Assert.Equal(32, service.Souls(f.PetId));
         Assert.Empty(service.Recent());
@@ -155,14 +154,13 @@ public sealed class NetworkAutomaticPetLevelTests
         profile.Pets[f.PetId] = new() { Souls = 105 };
         File.WriteAllBytes(f.Path, JsonSerializer.SerializeToUtf8Bytes(profile));
         var service = f.Load();
-        Assert.True(service.BindNetworkContext(Context(1)));
-        Assert.True(service.ApplyNetworkUpgrade(new(0, 1143, 1), Context(2)));
+        Assert.True(service.BindPetSession(Context(1)));
+        Assert.True(service.ApplyPetUpgrade(new(0, 1143, 1), Context(2)));
         Assert.Equal(1, service.ObservedLevel(f.PetId));
         Assert.Equal(105, service.Souls(f.PetId));
         Assert.Null(service.AvailableSouls(f.PetId));
-        Assert.Null(service.NetworkBaselineAt);
         service.SetSouls(f.PetId, 8);
-        Assert.True(service.ApplyNetworkUpgrade(new(0, 1143, 2), Context(3)));
+        Assert.True(service.ApplyPetUpgrade(new(0, 1143, 2), Context(3)));
         Assert.Equal(8, service.Souls(f.PetId));
         Assert.Equal(1, service.Level(f.PetId));
         Assert.True(service.EntrySnapshot(f.PetId).ManualOverride);
@@ -174,35 +172,28 @@ public sealed class NetworkAutomaticPetLevelTests
     }
 
     [Fact]
-    public void UpgradeRemainsGlobalAndAnAuthoritativeSnapshotCanCorrectAnOlderObservedLevel()
+    public void UpgradeSurvivesANewSessionAndAnAuthoritativeSnapshotCanCorrectIt()
     {
         using var f = new Fixture(1143);
         var service = f.Load();
-        Assert.True(service.BindNetworkContext(Context(1)));
-        Assert.True(service.ApplyNetworkSnapshot(f.Snapshot(1, 26), Context(2)));
-        Assert.True(service.ApplyNetworkUpgrade(new(0, 1143, 2), Context(3)));
-        Assert.True(service.ApplyNetworkSpent([new(1143, 25)], Context(4)));
-        Assert.True(service.BindNetworkContext(Context(5, character: 202)));
+        Assert.True(service.BindPetSession(Context(1)));
+        Assert.True(service.ApplyPetSnapshot(f.Snapshot(1, 26), Context(2)));
+        Assert.True(service.ApplyPetUpgrade(new(0, 1143, 2), Context(3)));
+        Assert.True(service.ApplyPetSpent([new(1143, 25)], Context(4)));
+        Assert.True(service.BindPetSession(Context(0, generation: 2)));
         Assert.Equal(2, service.ObservedLevel(f.PetId));
         Assert.Equal(1, service.AvailableSouls(f.PetId));
-        Assert.False(service.ApplyNetworkUpgrade(new(0, 1143, 1), Context(6, character: 202)));
-        Assert.True(service.BindNetworkContext(Context(7, character: 303, server: 502)));
-        Assert.Equal(31, service.Souls(f.PetId));
-        Assert.False(service.ApplyNetworkUpgrade(new(0, 1143, 1), Context(8, character: 303, server: 502)));
+        Assert.False(service.ApplyPetUpgrade(new(0, 1143, 1), Context(1, generation: 2)));
         Assert.Equal(2, service.ObservedLevel(f.PetId));
         Assert.Equal(31, service.Souls(f.PetId));
-        Assert.True(service.BindNetworkContext(Context(9, character: 404)));
-        Assert.Equal(2, service.ObservedLevel(f.PetId));
-        Assert.Equal(31, service.Souls(f.PetId));
-        Assert.True(service.ApplyNetworkSnapshot(f.Snapshot(1, 3), Context(10, character: 404)));
+        Assert.True(service.ApplyPetSnapshot(f.Snapshot(1, 3), Context(2, generation: 2)));
         Assert.Equal(1, service.ObservedLevel(f.PetId));
         Assert.Equal(3, service.AvailableSouls(f.PetId));
         Assert.Equal(8, service.Souls(f.PetId));
         Assert.Empty(service.Recent());
     }
 
-    private static NetworkProgressContext Context(long sequence, long character = 101, int server = 501, long generation = 1) =>
-        new(new(character, server, 1001, "Synthetic explicit upgrade"), generation, sequence, At.AddSeconds(sequence));
+    private static PetProgressContext Context(long sequence, long generation = 1) => new(generation, sequence, At.AddSeconds(sequence));
 
     private sealed class Fixture : IDisposable
     {

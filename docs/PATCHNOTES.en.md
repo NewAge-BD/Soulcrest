@@ -2,6 +2,29 @@
 
 Short and written for players. English edition of `PATCHNOTES.md`, from 0.1.28 on.
 
+## 0.31.0 – 2027-01-02
+
+- **Changed:** Soulcrest no longer deletes loot sessions just because there are more than 100. The number in the settings only controls how many
+  the list shows. Soulcrest still permanently deletes sessions shorter than 5 minutes or with fewer than 20 items, Abyss sessions only by
+  length. Set either limit to 0 under “Settings” in the Loot tab to switch it off. Sessions that are already deleted do not come back.
+- **New:** In the Loot tab, you can choose a period and see how much unbound and bound Kina you gained in it. The session list then only shows
+  these sessions. Sessions deleted by 0.30.0 have no date and only count under “Total”.
+- **New:** The Pantheon tab is laid out like in the game: the circle with your God Stats on the left, the cards from your inventory on the
+  right. Every item and every God Stat shows its combat score.
+- **New:** Click a God Stat to see which values it raises and by how much. From there you can go straight to the value in the Stat Overview.
+- **New:** If Soulcrest cannot find the settings file of the game, you can pick it yourself with “Choose file …”. Short instructions are
+  included. Soulcrest now also searches more folders.
+- **Improved:** Saved loot sessions load much faster at startup, especially if you have many. Only the first launch after an update takes as
+  long as before.
+- **Improved:** Market Kina in the overlay follows the gear drop switches in the Loot tab. If you switch off blue or green gear there, it no
+  longer counts in the overlay either.
+- **Improved:** Overdue bosses now show in the boss lists how long they have been due, just like in the overlay.
+- **Fixed:** Pet souls bought from the Black Cloud Merchant no longer start a loot session and do not count in a running one. Your pet
+  collection still counts them. This only works while the overlay for the Black Cloud Merchant is switched on.
+- **Fixed:** The buttons on the minimap and other overlays stayed visible in menus, on the world map and while crafting.
+- **Fixed:** The point limits of the Abyss ranks now match the current season.
+- **Fixed:** For characters whose HUD you never moved, Soulcrest now knows the default position of the minimap.
+
 ## 0.30.0 – 2027-01-02
 
 - **Changed:** Soulcrest now permanently deletes older and short loot sessions, starting with the first launch after the update. The newest 100

@@ -98,7 +98,7 @@ public sealed class DaevanionBoardPlanner : IDisposable
         public readonly Stack<HashSet<int>?> Undo = [];
     }
 
-    private readonly string? _path;
+    private readonly ProtectedFile _file;
     private readonly Saved _saved = new();
     private readonly object _gate = new();
     private Side _target = new(), _liveSide = new();
@@ -120,7 +120,7 @@ public sealed class DaevanionBoardPlanner : IDisposable
     private int _changing;
     /// <summary>Groups changed in Live Gear whose route is not finished yet.</summary>
     public int WaitingLiveRoutes { get { lock (_gate) return _changedLive.Count; } }
-    public bool StorageError { get; private set; }
+    public bool StorageError => _file.Error;
     public bool OverlayVisible => _saved.Overlay;
     /// <summary>User request 2026-12-25: an introduction that is open until the player closes it.</summary>
     public bool GuideVisible => !_saved.GuideHidden;
@@ -135,22 +135,9 @@ public sealed class DaevanionBoardPlanner : IDisposable
 
     public DaevanionBoardPlanner(string? path = null)
     {
-        _path = path;
-        if (path is null || !File.Exists(path)) return;
-        try
-        {
-            var saved = System.Text.Json.JsonSerializer.Deserialize<Saved>(File.ReadAllText(path));
-            if (saved?.Plans is null || saved.Live is null || saved.Plans.Values.Concat(saved.Live.Values).Any(p => p?.Stats is null || p.Nodes is null || p.Points is null || p.Seen is null || p.Manual is null ||
-                p.Stats.Values.Any(s => s is null) || p.Manual.Values.Any(m => m is null) || p.Nodes.Values.Any(n => n is null))) throw new InvalidDataException();
-            _saved = saved;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
-            or System.Text.Json.JsonException)
-        {
-            // Never replace a file we could not read.
-            _path = null;
-            StorageError = true;
-        }
+        _file = new(path);
+        if (_file.Load<Saved>(saved => saved.Plans is not null && saved.Live is not null && !saved.Plans.Values.Concat(saved.Live.Values).Any(p => p?.Stats is null || p.Nodes is null || p.Points is null || p.Seen is null || p.Manual is null ||
+                p.Stats.Values.Any(s => s is null) || p.Manual.Values.Any(m => m is null) || p.Nodes.Values.Any(n => n is null))) is { } known) _saved = known;
     }
 
     public BoardPlanState State(string group) { lock (_gate) return Shown(_work[group].State); }
@@ -335,9 +322,7 @@ public sealed class DaevanionBoardPlanner : IDisposable
     private void Save()
     {
         Saving?.Invoke();
-        if (_path is null) return;
-        try { lock (_gate) JsonFile.Save(_path, _saved); StorageError = false; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { StorageError = true; }
+        if (_file.Stores) lock (_gate) _file.Save(_saved);
     }
 
     private Dictionary<int, DaevanionSkillDemand> _skills => Shown().Skills;

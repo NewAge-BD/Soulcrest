@@ -9,11 +9,9 @@ public sealed partial class NetworkLootService
     internal readonly AbyssPlayerRegistry _abyssPlayers = new();
     private GameMessageStream? _abyssCombatOwnTransport;
     private const int MaximumPendingCombatEvents = 64;
-    private readonly Queue<PendingCombatEvent> _abyssCombatEvents = new();
-    private bool _dispatchingAbyssCombatEvents;
-    private sealed record PendingCombatEvent(NetworkAbyssCombatEvent Observation, string Stream,
-        long CaptureGeneration, long Revision, WorldContextSnapshot World, GameMessageStream? Transport);
-    internal long _abyssCombatRevision, _abyssCombatSequence;
+    // An exception of a listener can contain the live opponent name, so its text is never logged.
+    private readonly OrderedDelivery<NetworkAbyssCombatEvent> _abyssCombatEvents = new("Abyss-Kampfergebnis", MaximumPendingCombatEvents, logDetails: false);
+    private long _abyssCombatRevision, _abyssCombatSequence;
     private static readonly NetworkAbyssCombatCapabilities WireCombatCapabilities = new(true, true, false)
     { EstimatedAssistSupported = true };
 
@@ -143,8 +141,7 @@ public sealed partial class NetworkLootService
             _abyssPlayers.TryGetOwnDeathCasterMetadata(context, death, at, DateTimeOffset.UtcNow,
                 out opponentClass, out opponentGrade);
 
-        // Consume before callbacks. FIFO publication also prevents a different nested kill from
-        // reaching later subscribers ahead of the outer event. RP amounts remain unattributed.
+        // Consume before callbacks. RP amounts remain unattributed.
         var observation = new NetworkAbyssCombatEvent(at, ++_abyssCombatSequence, own,
             kind, kind == NetworkAbyssCombatKind.Death ? death.CasterName : opponent)
         {
@@ -152,42 +149,19 @@ public sealed partial class NetworkLootService
             OpponentClassId = opponentClass,
             OpponentAbyssRankGrade = opponentGrade
         };
-        if (_abyssCombatEvents.Count >= MaximumPendingCombatEvents)
-        {
-            // Lost ordered observations invalidate authority instead of silently resuming a feed.
+        var (generation, revision, transport) = (Capture.Generation, _abyssCombatRevision, context?.Transport);
+        // Lost ordered observations invalidate authority instead of silently resuming a feed.
+        if (!_abyssCombatEvents.Send(observation, result => CombatResultCurrent(result, stream, generation, revision, world, transport), () => CombatEvent))
             ProcessProgressGap(stream, "combat-dispatch-overflow", at);
-            return;
-        }
-        _abyssCombatEvents.Enqueue(new(observation, stream, Capture.Generation, _abyssCombatRevision, world, context?.Transport));
-        if (_dispatchingAbyssCombatEvents) return;
-        _dispatchingAbyssCombatEvents = true;
-        try
-        {
-            while (_abyssCombatEvents.TryDequeue(out var pending))
-            {
-                foreach (var subscriber in CombatEvent?.GetInvocationList().Cast<Action<NetworkAbyssCombatEvent>>() ?? [])
-                {
-                    if (!CombatPublicationCurrent(pending)) break;
-                    try { subscriber(pending.Observation); }
-                    // Subscriber exceptions can contain the live opponent name; never log their body.
-                    catch (Exception) { LogFile.Append("errors.log", "Abyss combat subscriber failed." + Environment.NewLine); }
-                }
-            }
-        }
-        finally
-        {
-            _dispatchingAbyssCombatEvents = false;
-            _abyssCombatEvents.Clear();
-        }
     }
 
-    private bool CombatPublicationCurrent(PendingCombatEvent pending) =>
-        AbyssCombatBindingMatches(pending.Observation.Character, pending.Stream, pending.CaptureGeneration,
-            pending.Revision, pending.Observation.Kind, pending.Observation.IsEstimated) && ReferenceEquals(WorldContext.Snapshot, pending.World)
-        && (pending.Observation.Kind == NetworkAbyssCombatKind.Death && pending.Observation.Character.HasPositiveHealth != true
-            || pending.Transport is not null
-            && ReferenceEquals(pending.Transport, _abyssCombatOwnTransport)
-            && ReferenceEquals(pending.Transport, AbyssCombatTransport(pending.Stream)));
+    private bool CombatResultCurrent(NetworkAbyssCombatEvent result, string stream, long generation, long revision,
+        WorldContextSnapshot world, GameMessageStream? transport) =>
+        AbyssCombatBindingMatches(result.Character, stream, generation, revision, result.Kind, result.IsEstimated)
+        && ReferenceEquals(WorldContext.Snapshot, world)
+        && (result.Kind == NetworkAbyssCombatKind.Death && result.Character.HasPositiveHealth != true
+            || transport is not null && ReferenceEquals(transport, _abyssCombatOwnTransport)
+            && ReferenceEquals(transport, AbyssCombatTransport(stream)));
 
     private bool AbyssCombatOwnBindingMatches(OwnCharacterContext own, string stream, long generation, long revision) =>
         Running && Capture.Generation == generation && _abyssCombatRevision == revision
@@ -214,9 +188,7 @@ public sealed partial class NetworkLootService
     }
 
     private static bool CombatAbyssWorld(WorldContextSnapshot world, OwnCharacterContext own, DateTimeOffset at) =>
-        world.Status == WorldContextStatus.Confirmed && world.BindingGeneration == own.Generation
-        && world.Kind == WorldContextKind.Instance && world.Category == "Abyss"
-        && world.ObservedAt is { } entered && entered != default && entered <= at;
+        world.IsAbyss && world.ConfirmedFor(own, at);
 
     private void ResetAbyssCombatContext()
     {

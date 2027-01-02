@@ -62,7 +62,7 @@ public sealed class CraftingDesignProductionViewTests
         Assert.Contains("data-crafting-profession=\"Transfercrafting\"", html);
         Assert.Empty(state.SimulatedLevels);
         Assert.Contains(language == "de" ? "1.000 Simulationsläufe" : "1,000 simulation runs", html);
-        Assert.Contains(UiText.T("Beispielrechnung mit manuellen Preisen."), html);
+        Assert.Contains(UiText.T("Kalkulation aktualisiert."), html);
         var icon = CraftingCatalog.Default.FindItem(CraftingCatalog.Default.FindRecipe(example.RecipeId)!.OutputItemId)!.Icon;
         Assert.NotNull(icon);
         Assert.Contains("src=\"" + icon + "\"", html);
@@ -225,7 +225,7 @@ public sealed class CraftingDesignProductionViewTests
             Acquisition = acquisition, RecipeChoices = gearRoutes,
             BuyPrices = result.Shopping.ToImmutableDictionary(row => row.ItemId, row => buy[row.ItemId]), SellPrices = sell,
             ScenarioStorage = new(true, false, false, savedAt, null), SimulationSamples = Samples, Result = result,
-            Status = "Beispielrechnung mit manuellen Preisen.", ServerName = language == "de" ? "Beispielmarkt" : "Example market",
+            Status = "Kalkulation aktualisiert.", ServerName = language == "de" ? "Beispielmarkt" : "Example market",
             RequiredPriceCount = result.Shopping.Select(row => row.ItemId).Concat(sell.Keys).Distinct().Count()
         };
         var chain = Examples.Value.Single(row => row.Name == "transfer-chain");
@@ -250,7 +250,7 @@ public sealed class CraftingDesignProductionViewTests
             RecipeChoices = chain.RecipeChoices, ReplacementChoices = chain.ReplacementChoices,
             RequiredProficiencyLevels = transferRequirements, BuyPrices = usedPrices,
             ScenarioStorage = new(true, false, false, savedAt, null), SimulationSamples = Samples, Result = transferResult,
-            Status = "Beispielrechnung mit manuellen Preisen.", ServerName = language == "de" ? "Beispielmarkt" : "Example market",
+            Status = "Kalkulation aktualisiert.", ServerName = language == "de" ? "Beispielmarkt" : "Example market",
             RequiredPriceCount = usedPrices.Count
         };
         return [("combo-reference", normalState), ("transfer-combo-chain", transferState)];
@@ -321,7 +321,7 @@ public sealed class CraftingDesignProductionViewTests
         ReplacementChoices = example.ReplacementChoices, OwnedItems = example.OwnedItems, BuyPrices = example.BuyPrices,
         SellPrices = example.SellPrices, ServerName = language == "de" ? "Beispielmarkt" : "Example market",
         RequiredPriceCount = example.Transfer ? 0 : example.BuyPrices.Keys.Concat(example.SellPrices.Keys).Distinct().Count(),
-        Status = "Beispielrechnung mit manuellen Preisen.", SimulationSamples = Samples, Result = example.Result
+        Status = "Kalkulation aktualisiert.", SimulationSamples = Samples, Result = example.Result
     };
 
     private sealed class Fixture : IAsyncDisposable

@@ -176,7 +176,7 @@ public sealed class TransferCraftingProductionViewTests
         RecipeChoices = scenario.Request.RecipeChoices, ReplacementChoices = scenario.Request.ReplacementChoices,
         OwnedItems = scenario.Request.OwnedItems, BuyPrices = scenario.Request.BuyPrices,
         ServerName = language == "de" ? "Beispielmarkt" : "Example market",
-        Status = "Beispielrechnung mit manuellen Preisen.", Result = scenario.Result
+        Status = "Kalkulation aktualisiert.", Result = scenario.Result
     };
 
     private sealed class Fixture : IAsyncDisposable

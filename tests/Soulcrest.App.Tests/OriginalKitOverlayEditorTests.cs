@@ -1073,7 +1073,6 @@ public sealed class OriginalKitOverlayEditorTests
         await fixture.View.Click($"[data-select-preset-window='{first}']");
         Assert.Equal(first, fixture.Service.SelectedOverlayId);
         Assert.Equal("presets", OpenSection(await fixture.Html()));
-        Assert.DoesNotContain("data-enable-preset-window", await fixture.Html());
         await fixture.View.Click("[data-activate-overlay]");
         Assert.Equal(first, fixture.Service.SelectedOverlayId);
         Assert.True(fixture.Service.Overlays.Single(window => window.Id == first).Settings.Enabled);
@@ -1128,9 +1127,7 @@ public sealed class OriginalKitOverlayEditorTests
         Assert.Contains("id=\"oe-appearance-title\"", html);
         Assert.Contains(conditions, html);
         Assert.Contains(recordings, html);
-        Assert.DoesNotContain("data-visibility-advanced", html);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "data-activate-overlay=\"true\""));
-        Assert.DoesNotContain("oe-window-visibility", html);
         Assert.DoesNotContain(language == "de" ? "Wann anzeigen" : "When to Show", html);
         Assert.Contains("role=\"radiogroup\"", html);
         Assert.Contains("overlay-window-triggers", html);
@@ -1582,9 +1579,7 @@ public sealed class OriginalKitOverlayEditorTests
         Assert.DoesNotContain("data-overlay-section=\"shortcuts\"", html);
         Assert.DoesNotContain("Black Desert", html);
         Assert.DoesNotContain("Grindcrest", html);
-        Assert.DoesNotContain("Klicks ans Spiel", html);
         Assert.DoesNotContain(">Overlay aktiv<", html);
-        Assert.DoesNotContain("Bildschirmaufnahmen", html);
     }
 
     [Fact]

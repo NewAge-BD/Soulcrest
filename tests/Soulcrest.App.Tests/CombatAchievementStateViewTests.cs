@@ -3,7 +3,6 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Combat;
@@ -63,7 +62,6 @@ public sealed class CombatAchievementStateViewTests
         Assert.Empty(Cards(html)); Assert.Contains("data-achievement-search-empty", html);
         html = await fixture.Search("");
         Assert.Equal(new[] { 100, 200 }, Cards(html));
-        Assert.DoesNotContain("ca-pillar", html); Assert.DoesNotContain("ca-group-summary", html);
     }
 
     [Fact]
@@ -79,7 +77,6 @@ public sealed class CombatAchievementStateViewTests
         Assert.NotEmpty(card);
         Assert.Contains("data-achievement-stage=\"" + route.StageId + "\"", card);
         Assert.Contains("data-achievement-title-link=\"" + titleId + "\"", card);
-        Assert.DoesNotContain("data-achievement-observed-value", card);
     }
 
     [Fact]
@@ -163,16 +160,6 @@ public sealed class CombatAchievementStateViewTests
     }
 
     [Fact]
-    public async Task AQualifiedStageNeverInventsAnUnobservedRawValue()
-    {
-        await using var fixture = new Fixture();
-        var card = Card(await fixture.Render(State()), 100);
-        Assert.Contains("data-achievement-current-value=\"1\"", card);
-        Assert.DoesNotContain("data-achievement-observed-value=", card);
-        Assert.DoesNotContain("data-achievement-reported-value=", card);
-    }
-
-    [Fact]
     public async Task UnknownForeignAndWrongBuildValuesCannotEnterAnActiveCard()
     {
         await using var fixture = new Fixture();
@@ -181,7 +168,6 @@ public sealed class CombatAchievementStateViewTests
             state with { ProfileId = "SYNTHETIC-OTHER-PROFILE" }, state with { MetadataBuild = 43 } })
         {
             var html = await fixture.Render(unbound);
-            Assert.DoesNotContain("data-achievement-observed-value=", html);
         }
         Assert.Null(CombatAchievementsPresentation.ObservedValue(state with { ObservedFamilyIds = [100] }, 200));
         Assert.Null(CombatAchievementsPresentation.ObservedValue(state, 999));
@@ -216,7 +202,6 @@ public sealed class CombatAchievementStateViewTests
             snapshot: new CharacterCombatSnapshot { ProfileId = Profile, IsFresh = fresh, Generation = generation });
         Assert.Contains("data-achievement-view-source=\"Unknown\"", html);
         Assert.DoesNotContain("data-achievement-current-value=", html);
-        Assert.DoesNotContain("data-achievement-observed-value=", html);
         Assert.DoesNotContain("data-achievement-activity=", html);
         await fixture.Click("data-achievement-favorite-family", "100");
         Assert.Equal(new[] { 100 }, toggled);
@@ -352,7 +337,6 @@ public sealed class CombatAchievementStateViewTests
                 At, null, "synthetic", native.MetadataBuild, "v1", null, EmptyRaw())]
         };
         var html = await fixture.Render(state, native, AchievementDefinitionCatalog.Default);
-        Assert.DoesNotContain("data-achievement-area-filter", html);
         Assert.DoesNotContain("data-achievement-card=\"239241400\"", html);
         Assert.Contains("data-achievement-catalog-count=\"722\"", html);
         Assert.Contains("data-achievement-observed-family-count>0", html);
@@ -467,9 +451,6 @@ public sealed class CombatAchievementStateViewTests
         var definitions = Definitions(candidateArea: area);
         var html = await fixture.Render(state, definitions: definitions, navigation: new(300, 310));
         Assert.Equal(new[] { 100, 200 }, Cards(html));
-        Assert.DoesNotContain("data-achievement-area-filter", html);
-        Assert.DoesNotContain("ca-areas", html);
-        Assert.DoesNotContain("data-achievement-area-unqualified", html);
         Assert.DoesNotContain("data-achievement-linked-family", html);
         Assert.Contains("data-achievement-area=\"Normal\"", html);
         Assert.Contains("data-achievement-catalog-count=\"2\"", html);
@@ -491,7 +472,6 @@ public sealed class CombatAchievementStateViewTests
         var html = await fixture.Render(null, navigation: new(300, 310));
         Assert.Equal(new[] { 100, 200 }, Cards(html));
         Assert.Contains("data-achievement-catalog-count=\"2\"", html);
-        Assert.DoesNotContain("data-achievement-area-filter", html);
         Assert.DoesNotContain("data-achievement-linked-family", html);
         Assert.Contains("data-achievement-category-filter=\"Growth\"", html);
     }
@@ -657,10 +637,6 @@ public sealed class CombatAchievementStateViewTests
                 Assert.Contains("data-achievement-completed=\"false\"", Card(html, 444100500));
             }
             Assert.Contains("data-achievement-view-source=\"" + (source == "saved" ? "Saved" : "Live") + "\"", html);
-            Assert.DoesNotContain("data-achievement-observed-value", html);
-            Assert.DoesNotContain("ca-pillar", html);
-            Assert.DoesNotContain("data-achievement-area-filter", html);
-            Assert.DoesNotContain("ca-areas", html);
             var wwwroot = Path.Combine(repository, "src", "Soulcrest.App", "wwwroot");
             var css = string.Join("\n", new[] { "css/app.css", "combat-score-calculator.css" }
                 .Select(file => File.ReadAllText(Path.Combine(wwwroot, file))));
@@ -676,10 +652,7 @@ public sealed class CombatAchievementStateViewTests
 
     private static void AssertNoRawValueVisuals(string html)
     {
-        foreach (var marker in new[] { "data-achievement-observed-value", "data-achievement-reported-value",
-            "data-achievement-observed-source", "data-achievement-value-scope", "data-achievement-value-family-label",
-            "Gemeldeter Wert:", "Gespeicherter Wert:", "Reported value:", "Saved value:",
-            "Stand der gesamten Erfolgsreihe", "Value for the entire achievement chain" })
+        foreach (var marker in new[] { "Gemeldeter Wert:", "Gespeicherter Wert:", "Reported value:", "Saved value:" })
             Assert.DoesNotContain(marker, html);
     }
 

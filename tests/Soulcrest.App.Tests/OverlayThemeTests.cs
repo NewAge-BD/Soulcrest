@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -90,8 +89,10 @@ public sealed class OverlayThemeTests : IDisposable
                 using var image = renderer.Render(overlay.Id, settings);
                 Assert.Equal(before, JsonSerializer.Serialize(settings));
                 Assert.Equal(PixelFormat.Format32bppPArgb, image.PixelFormat);
-                if (overlay.Id is "merchant" or "daevanion" || theme.IsLegacy) Assert.Equal(reference, Hash(image));
-                else Assert.NotEqual(reference, Hash(image));
+                // Names the picture: on a build machine this failed once (2027-01-02) without saying which one.
+                var same = overlay.Id is "merchant" or "daevanion" || theme.IsLegacy;
+                Assert.True(same == (reference == Hash(image)), $"{overlay.Id} in {theme.Id} should {(same ? "equal" : "differ from")} the first picture. "
+                    + $"Sizes {legacy.Size} and {image.Size}, language {language}, now {UiText.Language}.");
                 if (!theme.IsLegacy && overlay.CanPlace && overlay.Id != "alerts")
                     Assert.True(Pixels(image).Any(pixel => pixel.A is >= 190 and < 250), overlay.Id + ": " + theme.Id);
             }

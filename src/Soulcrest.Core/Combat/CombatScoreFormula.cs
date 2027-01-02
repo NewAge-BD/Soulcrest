@@ -55,9 +55,6 @@ public sealed class CombatScoreFormula
     /// <summary>Whether the formula rates a stat of this name, if only with zero.</summary>
     public bool Uses(string statId) => statId == WeaponBonus || _names.Values.Contains(statId);
 
-    /// <summary>Score of all values together, without the skill table.</summary>
-    public double Score(IReadOnlyDictionary<string, decimal> stats) => _terms.Select((term, index) => _weights[index] * Term(term, stats)).Sum();
-
     /// <summary>What <paramref name="after"/> scores more than <paramref name="before"/>.</summary>
     public CombatScoreShare Difference(IReadOnlyDictionary<string, decimal> before, IReadOnlyDictionary<string, decimal> after)
     {

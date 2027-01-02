@@ -19,29 +19,35 @@ public sealed class OverlayPlacementForm : Form
     internal const int GridSize = 16, DimAlpha = 166;
     private readonly SettingsService _settings;
     private readonly OverlayPlacementService _placement;
+    private readonly OverlayCaptureVisibility _capture;
     private readonly OverlayPreviewRenderer _renderer;
     private readonly IOverlayEditorPresentationSource? _presentation;
     private readonly IOverlayEditorBitmapRenderer? _editorRenderer;
-    internal CancellationTokenSource? _renderCancellation;
+    private CancellationTokenSource? _renderCancellation;
     private long _renderEpoch;
-    internal bool _refreshAgain, _savingEditor, _endAfterSave;
+    private bool _refreshAgain, _endAfterSave;
+    internal bool _savingEditor;
     private int _listPage;
     private string? _listSelection;
-    internal OverlayMonitor? _gestureMonitor;
-    internal OverlaySettings? _gestureEditorSettings;
+    private OverlayMonitor? _gestureMonitor;
+    private OverlaySettings? _gestureEditorSettings;
     internal Task _pendingSave = Task.CompletedTask;
-    internal readonly List<OverlayPlacementPreview> _previews = [];
-    internal readonly List<(Rectangle Bounds, Action Invoke)> _buttons = [];
+    private readonly List<OverlayPlacementPreview> _previews = [];
+    private readonly List<(Rectangle Bounds, Action Invoke)> _buttons = [];
     private readonly System.Windows.Forms.Timer _monitorTimer = new() { Interval = 500 };
-    internal AppSettings _renderSettings = new();
-    internal Rectangle _monitorBounds, _layoutBounds;
-    internal string? _gestureId;
+    private AppSettings _renderSettings = new();
+    private Rectangle _monitorBounds, _layoutBounds;
+    private string? _gestureId;
     private Point _gesturePointer;
-    internal OverlayLayout? _gestureLayout;
+    private OverlayLayout? _gestureLayout;
     private Rectangle _gestureBounds;
     private OverlayPlacementGrip _grip;
-    internal bool _finishingGesture, _closing, _refreshing, _gestureChanged, _resourcesDisposed;
+    private bool _finishingGesture, _closing, _refreshing, _gestureChanged, _resourcesDisposed;
 
+    /// <summary>The example overlays as they are shown now.</summary>
+    internal IReadOnlyList<OverlayPlacementPreview> Previews => _previews;
+    /// <summary>Where the control panel takes clicks.</summary>
+    internal IEnumerable<Rectangle> ControlBounds => _buttons.Select(button => button.Bounds);
     internal bool PlacementClosing => _closing || _endAfterSave;
     internal Task PendingPlacementSave => _pendingSave;
     internal void RequestEnd() => EndPlacement();
@@ -49,6 +55,7 @@ public sealed class OverlayPlacementForm : Form
     public OverlayPlacementForm(SettingsService settings, OverlayPlacementService placement, OverlayPreviewRenderer renderer,
         IOverlayEditorPresentationSource? presentation = null, IOverlayEditorBitmapRenderer? editorRenderer = null)
     {
+        _capture = new(this);
         _settings = settings;
         _placement = placement;
         _renderer = renderer;
@@ -74,12 +81,6 @@ public sealed class OverlayPlacementForm : Form
             parameters.ExStyle &= ~(NativeMethods.WS_EX_TRANSPARENT | NativeMethods.WS_EX_NOACTIVATE);
             return parameters;
         }
-    }
-
-    protected override void OnHandleCreated(EventArgs e)
-    {
-        base.OnHandleCreated(e);
-        NativeMethods.SetCaptureVisibility(Handle, false);
     }
 
     internal static bool RecordingsAllowed(bool staticOverlaysIncluded, bool hasStaticOverlays, IEnumerable<OverlaySettings> editorWindows)
@@ -165,8 +166,8 @@ public sealed class OverlayPlacementForm : Form
                             _previews.AddRange(created);
                             created.Clear();
                             promotedNativePreviews = true;
-                            NativeMethods.SetCaptureVisibility(Handle, RecordingsAllowed(_settings.Current.OverlaysInRecordings,
-                                items.Any(target => !target.IsEditor), items.Where(target => target.IsEditor).Select(target => target.Editor!.Settings)));
+                            _capture.Visible = RecordingsAllowed(_settings.Current.OverlaysInRecordings,
+                                items.Any(target => !target.IsEditor), items.Where(target => target.IsEditor).Select(target => target.Editor!.Settings));
                             PresentFrame();
                         }
                         if (_editorRenderer is null) throw new InvalidOperationException(UiText.T("Die Editor-Vorschau ist nicht verfügbar."));
@@ -188,8 +189,8 @@ public sealed class OverlayPlacementForm : Form
                 _previews.AddRange(created);
                 created.Clear();
             }
-            NativeMethods.SetCaptureVisibility(Handle, RecordingsAllowed(_settings.Current.OverlaysInRecordings,
-                _previews.Any(item => item.Editor is null), _previews.Where(item => item.Editor is not null).Select(item => item.Editor!.Settings)));
+            _capture.Visible = RecordingsAllowed(_settings.Current.OverlaysInRecordings,
+                _previews.Any(item => item.Editor is null), _previews.Where(item => item.Editor is not null).Select(item => item.Editor!.Settings));
             PresentFrame();
         }
         catch (OperationCanceledException) { }

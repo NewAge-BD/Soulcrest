@@ -2,6 +2,29 @@
 
 Kurz und für Spieler geschrieben.
 
+## 0.31.0 – 2027-01-02
+
+- **Geändert:** Soulcrest löscht Loot-Sessions nicht mehr, nur weil es mehr als 100 sind. Die Zahl in den Einstellungen bestimmt nur noch, wie
+  viele die Liste zeigt. Sessions unter 5 Minuten oder mit weniger als 20 Items löscht Soulcrest weiterhin endgültig, Abyss-Sessions nur nach der
+  Dauer. Beide Grenzen schaltest du im Loot-Tab unter „Einstellungen“ mit 0 ab. Schon gelöschte Sessions kommen nicht zurück.
+- **Neu:** Im Loot-Tab wählst du einen Zeitraum und siehst, wie viel ungebundene und gebundene Kina darin zusammenkam. Die Sessionliste zeigt dann
+  nur diese Sessions. Mit 0.30.0 gelöschte Sessions haben kein Datum und zählen nur bei „Gesamt“.
+- **Neu:** Der Pantheon-Tab ist aufgebaut wie im Spiel: links der Kreis mit deinen God Stats, rechts die Karten aus deinem Inventar. Jedes Item
+  und jeder God Stat zeigt seinen Combat Score.
+- **Neu:** Ein Klick auf einen God Stat zeigt, welche Werte er erhöht und um wie viel. Von dort kommst du direkt zum Wert in der Stat Overview.
+- **Neu:** Findet Soulcrest die Einstellungsdatei des Spiels nicht, kannst du sie über „Datei angeben …“ selbst auswählen. Eine kurze Anleitung
+  steht dabei. Soulcrest sucht jetzt auch in mehr Ordnern.
+- **Verbessert:** Gespeicherte Loot-Sessions laden beim Start deutlich schneller, vor allem wenn es viele sind. Nur der erste Start nach einem
+  Update dauert so lange wie bisher.
+- **Verbessert:** Market-Kina im Overlay richtet sich nach „Gear-Drops werten“ im Loot-Tab. Schaltest du dort blaues oder grünes Gear aus, zählt
+  es auch im Overlay nicht mehr.
+- **Verbessert:** Überfällige Bosse zeigen in den Bosslisten jetzt wie im Overlay, seit wann sie fällig sind.
+- **Behoben:** Gekaufte Pet-Souls vom Black Cloud Merchant starten keine Loot-Session mehr und zählen in einer laufenden nicht mit. Deine
+  Pet-Sammlung zählt sie weiter. Das gilt nur, solange das Overlay für den Black Cloud Merchant eingeschaltet ist.
+- **Behoben:** Die Knöpfe auf der Minimap und andere Overlays blieben in Menüs, auf der Weltkarte und beim Herstellen stehen.
+- **Behoben:** Die Punktegrenzen der Abyss-Ränge passen jetzt zur aktuellen Season.
+- **Behoben:** Für Charaktere, deren HUD du nie verschoben hast, kennt Soulcrest jetzt die Standardposition der Minimap.
+
 ## 0.30.0 – 2027-01-02
 
 - **Geändert:** Soulcrest löscht jetzt ältere und kurze Loot-Sessions endgültig, schon beim ersten Start nach dem Update. Es bleiben die

@@ -236,7 +236,7 @@ public sealed class CraftingProgressService : IDisposable
             || string.IsNullOrWhiteSpace(fact.CanonicalSessionId) || fact.CanonicalSessionId.Length > 128)
         { _ignored++; return; }
         var eligible = fact.Fact.Loot.Where(row => row.Kind == LootTrackerLootKind.Item && row.Quantity > 0
-                && ExchangeLootValuation.TryItemId(row.Id, out var id) && pin.PlanItems.Any(plan => plan.ItemId == id))
+                && LootKey.TryItem(row.Id, out var id) && pin.PlanItems.Any(plan => plan.ItemId == id))
             .GroupBy(row => int.Parse(row.Id.AsSpan(5), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         if (eligible.Length == 0) return;
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fact.CanonicalSessionId + "/" + fact.Fact.Id)));

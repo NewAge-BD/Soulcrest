@@ -98,12 +98,17 @@ public sealed partial class UnifiedLootSessionStore
         return after;
     }
 
-    /// <summary>Reads the last confirmed save; damaged means that a later line cannot be read or does not add up.</summary>
-    private static LootTrackerSession ReadState(string id, string path, out bool damaged)
+    private static ReadOnlyMemory<byte> ReadContent(string path)
     {
-        damaged = false; RejectLink(path);
+        SafeStorage.CheckEntry(path);
         if (new FileInfo(path).Length > MaximumStateBytes) throw new InvalidDataException("Session is too large.");
-        var bytes = File.ReadAllBytes(path).AsMemory();
+        return File.ReadAllBytes(path);
+    }
+
+    /// <summary>Reads the last confirmed save; damaged means that a later line cannot be read or does not add up.</summary>
+    private static LootTrackerSession ReadState(string id, ReadOnlyMemory<byte> bytes, out bool damaged)
+    {
+        damaged = false;
         // Without its line end a save was interrupted before it was confirmed, so the one before it counts.
         bytes = bytes[..(bytes.Span.LastIndexOf((byte)'\n') + 1)];
         var first = bytes.Span.IndexOf((byte)'\n');
@@ -151,10 +156,10 @@ public sealed partial class UnifiedLootSessionStore
     /// <summary>Position 0 replaces the whole file at once; any other is the end of the last confirmed save and adds a line there.</summary>
     internal static void WriteDurably(string path, long position, byte[] bytes)
     {
-        if (position == 0) { WriteAtomically(path, bytes); return; }
+        if (position == 0) { JsonFile.Retry(() => SafeStorage.Write(path, bytes)); return; }
         JsonFile.Retry(() =>
         {
-            ValidateLocalPath(path);
+            SafeStorage.Check(path);
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read);
             if (stream.Length < position) throw new InvalidDataException("The session file is shorter than its last save.");
             // Half a line of a failed attempt is not a save and must not stay in front of this one.

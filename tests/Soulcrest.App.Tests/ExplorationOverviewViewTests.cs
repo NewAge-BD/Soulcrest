@@ -1,7 +1,4 @@
-using System.Net;
 using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Capture;
@@ -35,7 +32,6 @@ public sealed class ExplorationOverviewViewTests
         Assert.Contains("Twisted Pit Entrance", html);
         Assert.Contains("class=\"exploration-rows\" tabindex=\"0\"", html);
         AssertNetworkAboveOverview(html);
-        Assert.DoesNotContain(language == "de" ? "Scan starten" : "Start scan", html);
         Assert.False(fixture.Tracking.Running);
         Assert.Equal(new[] { "lost" }, fixture.Exploration.Completed);
         await fixture.Export(html, "pinned");
@@ -82,7 +78,6 @@ public sealed class ExplorationOverviewViewTests
         Assert.Equal(ExplorationProgressState.DiscoveredIncomplete, fixture.Exploration.Snapshot().Progress["twisted"].State);
         Assert.Equal(ExplorationProgressState.Undiscovered, fixture.Exploration.Snapshot().Progress["rift"].State);
         AssertNetworkAboveOverview(html);
-        Assert.DoesNotContain("data-scan-state", html);
         Assert.False(fixture.Tracking.Running);
         Assert.Equal(new[] { "lost" }, fixture.Exploration.Completed);
     }

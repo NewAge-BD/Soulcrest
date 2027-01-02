@@ -22,6 +22,8 @@ public sealed record PantheonDecor
     public IReadOnlyList<PantheonGodEffect> Effects { get; init; } = [];
     public bool IncludesFaction(string? faction) => faction is "elyos" or "asmodian" && (Faction is null || Faction == faction);
     public string Name(string? language) => language?.StartsWith("de", StringComparison.OrdinalIgnoreCase) == true ? NameDe : NameEn;
+    /// <summary>Without the kind in front, for places that name the kind themselves.</summary>
+    public string ShortName(string? language) => Name(language) is var name && name.IndexOf(": ", StringComparison.Ordinal) is > 0 and var end ? name[(end + 2)..] : name;
     public int EffectAmount(string statId) => Effects.Where(effect => effect.StatId == statId).Sum(effect => effect.Amount);
 }
 

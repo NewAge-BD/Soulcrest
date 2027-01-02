@@ -1,11 +1,15 @@
 using System.Buffers.Binary;
-using System.Drawing;
 using System.Text.Json;
 
 namespace Soulcrest.App.Services;
 
 /// <summary>Minimap element of the game's "Edit HUD" layout, in HUD units and relative to its own screen anchor.</summary>
 public sealed record GameHudElement(int HorizontalAnchor, int VerticalAnchor, double OffsetX, double OffsetY, double Width, double Height, bool Hidden);
+
+/// <summary>How the last look at the game's settings file ended. WrongFile: the chosen file has another name and was not opened.</summary>
+public enum GameHudFileState { Missing, Unreadable, Read, WrongFile }
+
+public sealed record GameHudReading(GameHudSettings? Game, GameHudFileState State);
 
 /// <summary>
 /// What Soulcrest needs from the game's own device settings file: the UI size and the minimap place of each character.
@@ -21,9 +25,20 @@ public sealed record GameHudSettings(int? UiSizeStep, IReadOnlyDictionary<long, 
     private const double TitleUnits = 41.25;
     private const int SmallestMap = 60;
 
-    /// <summary>The same file of the Steam client and of the Purple launcher (path named by the user, 2027-01-01).</summary>
-    public static IReadOnlyList<string> DefaultFiles { get; } = new[] { "Saved_Steam", "Saved_Global" }.Select(folder => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AION2", folder, "PersistentDownloadDir", "UserSetting", "DeviceSetting_V2.dat")).ToArray();
+    /// <summary>The only game file Soulcrest opens, also when the player points to it.</summary>
+    public const string FileName = "DeviceSetting_V2.dat";
+
+    /// <summary>The game keeps its save folders here: Saved_Steam with Steam, Saved_Global with the Purple launcher.</summary>
+    public static string SearchFolder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AION2");
+
+    /// <summary>
+    /// Place of the minimap in a HUD that was never edited, as the game's own interface defines it. It fits a user picture of
+    /// 2026-10-03 to the pixel on all four sides (live-2026-10-03-screen.png).
+    /// </summary>
+    internal static readonly GameHudElement DefaultMinimap = new(3, 1, -33, 115, 392, 302, Hidden: false);
+
+    /// <summary>The characters in the file were all understood, so one that is not listed has never edited its HUD.</summary>
+    public bool ListsEveryCharacter { get; init; }
 
     /// <summary>Screen pixels per HUD unit in a window of 1440 lines; null for a step the game does not offer (docs/UI_SCALE.md).</summary>
     public static double? PixelsPerUnit(int? step) => step switch { -2 => .75, -1 => .8, 0 => .85, 1 => .9, 2 => 1, _ => null };
@@ -32,9 +47,15 @@ public sealed record GameHudSettings(int? UiSizeStep, IReadOnlyDictionary<long, 
     public double? UiScale => PixelsPerUnit(UiSizeStep) / .8;
 
     /// <summary>Screen area of the minimap picture, without its title row, for the given game window.</summary>
-    public Rectangle? MinimapArea(long characterId, Rectangle window)
+    public Rectangle? MinimapArea(long characterId, Rectangle window) => Minimaps.TryGetValue(characterId, out var map) ? Area(map, window) : null;
+
+    /// <summary>The same for a character that the file does not list. Null when the file leaves open whether it has its own layout.</summary>
+    public Rectangle? DefaultMinimapArea(long characterId, Rectangle window) =>
+        ListsEveryCharacter && !Minimaps.ContainsKey(characterId) ? Area(DefaultMinimap, window) : null;
+
+    private Rectangle? Area(GameHudElement map, Rectangle window)
     {
-        if (PixelsPerUnit(UiSizeStep) is not { } size || !IsKnownWindow(window.Size) || !Minimaps.TryGetValue(characterId, out var map)) return null;
+        if (PixelsPerUnit(UiSizeStep) is not { } size || !IsKnownWindow(window.Size)) return null;
         var scale = size * window.Height / 1440;
         var (width, height) = (map.Width * scale, map.Height * scale);
         if (Start(map.HorizontalAnchor, window.Width, width, map.OffsetX * scale) is not { } left
@@ -62,9 +83,29 @@ public sealed record GameHudSettings(int? UiSizeStep, IReadOnlyDictionary<long, 
         _ => null,
     };
 
-    /// <summary>With both clients installed the one played last counts: the newest file that can be read.</summary>
-    public static GameHudSettings? LoadNewest(IEnumerable<string> paths) =>
-        paths.Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).Select(Load).FirstOrDefault(game => game is not null);
+    /// <summary>
+    /// The file chosen by the player while it exists, otherwise the newest readable one of all save folders: with several clients
+    /// installed the one played last counts.
+    /// </summary>
+    public static GameHudReading Read(string? chosen, string searchFolder)
+    {
+        var files = IsSettingsFile(chosen) && File.Exists(chosen) ? [chosen!] : Find(searchFolder);
+        var game = files.OrderByDescending(File.GetLastWriteTimeUtc).Select(Load).FirstOrDefault(game => game is not null);
+        return new(game, game is not null ? GameHudFileState.Read : files.Count > 0 ? GameHudFileState.Unreadable : GameHudFileState.Missing);
+    }
+
+    internal static bool IsSettingsFile(string? path) => string.Equals(Path.GetFileName(path), FileName, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Looks only for the one file at its fixed place in every folder whose name starts with Saved; opens nothing.</summary>
+    internal static IReadOnlyList<string> Find(string searchFolder)
+    {
+        try
+        {
+            return Directory.Exists(searchFolder) ? Directory.EnumerateDirectories(searchFolder, "Saved*")
+                .Select(folder => Path.Combine(folder, "PersistentDownloadDir", "UserSetting", FileName)).Where(File.Exists).ToArray() : [];
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return []; }
+    }
 
     /// <summary>Reads the file once, without locking it for the game. Null when it is missing, unreadable or of another format.</summary>
     public static GameHudSettings? Load(string path)
@@ -105,28 +146,35 @@ public sealed record GameHudSettings(int? UiSizeStep, IReadOnlyDictionary<long, 
         var minimaps = new Dictionary<long, GameHudElement>();
         // The UI size stays usable when only the character part has changed.
         if (Block(data, ref at) is null || Number(data, ref at) is not (>= 0 and <= MaximumCharacters and var count)) return new(step, minimaps);
+        var complete = true;
         for (var i = 0; i < count; i++)
         {
-            if (data.Length - at < 8) break;
+            if (data.Length - at < 8) { complete = false; break; }
             var character = BinaryPrimitives.ReadInt64LittleEndian(data.AsSpan(at));
             at += 8;
-            if (Block(data, ref at) is not { } block) break;
-            if (character <= 0 || block.Length == 0 || Json(block) is not { } layout) continue;
+            if (Block(data, ref at) is not { } block) { complete = false; break; }
+            if (character <= 0 || block.Length == 0 || Json(block) is not { } layout) { complete = false; continue; }
             using (layout)
+            {
                 if (Minimap(layout.RootElement) is { } minimap) minimaps[character] = minimap;
+                else complete = false;
+            }
         }
-        return new(step, minimaps);
+        return new(step, minimaps) { ListsEveryCharacter = complete };
     }
 
+    /// <summary>The game writes only what was changed: without an entry its own place counts. Null for a form that is not known.</summary>
     private static GameHudElement? Minimap(JsonElement character)
     {
-        if (character.ValueKind != JsonValueKind.Object
-            || !character.TryGetProperty("HudEditPreset", out var presets) || presets.ValueKind != JsonValueKind.Array) return null;
+        if (character.ValueKind != JsonValueKind.Object) return null;
+        if (!character.TryGetProperty("HudEditPreset", out var presets)) return DefaultMinimap;
+        if (presets.ValueKind != JsonValueKind.Array) return null;
         var selected = character.TryGetProperty("HudEditPresetIndex", out _) ? Integer(character, "HudEditPresetIndex") : 0;
         if (selected is not { } index || index < 0 || index >= presets.GetArrayLength()) return null;
         var preset = presets[index];
-        if (preset.ValueKind != JsonValueKind.Object || !preset.TryGetProperty("Edit", out var edit) || edit.ValueKind != JsonValueKind.Object
-            || !edit.TryGetProperty("Minimap", out var map) || map.ValueKind != JsonValueKind.Object) return null;
+        if (preset.ValueKind != JsonValueKind.Object || !preset.TryGetProperty("Edit", out var edit) || edit.ValueKind != JsonValueKind.Object) return null;
+        if (!edit.TryGetProperty("Minimap", out var map)) return DefaultMinimap;
+        if (map.ValueKind != JsonValueKind.Object) return null;
         // Only the unscaled form is known. Another size step would need its own factor.
         if (map.TryGetProperty("SizeStep", out _) && Integer(map, "SizeStep") != 0) return null;
         if (Integer(map, "HA") is not { } horizontal || Integer(map, "VA") is not { } vertical

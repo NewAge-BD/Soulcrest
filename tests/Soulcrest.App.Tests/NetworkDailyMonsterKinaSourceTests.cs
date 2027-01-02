@@ -63,6 +63,18 @@ public sealed class NetworkDailyMonsterKinaSourceTests
         Assert.Equal(140L, f.Network.DailyMonsterKinaSnapshot.Total);
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(900, false)] // entered only after this income
+    public void IncomeBelongsToAnInstanceOnlyFromItsEntryOn(long enteredAt, bool inInstance)
+    {
+        using var f = new Fixture(); f.Login();
+        f.Network.WorldContext.ObserveOwn(200, f.Network.OwnCharacter!.Generation, At.AddMilliseconds(enteredAt));
+        f.Network.WorldContext.ObserveDungeon(new(1000, DungeonRunState.Process, 0, 0), f.Network.OwnCharacter!.Generation, At.AddMilliseconds(enteredAt));
+        f.Send(Update(150), milliseconds: 200);
+        Assert.Equal(inInstance, Assert.Single(f.Gains).InInstance);
+    }
+
     [Fact]
     public void SequenceRemainsMonotoneAfterMalformedUpdateAndBaselineReinitialization()
     {
@@ -365,7 +377,7 @@ public sealed class NetworkDailyMonsterKinaSourceTests
             Directory.CreateDirectory(_root);
             var progress = new ProgressService(Path.Combine(_root, "progress.json"), new PetCatalog([
                 new PetDefinition { Id = PetIdTable.Find(1004)!.CatalogId ?? PetCatalog.Slug(PetIdTable.Find(1004)!.En), En = PetIdTable.Find(1004)!.En, Genus = PetIdTable.Find(1004)!.Genus, NumericId = "1004" }]));
-            Network = new(progress);
+            Network = new(progress, worldContext: new WorldContextService(WorldContextTestCatalog.Create()));
             Network.Running = running;
             Network.MonsterKinaGained += Gains.Add;
         }

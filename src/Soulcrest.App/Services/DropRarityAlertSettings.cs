@@ -4,9 +4,6 @@ namespace Soulcrest.App.Services;
 public sealed record DropRarityAlertSettings(bool Enabled = true, bool SoundEnabled = true,
     string Sound = "standard", string? SoundFile = null)
 {
-    public static IReadOnlyList<LootItemRarity> SupportedRarities { get; } =
-        Array.AsReadOnly(new[] { LootItemRarity.Unique, LootItemRarity.Epic, LootItemRarity.Mythic, LootItemRarity.Special });
-
     public static bool Supports(LootItemRarity rarity) => MonsterLootItemCatalog.IsExceptional(rarity);
 
     public static DropRarityAlertSettings Normalize(DropRarityAlertSettings? value)

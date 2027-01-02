@@ -44,7 +44,6 @@
 .boss-dashboard .boss-settings .opt-toggle { font-size: 11px; }
 .boss-dashboard .boss-field { gap: 10px; font-size: 11px; }
 .boss-dashboard .boss-field input[type=number] { width: 62px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
-.boss-dashboard .boss-scale-field > span { gap: 12px; }
 .boss-dashboard .boss-field output { width: 43px; font-size: 11px; }
 .boss-dashboard .boss-alert-help { display: flex; justify-content: flex-end; margin: 10px 0; }
 .boss-dashboard .event-boss-live { min-width: 0; }

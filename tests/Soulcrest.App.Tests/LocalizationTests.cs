@@ -50,7 +50,6 @@ public sealed class LocalizationTests
                 (await renderer.RenderComponentAsync<Soulcrest.App.Components.Main>()).ToHtmlString());
             var html = System.Net.WebUtility.HtmlDecode(markup);
             Assert.Contains(tab, html);
-            Assert.DoesNotContain(">Pet Scan</button>", html);
             Assert.Contains(label, html);
             Assert.Contains("id=\"ui-language\"", html);
             Assert.Contains("data-overlay-link=\"loot\"", html);
@@ -102,7 +101,6 @@ public sealed class LocalizationTests
             Assert.Contains(percentage, html);
             Assert.Contains(check, html);
             Assert.Contains("data-progress-source=\"network\"", html);
-            Assert.DoesNotContain(language == "de" ? "Scan starten" : "Start scan", html);
             if (Environment.GetEnvironmentVariable("SOULCREST_SCAN_UI_PREVIEW") is { Length: > 0 } output)
             {
                 Directory.CreateDirectory(output);
@@ -121,12 +119,12 @@ public sealed class LocalizationTests
         {
             UiText.Language = "en";
             Assert.Equal("Settings", UiText.T("Optionen"));
-            Assert.Equal("Test frame: 9 lines read, including 2 soul lines.", UiText.T("Testbild: 9 Zeilen gelesen, davon 2 Soul-Zeilen."));
-            Assert.Equal("Applied 4 pets.", UiText.F("{0} Pets übernommen.", 4));
+            Assert.Equal("Stop 2 of 9", UiText.T("Station 2 von 9"));
+            Assert.Equal("4 events live", UiText.F("{0} Events laufen", 4));
             Assert.Equal("Magic Gravi", UiText.T("Magic Gravi"));
             UiText.Language = "de";
             Assert.Equal("Optionen", UiText.T("Optionen"));
-            Assert.Equal("4 Pets übernommen.", UiText.F("{0} Pets übernommen.", 4));
+            Assert.Equal("4 Events laufen", UiText.F("{0} Events laufen", 4));
         }
         finally { UiText.Language = previous; }
     }

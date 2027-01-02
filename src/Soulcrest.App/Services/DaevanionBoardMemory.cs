@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Text.Json;
 using Soulcrest.App.Network;
 using Soulcrest.Core.Daevanion;
 using Soulcrest.Core.Network;
@@ -14,31 +13,19 @@ public sealed class DaevanionBoardMemory : IDisposable
 {
     private readonly CharacterCombatStateService _character;
     private readonly INetworkCharacterCombatSource _network;
-    private readonly string? _path;
+    private readonly ProtectedFile _file;
     private readonly object _gate = new();
-    private readonly Dictionary<string, Dictionary<byte, int[]>> _saved = [];
+    private readonly Dictionary<string, Dictionary<byte, int[]>> _saved;
     private OwnCharacterContext? _offered;
     private object? _seen;
 
-    public bool StorageError { get; private set; }
+    public bool StorageError => _file.Error;
     public int Characters { get { lock (_gate) return _saved.Count; } }
 
     public DaevanionBoardMemory(CharacterCombatStateService character, INetworkCharacterCombatSource network, string? path = null)
     {
-        _character = character; _network = network; _path = path;
-        if (path is not null && File.Exists(path))
-            try
-            {
-                var saved = JsonSerializer.Deserialize<Dictionary<string, Dictionary<byte, int[]>>>(File.ReadAllText(path));
-                if (saved is null || saved.Values.Any(v => v is null || v.Values.Any(nodes => nodes is null))) throw new InvalidDataException();
-                _saved = saved;
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
-            {
-                // Never replace a file we could not read.
-                _path = null;
-                StorageError = true;
-            }
+        _character = character; _network = network; _file = new(path);
+        _saved = _file.Load<Dictionary<string, Dictionary<byte, int[]>>>(saved => saved.Values.All(v => v is not null && v.Values.All(nodes => nodes is not null))) ?? [];
         character.Changed += Follow;
         network.Changed += Follow;
         Follow();
@@ -80,9 +67,7 @@ public sealed class DaevanionBoardMemory : IDisposable
                     pools[type] = nodes;
                     changed = true;
                 }
-            if (!changed || _path is null) return;
-            try { JsonFile.Save(_path, _saved); StorageError = false; }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { StorageError = true; }
+            if (changed) _file.Save(_saved);
         }
     }
 

@@ -23,41 +23,35 @@ public sealed class StockInventoryTests
     }
 
     [Fact]
-    public void InstanceMoveUpdatesBagMinimumWithoutAcquisition()
+    public void AnItemMovedToAnotherContainerLeavesTheBagAsAKnownZero()
     {
         var reducer = new StockInventoryReducer(); reducer.Baseline(List(Item(1, 5)), At);
-        var deltas = reducer.Apply(Changes(Change(Item(1, 5, 2), reason: 5)), At.AddSeconds(1));
+        reducer.Apply(Changes(Change(Item(1, 5, 2), reason: 5)), At.AddSeconds(1));
         Assert.Equal(0, reducer.Snapshot.Items[610660025]);
-        Assert.Equal(ItemReceiptKind.Transfer, Assert.Single(deltas).Kind);
-        Assert.DoesNotContain(deltas, delta => delta.Kind == ItemReceiptKind.Acquisition);
     }
 
     [Fact]
-    public void SplitWithNewInstanceCannotCreateIncomeEvenWhenOneHalfCarriesQualifiedReason()
+    public void ASplitStackKeepsItsTotal()
     {
         var reducer = new StockInventoryReducer(); reducer.Baseline(List(Item(1, 10)), At);
-        var deltas = reducer.Apply(Changes(Change(Item(1, 6)), Change(Item(2, 4), modification: 0, reason: 5)), At.AddSeconds(1));
+        reducer.Apply(Changes(Change(Item(1, 6)), Change(Item(2, 4), modification: 0, reason: 5)), At.AddSeconds(1));
         Assert.Equal(10, reducer.Snapshot.Items[610660025]);
-        Assert.Empty(deltas);
     }
 
     [Fact]
-    public void UnknownPositiveAbsoluteModificationIsStockButNeverACraftOrPurchaseReceipt()
+    public void AnAbsoluteQuantityReplacesTheOldOneWhateverItsReason()
     {
         var reducer = new StockInventoryReducer(); reducer.Baseline(List(Item(1, 2)), At);
-        Assert.Empty(reducer.Apply(Changes(Change(Item(1, 8), reason: 41)), At.AddSeconds(1)));
+        reducer.Apply(Changes(Change(Item(1, 8), reason: 41)), At.AddSeconds(1));
         Assert.Equal(8, reducer.Snapshot.Items[610660025]);
     }
 
     [Fact]
-    public void QualifiedAcquisitionSharesCommittedLootAuthorityAndDuplicateDoesNotCountAgain()
+    public void ARepeatedChangeDoesNotCountTwice()
     {
         var reducer = new StockInventoryReducer(); reducer.Baseline(List(Item(1, 2)), At);
         var change = Changes(Change(Item(1, 5), reason: 5));
-        var receipt = Assert.Single(reducer.Apply(change, At.AddSeconds(1)));
-        Assert.Equal(3, receipt.Quantity); Assert.Equal(ItemReceiptKind.Acquisition, receipt.Kind);
-        Assert.True(receipt.CoveredByCommittedLoot);
-        Assert.Empty(reducer.Apply(change, At.AddSeconds(2)));
+        reducer.Apply(change, At.AddSeconds(1)); reducer.Apply(change, At.AddSeconds(2));
         Assert.Equal(5, reducer.Snapshot.Items[610660025]);
     }
 
@@ -65,7 +59,7 @@ public sealed class StockInventoryTests
     public void InvalidBatchRevokesPriorStockWithoutPublishingItsValidPrefix()
     {
         var reducer = new StockInventoryReducer(); reducer.Baseline(List(Item(1, 2)), At);
-        Assert.Empty(reducer.Apply(Changes(Change(Item(1, 5)), Change(Item(1, 6))), At.AddSeconds(1)));
+        reducer.Apply(Changes(Change(Item(1, 5)), Change(Item(1, 6))), At.AddSeconds(1));
         Assert.False(reducer.Snapshot.Available); Assert.Empty(reducer.Snapshot.Items);
     }
 
@@ -83,7 +77,7 @@ public sealed class StockInventoryTests
     public void OlderAbsoluteObservationRevokesRatherThanRollingBackCurrentStock()
     {
         var reducer = new StockInventoryReducer(); reducer.Baseline(List(Item(1, 5)), At.AddSeconds(2));
-        Assert.Empty(reducer.Apply(Changes(Change(Item(1, 2))), At.AddSeconds(1)));
+        reducer.Apply(Changes(Change(Item(1, 2))), At.AddSeconds(1));
         Assert.False(reducer.Snapshot.Available);
     }
 }

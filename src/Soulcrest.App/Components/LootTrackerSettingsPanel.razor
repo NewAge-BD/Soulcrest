@@ -11,11 +11,11 @@
             <label><input id="loot-abyss-enabled" type="checkbox" checked="@Settings.Current.AbyssTrackingEnabled" @onchange="@(e => Toggle(e, Settings.SetAbyssTrackingEnabled))" />@UiText.T("Abyss aufnehmen")</label>
         </fieldset>
         <fieldset disabled="@_saving">
-            <legend>@UiText.T("Alte und kleine Sessions löschen")</legend>
-            <label for="loot-maximum-sessions">@UiText.T("So viele neueste Sessions behalten")<input id="loot-maximum-sessions" type="number" min="0" max="@LootRetentionPolicy.HighestMaximumSessions" step="1" value="@Settings.Current.LootTrackerMaximumSessions" @onchange="ChangeMaximum" /></label>
+            <legend>@UiText.T("Sessions")</legend>
+            <label for="loot-maximum-sessions">@UiText.T("So viele neueste Sessions anzeigen")<input id="loot-maximum-sessions" type="number" min="0" max="@LootTabFilter.HighestListedSessions" step="1" value="@Settings.Current.LootTab.ListedSessions" @onchange="ChangeMaximum" /></label>
             <label for="loot-minimum-minutes">@UiText.T("Sessions unter so vielen Minuten löschen")<input id="loot-minimum-minutes" type="number" min="0" max="@LootRetentionPolicy.HighestMinimumMinutes" step="1" value="@Settings.Current.LootTrackerMinimumSessionMinutes" @onchange="ChangeMinutes" /></label>
             <label for="loot-small-threshold">@UiText.T("Sessions mit weniger Items löschen")<input id="loot-small-threshold" type="number" min="0" step="1" value="@Settings.Current.LootTrackerSmallSessionItemThreshold" @onchange="ChangeThreshold" /></label>
-            <p>@UiText.T("Gelöscht wird sofort und endgültig. Items und Kina gelöschter Sessions zählen weiter in den Gesamtzahlen. 0 schaltet eine Regel aus. Die Itemregel gilt nicht für Abyss-Sessions.")</p>
+            <p>@UiText.T("Die Anzahl ändert nur die Liste. Kurze und kleine Sessions werden sofort und endgültig gelöscht, ihre Items und Kina zählen weiter in den Gesamtzahlen. 0 zeigt alle und löscht nichts. Die Itemregel gilt nicht für Abyss-Sessions.")</p>
         </fieldset>
         <fieldset disabled="@_saving">
             <legend>@UiText.T("Drop-Alerts und Animation")</legend>
@@ -43,7 +43,7 @@
         ? Save(() => Settings.SetLootDropSoundVolume(volume / 100d)) : Task.CompletedTask;
     protected Task ChangeThreshold(ChangeEventArgs e) => ChangeNumber(e, long.MaxValue, Settings.SetLootTrackerSmallSessionItemThreshold);
     protected Task ChangeMinutes(ChangeEventArgs e) => ChangeNumber(e, LootRetentionPolicy.HighestMinimumMinutes, value => Settings.SetLootTrackerMinimumSessionMinutes((int)value));
-    protected Task ChangeMaximum(ChangeEventArgs e) => ChangeNumber(e, LootRetentionPolicy.HighestMaximumSessions, value => Settings.SetLootTrackerMaximumSessions((int)value));
+    protected Task ChangeMaximum(ChangeEventArgs e) => ChangeNumber(e, LootTabFilter.HighestListedSessions, value => Settings.SetLootListedSessions((int)value));
     private Task ChangeNumber(ChangeEventArgs e, long highest, Action<long> save)
     {
         if (long.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Integer,

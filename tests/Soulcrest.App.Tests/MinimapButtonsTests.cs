@@ -1,14 +1,11 @@
-using System.Drawing;
 using System.Runtime.InteropServices;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Network;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
-using Soulcrest.Core.Network;
 using Xunit;
 using Point = System.Drawing.Point;
-using Size = System.Drawing.Size;
 
 namespace Soulcrest.App.Tests;
 
@@ -470,21 +467,64 @@ public sealed class MinimapButtonsServiceTests
         }
     });
 
-    [Fact]
-    public Task WithoutTrackingAnOpenGameMenuIsNoticedAndWithTrackingNothingIsReadTwice() => RunOnSta(() =>
+    [Theory] // User report 2027-01-02: with player tracking the buttons stayed over menus until its next look, about two seconds.
+    [InlineData(false)] [InlineData(true)]
+    public Task AnOpenGameMenuHidesTheButtonsWithAndWithoutTracking(bool tracking) => RunOnSta(() =>
     {
         using var f = new Fixture();
-        var (open, checks) = (true, 0);
-        using var form = f.Form((_, _) => { Interlocked.Increment(ref checks); return Volatile.Read(ref open); });
-        form.Start(); form.WatchGame();
+        if (tracking) f.Buttons.ToggleTracking();
+        Assert.Equal(tracking, f.Tracking.Running);
+        bool? open = false;
+        var gate = new object();
+        using var form = f.Form((_, _) => { lock (gate) return open; });
+        void Game(bool? value) { lock (gate) open = value; form.WatchGame(); }
+        form.Start(); Pump();
+        Assert.True(form.Visible);
+        Click(form, form.Picture!.Layout.Routes);
+        Game(true); // the tracking itself has not noticed anything yet
         Assert.True(WaitFor(() => !form.Visible));
-        Volatile.Write(ref open, false);
-        form.WatchGame();
+        Assert.Equal((MinimapButtonsPart.None, true, false), (form.MenuShown, f.Buttons.GameMenuOpen, f.Tracking.FullWindowOpen));
+        var drawn = form.Drawn;
+        Game(null); // no picture is no proof that the menu is closed
+        for (var i = 0; i < 20; i++) { f.Report(); form.WatchGame(); Pump(); Thread.Sleep(5); }
+        Assert.False(form.Visible); Assert.Equal(drawn, form.Drawn);
+        Game(false);
         Assert.True(WaitFor(() => form.Visible));
-        f.Buttons.ToggleTracking(); Pump();
-        var before = Volatile.Read(ref checks);
-        for (var i = 0; i < 5; i++) { form.WatchGame(); Pump(); }
-        Assert.Equal(before, Volatile.Read(ref checks));
+        Assert.Equal((drawn + 1, false), (form.Drawn, f.Buttons.GameMenuOpen));
+        for (var i = 0; i < 20; i++) { form.WatchGame(); Pump(); Thread.Sleep(5); }
+        Assert.Equal(drawn + 1, form.Drawn); // the same answer draws nothing
+    });
+
+    [Fact] // Stream picture 2027-01-02: Soulcrest did not know the UI size and the buttons stayed over the pet window for good.
+    public Task WithoutTheUiSizeTheButtonsStillAskForMenus() => RunOnSta(() =>
+    {
+        using var f = new Fixture { Window = new(-12000, -12000, 2560, 1600) }; // 16:10, whose scaling is not proven
+        Assert.Null(f.Hud.UiScaleFor(f.Window!.Value.Size));
+        var open = false;
+        using var form = f.Form((_, uiScale) => uiScale is null && Volatile.Read(ref open));
+        form.Start(); Pump();
+        Assert.True(form.Visible);
+        Volatile.Write(ref open, true); form.WatchGame();
+        Assert.True(WaitFor(() => !form.Visible));
+    });
+
+    [Fact]
+    public Task HiddenButtonsDoNotAskForMenusAndReturningOnesAskAtOnce() => RunOnSta(() =>
+    {
+        using var f = new Fixture();
+        var checks = 0;
+        using var form = f.Form((_, _) => { Interlocked.Increment(ref checks); return false; });
+        form.Start();
+        Assert.True(WaitFor(() => Volatile.Read(ref checks) > 0));
+        foreach (var hide in new Action<bool>[] { form.SetSuppressed, form.SetForegroundSuppressed, hidden => f.Settings.Update(s => s.MinimapButtonsEnabled = !hidden) })
+        {
+            hide(true); Pump(); Thread.Sleep(30);
+            var before = Volatile.Read(ref checks);
+            for (var i = 0; i < 5; i++) { form.WatchGame(); Pump(); }
+            Assert.Equal(before, Volatile.Read(ref checks));
+            hide(false);
+            Assert.True(WaitFor(() => Volatile.Read(ref checks) > before));
+        }
     });
 
     [Fact]
@@ -534,6 +574,7 @@ public sealed class MinimapButtonsServiceTests
         var result = contributor.Collect("minimap-buttons");
         Assert.Equal(DiagnosticStatus.Healthy, result.Status);
         Assert.Equal((true, 2, false), (result.Facts["visible"], result.Facts["ownRoutes"], result.Facts["bossRush"]));
+        Assert.Equal(false, result.Facts["gameMenuOpen"]);
         Assert.Equal((false, true, false), (result.Facts["routeMenuOpen"], result.Facts["progressionMenuOpen"], result.Facts["progression"]));
         Assert.Equal((1, 4, "5", false, false), (result.Facts["progressionTargets"], result.Facts["progressionGenera"], result.Facts["progressionGoal"],
             result.Facts["progressionHighestDensity"], result.Facts["progressionTargetKnown"]));
@@ -645,7 +686,7 @@ public sealed class MinimapButtonsServiceTests
             Buttons = new(Tracking, Targets, new TrackerService(Settings, Source), Settings);
         }
 
-        public MinimapButtonsForm Form(Func<Rectangle, double, bool?>? menuOpen = null) => new(Buttons, Settings, Hud, null, () => Window, menuOpen);
+        public MinimapButtonsForm Form(Func<Rectangle, double?, bool?>? menuOpen = null) => new(Buttons, Settings, Hud, null, () => Window, menuOpen);
 
         /// <summary>One message of the running tracking without a change the buttons show.</summary>
         public void Report() => Tracking.SetAnchor(.5, .5);

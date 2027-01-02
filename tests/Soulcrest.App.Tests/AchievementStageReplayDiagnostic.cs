@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
 using Soulcrest.App.Combat;
-using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
 using Xunit;

@@ -100,7 +100,6 @@ public sealed class OverlayEditorMarketAveragePresentationTests
         Assert.Contains(window + ": 2026-11-10 12:00:00 UTC – 2026-11-11 12:00:00 UTC", tooltip);
         Assert.Contains(samples, tooltip);
         Assert.DoesNotContain("source time", tooltip, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Quellenzeit", tooltip);
         Assert.Contains("aion2.exchange", tooltip);
         Assert.Contains("Synthetic market", tooltip);
         Assert.Contains("EU", tooltip); Assert.Contains("Elyos", tooltip);

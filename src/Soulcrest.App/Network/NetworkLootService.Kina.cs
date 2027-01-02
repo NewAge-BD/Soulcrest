@@ -9,9 +9,9 @@ public sealed partial class NetworkLootService
     private CurrencyInventoryItem? _unboundKina, _boundKina;
     private OwnCharacterContext? _kinaCharacter;
     private DateTimeOffset? _kinaBaselineAt;
-    private bool _kinaFormatRejected, _dispatchingKina;
+    private bool _kinaFormatRejected;
     private long _kinaSequence, _kinaMessageRevision, _kinaAppliedRevision, _kinaContextRevision;
-    private readonly Queue<(string Stream, long CaptureGeneration, long Revision, NetworkKinaGain Gain)> _kinaDispatch = [];
+    private readonly OrderedDelivery<NetworkKinaGain> _kinaGains = new("Kina-Netzwerkereignis", MaximumPendingKinaGains);
 
     public event Action<NetworkKinaGain>? KinaGained;
 
@@ -57,7 +57,7 @@ public sealed partial class NetworkLootService
         _kinaAppliedRevision++;
         if (_ownCharacter is null)
         {
-            if (_entryCandidate is not { } candidate || candidate.Stream != stream) return;
+            if (_entryCandidate?.On(stream) is not { } candidate) return;
             if (opcode == 0x5611)
             {
                 var list = CurrencyInventoryMessage.TryParseList(message);
@@ -111,7 +111,6 @@ public sealed partial class NetworkLootService
         ProcessStockInventoryChanges(stream, update, at);
         ProcessFarmInventoryChanges(stream, update, at);
         if (!ReferenceEquals(ownBeforeFarm, _ownCharacter) || revisionBeforeFarm != _kinaAppliedRevision) return;
-        DispatchStockReceipts();
         SafeEvent.Raise(StockChanged, "Items in Stock");
         if (!ReferenceEquals(ownBeforeFarm, _ownCharacter) || revisionBeforeFarm != _kinaAppliedRevision) return;
         if (update is null)
@@ -155,17 +154,14 @@ public sealed partial class NetworkLootService
                 && _abyssBoundKinaAt == at && current.Count > previous.Count)
                 gains.Add(new(at, ++_kinaSequence, character, 0) { BoundKina = current.Count - previous.Count, InInstance = true });
         }
-        foreach (var gain in gains)
+        var (captureGeneration, contextRevision) = (Capture.Generation, _kinaContextRevision);
+        if (!_kinaGains.Send(gains, gain => Running && Capture.Generation == captureGeneration && _kinaContextRevision == contextRevision
+            && ReferenceEquals(gain.Character, _ownCharacter) && ReferenceEquals(_kinaCharacter, _ownCharacter) && _identityStream == stream,
+            () => KinaGained))
         {
-            if (_kinaDispatch.Count >= MaximumPendingKinaGains)
-            {
-                ResetKinaContext();
-                _kinaFormatRejected = true;
-                break;
-            }
-            _kinaDispatch.Enqueue((stream, Capture.Generation, _kinaContextRevision, gain));
+            ResetKinaContext();
+            _kinaFormatRejected = true;
         }
-        DispatchKinaGains();
         SafeEvent.Raise(Changed, "Kina-Netzwerkstatus");
     }
 
@@ -179,25 +175,6 @@ public sealed partial class NetworkLootService
             else if (item.ItemId == CurrencyInventoryMessage.BoundKinaItemId) _boundKina = item;
     }
 
-    private void DispatchKinaGains()
-    {
-        if (_dispatchingKina) return;
-        _dispatchingKina = true;
-        try
-        {
-            while (_kinaDispatch.TryDequeue(out var queued))
-                foreach (var subscriber in KinaGained?.GetInvocationList().Cast<Action<NetworkKinaGain>>() ?? [])
-                {
-                    if (!Running || Capture.Generation != queued.CaptureGeneration || _kinaContextRevision != queued.Revision
-                        || !ReferenceEquals(queued.Gain.Character, _ownCharacter)
-                        || !ReferenceEquals(_kinaCharacter, _ownCharacter) || _identityStream != queued.Stream) break;
-                    try { subscriber(queued.Gain); }
-                    catch (Exception error) { LogFile.Error("Kina-Netzwerkereignis", error); }
-                }
-        }
-        finally { _dispatchingKina = false; }
-    }
-
     private void ResetKinaContext()
     {
         ResetStockContext();
@@ -209,6 +186,6 @@ public sealed partial class NetworkLootService
         _kinaBaselineAt = null;
         _kinaFormatRejected = false;
         _kinaSequence = 0;
-        _kinaDispatch.Clear();
+        _kinaGains.Clear();
     }
 }

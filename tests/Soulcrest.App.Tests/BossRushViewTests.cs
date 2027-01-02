@@ -1,8 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.Components;
 using Soulcrest.App.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -104,9 +102,7 @@ public sealed class BossRushViewTests
             Assert.Contains("<dl class=\"boss-dashboard-summary\">", html);
             Assert.Matches("boss-dashboard-stat spawned[\\s\\S]*?<dd>2</dd>", html);
             Assert.Matches("boss-dashboard-stat upcoming[\\s\\S]*?<dd>1</dd>", html);
-            Assert.DoesNotContain("boss-loot-", html);
             Assert.Contains("data-overlay-link=\"boss\"", html);
-            Assert.DoesNotContain("boss-quick-stats", html);
             Assert.Contains("boss-timer-card", html);
             Assert.Contains("event-boss-live boss-timers-compact", html);
             Assert.Equal(4, Regex.Matches(html, "class=\"boss-timer-overview\"").Count);
@@ -116,19 +112,15 @@ public sealed class BossRushViewTests
             Assert.Contains("data-boss=\"1110:111003\" data-selected=\"false\"", html);
             Assert.Contains("data-boss=\"1110:111004\" data-selected=\"false\"", html); // Uncaptured catalogue bosses remain selectable after the separate card is removed.
             Assert.Contains("boss-timer-search", html);
-            Assert.DoesNotContain("boss-alert-card", html);
             Assert.Single(Regex.Matches(html, "data-boss-alerts-master"));
             Assert.True(html.IndexOf("data-boss-alerts-master", StringComparison.Ordinal) > html.IndexOf("data-boss-list", StringComparison.Ordinal));
             Assert.Contains(language == "de" ? "Für Erinnerungen auswählen" : "Select for reminders", html);
-            Assert.DoesNotContain("boss-upcoming-schedule", html);
             Assert.Contains(spawned, html);
             Assert.Contains(name, html);
             Assert.Contains(language == "de" ? "Spawn-Overlay" : "Spawn overlay", html);
-            Assert.DoesNotContain("boss-scale-field", html);
             Assert.Contains("data-overlay-link=\"boss\"", html);
             Assert.DoesNotContain(language == "de" ? "Overlay sperren" : "Lock overlay", html);
             Assert.DoesNotContain("<kbd>L</kbd>", html);
-            Assert.DoesNotContain("boss-scale-field", html);
             var mapRoot = await renderer.RenderAsync<MapView>();
             AssertBossTimerPayload(js, "altgard", rush.Schedule);
             await mapRoot.ChooseMap("verteron");

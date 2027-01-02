@@ -31,30 +31,14 @@ public sealed class MonsterLootIconCatalog
     public string? ItemAsset(int itemId) => _items.GetValueOrDefault(itemId);
     public string? PetSoulAsset(int petNumber) => _pets.GetValueOrDefault(petNumber);
 
-    /// <summary>Canonical persisted drop keys only; labels and numeric ranges never select an image.</summary>
-    public string? DropAsset(string? key)
+    public string? DropAsset(string? key) => LootKey.Parse(key) switch
     {
-        if (string.IsNullOrEmpty(key)) return null;
-        var separator = key.IndexOf(':');
-        if (separator <= 0 || !int.TryParse(key.AsSpan(separator + 1), NumberStyles.None,
-                CultureInfo.InvariantCulture, out var id) || id <= 0) return null;
-        return key.AsSpan(0, separator) switch
-        {
-            "Item" or "item" => ItemAsset(id),
-            "SoulCrystal" => SoulCrystalAsset(id),
-            // Exact own-build currency/item pair shares Icon_Item_Soulcrystal_All.
-            "UniversalSoulCrystal" when id == Network.NetworkFarmDrop.UniversalSoulCrystalItemId =>
-                ItemAsset(id) ?? ItemAsset(531900009),
-            "PetSoul" => PetSoulAsset(id),
-            _ => null
-        };
-    }
-
-    /// <summary>Raw native crystal types, explicitly mapped independently of creature genus numbering.</summary>
-    public string? SoulCrystalAsset(int nativeType) => ItemAsset(nativeType switch
-    {
-        1 => 531900005, 2 => 531900004, 3 => 531900006, 4 => 531900007, 5 => 531900008, _ => 0
-    });
+        null => null,
+        { ItemId: null } pet => PetSoulAsset(pet.Id),
+        // Exact own-build currency/item pair shares Icon_Item_Soulcrystal_All.
+        { Kind: Network.NetworkFarmDropKind.UniversalSoulCrystal } all => ItemAsset(all.Id) ?? ItemAsset(531900009),
+        { ItemId: { } id } => ItemAsset(id)
+    };
 
     internal static MonsterLootIconCatalog FromJson(string json)
     {

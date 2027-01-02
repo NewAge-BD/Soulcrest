@@ -23,8 +23,6 @@ public sealed record CombatNativeDomainDefinition(CombatNativeValueDomain Domain
     CombatNativeStatRole Role = CombatNativeStatRole.Unknown);
 public sealed record CombatNativeNormalizedValue(int NativeStatId, string StatId, CombatNativeValueDomain Domain,
     CombatNativeStatRole Role, decimal Value, CombatStatUnit Unit);
-public sealed record CombatNativeForwardRule(string Id, CombatNativeValueDomain Domain, string OutputStatId,
-    IReadOnlyList<int> FlatInputs, IReadOnlyList<int> IncreasePercentInputs, CombatRounding Rounding);
 public sealed record CombatScoreRule(string StatId, decimal Coefficient, CombatStatUnit Unit);
 public sealed record CombatStatRelation(string ModifierStatId, string StatId,
     CombatEffectOperation Operation = CombatEffectOperation.IncreasePercent);
@@ -116,8 +114,6 @@ public sealed class CombatEffectCatalog
     public IReadOnlyList<CombatPetLevelBinding> PetLevelBindings { get; }
     public IReadOnlyList<CombatNativeExpPointLevel> NativeExpPointLevels { get; }
     public CombatNativeExpPointQualification NativeExpPointQualification { get; }
-    /// <summary>No native-component-to-display-total rule has been qualified for this projection yet.</summary>
-    public IReadOnlyList<CombatNativeForwardRule> NativeForwardRules { get; } = Array.AsReadOnly(Array.Empty<CombatNativeForwardRule>());
 
     public CombatEffectCatalog(string version, int clientBuild, IReadOnlyList<CombatStatDefinition> statDefinitions,
         IReadOnlyList<CombatScoreRule>? scoreRules = null, IReadOnlyList<CombatPrimaryCurve>? primaryStatCurves = null,

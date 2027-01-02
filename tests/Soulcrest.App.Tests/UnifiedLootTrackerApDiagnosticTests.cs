@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Soulcrest.App.OverlayEditorKit;
 using Soulcrest.App.Services;
-using Soulcrest.Core.Network;
 using Xunit;
 
 namespace Soulcrest.App.Tests;

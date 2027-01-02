@@ -48,7 +48,8 @@ public static partial class DiagnosticContributors
             var place = hud.Minimap;
             return Result(place.Area is null ? DiagnosticStatus.Waiting
                 : hud.MinimapHidden || !hud.FileRead && place.Source != MinimapSource.Manual ? DiagnosticStatus.Warning : DiagnosticStatus.Healthy,
-                ("gameSettingsRead", hud.FileRead), ("uiSizeStep", hud.UiSizeStep), ("uiScale", hud.UiScale),
+                ("gameSettingsRead", hud.FileRead), ("gameSettingsFile", EnumValue(hud.FileState)), ("gameSettingsChosen", hud.ChosenFile is not null),
+                ("uiSizeStep", hud.UiSizeStep), ("uiScale", hud.UiScale),
                 ("charactersWithMinimap", hud.KnownCharacters), ("currentCharacterKnown", hud.GameKnowsCharacter),
                 ("source", EnumValue(place.Source)), ("hiddenInGame", hud.MinimapHidden),
                 ("areaX", place.Area?.X), ("areaY", place.Area?.Y), ("areaWidth", place.Area?.Width), ("areaHeight", place.Area?.Height),
@@ -67,7 +68,7 @@ public static partial class DiagnosticContributors
                 ("progressionHighestDensity", settings.ProgressionPetsHighestDensity),
                 ("progressionTargetKnown", Existing<MapTargetsService>() is { } targets ? targets.Progression is not null : null),
                 ("ownRoutes", buttons.Routes().Count), ("minimapKnown", hud?.Minimap.Area is not null), ("uiSizeKnown", hud?.UiScale is not null),
-                ("gameWindowOverMinimap", Existing<MapTrackingService>()?.FullWindowOpen));
+                ("gameWindowOverMinimap", Existing<MapTrackingService>()?.FullWindowOpen), ("gameMenuOpen", buttons.GameMenuOpen));
         }
 
         private DiagnosticResult Navigation()

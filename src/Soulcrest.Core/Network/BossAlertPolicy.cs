@@ -10,13 +10,6 @@ public sealed class BossAlertPolicy
     private readonly HashSet<(int Map, int Id, long At, int Lead)> _seen = [];
     private readonly Queue<(int Map, int Id, long At, int Lead)> _history = [];
 
-    public IReadOnlyList<BossAlertTrigger> Evaluate(BossRushSnapshot snapshot, IReadOnlySet<string> selected, int leadSeconds)
-        => Evaluate(snapshot, selected, _ => leadSeconds);
-
-    public IReadOnlyList<BossAlertTrigger> Evaluate(BossRushSnapshot snapshot, IReadOnlySet<string> selected,
-        Func<string, int?> leadSecondsFor) => EvaluateMany(snapshot, selected,
-            key => leadSecondsFor(key) is { } lead ? AdvanceWarnings.Resolve(null, Math.Clamp(lead, 0, 3600), 3600) : null);
-
     /// <summary>Null pauses the boss; an empty list still permits confirmed spawn delivery.</summary>
     public IReadOnlyList<BossAlertTrigger> EvaluateMany(BossRushSnapshot snapshot, IReadOnlySet<string> selected,
         Func<string, int[]?> leadSecondsFor, bool allowCachedWarnings = false)

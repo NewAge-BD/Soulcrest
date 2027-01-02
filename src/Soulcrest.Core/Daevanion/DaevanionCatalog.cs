@@ -96,7 +96,6 @@ public sealed class DaevanionCatalog
 
     public static DaevanionCatalog Default => Embedded.Value;
     public static IReadOnlyList<string> Families { get; } = Array.AsReadOnly(FamilyOrder);
-    public string DataVersion { get; }
     public IReadOnlyList<DaevanionClass> Classes { get; }
     public IReadOnlyList<DaevanionBoard> Boards { get; }
     public IReadOnlyList<DaevanionSkill> Skills { get; }
@@ -105,7 +104,6 @@ public sealed class DaevanionCatalog
 
     private DaevanionCatalog(CatalogDocument document)
     {
-        DataVersion = document.DataVersion;
         Classes = Array.AsReadOnly(document.Classes.ToArray());
         Boards = Array.AsReadOnly(document.Boards.Select(board => board with
         {

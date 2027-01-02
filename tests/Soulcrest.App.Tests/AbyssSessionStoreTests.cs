@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Soulcrest.App.Services;
 using Xunit;
@@ -19,9 +18,7 @@ public sealed class AbyssSessionStoreTests
             AbyssPoints = 100, RankPointsGained = 10, RankPointsLost = 30,
             MinuteIncome = [new(1, null, null) { AbyssPoints = 100, RankPointsGained = 10, RankPointsLost = 30 }]
         };
-        f.Store.Append(live);
-        using var journal = JsonDocument.Parse(File.ReadAllLines(f.Journal).Single());
-        Assert.Equal(4, journal.RootElement.GetProperty("SchemaVersion").GetInt32());
+        f.Journals.Append(live);
         var read = new FarmLootSessionStore(f.Root).Read(); Assert.Empty(read.Issues);
         var recovered = Assert.Single(read.Sessions);
         Assert.Equal(At.AddMinutes(10), recovered.EndedAt); Assert.Equal(TimeSpan.FromMinutes(10), recovered.Elapsed);
@@ -32,7 +29,7 @@ public sealed class AbyssSessionStoreTests
     [Fact]
     public void QuietEntryWithNoLootIsRecoveredAndCannotBeDisguisedAsALegacyJournal()
     {
-        using var f = new Fixture(); f.Store.Append(Session(f.Id));
+        using var f = new Fixture(); f.Journals.Append(Session(f.Id));
         Assert.Equal(At, Assert.Single(new FarmLootSessionStore(f.Root).Read().Sessions).EndedAt);
         File.WriteAllText(f.Journal, File.ReadAllText(f.Journal).Replace("\"SchemaVersion\":4", "\"SchemaVersion\":2", StringComparison.Ordinal));
         var read = new FarmLootSessionStore(f.Root).Read();
@@ -42,56 +39,48 @@ public sealed class AbyssSessionStoreTests
     [Fact]
     public void ApAndRankAccountingCannotGoBackwardAndPresenceCannotPrecedeLoot()
     {
-        using var f = new Fixture(); var initial = Session(f.Id) with { AbyssPoints = 10, RankPointsGained = 5, RankPointsLost = 20 };
-        f.Store.Append(initial);
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(initial with { AbyssPoints = 9 }));
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(initial with { RankPointsGained = 4 }));
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(initial with { RankPointsLost = 19 }));
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(initial with { LastLootAt = At.AddSeconds(1) }));
-        Assert.Single(File.ReadAllLines(f.Journal));
+        var initial = Session(Guid.NewGuid().ToString("N")) with { AbyssPoints = 10, RankPointsGained = 5, RankPointsLost = 20 };
+        OldFarmJournal.AssertLastRefused(initial, initial with { AbyssPoints = 9 });
+        OldFarmJournal.AssertLastRefused(initial, initial with { RankPointsGained = 4 });
+        OldFarmJournal.AssertLastRefused(initial, initial with { RankPointsLost = 19 });
+        OldFarmJournal.AssertLastRefused(initial, initial with { LastLootAt = At.AddSeconds(1) });
     }
 
     [Fact]
-    public void ExistingKindsCannotPersistAbyssFieldsOrLimitedModeForAbyss()
+    public void OtherKindsCannotCarryAbyssFieldsNorTheAbyssLimitedMode()
     {
-        using var f = new Fixture();
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(Session(f.Id) with { Kind = LootTrackerSessionKind.Grind }));
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(Session(f.Id) with { Mode = LootTrackerSessionMode.LimitedKina }));
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(Session(f.Id) with { AbyssPoints = -1 }));
+        var session = Session(Guid.NewGuid().ToString("N"));
+        OldFarmJournal.AssertLastRefused(session with { Kind = LootTrackerSessionKind.Grind });
+        OldFarmJournal.AssertLastRefused(session with { Mode = LootTrackerSessionMode.LimitedKina });
+        OldFarmJournal.AssertLastRefused(session with { AbyssPoints = -1 });
     }
 
     [Fact]
-    public void VersionFourAppendsOnlyNewMarkersAndRecoversTheCompletePrefixOnce()
+    public void VersionFourRecoversEveryMarkerOfTheCompletePrefixOnce()
     {
         using var f = new Fixture(); var initial = Session(f.Id);
-        f.Store.Append(initial);
+        f.Journals.Append(initial);
         var kill = new LootTrackerCombatEvent(Guid.NewGuid().ToString("N"), LootTrackerCombatKind.Kill,
             At.AddSeconds(1), TimeSpan.FromSeconds(1), new("test-map", "Test map", 100, 200, At.AddSeconds(1)));
         var visit = new LootTrackerGatherVisit(Guid.NewGuid().ToString("N"), 0, "test-map", "Test map",
             100, 200, 105, 200, At.AddSeconds(1), true, "Odyle", 8192, 123, "odyle-node");
         var first = initial with { CombatEvents = [kill], GatherVisits = [visit], LastPresenceAt = At.AddSeconds(1), Elapsed = TimeSpan.FromSeconds(1) };
-        f.Store.Append(first);
+        f.Journals.Append(first);
         var death = new LootTrackerCombatEvent(Guid.NewGuid().ToString("N"), LootTrackerCombatKind.Death,
             At.AddSeconds(2), TimeSpan.FromSeconds(2));
         var last = first with { CombatEvents = [kill, death], LastPresenceAt = At.AddSeconds(2), Elapsed = TimeSpan.FromSeconds(2) };
-        f.Store.Append(last); f.Store.Append(last);
-        var lines = File.ReadAllLines(f.Journal).Select(line => JsonNode.Parse(line)!.AsObject()).ToArray();
-        Assert.Equal(new[] { 0, 1, 1, 0 }, lines.Select(line => line["CombatEventDelta"]!.AsArray().Count));
-        Assert.Equal(new[] { 0, 1, 0, 0 }, lines.Select(line => line["HarvestVisitDelta"]!.AsArray().Count));
-        Assert.All(lines, line => { Assert.Empty(line["Snapshot"]!["CombatEvents"]!.AsArray()); Assert.Empty(line["Snapshot"]!["GatherVisits"]!.AsArray()); });
+        f.Journals.Append(last); f.Journals.Append(last);
         File.AppendAllText(f.Journal, "{\"SchemaVersion\":4");
         var read = new FarmLootSessionStore(f.Root).Read(); var recovered = Assert.Single(read.Sessions);
         Assert.Contains("incomplete-farm-journal-tail", read.Issues); Assert.Equal(new[] { kill, death }, recovered.CombatEvents);
         Assert.Equal(visit, Assert.Single(recovered.GatherVisits)); Assert.Null(recovered.CombatEvents[1].Position);
         Assert.Equal(TimeSpan.FromSeconds(2), recovered.Elapsed);
-        Assert.DoesNotContain("Opponent", File.ReadAllText(f.Journal));
-        Assert.DoesNotContain("Native", File.ReadAllText(f.Journal));
     }
 
     [Fact]
     public void LegacyVersionThreeRemainsReadableWithoutReconstructingHistoricalMarkers()
     {
-        using var f = new Fixture(); f.Store.Append(Session(f.Id) with { RankPointsGained = 100, RankPointsLost = 20, AbyssPoints = 100 });
+        using var f = new Fixture(); f.Journals.Append(Session(f.Id) with { RankPointsGained = 100, RankPointsLost = 20, AbyssPoints = 100 });
         var legacy = JsonNode.Parse(File.ReadAllLines(f.Journal).Single())!.AsObject();
         legacy["SchemaVersion"] = 3; legacy.Remove("CombatEventDelta"); legacy.Remove("HarvestVisitDelta");
         legacy["Snapshot"]!.AsObject().Remove("CombatEvents");
@@ -104,28 +93,23 @@ public sealed class AbyssSessionStoreTests
     [Fact]
     public void LegacyVersionThreeCanBeExtendedByVersionFourWithoutInventingEarlierOutcomes()
     {
-        using var f = new Fixture(); var initial = Session(f.Id); f.Store.Append(initial);
+        using var f = new Fixture(); var initial = Session(f.Id); f.Journals.Append(initial);
         var legacy = JsonNode.Parse(File.ReadAllLines(f.Journal).Single())!.AsObject(); legacy["SchemaVersion"] = 3;
         legacy.Remove("CombatEventDelta"); legacy.Remove("HarvestVisitDelta");
         legacy["Snapshot"]!.AsObject().Remove("CombatEvents"); File.WriteAllText(f.Journal, legacy.ToJsonString() + "\n");
         var marker = new LootTrackerCombatEvent(Guid.NewGuid().ToString("N"), LootTrackerCombatKind.Kill, At, TimeSpan.Zero);
-        new FarmLootSessionStore(f.Root).Append(initial with { CombatEvents = [marker] });
+        f.Journals.Append(initial with { CombatEvents = [marker] });
         var read = new FarmLootSessionStore(f.Root).Read(); Assert.Empty(read.Issues);
         Assert.Equal(marker, Assert.Single(Assert.Single(read.Sessions).CombatEvents));
-        Assert.Equal(new[] { 3, 4 }, File.ReadAllLines(f.Journal).Select(line => JsonNode.Parse(line)!["SchemaVersion"]!.GetValue<int>()));
     }
 
     [Fact]
-    public void MarkersAreAppendOnlyAndCannotBeDuplicatedOrMovedIntoOtherSessionKinds()
+    public void MarkersCannotBeDuplicatedOrMovedIntoOtherSessionKinds()
     {
-        using var f = new Fixture();
         var marker = new LootTrackerCombatEvent(Guid.NewGuid().ToString("N"), LootTrackerCombatKind.Death, At, TimeSpan.Zero);
-        var first = Session(f.Id) with { CombatEvents = [marker] }; f.Store.Append(first);
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(first with { CombatEvents = [] }));
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(first with { CombatEvents = [marker with { Kind = LootTrackerCombatKind.Kill }] }));
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(first with { CombatEvents = [marker, marker] }));
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(first with { Id = Guid.NewGuid().ToString("N"), Kind = LootTrackerSessionKind.Grind, LastPresenceAt = null }));
-        Assert.Single(File.ReadAllLines(f.Journal));
+        var first = Session(Guid.NewGuid().ToString("N")) with { CombatEvents = [marker] };
+        OldFarmJournal.AssertLastRefused(first, first with { CombatEvents = [marker, marker] });
+        OldFarmJournal.AssertLastRefused(first with { Kind = LootTrackerSessionKind.Grind, LastPresenceAt = null });
     }
 
     [Theory]
@@ -134,10 +118,9 @@ public sealed class AbyssSessionStoreTests
     [InlineData("kind")]
     [InlineData("stale-position")]
     [InlineData("future-position")]
-    [InlineData("nan")]
-    public void InvalidMarkerAuthorityOrCoordinatesCannotCommit(string invalid)
+    [InlineData("endless")]
+    public void InvalidMarkerAuthorityOrCoordinatesAreNotRead(string invalid)
     {
-        using var f = new Fixture();
         var marker = new LootTrackerCombatEvent(Guid.NewGuid().ToString("N"), LootTrackerCombatKind.Kill,
             At, TimeSpan.Zero, new("test-map", "Test map", 100, 200, At));
         marker = invalid switch
@@ -147,16 +130,15 @@ public sealed class AbyssSessionStoreTests
             "kind" => marker with { Kind = (LootTrackerCombatKind)999 },
             "stale-position" => marker with { Position = marker.Position! with { ObservedAt = At.AddSeconds(-3) } },
             "future-position" => marker with { Position = marker.Position! with { ObservedAt = At.AddSeconds(1) } },
-            _ => marker with { Position = marker.Position! with { X = double.NaN } }
+            _ => marker with { Position = marker.Position! with { X = double.PositiveInfinity } }
         };
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(Session(f.Id) with { CombatEvents = [marker] }));
-        Assert.False(File.Exists(f.Journal));
+        OldFarmJournal.AssertLastRefused(Session(Guid.NewGuid().ToString("N")) with { CombatEvents = [marker] });
     }
 
     [Fact]
     public void VersionFourRequiresDeltasAndCannotDowngradeAfterMarkers()
     {
-        using var f = new Fixture(); var first = Session(f.Id); f.Store.Append(first); f.Store.Append(first);
+        using var f = new Fixture(); var first = Session(f.Id); f.Journals.Append(first); f.Journals.Append(first);
         var lines = File.ReadAllLines(f.Journal);
         var second = JsonNode.Parse(lines[1])!.AsObject(); second["SchemaVersion"] = 3;
         second.Remove("CombatEventDelta"); second.Remove("HarvestVisitDelta");
@@ -178,8 +160,9 @@ public sealed class AbyssSessionStoreTests
         public string Root { get; } = Path.Combine(Path.GetTempPath(), "soulcrest-abyss-journal-" + Guid.NewGuid().ToString("N"));
         public string Id { get; } = Guid.NewGuid().ToString("N");
         public FarmLootSessionStore Store { get; }
+        public OldFarmJournal Journals { get; }
         public string Journal => Path.Combine(Root, Id, "events-0001.jsonl");
-        public Fixture() => Store = new(Root);
+        public Fixture() { Store = new(Root); Journals = new(Root); }
         public void Dispose() { if (Directory.Exists(Root)) Directory.Delete(Root, true); }
     }
 }

@@ -1,0 +1,64 @@
+@* User request 2027-01-02: the real values behind a God Stat, with the numbers of the Stat Overview. *@
+@using Soulcrest.App.Services
+@using Soulcrest.Core.Combat
+
+<section class="pn-effects" data-pantheon-stat-effects="@Stat.Id" aria-label="@Name">
+    <header>
+        <h4>@if (CombatWorkspaceCatalog.IconPath(Stat.Id) is { } icon) { <img src="@icon" alt="" /> }@Name</h4>
+        <span>@(Points is { } known ? UiText.F("{0} Punkte aus dem Pantheon", known) : UiText.T("Belegung noch nicht erkannt."))@if (_current is { } all) { <text> · @UiText.F("insgesamt {0} in der Stat Overview", all)</text> }</span>
+        @if (OpenOverview.HasDelegate) { <button type="button" class="pn-link" data-pantheon-overview="@Stat.Id" @onclick="() => OpenOverview.InvokeAsync(Stat.Id)">@UiText.T("In der Stat Overview öffnen")</button> }
+        <button type="button" class="pn-close" aria-label="@UiText.T("Schließen")" title="@UiText.T("Schließen")" @onclick="Close">×</button>
+    </header>
+    @if (Points is 0) { <p>@UiText.T("Das Pantheon gibt hier keine Punkte. So viel bringt ein Punkt:")</p> }
+    <table>
+        <thead><tr><th scope="col">@UiText.T("Wert")</th><th scope="col">@UiText.T("Bonus")</th><th scope="col">@UiText.T("Bringt dir")</th><th scope="col">@UiText.T(Planned ? "Stat Overview jetzt" : "Stat Overview")</th>@if (Scores is not null) { <th scope="col">CP</th> }</tr></thead>
+        <tbody>
+            @foreach (var effect in _effects)
+            {
+                <tr data-pantheon-effect="@effect.StatId" data-amount="@(effect.Amount?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "")">
+                    <th scope="row">@if (effect.RowId is { } target && OpenOverview.HasDelegate) { <button type="button" class="cw-source-link" data-pantheon-overview="@target" title="@UiText.T("In der Stat Overview öffnen")" @onclick="() => OpenOverview.InvokeAsync(target)">@effect.Name</button> } else { @effect.Name }
+                        @if (effect.Base is { } from) { <small>@UiText.T("Grundwert") @Number(from)</small> }</th>
+                    <td>@(effect.Amount is not null && effect.Base is null ? "" : Signed(effect.Percent, "0.##") + " %")</td>
+                    <td><b>@(effect.Amount is { } amount ? Shown(effect, amount) : "—")</b>@if (Change(effect) is { } change) { <small class="@(change > 0 == effect.Amount > 0 ? "up" : "down")" data-pantheon-effect-change>@UiText.F("{0} gegenüber jetzt", Shown(effect, change))</small> }</td>
+                    <td>@(effect.Row is { Value: { } now } ? now.ToString("#,0.##", CombatScoreShareText.Culture) + (effect.Row.Unit == CombatStatUnit.Percent ? " %" : "") : "—")</td>
+                    @if (Scores is not null) { <td><CombatScoreTag Gain="@(!Scores.Placed || Points is 0)" Share="Scores.OfValue(effect.StatId, effect.Raw, Points is 0)" /></td> }
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (_current is null) { <p data-pantheon-effects-unknown>@UiText.T("Die Zahlen für deinen Charakter erscheinen, sobald seine Statwerte bekannt sind. Logge dich dafür einmal ein.")</p> }
+    else if (OverviewSaved) { <p>@UiText.T("Zuletzt gespeicherte Werte dieses Charakters")</p> }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public CombatStatOverviewRowDefinition Stat { get; set; } = null!;
+    /// <summary>The points of the shown placement; null while it is unknown.</summary>
+    [Parameter] public int? Points { get; set; }
+    /// <summary>The points of the placed decorations, which the values of the character already contain.</summary>
+    [Parameter] public int? Worn { get; set; }
+    /// <summary>The shown placement is a plan and not the one in the game.</summary>
+    [Parameter] public bool Planned { get; set; }
+    [Parameter] public PantheonScores? Scores { get; set; }
+    [Parameter] public CharacterCombatSnapshot Overview { get; set; } = CharacterCombatSnapshot.Empty;
+    [Parameter] public bool OverviewSaved { get; set; }
+    [Parameter] public EventCallback<string> OpenOverview { get; set; }
+    [Parameter] public EventCallback Close { get; set; }
+
+    private string Name => CombatWorkspaceCatalog.StatLabel(Stat);
+    private IReadOnlyList<CharacterAttributeEffect> _effects = [];
+    private int? _current;
+
+    protected override void OnParametersSet()
+    {
+        var rows = CharacterAttributeEffects.Rows(Overview, OverviewSaved);
+        _current = rows[Stat.Id].Value is { } value && value == decimal.Truncate(value) ? (int)value : null;
+        // Every point of a God Stat gives the same, so the points of the Pantheon may be counted from zero.
+        _effects = CharacterAttributeEffects.Between(rows, Stat.Id, Stat.Id, 0, Points is > 0 and var points ? points : 1);
+    }
+
+    private decimal? Change(CharacterAttributeEffect effect) =>
+        Planned && Points is > 0 and var points && Worn is { } worn && worn != points ? effect.Amount * (points - worn) / points : null;
+    private static string Shown(CharacterAttributeEffect effect, decimal value) => effect.Base is null ? Signed(value, "0.##") + " %" : Signed(value, "#,0.#");
+    private static string Number(decimal value) => value.ToString("#,0.#", CombatScoreShareText.Culture);
+    private static string Signed(decimal value, string format) => (value < 0 ? "−" : "+") + Math.Abs(value).ToString(format, CombatScoreShareText.Culture);
+}

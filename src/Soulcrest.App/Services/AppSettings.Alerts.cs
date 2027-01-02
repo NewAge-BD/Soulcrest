@@ -23,9 +23,6 @@ public sealed partial class AppSettings
     public int TimerOverlayGap { get; set; } = 18;
     public bool TimerOverlayShowSeconds { get; set; } = true;
 
-    /// <summary>Legacy time-window preference, reset to permanent display when settings load.</summary>
-    public int TimerOverlayLeadMinutes { get; set; }
-
     // User request 2026-10-18: independent positive visibility choices for the timer strip only.
     public bool TimerOverlayShowWorldMap { get; set; } = true;
 

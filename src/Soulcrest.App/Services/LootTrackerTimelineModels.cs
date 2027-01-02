@@ -41,14 +41,4 @@ internal static class LootTrackerTimelineFacts
 
     internal static string? ClassId(string? value) => value is "Gladiator" or "Templar" or "Ranger"
         or "Assassin" or "Elementalist" or "Sorcerer" or "Cleric" or "Chanter" or "Fighter" ? value : null;
-
-    internal static LootTrackerSession Availability(LootTrackerSession session, LootTrackerTimelineMetric metric,
-        bool available, DateTimeOffset at, TimeSpan elapsed)
-    {
-        var last = session.TimelineEvents.LastOrDefault(row => row.Kind == LootTrackerTimelineEventKind.Availability
-            && row.Metric == metric);
-        if (last?.Available == available) return session;
-        return session with { TimelineEvents = session.TimelineEvents.Add(Create(LootTrackerTimelineEventKind.Availability,
-            at, elapsed) with { Metric = metric, Available = available }) };
-    }
 }

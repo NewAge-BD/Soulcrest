@@ -8,15 +8,19 @@ public static partial class DiagnosticContributors
 {
     /// <summary>A total from history that is still loading or damaged is not a healthy one.</summary>
     /// <summary>What the loot tab leaves out and values, so "a session or item is missing" can be told from lost data.</summary>
-    internal static (string, object?)[] LootTabFacts(ImmutableArray<LootTrackerSession> sessions,
+    internal static (string, object?)[] LootTabFacts(LootTrackerSnapshot snapshot,
         IReadOnlyDictionary<string, LootSessionMarketValue>? market, LootTabFilter filter)
     {
-        var tab = new LootTabSessions();
-        tab.Read(new(sessions, null), market, filter);
+        LootTabSessions tab = new(), period = new();
+        tab.Read(snapshot with { Deleted = LootLifetimeTotals.Empty }, market, filter with { KinaPeriod = LootKinaPeriod.All });
+        period.Read(snapshot, market, filter);
         var gaps = tab.Sessions.SelectMany(row => row.Gaps.Select(gap => gap.Reason)).ToArray();
-        return [("minimumLengthMinutes", filter.MinimumMinutes), ("listedSessions", tab.Sessions.Count(row => filter.Lists(row.Session))),
+        return [("minimumLengthMinutes", filter.MinimumMinutes), ("listedSessions", period.Listed.Length), ("listedSessionsLimit", filter.ListedSessions),
             ("blueGearCounted", filter.LegendGear), ("greenGearCounted", filter.RareGear), ("commonGearCounted", filter.CommonGear),
             ("countedItems", tab.ItemTotals.Items), ("marketKina", tab.KinaTotals.Market),
+            ("kinaPeriodLimited", filter.KinaPeriod != LootKinaPeriod.All), ("sessionsInKinaPeriod", period.PeriodSessions.Length),
+            ("deletedSessionsInKinaPeriod", period.DeletedPeriodSessions), ("daysOfDeletedSessions", snapshot.Deleted.Days.Length),
+            ("deletedSessionsWithoutDay", snapshot.Deleted.SessionsWithoutDay),
             ("sessionsWithMarketValue", tab.Sessions.Count(row => row.MarketKina is not null)),
             ("sessionsWithValueGaps", tab.Sessions.Count(row => row.Gaps.Length > 0)),
             ("sessionsShowingAbyssPoints", tab.Sessions.Count(row => row.ShowsAbyssPoints)),
@@ -31,7 +35,8 @@ public static partial class DiagnosticContributors
     internal static DiagnosticResult LootSessionSnapshot(LootTrackerSnapshot snapshot, bool sourceAvailable,
         bool statusError, LootRetentionPolicy? retention, long automaticallyDeleted, bool cleanupIncomplete, DateTimeOffset now,
         bool? trackingEnabled, bool? waitingForWorldContext = null, LootRecordingFaultSnapshot? recordingFault = null,
-        LootHistoryStorage? storage = null, bool? startPending = null, long emptyAbyssVisits = 0)
+        LootHistoryStorage? storage = null, bool? startPending = null, long emptyAbyssVisits = 0,
+        bool? merchantShopOpen = null, long merchantSoulGains = 0)
     {
         var sessions = snapshot.Sessions;
         var age = snapshot.At is { } observed ? now - observed : (TimeSpan?)null;
@@ -59,18 +64,21 @@ public static partial class DiagnosticContributors
                 ["sessionStartSeconds"] = LootTrackerPresentation.SessionStartSeconds,
                 ["sessionStartPending"] = startPending,
                 ["emptyAbyssVisitsNotKept"] = Math.Max(0, emptyAbyssVisits),
+                ["merchantShopOpen"] = merchantShopOpen,
+                ["merchantSoulGainsNotCounted"] = Math.Max(0, merchantSoulGains),
                 ["idlePauseSeconds"] = LootTrackerPresentation.IdlePauseSeconds,
                 ["idleCloseSeconds"] = LootTrackerPresentation.IdleCloseSeconds,
                 ["smallSessionItemThreshold"] = retention?.ItemThreshold,
                 ["minimumSessionMinutes"] = retention?.MinimumMinutes,
-                ["maximumSavedSessions"] = retention?.MaximumSessions,
                 ["automaticDeletionEnabled"] = retention is { } policy ? !policy.DeletesNothing : null,
+                ["expiredSessionsNotYetDeleted"] = retention?.Expired(sessions.IsDefault ? [] : sessions).Count,
                 ["automaticallyDeletedSessions"] = Math.Max(0, automaticallyDeleted),
                 ["sessionCleanupIncomplete"] = cleanupIncomplete,
                 ["abyssSessionsExcludedFromItemRule"] = true,
                 ["historyRead"] = storage is not null,
                 ["sessionsConvertedThisStart"] = storage?.Converted,
                 ["sessionsInOldFormat"] = storage?.OldFormat,
+                ["sessionsFromOverview"] = storage?.FromOverview,
                 ["observedAtUtc"] = snapshot.At?.ToUniversalTime(),
                 ["recordingFaultPresent"] = recordingFault is not null,
                 ["recordingFaultAtUtc"] = recordingFault?.At.ToUniversalTime(),
@@ -116,12 +124,12 @@ public static partial class DiagnosticContributors
                 ("minuteBins", sessions.Sum(session => session.MinuteIncome.Length)),
                 ("routeSegments", sessions.Sum(session => session.RouteSegments.Length)),
                 ("limitedCoverageSessions", sessions.Count(session => session.CoverageLimited)), ("observedAtUtc", snapshot.At?.ToUniversalTime()),
-                .. LootTabFacts(sessions, Existing<ExchangeLootValuationService>()?.GetSessionValues(sessions), Settings?.LootTab ?? new())]);
+                .. LootTabFacts(snapshot, Existing<ExchangeLootValuationService>()?.GetSessionValues(sessions), Settings?.LootTab ?? new())]);
             if (FeatureId == "loot-sessions") return LootSessionSnapshot(snapshot, tracker.SourceAvailable,
                 tracker.StatusIsError, Existing<SettingsService>()?.GetLootRetention(),
                 tracker.AutomaticallyDeletedSessionCount, tracker.SessionCleanupIncomplete, DateTimeOffset.UtcNow,
                 Settings?.LootTrackingEnabled, tracker.OverlayState.WaitingForWorldContext, fault, tracker.HistoryStorage,
-                tracker.SessionStartPending, tracker.EmptyAbyssVisitCount);
+                tracker.SessionStartPending, tracker.EmptyAbyssVisitCount, Existing<MerchantShopPresence>()?.IsOpen, tracker.MerchantSoulGainCount);
             var enabled = FeatureId == "loot-pve" ? Settings?.MonsterLootTrackingEnabled : Settings?.LifeskillTrackingEnabled;
             return Result(enabled == false ? DiagnosticStatus.Disabled : tracker.StatusIsError ? DiagnosticStatus.Error
                 : tracker.SourceAvailable ? DiagnosticStatus.Healthy : DiagnosticStatus.Waiting,
@@ -183,6 +191,7 @@ public static partial class DiagnosticContributors
                     || snapshot is null && liveMarket is null || snapshot?.PendingCount > 0 || liveMarket is { Available: true } && (liveMarket.Loading || liveMarket.UnknownRows > 0)
                     ? DiagnosticStatus.Waiting : liveMarket is { Available: true, Stale: true } ? DiagnosticStatus.Warning : DiagnosticStatus.Healthy,
                 ("onlineEnabled", online), ("entries", snapshot?.Entries.Length), ("pending", snapshot?.PendingCount),
+                ("sessionsWithFinalValue", snapshot?.SettledSessions), ("receiptsOfFinalValues", snapshot?.SettledReceipts),
                 ("estimated", snapshot?.Entries.Count(entry => entry.Status == ExchangeLootValueStatus.Estimated)),
                 ("referenceOnly", snapshot?.Entries.Count(entry => entry.Status == ExchangeLootValueStatus.ReferenceOnly)),
                 ("unknown", snapshot?.Entries.Count(entry => entry.Status == ExchangeLootValueStatus.Unknown)),
@@ -201,7 +210,7 @@ public static partial class DiagnosticContributors
                 ("liveMarketAverageFallbackEnabled", liveMarket?.AverageFallbackEnabled),
                 ("liveMarketCurrentRows", liveMarket?.CurrentRows), ("liveMarketAverageRows", liveMarket?.AverageRows),
                 ("liveMarketPricedRows", liveMarket?.PricedRows), ("liveMarketUnknownRows", liveMarket?.UnknownRows),
-                ("liveMarketUnclassifiedRows", liveMarket?.UnclassifiedRows),
+                ("liveMarketUnclassifiedRows", liveMarket?.UnclassifiedRows), ("liveMarketSwitchedOffRows", liveMarket?.SwitchedOffRows),
                 ("liveMarketLastKnownRows", liveMarket?.LastKnownRows), ("lastServerScanAtUtc", cache?.LastServerScanAt),
                 ("liveMarketFilteredRows", liveMarket?.FilteredRows), ("liveMarketUnverifiedRows", liveMarket?.UnverifiedRows),
                 ("liveMarketSamples", liveMarket?.AverageSamples), ("liveMarketLoading", liveMarket?.Loading),

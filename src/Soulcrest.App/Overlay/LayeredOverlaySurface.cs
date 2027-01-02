@@ -7,7 +7,8 @@ namespace Soulcrest.App.Overlay;
 /// <summary>Opt-in reusable native buffer for one animated layered window; never owns its HWND or visibility.</summary>
 internal sealed class LayeredOverlaySurface : IDisposable
 {
-    internal nint _dib, _bits, _memory, _previous;
+    internal nint _bits;
+    private nint _dib, _memory, _previous;
     private Size _size;
     private bool _disposed;
     internal int AllocationCount { get; private set; }

@@ -44,11 +44,10 @@ public sealed partial class UnifiedLootTrackerService
     }
 
     /// <summary>
-    /// User requests 2026-11-09 and 2027-01-01: remove ended sessions that are too short, too small or older than the
-    /// newest ones, Abyss included for length and number. Their loot is counted first. The single session worker owns
-    /// this method and all deletion.
+    /// User requests 2026-11-09 and 2027-01-01: remove ended sessions that are too short, Abyss included, or too small.
+    /// Their loot is counted first. The single session worker owns this method and all deletion.
     /// </summary>
-    private async Task SweepSessionsAsync()
+    private void SweepSessions()
     {
         // Closing must not wait for deletions, and the price service, which removes the receipts of a deleted session,
         // is stopped before this one. The next start goes on.
@@ -100,13 +99,11 @@ public sealed partial class UnifiedLootTrackerService
                 _retentionSuspended = true; MarkCleanupIncomplete();
                 break;
             }
-            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             try
             {
                 // Keep the normal replay shutdown, original-store tombstone, dependent-price
                 // cancellation and SessionDeleted publication order. Never delete directories here.
-                await DeleteSession(new(session.Id, completion)).ConfigureAwait(false);
-                await completion.Task.ConfigureAwait(false);
+                DeleteSession(session);
                 _lifetime.Count();
                 Interlocked.Increment(ref _automaticallyDeletedSessionCount);
             }
@@ -116,6 +113,7 @@ public sealed partial class UnifiedLootTrackerService
                 KeepUndeletable(session.Id);
             }
         }
+        _store.FinishDeletions();
         try { _lifetime.Settle(); }
         catch (Exception error) when (StorageFailure(error)) { LogFile.Error("Loot-Gesamtzähler", error); }
         if (settled) _retentionSettled = policy;

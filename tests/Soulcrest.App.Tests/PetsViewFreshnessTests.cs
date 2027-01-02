@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
-using Soulcrest.Core.Network;
 using Soulcrest.Core.Pets;
 using Soulcrest.Core.Progress;
 using Xunit;
@@ -32,19 +31,19 @@ public sealed class PetsViewFreshnessTests
         string language, string badge, string tooltip, string note, string manualNotice)
     {
         await using var fixture = new Fixture(language);
-        var context = new NetworkProgressContext(new(101, 501, 1001, "Synthetic Alpha"), 1, 1, At);
+        var context = new PetProgressContext(1, 1, At);
         var html = await fixture.Render();
         AssertUnconfirmed(html, badge, tooltip, note);
         Assert.Contains("class=\"pets-count\">3/25</span>", html);
 
-        Assert.True(fixture.Progress.BindNetworkContext(context));
-        Assert.True(fixture.Progress.ApplyNetworkGain([new(1146, 1)], context with { Sequence = 2 }));
+        Assert.True(fixture.Progress.BindPetSession(context));
+        Assert.True(fixture.Progress.ApplyPetGain([new(1146, 1)], context with { Sequence = 2 }));
         Assert.Equal(ProgressFreshness.Unknown, fixture.Progress.EntrySnapshot(PetId).Freshness);
         html = await fixture.Render();
         AssertUnconfirmed(html, badge, tooltip, note);
         Assert.Contains("class=\"pets-count\">4/25</span>", html);
 
-        Assert.True(fixture.Progress.ApplyNetworkSnapshot(new(
+        Assert.True(fixture.Progress.ApplyPetSnapshot(new(
             new Dictionary<int, int> { [1146] = 1 }, new Dictionary<int, int> { [1146] = 4 }),
             context with { Sequence = 3 }));
         html = await fixture.Render();
@@ -52,7 +51,7 @@ public sealed class PetsViewFreshnessTests
         Assert.Contains("class=\"pets-count\">4/25</span>", html);
         Assert.Contains("class=\"pets-badge\">1</span>", html);
 
-        fixture.Progress.MarkNetworkStale();
+        fixture.Progress.MarkPetNetworkStale();
         html = await fixture.Render();
         AssertUnconfirmed(html, badge, tooltip, note);
         Assert.Contains("class=\"pets-count\">4/25</span>", html);

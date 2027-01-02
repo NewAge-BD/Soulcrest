@@ -1,7 +1,5 @@
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 using Soulcrest.App.Overlay;
 using Xunit;
 
@@ -54,7 +52,7 @@ public sealed class OverlayThemeNativePresentationTests
     });
 
     [Fact]
-    public Task HiddenLockRoundtripRestoresLegacyShapeAndCancelsPressedInputWithoutChangingTheTarget() => RunSta(() =>
+    public Task HiddenLockRoundtripRestoresLegacyShapeWithoutChangingTheTarget() => RunSta(() =>
     {
         using var target = new NativeSurface { Bounds = new(30, 40, 360, 300) };
         var targetHandle = target.Handle;
@@ -66,13 +64,11 @@ public sealed class OverlayThemeNativePresentationTests
         button.Toggled += () => toggles++;
         foreach (var theme in OverlayThemeDefinition.All.Concat([OverlayThemeDefinition.Aion2]))
         {
-            button._pressed = true;
             button.SetTheme(theme);
             Assert.Equal(targetHandle, target.Handle);
             Assert.False(target.Visible);
             Assert.False(button.Visible);
             Assert.False(button.Locked);
-            Assert.False(button._pressed);
             Assert.False(button.Capture);
             Assert.Equal(0, toggles);
             var style = NativeMethods.GetWindowLongPtr(button.Handle, NativeMethods.GWL_EXSTYLE);
@@ -96,6 +92,23 @@ public sealed class OverlayThemeNativePresentationTests
     });
 
     [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public Task AThemeChangeWhileTheLockIsPressedDropsTheClick(bool changeTheme, int toggles) => RunSta(() =>
+    {
+        using var target = new NativeSurface { Bounds = new(-30000, -30000, 360, 300) };
+        target.Show();
+        using var button = new OverlayLockButton(target);
+        var toggled = 0;
+        button.Toggled += () => toggled++;
+        button.PressMouse(new(14, 14));
+        if (changeTheme) button.SetTheme(OverlayThemeDefinition.Aion2);
+        Assert.True(button.Visible);
+        button.ReleaseMouse(new(14, 14));
+        Assert.Equal(toggles, toggled);
+    });
+
+    [Theory]
     [InlineData(0, 0)]
     [InlineData(1, 1)]
     [InlineData(2, 2)]
@@ -109,7 +122,6 @@ public sealed class OverlayThemeNativePresentationTests
         using var button = new OverlayLockButton(target, () => relative);
         button.SetTheme(OverlayThemeDefinition.Aion2);
         _ = button.Handle;
-        Assert.False(button._creatingHandle);
         relative = new Rectangle(4, 4, 28, 28);
         button.RefreshTarget();
         Assert.True(button.Visible);

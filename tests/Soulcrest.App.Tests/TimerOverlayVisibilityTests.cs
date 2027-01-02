@@ -81,12 +81,11 @@ public sealed class TimerOverlayVisibilityTests : IDisposable
     [InlineData(4)]
     [InlineData(5)]
     [InlineData(99)]
-    public void LoadingSettingsRemovesTheHiddenLegacyTimeWindowAndPreservesExplicitContextChoices(int revision)
+    public void LoadingSettingsOfAnyRevisionPreservesExplicitContextChoices(int revision)
     {
         JsonFile.Save(AppPaths.SettingsFile, new AppSettings
         {
             SettingsRevision = revision,
-            TimerOverlayLeadMinutes = 17,
             TimerOverlayShowWorldMap = false, TimerOverlayShowMenu = true, TimerOverlayShowInstances = true,
             TimerOverlayTimerIds = ["event:catalog:shugo"],
             AlertsOverlayScale = 1.4, AlertsOverlayX = 123, AlertsOverlayY = 234,
@@ -94,7 +93,6 @@ public sealed class TimerOverlayVisibilityTests : IDisposable
         });
         var service = new SettingsService();
         var settings = service.Current;
-        Assert.Equal(0, settings.TimerOverlayLeadMinutes);
         Assert.False(settings.TimerOverlayShowWorldMap);
         Assert.True(settings.TimerOverlayShowMenu);
         Assert.True(settings.TimerOverlayShowInstances);
@@ -103,7 +101,6 @@ public sealed class TimerOverlayVisibilityTests : IDisposable
         Assert.False(settings.BossAlertsEnabled);
         Assert.True(settings.EventTimelineOverlayEnabled);
         service.Update(_ => { });
-        Assert.Equal(0, JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(AppPaths.SettingsFile))!.TimerOverlayLeadMinutes);
         var restored = new SettingsService().Current;
         Assert.Equal((false, true, true), (restored.TimerOverlayShowWorldMap, restored.TimerOverlayShowMenu, restored.TimerOverlayShowInstances));
     }

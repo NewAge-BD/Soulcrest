@@ -9,11 +9,10 @@ public sealed partial class NetworkLootService
     private const int MaximumQueuedFarmDrops = 10000;
     private readonly Dictionary<long, CurrencyInventoryItem> _farmStacks = [];
     private readonly HashSet<long> _ambiguousFarmStacks = [];
-    private readonly Queue<(string Stream, long Revision, NetworkFarmDrop Drop)> _farmDropQueue = [];
+    private readonly OrderedDelivery<NetworkFarmDrop> _farmDrops = new("Farmdrop-Netzwerkereignis", MaximumQueuedFarmDrops);
     private OwnCharacterContext? _farmCharacter;
     // Event sequence is monotone for this process, including source invalidations and Own changes.
     private long _farmDropSequence, _farmDropRevision;
-    private bool _dispatchingFarmDrops;
 
     public event Action<NetworkFarmDrop>? FarmDropGained;
 
@@ -48,7 +47,7 @@ public sealed partial class NetworkLootService
         }
         EnsureFarmCharacter(character);
         var inInstance = FarmDropInInstance(character, at);
-        var drops = new List<(int DataId, long Quantity)>(Math.Min(changes.AllChanges.Count, 64));
+        var drops = new List<(int DataId, long Quantity, NetworkFarmDropKind Kind)>(Math.Min(changes.AllChanges.Count, 64));
         try
         {
             foreach (var change in changes.AllChanges)
@@ -106,7 +105,8 @@ public sealed partial class NetworkLootService
                 // Prepared exact personal-inventory variant only; no cube-origin inference.
                 if ((catalog.IsCurrency(item.ItemId) && item.ItemId != NetworkFarmDrop.UniversalSoulCrystalItemId)
                     || catalog.IsAutomaticallyConsumedSoul(item.ItemId)) continue;
-                drops.Add((item.ItemId, quantity));
+                drops.Add((item.ItemId, quantity,
+                    item.ItemId == NetworkFarmDrop.UniversalSoulCrystalItemId ? NetworkFarmDropKind.UniversalSoulCrystal : NetworkFarmDropKind.Item));
             }
         }
         catch (InvalidDataException error)
@@ -116,12 +116,7 @@ public sealed partial class NetworkLootService
             LogFile.Error("Farmdrop-Katalog", error);
             return;
         }
-        if (!TryReserveFarmDrops(drops.Count)) return;
-        foreach (var drop in drops)
-            EnqueueFarmDrop(stream, character, at, drop.DataId, drop.Quantity,
-                drop.DataId == NetworkFarmDrop.UniversalSoulCrystalItemId ? NetworkFarmDropKind.UniversalSoulCrystal : NetworkFarmDropKind.Item,
-                inInstance);
-        DispatchFarmDrops();
+        SendFarmDrops(stream, character, at, drops, inInstance);
     }
 
     private void ProcessFarmCrystalMessage(string stream, byte[] message, DateTimeOffset at)
@@ -130,21 +125,15 @@ public sealed partial class NetworkLootService
         var gains = SoulCrystalMessage.TryParseGains(message);
         if (gains is null) return;
         EnsureFarmCharacter(character);
-        var inInstance = FarmDropInInstance(character, at);
-        if (!TryReserveFarmDrops(gains.Count)) return;
-        foreach (var gain in gains)
-            EnqueueFarmDrop(stream, character, at, gain.Type, gain.Amount, NetworkFarmDropKind.SoulCrystal, inInstance);
-        DispatchFarmDrops();
+        SendFarmDrops(stream, character, at, gains.Select(gain => ((int)gain.Type, (long)gain.Amount, NetworkFarmDropKind.SoulCrystal)),
+            FarmDropInInstance(character, at));
     }
 
     internal void ProcessFarmPetSoulGain(string stream, int petNumber, int quantity, DateTimeOffset at)
     {
         if (petNumber <= 0 || quantity <= 0 || !TryGetFarmCharacter(stream, out var character)) return;
         EnsureFarmCharacter(character);
-        if (!TryReserveFarmDrops(1)) return;
-        EnqueueFarmDrop(stream, character, at, petNumber, quantity, NetworkFarmDropKind.PetSoul,
-            FarmDropInInstance(character, at));
-        DispatchFarmDrops();
+        SendFarmDrops(stream, character, at, [(petNumber, quantity, NetworkFarmDropKind.PetSoul)], FarmDropInInstance(character, at));
     }
 
     private bool TryGetFarmCharacter(string stream, out OwnCharacterContext character)
@@ -163,39 +152,17 @@ public sealed partial class NetworkLootService
     private bool FarmDropInInstance(OwnCharacterContext character, DateTimeOffset at)
     {
         var world = WorldContext.Snapshot;
-        return world.Status == WorldContextStatus.Confirmed && world.Kind == WorldContextKind.Instance
-            && world.BindingGeneration == character.Generation && (world.ObservedAt is null || world.ObservedAt <= at);
+        return world.Kind == WorldContextKind.Instance && world.ConfirmedFor(character, at);
     }
 
-    private bool TryReserveFarmDrops(int count)
+    private void SendFarmDrops(string stream, OwnCharacterContext character, DateTimeOffset at,
+        IEnumerable<(int DataId, long Quantity, NetworkFarmDropKind Kind)> gains, bool inInstance)
     {
-        if (count <= MaximumQueuedFarmDrops - _farmDropQueue.Count) return true;
-        ResetFarmDropContext();
-        return false;
-    }
-
-    private void EnqueueFarmDrop(string stream, OwnCharacterContext character, DateTimeOffset at, int dataId,
-        long quantity, NetworkFarmDropKind kind, bool inInstance) =>
-        _farmDropQueue.Enqueue((stream, _farmDropRevision,
-            new(at, ++_farmDropSequence, character, dataId, quantity, kind, inInstance)));
-
-    private void DispatchFarmDrops()
-    {
-        if (_dispatchingFarmDrops) return;
-        _dispatchingFarmDrops = true;
-        try
-        {
-            while (_farmDropQueue.TryDequeue(out var queued))
-                foreach (var subscriber in FarmDropGained?.GetInvocationList().Cast<Action<NetworkFarmDrop>>() ?? [])
-                {
-                    if (!Running || queued.Revision != _farmDropRevision || _identityStream != queued.Stream
-                        || !ReferenceEquals(queued.Drop.Character, _ownCharacter)
-                        || !ReferenceEquals(_farmCharacter, _ownCharacter)) break;
-                    try { subscriber(queued.Drop); }
-                    catch (Exception error) { LogFile.Error("Farmdrop-Netzwerkereignis", error); }
-                }
-        }
-        finally { _dispatchingFarmDrops = false; }
+        var drops = gains.Select(gain => new NetworkFarmDrop(at, ++_farmDropSequence, character, gain.DataId, gain.Quantity, gain.Kind, inInstance)).ToArray();
+        var revision = _farmDropRevision;
+        if (!_farmDrops.Send(drops, drop => Running && revision == _farmDropRevision && _identityStream == stream
+            && ReferenceEquals(drop.Character, _ownCharacter) && ReferenceEquals(_farmCharacter, _ownCharacter), () => FarmDropGained))
+            ResetFarmDropContext();
     }
 
     private void ResetFarmDropContext()
@@ -204,6 +171,6 @@ public sealed partial class NetworkLootService
         _ambiguousFarmStacks.Clear();
         _farmCharacter = null;
         _farmDropRevision++;
-        _farmDropQueue.Clear();
+        _farmDrops.Clear();
     }
 }

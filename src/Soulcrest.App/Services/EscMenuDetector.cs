@@ -20,7 +20,12 @@ public sealed class EscMenuDetector
     {
         using var image = Prepare(frame);
         if (image.Empty()) return false;
-        if (uiScale is { } size) return MatchesKnown(image, frame.Height, size);
+        return Matches(image, frame.Height, uiScale);
+    }
+
+    private bool Matches(Mat image, int screenHeight, double? uiScale)
+    {
+        if (uiScale is { } size) return MatchesKnown(image, screenHeight, size);
         var preferred = Patterns.Value.FirstOrDefault(p => p.Scale == _lastScale);
         if (preferred is not null && Matches(image, preferred)) return true;
         // A full scale search is occasional; normal map detection pays for only one small template.
@@ -32,13 +37,13 @@ public sealed class EscMenuDetector
     }
 
     /// <summary>The same check on a picture of just <see cref="AreaOf"/>, grabbed at half size.</summary>
-    internal bool DetectInArea(Mat half, int screenHeight, double uiScale)
+    internal bool DetectInArea(Mat half, int screenHeight, double? uiScale)
     {
         if (half.Empty()) return false;
         using var gray = new Mat();
         if (half.Channels() == 1) half.CopyTo(gray);
         else Cv2.CvtColor(half, gray, half.Channels() == 4 ? ColorConversionCodes.BGRA2GRAY : ColorConversionCodes.BGR2GRAY);
-        return MatchesKnown(gray, screenHeight, uiScale);
+        return Matches(gray, screenHeight, uiScale);
     }
 
     /// <summary>The upper action rows of the menu in a landscape game window (screen coordinates).</summary>

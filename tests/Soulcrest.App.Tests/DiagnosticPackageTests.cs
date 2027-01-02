@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.IO.Compression;
-using System.Reflection;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Soulcrest.App.Capture;

@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
-using Soulcrest.Core.Network;
 using Soulcrest.Core.Pets;
 using Soulcrest.Core.Progress;
 using Xunit;
@@ -48,8 +47,6 @@ public sealed class GlobalPetStatusViewTests
         Assert.Contains("data-progress-initialized=\"true\"", html);
         Assert.DoesNotContain("Detected character profile", html);
         Assert.DoesNotContain("Erkanntes Charakterprofil", html);
-        Assert.DoesNotContain("per server", html);
-        Assert.DoesNotContain("pro Server", html);
         Assert.False(f.Network.ProgressSources.IdentityIsLive);
         Assert.False(f.Network.ProgressSources.InitialProgressConfirmed);
         Assert.Contains("data-progress-initialized=\"false\"", await f.Render("all"));

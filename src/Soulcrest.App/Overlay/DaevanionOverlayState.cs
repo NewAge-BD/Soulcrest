@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
 using Soulcrest.Ocr.Daevanion;
 
 namespace Soulcrest.App.Overlay;

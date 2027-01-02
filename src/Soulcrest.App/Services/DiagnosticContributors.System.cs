@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Network;
@@ -69,7 +68,8 @@ public static partial class DiagnosticContributors
                 ("lastMilliseconds", health.LastMilliseconds), ("maximumMilliseconds", health.MaximumMilliseconds),
                 // Answers for the visibility rules; they exist only while player tracking is off.
                 ("visibilityChecks", rules?.Checks), ("visibilityKnown", view is not null), ("visibilityWorldMap", view?.WorldMap),
-                ("visibilityEscMenu", view?.EscMenu), ("visibilityMinimapMissing", view?.MinimapMissing));
+                ("visibilityEscMenu", view?.EscMenu), ("visibilityMinimapMissing", view?.MinimapMissing),
+                ("visibilityHudHidden", view?.HudHidden));
         }
 
         private DiagnosticResult AppThemes()

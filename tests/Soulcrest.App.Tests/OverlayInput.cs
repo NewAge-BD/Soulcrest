@@ -1,4 +1,3 @@
-using System.Windows.Forms;
 using Soulcrest.App.Overlay;
 
 namespace Soulcrest.App.Tests;

@@ -134,7 +134,7 @@
         }
         else if (SelectedSection == "stat-overview")
         {
-            <CombatStatOverviewView Snapshot="OverviewSnapshot" Saved="SavedStats is not null" Sources="StatSources" OpenSource="OpenSource" OpenRows="OpenStats" />
+            <CombatStatOverviewView Snapshot="OverviewSnapshot" Saved="SavedStats is not null" Sources="StatSources" OpenSource="OpenSource" OpenRows="OpenStats" Focus="@_openedStat" />
         }
         else if (SelectedSection == "skill-planner")
         {
@@ -150,7 +150,7 @@
         }
         else if (SelectedSection == "pantheon")
         {
-            <CombatPantheonView Snapshot="PantheonState" Scores="Scores" Faction="@Faction" Planner="PantheonPlans" StartWithCollection="_fromSource" />
+            <CombatPantheonView Snapshot="PantheonState" Scores="Scores" Faction="@Faction" Planner="PantheonPlans" Overview="OverviewSnapshot" OverviewSaved="SavedStats is not null" OpenOverview="OpenStat" StartStat="@_openedStat" />
         }
         else
         {
@@ -214,8 +214,8 @@
     /// <summary>The piece whose target item is being chosen.</summary>
     private string? _picking;
     private string? _boardFamily;
-    /// <summary>Opened from a source of the Stat Overview: Pantheon then shows what is equipped instead of the calculator.</summary>
-    private bool _fromSource;
+    /// <summary>A value that a link between the Stat Overview and the Pantheon opens in the other tab.</summary>
+    private string? _openedStat;
     private ElementReference _heading;
     private bool _showTop;
     private CombatAchievementNavigationRequest? _achievementNavigation;
@@ -361,7 +361,7 @@
         if (section == "titles" && source.Id is { } title) { await ShowTitle(title); return; }
         // A whole group must not reopen the title of an earlier click.
         _selectedTitleId = null;
-        await SelectSection(section, section == "daevanion" && source.Id is { } board ? CharacterStatSources.BoardFamily(board) : null, true);
+        await SelectSection(section, section == "daevanion" && source.Id is { } board ? CharacterStatSources.BoardFamily(board) : null, section == "pantheon" ? source.StatId : null);
     }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -376,9 +376,14 @@
         await SelectSection("achievements");
     }
     private Task SelectSection(string section) => SelectSection(section, null);
-    private async Task SelectSection(string section, string? boardFamily, bool fromSource = false)
+    private async Task OpenStat(string stat)
     {
-        _fromSource = fromSource;
+        OpenStats.Add(stat);
+        await SelectSection("stat-overview", null, stat);
+    }
+    private async Task SelectSection(string section, string? boardFamily, string? stat = null)
+    {
+        _openedStat = stat;
         _boardFamily = boardFamily;
         _picking = null;
         _section = CombatWorkspaceCatalog.NormalizeSection(section);

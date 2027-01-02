@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Runtime.InteropServices;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Services;
@@ -11,13 +10,14 @@ namespace Soulcrest.App.Overlay;
 /// </summary>
 public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
 {
-    private const int WatchMilliseconds = 500, MenuMilliseconds = 100;
+    // The shared menu check answers about twice a second; asking twice as often keeps the delay after its answer short.
+    private const int WatchMilliseconds = 250, MenuMilliseconds = 100;
     private static readonly TimeSpan MenuIdle = TimeSpan.FromSeconds(4);
     private readonly MinimapButtonsService _buttons;
     private readonly SettingsService _settings;
     private readonly GameHudService _hud;
     private readonly Func<Rectangle?> _gameWindow;
-    private readonly Func<Rectangle, double, bool?>? _menuOpen;
+    private readonly Func<Rectangle, double?, bool?>? _menuOpen;
     private readonly MinimapButtonsRenderer _renderer;
     private readonly System.Windows.Forms.Timer _watch = new() { Interval = WatchMilliseconds };
     private readonly System.Windows.Forms.Timer _menuWatch = new() { Interval = MenuMilliseconds };
@@ -31,13 +31,12 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
     private MinimapButtonsPicture? _shown;
     private long _menuUsedAt;
     private string _tooltipText = "";
-    private bool? _inRecordings;
 
     public MinimapButtonsForm(MinimapButtonsService buttons, SettingsService settings, GameHudService hud, GameMenuWatch menus, string? mapDataDirectory)
         : this(buttons, settings, hud, mapDataDirectory, MonitorCapture.GameWindowBounds, menus.MenuOpen) { }
 
     internal MinimapButtonsForm(MinimapButtonsService buttons, SettingsService settings, GameHudService hud, string? mapDataDirectory,
-        Func<Rectangle?> gameWindow, Func<Rectangle, double, bool?>? menuOpen)
+        Func<Rectangle?> gameWindow, Func<Rectangle, double?, bool?>? menuOpen)
     {
         (_buttons, _settings, _hud, _gameWindow, _menuOpen) = (buttons, settings, hud, gameWindow, menuOpen);
         _renderer = new(mapDataDirectory);
@@ -87,25 +86,39 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
         catch (InvalidOperationException) { Volatile.Write(ref _queued, 0); }
     }
 
-    /// <summary>Only while the buttons may show: follows the game window and, without tracking, its open menus.</summary>
+    /// <summary>Only while the buttons may show: follows the game window and its open menus.</summary>
     internal void WatchGame()
     {
         if (!Allowed) return;
         FollowWindow();
-        if (_buttons.State.Tracking != MinimapTrackingState.Off || _window is not { } window || _hud.UiScaleFor(window.Size) is not { } uiScale) _gameMenuOpen = false;
-        else if (_menuOpen is { } check && Interlocked.Exchange(ref _checking, 1) == 0)
-            _ = Task.Run(() =>
-            {
-                bool? open = null;
-                try { open = check(window, uiScale); }
-                catch (Exception error) when (error is ExternalException or InvalidOperationException or ArgumentException or OpenCvSharp.OpenCVException)
-                { System.Diagnostics.Trace.TraceWarning("Minimap buttons, menu check: {0}", error.GetType().Name); }
-                finally { Volatile.Write(ref _checking, 0); }
-                if (open is not { } known || known == Volatile.Read(ref _gameMenuOpen)) return;
-                Volatile.Write(ref _gameMenuOpen, known);
-                Queue();
-            });
+        CheckGameMenu();
         RefreshButtons();
+    }
+
+    // Also while the tracking runs: standing still or paused it looks at the game only about every two seconds, and the buttons stayed
+    // over menus and the world map that long (user report 2027-01-02). The answer is shared with the other overlays.
+    private void CheckGameMenu()
+    {
+        if (_window is not { } window) { SetGameMenu(false); return; }
+        if (_menuOpen is not { } check || Interlocked.Exchange(ref _checking, 1) != 0) return;
+        var uiScale = _hud.UiScaleFor(window.Size); // null: the check searches every size
+        _ = Task.Run(() =>
+        {
+            bool? open = null;
+            try { open = check(window, uiScale); }
+            catch (Exception error) when (error is ExternalException or InvalidOperationException or ArgumentException or OpenCvSharp.OpenCVException)
+            { System.Diagnostics.Trace.TraceWarning("Minimap buttons, menu check: {0}", error.GetType().Name); }
+            finally { Volatile.Write(ref _checking, 0); }
+            if (open is { } known && SetGameMenu(known)) Queue();
+        });
+    }
+
+    private bool SetGameMenu(bool open)
+    {
+        if (Volatile.Read(ref _gameMenuOpen) == open) return false;
+        Volatile.Write(ref _gameMenuOpen, open);
+        _buttons.GameMenuOpen = open;
+        return true;
     }
 
     private void FollowWindow()
@@ -121,8 +134,8 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
     {
         if (_disposing || IsDisposed) return;
         if (!Allowed) { _watch.Stop(); Conceal(); return; }
-        if (!_watch.Enabled) { _watch.Start(); FollowWindow(); }
-        ApplyRecordingVisibility();
+        if (!_watch.Enabled) { _watch.Start(); FollowWindow(); CheckGameMenu(); }
+        VisibleInRecordings = _settings.Current.OverlaysInRecordings;
         var routes = _menu == MinimapButtonsPart.Routes ? _buttons.Routes() : null;
         ProgressionOptions? progression = _menu == MinimapButtonsPart.Progression ? _buttons.Progression : null;
         if (_gameMenuOpen || _window is not { } window || _hud.Minimap.Area is not { } minimap
@@ -163,14 +176,6 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
         if (!Visible) return;
         _tooltip.Hide(this);
         Hide();
-    }
-
-    private void ApplyRecordingVisibility()
-    {
-        var visible = _settings.Current.OverlaysInRecordings;
-        if (_inRecordings == visible || !IsHandleCreated) return;
-        NativeMethods.SetCaptureVisibility(Handle, visible);
-        _inRecordings = visible;
     }
 
     private void CloseMenu()
@@ -299,13 +304,6 @@ public sealed class MinimapButtonsForm : OverlayForm, IContextOverlayWindow
             state.Progression ? "Waiting: player tracking is off." : "Also turns on player tracking.",
         _ => "",
     };
-
-    protected override void OnHandleCreated(EventArgs e)
-    {
-        base.OnHandleCreated(e);
-        _inRecordings = null;
-        ApplyRecordingVisibility();
-    }
 
     // The layout supplies physical pixels; WinForms must not apply a second scale.
     protected override void OnDpiChanged(DpiChangedEventArgs e) { e.Cancel = true; base.OnDpiChanged(e); }

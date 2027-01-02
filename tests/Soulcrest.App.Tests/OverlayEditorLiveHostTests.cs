@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Drawing;
 using System.Runtime.InteropServices;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.OverlayEditorKit;
@@ -346,13 +345,11 @@ public sealed class OverlayEditorLiveHostTests
             fixture.Renderer.Pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
             fixture.Host.Start();
             var surface = Assert.Single(fixture.Surfaces);
-            var before = fixture.Host._epoch;
             // Also queue an animation follow-up. It must not adopt a new authority
             // generation while the matching UI snapshot has not been applied yet.
             fixture.Host._requested = true;
             fixture.Source.Frame = fixture.Source.Frame with { SessionActive = false };
             Task.Run(fixture.Source.Publish).GetAwaiter().GetResult();
-            Assert.True(fixture.Host._epoch > before);
             Assert.Equal(1, fixture.Source.Captures); // Owner.BeginInvoke has not been pumped.
             fixture.Renderer.Pending.SetResult(new Bitmap(360, 260));
             Assert.True(scheduler.WaitForPost(TimeSpan.FromSeconds(5)));

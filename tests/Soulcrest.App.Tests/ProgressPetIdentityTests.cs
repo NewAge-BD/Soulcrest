@@ -31,7 +31,6 @@ public sealed class ProgressPetIdentityTests
         Assert.Equal(70, progress.Souls(Legacy));
         Assert.True(progress.IsFocus(Primary));
         Assert.True(progress.IsFocus(Legacy));
-        Assert.Equal(Primary, Assert.Single(progress.FocusPets()).Id);
         Assert.Equal(profile, File.ReadAllBytes(AppPaths.ProgressFile));
         Assert.Equal(legacyPortrait, File.ReadAllBytes(PortraitPath(Legacy)));
         Assert.Equal(primaryPortrait, File.ReadAllBytes(PortraitPath(Primary)));

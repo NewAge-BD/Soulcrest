@@ -1,9 +1,6 @@
-using System.Drawing;
-using System.Windows.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
-using Soulcrest.Core.Network;
 using Xunit;
 
 namespace Soulcrest.App.Tests;
@@ -187,9 +184,7 @@ public sealed class OverlayPlacementPresentationTests : IDisposable
         var panel = host.Overlays.Get<Form>(name);
         if (panel is PetOverlayForm)
         {
-            var progress = host.Services.GetRequiredService<ProgressService>();
-            progress._recent.Insert(0,
-                new(DateTimeOffset.Now, "synthetic-foreground-pet", 1, "network", "synthetic notification"));
+            SoulPickup.Receive(host);
             Refresh(panel);
         }
         _ = panel.Handle;
@@ -264,9 +259,7 @@ public sealed class OverlayPlacementPresentationTests : IDisposable
     // Without an active notification the pet overlay stays hidden.
     private static void SeedPetNotification(MainForm host)
     {
-        var progress = host.Services.GetRequiredService<ProgressService>();
-        progress._recent.Insert(0,
-            new(DateTimeOffset.Now, "synthetic-placement-pet", 1, "network", "synthetic notification"));
+        SoulPickup.Receive(host);
         Refresh(host.Overlays.Get<PetOverlayForm>("loot"));
     }
 

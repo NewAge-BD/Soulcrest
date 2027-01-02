@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.Text.Json.Nodes;
 using OpenCvSharp;
@@ -26,7 +25,7 @@ public sealed class MapMonsterDropMarkersTests
         Assert.Equal("Test beast", spawn.Monster.In("en"));
         Assert.Equal("Testbestie", spawn.Monster.In("de"));
         Assert.Equal("Monster Drops/Meat", spawn.Items[0].Category);
-        Assert.Equal("Test meat", spawn.Items[0].In("de")); // absent translation keeps the source name
+        Assert.Equal(("Test meat", null), (spawn.Items[0].En, spawn.Items[0].De)); // an absent translation stays absent
         Assert.Equal("Monster Drops/Meat/101", MapPetMarkers.KindKey(spawn.Items[0].Category, spawn.Items[0].Id));
         Assert.Equal(["101", "102", "103", "104", "105"], spawn.Items.Select(item => item.Id));
         var symbols = MapPetMarkers.SymbolsFor(fixture.Directory, "map");

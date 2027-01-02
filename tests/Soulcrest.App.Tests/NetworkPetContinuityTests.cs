@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Reflection;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
@@ -102,7 +101,6 @@ public sealed class NetworkPetContinuityTests
         };
         f.Send(message, 2);
         Assert.Equal(At.AddSeconds(1), f.Network.PetBaselineAt);
-        Assert.Equal(At.AddSeconds(1), f.Progress.NetworkBaselineAt);
         Assert.Equal(21, f.Progress.AvailableSouls(f.PetId));
         Assert.Equal(ProgressFreshness.Fresh, f.Progress.EntrySnapshot(f.PetId).Freshness);
         Assert.Equal(original.UpdatedAt, f.Progress.EntrySnapshot(f.PetId).UpdatedAt);
@@ -317,7 +315,7 @@ public sealed class NetworkPetContinuityTests
         var fired = false;
         f.Progress.Changed += () =>
         {
-            if (fired || f.Progress.NetworkBaselineAt is null) return;
+            if (fired || f.Progress.EntrySnapshot(f.PetId).Freshness != ProgressFreshness.Fresh) return;
             fired = true;
             f.Network.ProcessProgressGap(Game);
         };
@@ -391,7 +389,6 @@ public sealed class NetworkPetContinuityTests
         Assert.Equal(13, f.Progress.Souls(f.PetId));
         Assert.Equal(ProgressFreshness.Fresh, f.Progress.EntrySnapshot(f.PetId).Freshness);
         Assert.Equal(At.AddSeconds(1), f.Network.PetBaselineAt);
-        Assert.Equal(At.AddSeconds(1), f.Progress.NetworkBaselineAt);
         Assert.Equal(At.AddSeconds(2), f.Network.ProgressSources.PetActivityAt);
         Assert.Equal(3, Assert.Single(f.Gains).Souls);
         Assert.Single(f.Progress.Recent());
@@ -430,7 +427,7 @@ public sealed class NetworkPetContinuityTests
         var fired = false;
         f.Progress.Changed += () =>
         {
-            if (fired || f.Progress.NetworkBaselineAt is null) return;
+            if (fired || f.Progress.EntrySnapshot(f.PetId).Freshness != ProgressFreshness.Fresh) return;
             fired = true;
             f.Send(Points(0x900D, 3), 2, other);
             f.Network.ProcessProgressGap(other, reason);

@@ -32,8 +32,6 @@ public sealed class PetDungeonMapCatalogTests
                         && source.Npcs.Any(npc => npc.Id == spawn.NpcId && npc.MapIds.Contains(map.MapId)));
             }
         }
-        Assert.Empty(PetDungeonMapCatalog.ForPet(-1));
-        Assert.Equal(maps.Where(map => map.Spawns.Any(spawn => spawn.PetNumber == 1093)), PetDungeonMapCatalog.ForPet(1093));
     }
 
     [Fact]

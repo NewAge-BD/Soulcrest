@@ -353,18 +353,6 @@ public sealed class NetworkAbyssCombatSourceTests
     }
 
     [Fact]
-    public void FullPlayerAppearanceOnTheOwnTransportFeedsThePureJoinWithoutPublishingIt()
-    {
-        using var f = new Fixture(); var stream = f.InstallTransport(); f.Send(Own(), stream: stream);
-        var appearance = Appearance(); Assert.NotNull(AbyssPlayerAppearanceMessage.TryParse(appearance));
-        f.Send(appearance, 1, stream);
-        Assert.Equal(1, f.Registry.Count);
-        Assert.True(f.Registry.TryConsumeOwnKill(f.RegistryContext(stream), new(400, 300, 501, "SyntheticCombat"),
-            At.AddSeconds(2), At.AddHours(1), out var opponent));
-        Assert.Equal("SyntheticVictim", opponent); Assert.Empty(f.Events); AssertQualifiedCapabilities(f);
-    }
-
-    [Fact]
     public void DispatcherEmitsOnlyOneKillForCompletePcVictimAndExplicitOwnCaster()
     {
         using var f = new Fixture(); var stream = f.InstallTransport(); f.Send(Own(), stream: stream);
@@ -374,8 +362,7 @@ public sealed class NetworkAbyssCombatSourceTests
         Assert.Equal("SyntheticVictim", kill.OpponentName); Assert.Null(kill.RankPointDelta);
         Assert.Same(f.Network.OwnCharacter, kill.Character); Assert.Equal(At.AddSeconds(2), kill.At);
         AssertQualifiedCapabilities(f);
-        Assert.False(f.Registry.TryConsumeOwnKill(f.RegistryContext(stream), new(400, 300, 501, "SyntheticCombat"),
-            At.AddSeconds(3), At.AddHours(1), out _)); // the consumed candidate cannot be replayed/rearmed
+        Assert.False(f.Kills(400, 3, stream)); // the consumed candidate cannot be replayed/rearmed
         f.Send(Appearance(), 4, stream);
         f.Send(Death(victim: 400, caster: 900), 5, stream);
         f.Send(Rank(1_200), 6, stream); Assert.Single(f.Events);
@@ -409,12 +396,10 @@ public sealed class NetworkAbyssCombatSourceTests
         f.Send(Appearance(), 1, stream); f.InstallTransport();
         f.Send(Appearance(entity: 401), 2, stream); Assert.Equal(1, f.Registry.Count);
         f.Send(Own(), 3, stream); f.Send(Appearance(), 4, stream);
-        Assert.False(f.Registry.TryConsumeOwnKill(f.RegistryContext(stream), new(400, 300, 501, "SyntheticCombat"),
-            At.AddSeconds(5), At.AddHours(1), out _));
+        Assert.False(f.Kills(400, 5, stream));
         f.Send(Appearance(entity: 401), 6, stream);
-        Assert.True(f.Registry.TryConsumeOwnKill(f.RegistryContext(stream), new(401, 300, 501, "SyntheticCombat"),
-            At.AddSeconds(7), At.AddHours(1), out _));
-        Assert.Empty(f.Events);
+        Assert.True(f.Kills(401, 7, stream));
+        Assert.Single(f.Events);
     }
 
     [Fact]
@@ -422,13 +407,11 @@ public sealed class NetworkAbyssCombatSourceTests
     {
         using var f = new Fixture(); var stream = f.InstallTransport(); f.Send(Own(), stream: stream);
         f.Send(Appearance(), 1, stream); f.Send([0x45, 0x36], 2, "synthetic-foreign");
-        Assert.True(f.Registry.TryConsumeOwnKill(f.RegistryContext(stream), new(400, 300, 501, "SyntheticCombat"),
-            At.AddSeconds(3), At.AddHours(1), out _));
+        Assert.True(f.Kills(400, 3, stream));
         f.Send(Appearance(entity: 401), 4, stream); f.Send([.. Appearance(entity: 402), 0], 5, stream);
         f.Send(Appearance(entity: 401), 6, stream);
-        Assert.False(f.Registry.TryConsumeOwnKill(f.RegistryContext(stream), new(401, 300, 501, "SyntheticCombat"),
-            At.AddSeconds(7), At.AddHours(1), out _));
-        Assert.Empty(f.Events); AssertQualifiedCapabilities(f);
+        Assert.False(f.Kills(401, 7, stream));
+        Assert.Single(f.Events); AssertQualifiedCapabilities(f);
     }
 
     [Theory]
@@ -438,14 +421,11 @@ public sealed class NetworkAbyssCombatSourceTests
         using var f = new Fixture(); var stream = f.InstallTransport(); f.Send(Own(), stream: stream);
         f.Send(Appearance(), 1, stream); f.Send(Appearance(entity: 401), 2, stream);
         f.Send(Revocation(opcode, 400), 3, stream); f.Send(Appearance(), 4, stream);
-        Assert.False(f.Registry.TryConsumeOwnKill(f.RegistryContext(stream), new(400, 300, 501, "SyntheticCombat"),
-            At.AddSeconds(5), At.AddHours(1), out _));
-        Assert.True(f.Registry.TryConsumeOwnKill(f.RegistryContext(stream), new(401, 300, 501, "SyntheticCombat"),
-            At.AddSeconds(5), At.AddHours(1), out _));
+        Assert.False(f.Kills(400, 5, stream));
+        Assert.True(f.Kills(401, 5, stream));
         f.Send(Revocation(opcode, 402), 6, stream); f.Send(Appearance(entity: 402), 7, stream);
-        Assert.False(f.Registry.TryConsumeOwnKill(f.RegistryContext(stream), new(402, 300, 501, "SyntheticCombat"),
-            At.AddSeconds(8), At.AddHours(1), out _));
-        Assert.Equal(3, f.Registry.Count); Assert.Empty(f.Events); AssertQualifiedCapabilities(f);
+        Assert.False(f.Kills(402, 8, stream));
+        Assert.Equal(3, f.Registry.Count); Assert.Single(f.Events); AssertQualifiedCapabilities(f);
     }
 
     [Theory]
@@ -457,9 +437,8 @@ public sealed class NetworkAbyssCombatSourceTests
         // The CharDisappear key alone does not qualify a missing/unknown child-byte form.
         f.Send(Packet(opcode, writer => writer.Write((byte)0x80)), 3, stream);
         f.Send(Appearance(), 4, stream);
-        foreach (var entity in new[] { 400, 401 })
-            Assert.False(f.Registry.TryConsumeOwnKill(f.RegistryContext(stream), new(entity, 300, 501, "SyntheticCombat"),
-                At.AddSeconds(5), At.AddHours(1), out _));
+        foreach (var entity in new uint[] { 400, 401 })
+            Assert.False(f.Kills(entity, 5, stream));
         Assert.Empty(f.Events); f.Send(Death(), 6, stream); Assert.Single(f.Events);
     }
 
@@ -468,13 +447,11 @@ public sealed class NetworkAbyssCombatSourceTests
     {
         using var f = new Fixture(); var stream = f.InstallTransport(); f.Send(Own(), stream: stream);
         f.Send(Appearance(), 1, stream); f.Send(Revocation(0x3641, 400), 2, "synthetic-foreign");
-        Assert.True(f.Registry.TryConsumeOwnKill(f.RegistryContext(stream), new(400, 300, 501, "SyntheticCombat"),
-            At.AddSeconds(3), At.AddHours(1), out _));
+        Assert.True(f.Kills(400, 3, stream));
         f.Send(Appearance(entity: 401), 4, stream); f.InstallTransport(); f.Send(Revocation(0x3642, 999), 5, stream);
         f.Send(Own(), 6, stream); f.Send(Appearance(entity: 401), 7, stream);
-        Assert.False(f.Registry.TryConsumeOwnKill(f.RegistryContext(stream), new(401, 300, 501, "SyntheticCombat"),
-            At.AddSeconds(8), At.AddHours(1), out _));
-        Assert.Empty(f.Events);
+        Assert.False(f.Kills(401, 8, stream));
+        Assert.Single(f.Events);
     }
 
     [Fact]
@@ -665,12 +642,10 @@ public sealed class NetworkAbyssCombatSourceTests
         f.Send(Death(name: "SyntheticVictim"), 2, stream);
         Assert.Equal("Ranger", Assert.Single(f.Events).OpponentClassId);
         // The metadata read itself has not consumed the caster's registry slot.
-        Assert.True(f.Registry.TryConsumeOwnKill(f.RegistryContext(stream),
-            new(400, 300, 501, "SyntheticCombat"), At.AddSeconds(3), At.AddHours(1), out _));
+        Assert.True(f.Kills(400, 3, stream));
         f.Send(Appearance(template: 30, grade: 13), 4, stream);
-        Assert.False(f.Registry.TryConsumeOwnKill(f.RegistryContext(stream),
-            new(400, 300, 501, "SyntheticCombat"), At.AddSeconds(5), At.AddHours(1), out _));
-        Assert.Single(f.Events);
+        Assert.False(f.Kills(400, 5, stream));
+        Assert.Equal(2, f.Events.Count);
     }
 
     [Theory]
@@ -822,9 +797,13 @@ public sealed class NetworkAbyssCombatSourceTests
             Streams[Main] = (new(), new());
             return Main.StreamKey;
         }
-        internal AbyssPlayerRegistry.Context RegistryContext(string stream) => new(Network.OwnCharacter!, stream,
-            Streams[Main].Messages, Network.Capture._generation,
-            Network._abyssCombatRevision, World.Snapshot);
+        /// <summary>Whether an own kill message for this victim is published as a kill.</summary>
+        internal bool Kills(uint victim, int seconds, string stream)
+        {
+            var before = Events.Count;
+            Send(OwnKill(victim), seconds, stream);
+            return Events.Skip(before).Any(row => row.Kind == NetworkAbyssCombatKind.Kill);
+        }
         internal void ChangeCapture(int seconds)
         {
             Network.Capture.NextGeneration();

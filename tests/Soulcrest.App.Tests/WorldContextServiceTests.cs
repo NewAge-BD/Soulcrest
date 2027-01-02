@@ -41,6 +41,43 @@ public sealed class WorldContextServiceTests
         Assert.Same(snapshot, service.Snapshot); // No periodic Own or timer/TTL is required.
     }
 
+    [Fact]
+    public void AFactBelongsToTheConfirmedAreaOnlyForTheSameLoginAndFromTheEntryOn()
+    {
+        OwnCharacterContext Login(long generation) => new(new(101, 501, 300, "SyntheticOwn"), generation) { ObservedAt = At };
+        var service = Create();
+        Assert.False(service.Snapshot.ConfirmedFor(Login(1), At));
+        service.ObserveOwn(200, 1, At);
+        Assert.True(service.Snapshot.ConfirmedFor(Login(1), At));
+        Assert.True(service.Snapshot.ConfirmedFor(Login(1), At.AddHours(5))); // no expiry
+        Assert.False(service.Snapshot.ConfirmedFor(Login(1), At.AddTicks(-1)));
+        Assert.False(service.Snapshot.ConfirmedFor(Login(2), At));
+        Assert.False(service.Snapshot.ConfirmedFor(null, At));
+        Assert.False((service.Snapshot with { ObservedAt = null }).ConfirmedFor(Login(1), At));
+        service.ObserveOwn(100, 2, At.AddMinutes(1));
+        Assert.False(service.Snapshot.ConfirmedFor(Login(1), At.AddMinutes(1)));
+        Assert.True(service.Snapshot.ConfirmedFor(Login(2), At.AddMinutes(1)));
+        service.Invalidate(WorldContextStatus.Transitioning, 2, "synthetic-loading");
+        Assert.False(service.Snapshot.ConfirmedFor(Login(2), At.AddMinutes(2)));
+    }
+
+    [Fact]
+    public void TheAbyssIsNeitherOpenWorldNorAnOrdinaryInstance()
+    {
+        (bool Open, bool Abyss) Area(int map, InstanceCatalog catalog)
+        {
+            var service = new WorldContextService(catalog);
+            service.ObserveOwn(map, 1, At);
+            return (service.Snapshot.IsOpenWorld, service.Snapshot.IsAbyss);
+        }
+        Assert.Equal((true, false), Area(100, WorldContextTestCatalog.Create()));
+        Assert.Equal((false, false), Area(200, WorldContextTestCatalog.Create()));
+        Assert.Equal((false, false), Area(300, WorldContextTestCatalog.Create()));
+        Assert.Equal((false, true), Area(400, InstanceCatalog.FromJson("""
+            {"schemaVersion":1,"maps":[{"id":400,"kind":"instance","category":"Abyss","sourceRefs":[]}],"dungeons":[]}
+            """)));
+    }
+
     [Theory]
     [InlineData(false, "Current map")]
     [InlineData(true, "Separate dungeon")]

@@ -1,7 +1,5 @@
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.ExceptionServices;
-using System.Windows.Forms;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Pets;

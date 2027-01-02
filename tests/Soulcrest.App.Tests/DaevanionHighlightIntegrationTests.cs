@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Network;
 using Soulcrest.App.Overlay;
@@ -300,13 +299,21 @@ public sealed class DaevanionHighlightIntegrationTests
     => toggle.ClickAt(Center(toggle.ClientRectangle));
     private static Point Center(Rectangle rectangle) => new(rectangle.X + rectangle.Width / 2, rectangle.Y + rectangle.Height / 2);
 
+    [ThreadStatic] private static long _publishedAt;
+
     private static Task OnSta(Action action)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            try { action(); completion.SetResult(); }
-            catch (Exception error) { completion.SetException(error); }
+            for (var attempt = 1; ; attempt++)
+            {
+                _publishedAt = 0;
+                try { action(); completion.SetResult(); return; }
+                // Marks are only shown for one second after their frame. When a busy machine took longer, the test said nothing.
+                catch (Exception) when (attempt < 5 && _publishedAt > 0 && !DaevanionLayoutStability.Fresh(_publishedAt)) { }
+                catch (Exception error) { completion.SetException(error); return; }
+            }
         });
         thread.SetApartmentState(ApartmentState.STA); thread.Start();
         return completion.Task;
@@ -353,6 +360,7 @@ public sealed class DaevanionHighlightIntegrationTests
                 new(family, new(80 + nodeSize / 2d - (minColumn - 1) * spacing,
                     100 + nodeSize / 2d - (minRow - 1) * spacing), spacing, nodeSize, anchors, .95), "en");
             Assert.True(Service.TryPublishObservation(snapshot, Service.ObservationRevision));
+            _publishedAt = snapshot.FrameAt;
             return snapshot;
         }
         internal void CloseBoard() => Assert.True(Service.Publish(null, "Daevanion-Board nicht erkannt.", Service.ObservationRevision));

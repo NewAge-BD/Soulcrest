@@ -6,11 +6,18 @@ namespace Soulcrest.App.Tests;
 /// <summary>Resources and hidden cubes for the in-game map come from the same data.js as the interactive map.</summary>
 public sealed class MapResourceMarkersTests
 {
+    /// <summary>A map package with the one map "test". Packages are read once, so every test gets its own.</summary>
+    private sealed class Package : IDisposable
+    {
+        public Package(string data) => File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(Folder, "test")).FullName, "data.js"), data);
+        public string Folder { get; } = Path.Combine(Path.GetTempPath(), "soulcrest-markers-" + Guid.NewGuid().ToString("N"));
+        public void Dispose() => Directory.Delete(Folder, recursive: true);
+    }
+
     [Fact]
     public void OnlyResourcesAndHiddenCubesWithTheirKindAndIcon()
     {
-        var path = Path.Combine(Path.GetTempPath(), "soulcrest-resources-" + Guid.NewGuid() + ".js");
-        File.WriteAllText(path, """
+        using var package = new Package("""
             window.SoulcrestMaps = window.SoulcrestMaps || {};
             window.SoulcrestMaps["test"] = {"categories":[
               {"name":"Herb","group":"Resources","icon":0},
@@ -24,26 +31,22 @@ public sealed class MapResourceMarkersTests
                         [3,70,80,"Kibelisk",null,-1,null],[4,90,100,"Klaw",null,4,"klaw"],
                         [5,110,120,"Klaw Scout",null,-1,"klaw"],[5,130,140,"Wolf",null,-1,null]]};
             """);
-        try
-        {
-            var resources = MapPetMarkers.LoadResources(path);
-            Assert.Equal(
-                [new MapResource("Resources/Herb", 10, 20, "icons/azpha.png", "Azpha"), new MapResource("Resources/Herb", 12, 22, "icons/herb.png", "Calendula"),
-                 new MapResource("Collectibles/Hidden Cube", 30, 40, "icons/cube.png")],
-                resources);
-            Assert.Equal("Resources/Herb/Azpha", resources[0].KindKey); // legend: Herb → Azpha
-            Assert.Null(resources[2].KindKey);
-            var symbols = MapPetMarkers.LoadSymbols(path);
-            Assert.Equal(7, symbols.Count); // every non-pet category is opt-in on native surfaces
-            Assert.Contains(new MapResource("Collectibles/Empyrean Trace", 50, 60, "icons/trace.png"), symbols);
-            Assert.Contains(new MapResource("Locations/Kibelisk", 70, 80, "icons/kibelisk.png"), symbols);
-            Assert.Contains(new MapResource("Monsters/Fera", 110, 120, null), symbols);
-            Assert.Contains(new MapResource("Monsters/Fera", 130, 140, null), symbols);
-            Assert.DoesNotContain(symbols, s => s.Category.StartsWith("Pets/", StringComparison.Ordinal));
-            Assert.Equal([new PetSpawn("klaw", 90, 100, "icons/pet.png", Category: "Pets/Cogni")], MapPetMarkers.Load(path));
-            Assert.Equal([new PetSpawn("klaw", 110, 120, null, new MonsterName("Klaw Scout", null), "Monsters/Fera")], MapPetMarkers.LoadSoulMonsters(path)); // soul monster of Klaw
-        }
-        finally { File.Delete(path); }
+        var resources = MapPetMarkers.ResourcesFor(package.Folder, "test");
+        Assert.Equal(
+            [new MapResource("Resources/Herb", 10, 20, "icons/azpha.png", "Azpha"), new MapResource("Resources/Herb", 12, 22, "icons/herb.png", "Calendula"),
+             new MapResource("Collectibles/Hidden Cube", 30, 40, "icons/cube.png")],
+            resources);
+        Assert.Equal("Resources/Herb/Azpha", resources[0].KindKey); // legend: Herb → Azpha
+        Assert.Null(resources[2].KindKey);
+        var symbols = MapPetMarkers.SymbolsFor(package.Folder, "test");
+        Assert.Equal(7, symbols.Count); // every non-pet category is opt-in on native surfaces
+        Assert.Contains(new MapResource("Collectibles/Empyrean Trace", 50, 60, "icons/trace.png"), symbols);
+        Assert.Contains(new MapResource("Locations/Kibelisk", 70, 80, "icons/kibelisk.png"), symbols);
+        Assert.Contains(new MapResource("Monsters/Fera", 110, 120, null), symbols);
+        Assert.Contains(new MapResource("Monsters/Fera", 130, 140, null), symbols);
+        Assert.DoesNotContain(symbols, s => s.Category.StartsWith("Pets/", StringComparison.Ordinal));
+        Assert.Equal([new PetSpawn("klaw", 90, 100, "icons/pet.png", Category: "Pets/Cogni")], MapPetMarkers.For(package.Folder, "test"));
+        Assert.Equal([new PetSpawn("klaw", 110, 120, null, new MonsterName("Klaw Scout", null), "Monsters/Fera")], MapPetMarkers.SoulMonstersFor(package.Folder, "test")); // soul monster of Klaw
     }
 
     [Fact]
@@ -75,20 +78,15 @@ public sealed class MapResourceMarkersTests
     [Fact]
     public void GuardsAreTheNpcsNamedGuard()
     {
-        var path = Path.Combine(Path.GetTempPath(), "soulcrest-guards-" + Guid.NewGuid() + ".js");
-        File.WriteAllText(path, """
+        using var package = new Package("""
             window.SoulcrestMaps["test"] = {"categories":[{"name":"npc-other","group":"NPCs","icon":0},{"name":"Cogni","group":"Monsters","icon":-1}],"icons":["icons/guard.png"],
              "markers":[[0,10,20,"Guard","Wachmann",-1,null],[0,30,40,"Guard Captain","Wachhauptmann",-1,null],[1,50,60,"Guard","Wachmann",-1,null]]};
             """);
-        try
-        {
-            Assert.Equal([new GuardPost(10, 20)], MapPetMarkers.LoadGuards(path)); // not the captain, not a monster called Guard
-            var symbols = MapPetMarkers.LoadSymbols(path);
-            Assert.Equal(3, symbols.Count); // danger zones do not remove normal NPC icons
-            Assert.Contains(new MapResource("NPCs/npc-other", 10, 20, "icons/guard.png"), symbols);
-            Assert.Contains(new MapResource("NPCs/npc-other", 30, 40, "icons/guard.png"), symbols);
-        }
-        finally { File.Delete(path); }
+        Assert.Equal([new GuardPost(10, 20)], MapPetMarkers.GuardsFor(package.Folder, "test")); // not the captain, not a monster called Guard
+        var symbols = MapPetMarkers.SymbolsFor(package.Folder, "test");
+        Assert.Equal(3, symbols.Count); // danger zones do not remove normal NPC icons
+        Assert.Contains(new MapResource("NPCs/npc-other", 10, 20, "icons/guard.png"), symbols);
+        Assert.Contains(new MapResource("NPCs/npc-other", 30, 40, "icons/guard.png"), symbols);
     }
 
     [Fact]
@@ -116,22 +114,17 @@ public sealed class MapResourceMarkersTests
     public void PetSymbolsNameTheMonsterThatDropsTheSoul()
     {
         // Pet "Drana Mutant Brute" comes from the monster "Drana Mutant" (user report 2026-10-07).
-        var path = Path.Combine(Path.GetTempPath(), "soulcrest-monster-" + Guid.NewGuid() + ".js");
-        File.WriteAllText(path, """
+        using var package = new Package("""
             window.SoulcrestMaps["test"] = {"categories":[{"name":"Varian","group":"Pets","icon":0}],"icons":["icons/pet.png"],
              "markers":[[0,10,20,"Drana Mutant Brute","Drana-Mutantenbrecher",0,"drana-mutant-brute",{"en":"Drana Mutant (28×)","de":"Dranamutant (28×)"}],
                         [0,30,40,"Stone Spirit","Steingeist",0,"stone-spirit",{"en":"Abyss Rock Spirit","de":"Felsgeist (Abgrund)"}],
                         [0,50,60,"Klaw","Klaw",0,"klaw"]]};
             """);
-        try
-        {
-            var spawns = MapPetMarkers.Load(path);
-            Assert.Equal(new MonsterName("Drana Mutant", "Dranamutant", 28), spawns[0].Monster);
-            Assert.Equal("Felsgeist (Abgrund)", spawns[1].Monster!.In("de")); // only the group size goes, not other brackets
-            Assert.Equal("Abyss Rock Spirit", spawns[1].Monster!.In("en"));
-            Assert.Null(spawns[2].Monster); // no source monster: the overlay keeps the pet name
-        }
-        finally { File.Delete(path); }
+        var spawns = MapPetMarkers.For(package.Folder, "test");
+        Assert.Equal(new MonsterName("Drana Mutant", "Dranamutant", 28), spawns[0].Monster);
+        Assert.Equal("Felsgeist (Abgrund)", spawns[1].Monster!.In("de")); // only the group size goes, not other brackets
+        Assert.Equal("Abyss Rock Spirit", spawns[1].Monster!.In("en"));
+        Assert.Null(spawns[2].Monster); // no source monster: the overlay keeps the pet name
     }
 
     [RequiresTheory(TestRequirement.MapData)]

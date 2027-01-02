@@ -124,30 +124,13 @@ public sealed partial class UnifiedLootTrackerServiceTests
         f.Settings.Current.MonsterLootTrackingEnabled = f.Settings.Current.LifeskillTrackingEnabled = false;
         f.Source.Daily(900_000); await f.Ready();
         Assert.Empty(f.Service.Snapshot.Sessions); Assert.Empty(f.Starts);
-        Assert.True(f.Service.OverlayState.DailyConfirmed); Assert.Equal(900_000, f.Service.CachedDailyMonsterKina!.Total);
+        Assert.True(f.Service.OverlayState.DailyConfirmed); Assert.Equal(900_000, f.Service.OverlayState.CachedDaily!.Total);
         f.Source.Daily(120); await f.Ready();
         Assert.Equal(120, f.Service.DailyMonsterKinaSnapshot.Total);
         var cached = new DailyMonsterKinaStore(Path.Combine(f.Root, "daily.json"))
-            .Read(f.Service.CachedDailyMonsterKina.ProfileId);
+            .Read(f.Service.OverlayState.CachedDaily.ProfileId);
         Assert.Equal(120, cached!.Total); Assert.Empty(f.Accepted);
         Assert.Empty(f.Service.Snapshot.Sessions);
-    }
-
-    [Fact]
-    public async Task DeletingTheActiveOutsideSessionKeepsItsEchoGuardAndAbsoluteDailyCache()
-    {
-        await using var f = new Fixture(); await f.Ready();
-        f.Source.Daily(42); f.Source.Harvest(1, new NetworkGatheringItem(7, 2)); await f.Ready();
-        var id = Assert.Single(f.Service.Snapshot.Sessions).Id;
-        await f.Service.DeleteSessionAsync(id); await f.Ready();
-        f.Source.Harvest(1, new NetworkGatheringItem(7, 2)); await f.Ready();
-        Assert.Empty(f.Service.Snapshot.Sessions); Assert.Single(f.Accepted);
-        Assert.Equal(42, f.Service.CachedDailyMonsterKina!.Total);
-        f.Source.Failed(2); await f.Ready();
-        var current = Assert.Single(f.Service.Snapshot.Sessions);
-        Assert.NotEqual(id, current.Id); Assert.Equal(1, current.FailedHarvestCount); Assert.Equal(0, current.ItemCount);
-        Assert.False(Directory.Exists(Path.Combine(f.SessionRoot, id)));
-        Assert.Equal(current.Id, Assert.Single(new UnifiedLootSessionStore(f.SessionRoot).Read().Sessions).Id);
     }
 
     [Fact]
@@ -165,7 +148,7 @@ public sealed partial class UnifiedLootTrackerServiceTests
             _ => new("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Synthetic character"), f.World,
             new(f.SessionRoot), f.Clock, dailyStore: new(Path.Combine(f.Root, "daily.json")));
         replay.DropAccepted += _ => notices++; replay.SessionStarted += _ => starts++;
-        await replay.DrainAsync();
+        await replay.FlushAsync();
         Assert.Equal(restored.Id, Assert.Single(replay.Snapshot.Sessions).Id);
         Assert.Null(replay.OverlayState.Session); Assert.Equal(0, notices); Assert.Equal(0, starts);
     }

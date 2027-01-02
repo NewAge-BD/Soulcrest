@@ -3,25 +3,12 @@ using Soulcrest.App.Network;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Combat;
 using Soulcrest.Core.Daevanion;
-using Soulcrest.Core.Network;
 
 namespace Soulcrest.App.Combat;
 
 public static class CombatScoreCalculatorPresentation
 {
-    public static string PetName(int id) => PetIdTable.Find(id)?.En ?? UiText.F("Pet {0}", id);
     public static string ItemName(int id) => MonsterLootItemCatalog.Default.Name(id, UiText.Language);
-    public static string SourceTitle(CombatSourceReport source, int index)
-    {
-        var parts = source.SourceId.Split(':');
-        if (parts is ["gear", _, _, var item, ..] && int.TryParse(item, out var itemId)) return ItemName(itemId);
-        if (parts is ["pet", var pet, ..] && int.TryParse(pet, out var petId)) return PetName(petId);
-        if (parts is ["daevanion", var board, ..] && int.TryParse(board, out var boardId))
-            return DaevanionRuleCatalog.Default.GetBoardRules(boardId)?.Board.Name.For(UiText.Language) ?? SourceKind(source.Kind);
-        if (parts is ["title-owned" or "title-equipped", var title, ..] && int.TryParse(title, out var titleId)) return UiText.F("Titel {0}", titleId);
-        if (source.Skills.Count == 1) return SkillName(source.Skills[0].SkillId);
-        return UiText.F("{0} · Beitrag {1}", SourceKind(source.Kind), index + 1);
-    }
     public static string Reason(string value)
     {
         if (value.StartsWith("Das bestätigte Gesamtbudget fehlt: ", StringComparison.Ordinal))

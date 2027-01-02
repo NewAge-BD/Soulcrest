@@ -23,6 +23,9 @@ public static class OverlayVisibilityPolicy
     public static OverlayVisibilityRules Get(AppSettings settings, string id) =>
         settings.OverlayVisibility?.GetValueOrDefault(id) ?? Initial(settings, id);
 
+    public static void Set(AppSettings settings, string id, OverlayVisibilityRules rules) =>
+        settings.OverlayVisibility = new(settings.OverlayVisibility ?? [], StringComparer.Ordinal) { [id] = rules };
+
     private static OverlayVisibilityRules Initial(AppSettings settings, string id) => id switch
     {
         "loot" or "leveling" or "achievements" => new(false, false, false, false),

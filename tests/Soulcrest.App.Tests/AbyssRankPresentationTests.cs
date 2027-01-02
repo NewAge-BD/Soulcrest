@@ -1,4 +1,3 @@
-using System.Drawing;
 using Soulcrest.App.Services;
 using Xunit;
 
@@ -11,8 +10,9 @@ public sealed class AbyssRankPresentationTests
     {
         var stages = AbyssRankCatalog.Default.Stages;
         Assert.Equal(19, stages.Count);
-        Assert.Equal(new long[] { 0, 3000, 12000, 35000, 75000, 180000, 350000, 550000, 750000,
-            1000000, 1500000, 2100000, 2800000, 3500000, 4200000, 6000000, 9000000, 13000000, 20000000 },
+        // Abyss seasons 1 and 2 (2026-12-16 to 2027-03-10), written by research/abyss-ranks/update_thresholds.py.
+        Assert.Equal(new long[] { 0, 2000, 9000, 26000, 56000, 135000, 263000, 413000, 563000,
+            750000, 1125000, 1575000, 2100000, 2625000, 3150000, 4500000, 6750000, 9750000, 15000000 },
             stages.Select(stage => stage.Threshold));
         Assert.Equal("Rekrut", stages[0].Name("de"));
         Assert.Equal("Trainee", stages[0].Name());
@@ -60,13 +60,13 @@ public sealed class AbyssRankPresentationTests
     [Fact]
     public void ProgressUsesTheCurrentIntervalAndCanMoveBackwardWithoutState()
     {
-        var halfway = AbyssRankPresentation.Project(7500);
+        var halfway = AbyssRankPresentation.Project(5500);
         Assert.Equal("rank-18", halfway.Current?.Id);
         Assert.Equal("rank-17", halfway.Next?.Id);
-        Assert.Equal(4500, halfway.PointsInStage);
-        Assert.Equal(4500, halfway.PointsToNext);
+        Assert.Equal(3500, halfway.PointsInStage);
+        Assert.Equal(3500, halfway.PointsToNext);
         Assert.Equal(0.5, halfway.Progress);
-        Assert.Equal("rank-19", AbyssRankPresentation.Project(2999).Current?.Id);
+        Assert.Equal("rank-19", AbyssRankPresentation.Project(1999).Current?.Id);
         var maximum = AbyssRankPresentation.Project(long.MaxValue);
         Assert.True(maximum.IsMaximum);
         Assert.Null(maximum.Next); Assert.Null(maximum.PointsToNext);

@@ -22,8 +22,9 @@ public sealed class GenusInsightFavoriteDiagnosticTests
         try
         {
             var path = System.IO.Path.Combine(folder, "favorites.json");
+            GenusInsightFavoriteServiceTests.StoreGlobal(path, "FixingDamage");
             var service = new GenusInsightFavoriteService(path);
-            service.ToggleGlobal("FixingDamage"); service.Toggle(new("special", 1, "FixingDamage"));
+            service.Toggle(new("special", 1, "FixingDamage"));
             service.Toggle(new("special", 2, "Defense"));
             var bytes = File.ReadAllBytes(path);
             var snapshot = service.Snapshot;
@@ -61,7 +62,7 @@ public sealed class GenusInsightFavoriteDiagnosticTests
             Assert.Equal(before, File.ReadAllBytes(path));
             var failed = new GenusInsightFavoriteService(System.IO.Path.Combine(folder, "other.json"),
                 static (_, _) => throw new IOException("Synthetic failure"));
-            Assert.Throws<IOException>(() => failed.ToggleGlobal("FixingDamage"));
+            Assert.Throws<IOException>(() => failed.Toggle(new("special", 1, "FixingDamage")));
             var result = GenusInsightFavoriteDiagnostics.Capture(failed, DateTimeOffset.UtcNow);
             Assert.Equal(DiagnosticStatus.Error, result.Status);
             Assert.Equal(true, result.Facts["saveFailed"]);

@@ -23,13 +23,11 @@ public sealed class StigmaCatalog
     public IReadOnlyList<StigmaSkill> Skills { get; }
     public int MaximumLevel => _total.Length - 1;
     /// <summary>The character level that opens the skills.</summary>
-    public int CharacterLevel { get; }
 
     private StigmaCatalog(Stream json)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
-        CharacterLevel = root.GetProperty("characterLevel").GetInt32();
         var total = new List<int> { 0 };
         foreach (var cost in root.GetProperty("costs").EnumerateArray()) total.Add(total[^1] + cost.GetInt32());
         _total = [.. total];

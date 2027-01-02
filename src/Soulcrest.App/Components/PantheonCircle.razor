@@ -1,0 +1,48 @@
+@* The seventeen places arranged like in the game (user request 2027-01-02). *@
+@using Soulcrest.App.Services
+@using Soulcrest.Core.Pantheon
+
+<div class="pn-circle" data-pantheon-circle>
+    <svg viewBox="-397 -320 794 640" aria-hidden="true" focusable="false">
+        <circle r="294" /><circle r="228" /><circle r="212" class="strong" /><circle r="176" class="soft" />
+        <path class="soft" d="M0-228 197.5 114H-197.5ZM0 228 197.5-114H-197.5Z" />
+        @foreach (var (x, y) in new[] { (0, -176), (176, 0), (0, 176), (-176, 0) })
+        { <g transform="translate(@x @y)"><circle r="19" class="rune" /><path class="star" d="M0-8 2.4-2.4 8 0 2.4 2.4 0 8-2.4 2.4-8 0-2.4-2.4Z" /></g> }
+        <circle r="86" class="band" /><circle r="76" class="ticks" /><circle r="66" class="core" /><circle r="56" class="rays" />
+    </svg>
+    @foreach (var place in Places)
+    {
+        var item = place.Item;
+        var kind = place.Slot.Category switch { PantheonDecorCategory.Colossus => "colossus", PantheonDecorCategory.Statue => "statue", _ => "artwork" };
+        var label = item?.Name(UiText.Language) ?? UiText.T(place.Known ? "Leer" : "Nicht erkannt");
+        <div @key="place.Slot.Id" class="pn-place @kind @(place.Changed ? "changed" : "")" style="@Positions[place.Slot.Id - 1]" data-pantheon-slot="@place.Slot.Id" data-slot-known="@(place.Known ? "true" : "false")"
+             data-slot-changed="@(place.Changed ? "true" : null)" tabindex="@(item is not null ? "0" : null)" aria-label="@label">
+            <span class="pn-frame" aria-hidden="true"></span>
+            @if (item is not null)
+            {
+                <ItemTooltip Class="@("pn-decor pn-grade-" + item.Grade)" ItemId="item.ItemId" Text="@label" Focusable="false" ParentFocus="true">
+                    @if (item.IconPath.Length > 0) { <img src="@item.IconPath" alt="" /> } else { <span aria-hidden="true">◇</span> }
+                </ItemTooltip>
+                @if (Scores is not null) { <CombatScoreTag Class="@("pn-pill " + (kind != "artwork" ? "under" : place.Slot.Id <= 6 ? "right" : "left"))" Share="Scores.Of(item.Effects)" /> }
+            }
+            else { <span class="pn-decor pn-empty">@(place.Known ? "–" : "?")</span> }
+        </div>
+    }
+    @if (Places.Any(place => place.Changed)) { <p class="pn-legend"><i aria-hidden="true"></i>@UiText.T("neu gegenüber deiner Ausrüstung")</p> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<PantheonPlace> Places { get; set; } = [];
+    [Parameter] public PantheonScores? Scores { get; set; }
+
+    /// <summary>
+    /// Centres of the places 1 to 17, measured in a picture of the game menu from the centre of the circle and matched with the placement of
+    /// the same character: artworks clockwise from the top right, statues top left, bottom left, bottom right and top right, then the colossus.
+    /// </summary>
+    private static readonly (int X, int Y)[] Centres =
+    [
+        (155, -208), (208, -154), (258, -35), (258, 35), (208, 154), (155, 208), (-155, 208), (-208, 154), (-258, 35), (-258, -35), (-208, -154), (-155, -208),
+        (-97, -99), (-97, 99), (97, 99), (97, -99), (0, 0)
+    ];
+    private static readonly string[] Positions = [.. Centres.Select(centre => FormattableString.Invariant($"left:{50 + centre.X / 7.94:0.##}%;top:{50 + centre.Y / 6.4:0.##}%"))];
+}

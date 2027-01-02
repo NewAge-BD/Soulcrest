@@ -503,7 +503,7 @@ public sealed class EventTimelineOverlayForm : InteractiveOverlayForm
         var area = Screen.FromPoint(Location).WorkingArea;
         Location = new Point(Math.Clamp(Left, area.Left, Math.Max(area.Left, area.Right - Width)),
             Math.Clamp(Top, area.Top, Math.Max(area.Top, area.Bottom - Height)));
-        _settings.Update(settings =>
+        SavePlace(settings =>
         {
             settings.EventTimelineOverlayX = Location.X;
             settings.EventTimelineOverlayY = Location.Y;

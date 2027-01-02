@@ -1,11 +1,9 @@
-using Soulcrest.Core.Daevanion;
 using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 
 namespace Soulcrest.Core.Combat;
 
-public sealed record CombatScoreValue(decimal Unrounded, decimal Rounded, bool IsComplete, bool HasUnknownTerms);
-public sealed record CombatCalculation(decimal? Total, decimal KnownSubtotal, CombatDerivation Derivation);
+public sealed record CombatScoreValue(decimal Unrounded, decimal Rounded, bool IsComplete);
 
 /// <summary>
 /// The own versioned weighted model backend, not the official combat-power formula. Research 2026-11-09: the score is
@@ -16,10 +14,6 @@ public sealed record CombatCalculation(decimal? Total, decimal KnownSubtotal, Co
 public static class CombatScoreModel
 {
     private static readonly ConditionalWeakTable<CombatEffectCatalog, CachedRules> RuleCache = new();
-    public const string Version = "own-raw-linear-source-counterfactual-v2";
-    public static IReadOnlyList<CombatScoreRule> Rules => RulesFor(CombatEffectCatalog.Default);
-
-    public static IReadOnlyList<CombatScoreRule> RulesFor(CombatEffectCatalog catalog) => RuleCache.GetValue(catalog, CreateRules).Rows;
 
     private static CachedRules CreateRules(CombatEffectCatalog catalog)
     {
@@ -30,29 +24,12 @@ public static class CombatScoreModel
         var primaryIds = catalog.PrimaryStatCurves.Select(curve => curve.PrimaryStatId).ToHashSet(StringComparer.Ordinal);
         var modifiers = catalog.StatRelations.Where(relation => relation.Operation == CombatEffectOperation.IncreasePercent)
             .ToDictionary(relation => relation.StatId, relation => relation.ModifierStatId, StringComparer.Ordinal);
-        var rows = Array.AsReadOnly(rules.Values.Where(rule => !primaryIds.Contains(rule.StatId))
-            .OrderBy(rule => rule.StatId, StringComparer.Ordinal).ToArray());
-        return new(rows, rows.ToFrozenDictionary(rule => rule.StatId, StringComparer.Ordinal), primaryIds.ToFrozenSet(StringComparer.Ordinal),
+        return new(rules.Values.Where(rule => !primaryIds.Contains(rule.StatId))
+            .ToFrozenDictionary(rule => rule.StatId, StringComparer.Ordinal), primaryIds.ToFrozenSet(StringComparer.Ordinal),
             modifiers.ToFrozenDictionary(StringComparer.Ordinal), modifiers.Values.ToFrozenSet(StringComparer.Ordinal));
     }
 
-    public static int? SkillScore(DaevanionSkillKind kind, int level) => CombatScoreWeights.SkillScore(kind, level);
     public static decimal RoundScore(decimal value) => decimal.Floor(value + 0.5m);
-
-    public static CombatScoreValue Score(CombatSourceGraph graph, CombatEffectCatalog? catalog = null)
-    {
-        catalog ??= CombatEffectCatalog.Default;
-        return ScoreDerivation(CombatStatDerivation.Derive(graph, catalog), catalog).Value;
-    }
-
-    /// <summary>Fast solver path: one derivation, no per-source counterfactual reports. Total is unrounded.</summary>
-    public static CombatCalculation Calculate(CombatSourceGraph graph, CombatEffectCatalog? catalog = null)
-    {
-        catalog ??= CombatEffectCatalog.Default;
-        var derivation = CombatStatDerivation.Derive(graph, catalog);
-        var score = ScoreDerivation(derivation, catalog).Value;
-        return new(score.IsComplete ? score.Unrounded : null, score.Unrounded, derivation);
-    }
 
     public static CombatEvaluation Evaluate(CombatSourceGraph graph, CombatEffectCatalog? catalog = null)
     {
@@ -131,7 +108,7 @@ public static class CombatScoreModel
         var rules = cached.ById;
         var intermediates = cached.Intermediates;
         var missing = new List<string>();
-        // The solver's fast path keeps the same arithmetic without allocating presentation terms.
+        // The counterfactuals need only the value, so they do not allocate the presentation terms.
         var statTerms = includeComposition ? new List<CombatScoreStatTerm>() : null;
         var skillTerms = includeComposition ? new List<CombatScoreSkillTerm>() : null;
         decimal statSubtotal = 0, skillSubtotal = 0;
@@ -170,7 +147,7 @@ public static class CombatScoreModel
                 skillTerms?.Add(new(skill.SkillId, skill.Kind, null, null, skill.Status));
                 unknown = true; continue;
             }
-            if (SkillScore(skill.Kind, level) is not { } contribution)
+            if (CombatScoreWeights.SkillScore(skill.Kind, level) is not { } contribution)
             {
                 skillTerms?.Add(new(skill.SkillId, skill.Kind, level, null, skill.Status));
                 unknown = true; continue;
@@ -201,7 +178,7 @@ public static class CombatScoreModel
             value += contribution;
             if (includeComposition) statSubtotal += contribution;
         }
-        return (new(value, rounded, isComplete, unknown), missing, includeComposition ? new()
+        return (new(value, rounded, isComplete), missing, includeComposition ? new()
         {
             Stats = Array.AsReadOnly(statTerms!.ToArray()), Skills = Array.AsReadOnly(skillTerms!.ToArray()),
             KnownStatSubtotal = statSubtotal, KnownSkillSubtotal = skillSubtotal, UnroundedSubtotal = value,
@@ -209,7 +186,6 @@ public static class CombatScoreModel
         } : null);
     }
 
-    private sealed record CachedRules(IReadOnlyList<CombatScoreRule> Rows,
-        FrozenDictionary<string, CombatScoreRule> ById, FrozenSet<string> Intermediates,
+    private sealed record CachedRules(FrozenDictionary<string, CombatScoreRule> ById, FrozenSet<string> Intermediates,
         FrozenDictionary<string, string> ModifierOf, FrozenSet<string> Modifiers);
 }

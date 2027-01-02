@@ -1,5 +1,4 @@
 using System.Collections.Frozen;
-using System.Drawing;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -28,24 +27,7 @@ public static class ItemNamePresentation
     public static ItemNameStyle ForGrade(LootItemRarity rarity) => Enum.IsDefined(rarity)
         && rarity != LootItemRarity.Unknown ? ForGrade(rarity.ToString()) : ItemNameStyle.Neutral;
 
-    /// <summary>Canonical persisted keys only. Crystal-type aliases affect presentation alone.</summary>
-    public static ItemNameStyle ForDropKey(string? key)
-    {
-        if (string.IsNullOrEmpty(key)) return ItemNameStyle.Neutral;
-        var separator = key.IndexOf(':');
-        if (separator <= 0 || !int.TryParse(key.AsSpan(separator + 1), NumberStyles.None,
-                CultureInfo.InvariantCulture, out var id) || id <= 0) return ItemNameStyle.Neutral;
-        return key.AsSpan(0, separator) switch
-        {
-            "Item" or "item" => ForItem(id),
-            "SoulCrystal" => ForItem(id switch
-            {
-                1 => 531900005, 2 => 531900004, 3 => 531900006, 4 => 531900007, 5 => 531900008, _ => 0
-            }),
-            "UniversalSoulCrystal" when id == Network.NetworkFarmDrop.UniversalSoulCrystalItemId => ForItem(id),
-            _ => ItemNameStyle.Neutral
-        };
-    }
+    public static ItemNameStyle ForDropKey(string? key) => LootKey.Parse(key)?.ItemId is { } id ? ForItem(id) : ItemNameStyle.Neutral;
 
     private static Catalog LoadEmbedded()
     {

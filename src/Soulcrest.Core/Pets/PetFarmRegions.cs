@@ -8,7 +8,6 @@ public static class PetFarmRegions
 {
     private static readonly string[] Order = ["Abyss", "Altgard", "Verteron", "Special"];
     private static readonly Lazy<IReadOnlyDictionary<int, IReadOnlyList<string>>> Table = new(Load);
-    public static IReadOnlyDictionary<int, IReadOnlyList<string>> All => Table.Value;
     public static IReadOnlyList<string>? Find(int petNumber) => Table.Value.GetValueOrDefault(petNumber);
 
     private static IReadOnlyDictionary<int, IReadOnlyList<string>> Load()

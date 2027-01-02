@@ -59,9 +59,9 @@
             @foreach (var choice in visible)
             {
                 var row = captured.GetValueOrDefault(choice.Key);
-                var provisional = row is not null && Provisional(row);
+                var provisional = row is { Cached: true };
                 var spawned = row is { Spawned: true } && !provisional;
-                var waiting = row is null || row.Remaining <= TimeSpan.Zero || row.Spawned;
+                var waiting = row?.Phase != BossPhase.Upcoming;
                 var reminder = _reminders.GetValueOrDefault(choice.Key) ?? BossRush.GetReminder(choice.Key);
                 var presentation = _presentations.GetValueOrDefault(choice.Key) ?? new BossAlertPresentation();
                 var isSelected = selected.Contains(choice.Key);
@@ -73,10 +73,10 @@
                                 <span class="event-symbol" aria-hidden="true">@if (choice.Boss.Icon is { } icon) { <img src="@($"https://{MainForm.MapDataHost}/{icon}")" alt="" loading="lazy" /> } else { <span>◆</span> }</span>
                                 <div><span class="event-phase @(spawned ? "live" : "")">@UiText.T(row is null ? "Warte auf Boss-Timer" : row.Calendar ? "Fester Spielzeitplan" : provisional ? "Gespeichert · unbestätigt" : spawned ? "Bestätigter Spawn" : "Erfasster Timer")</span><h4>@choice.Boss.Name(Settings.Current.NameLanguage)</h4></div>
                             </div>
-                            <div class="event-countdown @(waiting ? "boss-timer-waiting" : "")"><span>@UiText.T(row is null ? "Noch nicht erfasst" : spawned ? "Bestätigter Spawn" : provisional ? "Unbestätigter Timer" : "Spawn in")</span><strong>@Counter(row)</strong></div>
+                            <div class="event-countdown @(waiting ? "boss-timer-waiting" : "")"><span>@UiText.T(row is null ? "Noch nicht erfasst" : spawned ? "Bestätigter Spawn" : provisional ? "Unbestätigter Timer" : waiting ? "Warte auf Bestätigung" : "Spawn in")</span><strong>@(row?.ListCounter ?? UiText.T("Warte auf Boss-Timer"))</strong></div>
                             <div class="boss-timer-meta">
                                 <span>@MapName(choice)</span>
-                                @if (row is { Spawned: false, Remaining: var remaining } && remaining > TimeSpan.Zero) { <span title="@UiText.T("Erwarteter Spawn")">@SpawnTime(remaining) · Europe/Berlin</span> }
+                                @if (row is { Phase: BossPhase.Upcoming, Remaining: var remaining }) { <span title="@UiText.T("Erwarteter Spawn")">@SpawnTime(remaining) · Europe/Berlin</span> }
                                 <span class="boss-timer-capture" title="@CaptureStatus(row)">@CompactCaptureStatus(row)</span>
                             </div>
                         </div>
@@ -88,8 +88,8 @@
                             <div><span class="event-phase @(spawned ? "live" : "")">@UiText.T(row is null ? "Warte auf Boss-Timer" : row.Calendar ? "Fester Spielzeitplan" : provisional ? "Gespeichert · unbestätigt" : spawned ? "Bestätigter Spawn" : "Erfasster Timer")</span><h4>@choice.Boss.Name(Settings.Current.NameLanguage)</h4></div>
                             <span class="event-schedule-badge"><i class="boss-timer-source-dot" aria-hidden="true"></i>@UiText.T(row is { Calendar: true } ? "Spielkalender" : row is not null && !provisional ? "Erfasst im Spiel" : "Soulcrest-Erkennung")</span>
                         </div>
-                        <div class="event-countdown @(waiting ? "boss-timer-waiting" : "")"><span>@UiText.T(row is null ? "Noch nicht erfasst" : spawned ? "Bestätigter Spawn" : provisional ? "Unbestätigter Timer" : "Spawn in")</span><strong>@Counter(row)</strong></div>
-                        <div class="event-time-range"><span>@UiText.T("Karte") <b>@UiText.T(Progress.Maps.FirstOrDefault(map => map.Id == choice.Map)?.Label ?? choice.Map)</b></span>@if (row is { Spawned: false, Remaining: var remaining } && remaining > TimeSpan.Zero) { <span>@UiText.T("Erwarteter Spawn") <b>@SpawnTime(remaining) · Europe/Berlin</b></span> }<span>@UiText.T("Quelle") <b>Soulcrest</b></span></div>
+                        <div class="event-countdown @(waiting ? "boss-timer-waiting" : "")"><span>@UiText.T(row is null ? "Noch nicht erfasst" : spawned ? "Bestätigter Spawn" : provisional ? "Unbestätigter Timer" : waiting ? "Warte auf Bestätigung" : "Spawn in")</span><strong>@(row?.ListCounter ?? UiText.T("Warte auf Boss-Timer"))</strong></div>
+                        <div class="event-time-range"><span>@UiText.T("Karte") <b>@UiText.T(Progress.Maps.FirstOrDefault(map => map.Id == choice.Map)?.Label ?? choice.Map)</b></span>@if (row is { Phase: BossPhase.Upcoming, Remaining: var remaining }) { <span>@UiText.T("Erwarteter Spawn") <b>@SpawnTime(remaining) · Europe/Berlin</b></span> }<span>@UiText.T("Quelle") <b>Soulcrest</b></span></div>
                         <p class="boss-timer-capture">@CaptureStatus(row)</p>
                     }
                     @if (Compact)
@@ -188,7 +188,7 @@
     private void ToggleOptions(string key) { if (!_optionsExpanded.Add(key)) _optionsExpanded.Remove(key); }
     private static string CompactCaptureStatus(BossRushEntry? row) => row is null ? UiText.T("Noch nicht erfasst")
         : row.Calendar ? UiText.T("Spielkalender · Europe/Berlin")
-        : Provisional(row) ? UiText.T("Gespeichert · unbestätigt")
+        : row.Cached ? UiText.T("Gespeichert · unbestätigt")
         : UiText.F("Letzter Stand vor {0} Sek.", Math.Max(0, (int)row.Age.TotalSeconds));
 
     protected override void OnInitialized()
@@ -222,14 +222,12 @@
         });
     }
     // User request 2026-10-18: confirmed spawns, future countdowns, then every waiting state.
-    private static (int Group, TimeSpan Remaining) SortKey(BossRushEntry? row) =>
-        row is { Spawned: true } && !Provisional(row) ? (0, TimeSpan.Zero)
-        : row is { Spawned: false, Remaining: var remaining } && remaining > TimeSpan.Zero ? (1, remaining)
-        : (2, TimeSpan.Zero);
-    private static bool Provisional(BossRushEntry row) => row.Cached;
-    private static string Counter(BossRushEntry? row) => row is null ? UiText.T("Warte auf Boss-Timer")
-        : row.Spawned ? UiText.T(Provisional(row) ? "Unbestätigt" : "Gespawnt")
-        : row.Remaining > TimeSpan.Zero ? BossRushService.Countdown(row.Remaining) : UiText.T("Warte auf Bestätigung");
+    private static (int Group, TimeSpan Remaining) SortKey(BossRushEntry? row) => row switch
+    {
+        { Phase: BossPhase.Spawned, Cached: false } => (0, TimeSpan.Zero),
+        { Phase: BossPhase.Upcoming } => (1, row.Remaining),
+        _ => (2, TimeSpan.Zero)
+    };
     private string SpawnTime(TimeSpan remaining)
     {
         try { return TimeZoneInfo.ConvertTime(Alerts.Now + remaining, Berlin).ToString("HH:mm", CultureInfo.InvariantCulture); }
@@ -237,7 +235,7 @@
     }
     private static string CaptureStatus(BossRushEntry? row) => row is null ? UiText.T("Öffne die Bossliste im Spiel. Hier erscheinen die erfassten Timer deiner Auswahl.")
         : row.Calendar ? UiText.T("Fester Spielzeitplan in Europe/Berlin. Ein Spawn wird dadurch nicht bestätigt.")
-        : Provisional(row) ? UiText.T("Gespeicherte Timer laufen weiter und lösen Vorwarnungen aus. Ein Spawn wird dadurch nicht bestätigt.")
+        : row.Cached ? UiText.T("Gespeicherte Timer laufen weiter und lösen Vorwarnungen aus. Ein Spawn wird dadurch nicht bestätigt.")
         : UiText.F("Letzter Stand vor {0} Sek.", Math.Max(0, (int)row.Age.TotalSeconds));
     private string ReminderStatus(BossReminderPreference preference) => !preference.Enabled ? UiText.T("Aus")
         : !Settings.Current.BossAlertsEnabled ? UiText.T("Global pausiert")
@@ -335,6 +333,10 @@
                 ? settings.BossAlertIds.Append(key).Distinct(StringComparer.Ordinal).ToArray()
                 : settings.BossAlertIds.Where(id => id != key).ToArray()));
             if (!_disposed) _feedback = UiText.T("Boss-Auswahl gespeichert.");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _error = true; _feedback = UiText.T("Boss-Auswahl konnte nicht gespeichert werden.");
         }
         finally { EndSave(); }
     }

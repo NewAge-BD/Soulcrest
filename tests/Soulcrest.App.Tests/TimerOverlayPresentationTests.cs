@@ -21,7 +21,6 @@ public sealed class TimerOverlayPresentationTests : IDisposable
         Assert.Null(defaults.TimerOverlayTimerIds);
         Assert.Equal(18, defaults.TimerOverlayGap);
         Assert.True(defaults.TimerOverlayShowSeconds);
-        Assert.Equal(0, defaults.TimerOverlayLeadMinutes);
         defaults.TimerOverlayTimerIds = [];
         var restored = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(defaults))!;
         TimerOverlayPresentation.NormalizeSettings(restored);
@@ -38,17 +37,16 @@ public sealed class TimerOverlayPresentationTests : IDisposable
     }
 
     [Theory]
-    [InlineData(-1, -5, 4, 0)]
-    [InlineData(18, 15, 18, 15)]
-    [InlineData(int.MaxValue, int.MaxValue, 48, 10080)]
-    public void SettingsNormalizeSpacingAndWindowWithoutChangingOtherOverlays(int gap, int lead, int expectedGap, int expectedLead)
+    [InlineData(-1, 4)]
+    [InlineData(18, 18)]
+    [InlineData(int.MaxValue, 48)]
+    public void SettingsNormalizeSpacingWithoutChangingOtherOverlays(int gap, int expectedGap)
     {
-        var settings = new AppSettings { TimerOverlayGap = gap, TimerOverlayLeadMinutes = lead,
+        var settings = new AppSettings { TimerOverlayGap = gap,
             TimerOverlayTimerIds = ["event:catalog:shugo", "", " ", null!, "event:catalog:shugo", "boss:1:2", "BOSS:1:2"],
             AlertsOverlayScale = 1.4, AlertNotificationsWidth = 577, EventTimelineOverlayWidth = 911 };
         TimerOverlayPresentation.NormalizeSettings(settings);
         Assert.Equal(expectedGap, settings.TimerOverlayGap);
-        Assert.Equal(expectedLead, settings.TimerOverlayLeadMinutes);
         Assert.Equal(new[] { "event:catalog:shugo", "boss:1:2", "BOSS:1:2" }, settings.TimerOverlayTimerIds);
         Assert.Equal(1.4, settings.AlertsOverlayScale);
         Assert.Equal(577, settings.AlertNotificationsWidth);
@@ -65,7 +63,6 @@ public sealed class TimerOverlayPresentationTests : IDisposable
             service.TimerOverlayChoices.Where(choice => choice.Selected).Select(choice => choice.IconId));
         Assert.All(service.TimerOverlayChoices, choice => Assert.True(choice.Available));
         Assert.Equal(4, service.TimerOverlayRows.Count);
-        Assert.Empty(service.CountdownRows);
         Assert.Empty(service.Items);
         Assert.Empty(service.NotificationRows);
         Assert.False(File.Exists(path));
@@ -75,8 +72,8 @@ public sealed class TimerOverlayPresentationTests : IDisposable
     public void ExistingEventAndCustomSelectionIsInheritedWithoutAddingTheFreshDefaults()
     {
         var path = Path.Combine(_folder, "alerts.json");
+        StoredAlerts.ShowEvent(path, "weekly-reset");
         using var service = new AlertsService(path, new FixedTime(Now));
-        Assert.True(service.SetEventPresentation("weekly-reset", new() { ShowOverlay = true }));
         Assert.True(service.Save(Custom("mine") with { ShowOverlay = true }));
         Assert.True(service.Save(Custom("sound-only") with { ShowOverlay = false, PlaySound = true }));
         var before = File.ReadAllBytes(path);
@@ -91,8 +88,8 @@ public sealed class TimerOverlayPresentationTests : IDisposable
     public void ExplicitEmptyAndUnknownSelectionsStayEmptyAndNeverEnableLegacyDefaults()
     {
         var candidates = Events(Now);
-        Assert.Empty(TimerOverlayPresentation.Rows(candidates, [], Now, 0));
-        Assert.Empty(TimerOverlayPresentation.Rows(candidates, ["unknown", "event:shugo"], Now, 0));
+        Assert.Empty(TimerOverlayPresentation.Rows(candidates, []));
+        Assert.Empty(TimerOverlayPresentation.Rows(candidates, ["unknown", "event:shugo"]));
         Assert.All(TimerOverlayPresentation.Choices(candidates, []), choice => Assert.False(choice.Selected));
         Assert.Null(TimerOverlayPresentation.NormalizeIds(null));
         Assert.Empty(TimerOverlayPresentation.NormalizeIds([])!);
@@ -110,7 +107,7 @@ public sealed class TimerOverlayPresentationTests : IDisposable
     {
         var now = DateTimeOffset.Parse(instant, global::System.Globalization.CultureInfo.InvariantCulture);
         var candidates = Events(now);
-        var row = Assert.Single(TimerOverlayPresentation.Rows(candidates, ["event:catalog:rift"], now, 0));
+        var row = Assert.Single(TimerOverlayPresentation.Rows(candidates, ["event:catalog:rift"]));
         Assert.Equal(open, row.Started);
         Assert.Equal(DateTimeOffset.Parse(target, global::System.Globalization.CultureInfo.InvariantCulture), row.At);
         Assert.Equal(label, row.CountdownLabel);
@@ -120,18 +117,6 @@ public sealed class TimerOverlayPresentationTests : IDisposable
         Assert.Equal(counter, TimerOverlayPresentation.Countdown(row, now));
         Assert.Null(Event("rift", now).Reminder);
         Assert.False(Event("rift", now).Presentation.ShowOverlay);
-        if (!open && row.At - now > TimeSpan.FromMinutes(1))
-            Assert.Empty(TimerOverlayPresentation.Rows(candidates, [row.Key], now, 1));
-    }
-
-    [Fact]
-    public void GlobalLeadStartsAtTheExactBoundaryWhilePermanentModeKeepsFutureTimers()
-    {
-        TimerOverlayCandidate[] candidates = [Candidate("far", Now.AddMinutes(6)), Candidate("edge", Now.AddMinutes(5)),
-            Candidate("near", Now.AddSeconds(1)), Candidate("active", Now.AddHours(1), started: true, label: "Ends in")];
-        var ids = candidates.Select(candidate => candidate.Key).ToArray();
-        Assert.Equal(new[] { "active", "edge", "near" }, TimerOverlayPresentation.Rows(candidates, ids, Now, 5).Select(row => row.Key));
-        Assert.Equal(new[] { "active", "edge", "far", "near" }, TimerOverlayPresentation.Rows(candidates, ids, Now, 0).Select(row => row.Key));
     }
 
     [Theory]
@@ -146,7 +131,7 @@ public sealed class TimerOverlayPresentationTests : IDisposable
         var choice = Boss();
         var candidate = TimerOverlayPresentation.FromBoss(choice,
             new(choice, spawned, TimeSpan.FromSeconds(remaining), TimeSpan.FromHours(2), cached), false, "Synthetic boss", Now);
-        var row = Assert.Single(TimerOverlayPresentation.Rows([candidate], [candidate.Key], Now, 0));
+        var row = Assert.Single(TimerOverlayPresentation.Rows([candidate], [candidate.Key]));
         Assert.Equal(provisional, row.Provisional);
         Assert.Equal(counter, TimerOverlayPresentation.Countdown(row, Now));
         Assert.Equal("boss", row.IconId);
@@ -160,7 +145,7 @@ public sealed class TimerOverlayPresentationTests : IDisposable
         Assert.True(choice.Selected);
         Assert.False(choice.Available);
         Assert.Equal("boss", choice.IconId);
-        Assert.Empty(TimerOverlayPresentation.Rows([candidate], null, Now, 0));
+        Assert.Empty(TimerOverlayPresentation.Rows([candidate], null));
     }
 
     [Fact]
@@ -170,7 +155,7 @@ public sealed class TimerOverlayPresentationTests : IDisposable
         var timer = new BossRushEntry(source, false, TimeSpan.FromMinutes(5), TimeSpan.FromHours(2), Cached: true);
         var candidate = TimerOverlayPresentation.FromBoss(source, timer, true, "Synthetic boss", Now);
         var choice = Assert.Single(TimerOverlayPresentation.Choices([candidate], null));
-        var row = Assert.Single(TimerOverlayPresentation.Rows([candidate], null, Now, 0));
+        var row = Assert.Single(TimerOverlayPresentation.Rows([candidate], null));
         Assert.Equal("map:icons/portraits/synthetic-boss.png", choice.IconId);
         Assert.Equal(choice.IconId, row.IconId);
         Assert.True(row.Provisional);
@@ -178,7 +163,7 @@ public sealed class TimerOverlayPresentationTests : IDisposable
         Assert.Equal("00:05:00", TimerOverlayPresentation.Countdown(row, Now));
         var uncaptured = TimerOverlayPresentation.FromBoss(source, null, true, "Synthetic boss", Now);
         Assert.Equal(choice.IconId, Assert.Single(TimerOverlayPresentation.Choices([uncaptured], null)).IconId);
-        Assert.Empty(TimerOverlayPresentation.Rows([uncaptured], null, Now, 0));
+        Assert.Empty(TimerOverlayPresentation.Rows([uncaptured], null));
         Assert.Equal(@"icons\portraits\synthetic-boss.png", source.Boss.Icon);
         Assert.True(timer.Cached);
         Assert.False(timer.Spawned);
@@ -217,7 +202,7 @@ public sealed class TimerOverlayPresentationTests : IDisposable
         var alert = Custom("silent") with { ShowOverlay = false, PlaySound = true };
         TimerOverlayCandidate[] candidates = [TimerOverlayPresentation.FromEvent(timer.Definition, timer),
             TimerOverlayPresentation.FromCustom(alert, Now)];
-        var rows = TimerOverlayPresentation.Rows(candidates, candidates.Select(candidate => candidate.Key), Now, 0);
+        var rows = TimerOverlayPresentation.Rows(candidates, candidates.Select(candidate => candidate.Key));
         Assert.Equal(2, rows.Count);
         Assert.False(timer.Presentation.ShowOverlay);
         Assert.False(alert.ShowOverlay);
@@ -234,7 +219,7 @@ public sealed class TimerOverlayPresentationTests : IDisposable
         var keys = candidates.Select(candidate => candidate.Key).ToArray();
         Assert.All(TimerOverlayPresentation.Choices(candidates, keys), choice =>
         { Assert.True(choice.Selected); Assert.False(choice.Available); });
-        Assert.Empty(TimerOverlayPresentation.Rows(candidates, keys, Now, 0));
+        Assert.Empty(TimerOverlayPresentation.Rows(candidates, keys));
     }
 
     [Theory]

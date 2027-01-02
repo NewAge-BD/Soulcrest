@@ -22,15 +22,15 @@ public sealed class GenusActivePresetSelectionTests
         long clock = 100;
         var selection = new GenusActivePresetSelection(() => clock);
         var character = Character();
-        Assert.Equal((byte)1, selection.Resolve(character, true, new(null, null, 0, 1)));
+        Assert.Equal((byte)1, selection.Evaluate(character, true, new(null, null, 0, 1)).Preset);
         clock = 200;
-        Assert.Equal((byte)3, selection.Resolve(character, true, new(true, "cogni", 200, 1, 3)));
-        Assert.Equal((byte)3, selection.Resolve(character, true, new(false, null, 210, 1)));
+        Assert.Equal((byte)3, selection.Evaluate(character, true, new(true, "cogni", 200, 1, 3)).Preset);
+        Assert.Equal((byte)3, selection.Evaluate(character, true, new(false, null, 210, 1)).Preset);
         var rolled = character with { Pets = character.Pets with { Source = "own-pet-genus-roll-update", Sequence = 2,
             Value = character.Pets.Value! with { SelectedGenusPanel = null } } };
-        Assert.Null(selection.Resolve(rolled, true, new(null, null, 0, 2)));
+        Assert.Null(selection.Evaluate(rolled, true, new(null, null, 0, 2)).Preset);
         clock = 300;
-        Assert.Equal((byte)3, selection.Resolve(rolled, true, new(true, "cogni", 300, 2, 3)));
+        Assert.Equal((byte)3, selection.Evaluate(rolled, true, new(true, "cogni", 300, 2, 3)).Preset);
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public sealed class GenusActivePresetSelectionTests
         long clock = 100;
         var selection = new GenusActivePresetSelection(() => clock);
         var character = Character();
-        selection.Resolve(character, true, new(null, null, 0, 1));
+        selection.Evaluate(character, true, new(null, null, 0, 1));
         clock = 200;
         var menu = new GenusMenuSnapshot(true, "cogni", 200, 1, 3);
         Assert.Equal(new((byte)3, true, null), selection.Evaluate(character, true, menu));
@@ -74,9 +74,9 @@ public sealed class GenusActivePresetSelectionTests
         long clock = 100;
         var selection = new GenusActivePresetSelection(() => clock);
         var character = Character();
-        selection.Resolve(character, true, new(null, null, 0, 1));
+        selection.Evaluate(character, true, new(null, null, 0, 1));
         clock = 200;
-        Assert.Equal((byte)3, selection.Resolve(character, true, new(true, "special", 200, 1, 3)));
+        Assert.Equal((byte)3, selection.Evaluate(character, true, new(true, "special", 200, 1, 3)).Preset);
         clock = 300;
         character = change switch
         {
@@ -85,11 +85,11 @@ public sealed class GenusActivePresetSelectionTests
             "full-list" => Character(sequence: 3, preset: 2),
             _ => character
         };
-        if (change == "gap") Assert.Null(selection.Resolve(character, false, new(true, "special", 200, 1, 3)));
+        if (change == "gap") Assert.Null(selection.Evaluate(character, false, new(true, "special", 200, 1, 3)).Preset);
         Assert.Equal(change == "gap" ? (byte)1 : (byte)2,
-            selection.Resolve(character, true, new(true, "special", 200, 1, 3)));
+            selection.Evaluate(character, true, new(true, "special", 200, 1, 3)).Preset);
         clock = 400;
-        Assert.Equal((byte)3, selection.Resolve(character, true, new(true, "special", 400, 1, 3)));
+        Assert.Equal((byte)3, selection.Evaluate(character, true, new(true, "special", 400, 1, 3)).Preset);
     }
 
     [Fact]
@@ -98,14 +98,14 @@ public sealed class GenusActivePresetSelectionTests
         long clock = 100;
         var selection = new GenusActivePresetSelection(() => clock);
         var character = Character();
-        selection.Resolve(character, true, new(null, null, 0, 1));
+        selection.Evaluate(character, true, new(null, null, 0, 1));
         clock = 200;
         Assert.True(selection.Evaluate(character, true, new(true, "cogni", 200, 1, 3)).MenuQualified);
         clock = 300;
         var gap = selection.Evaluate(character, true, new(null, null, 0, 2));
         Assert.Null(gap.Preset); Assert.False(gap.MenuQualified);
         clock = 400;
-        Assert.Null(selection.Resolve(character, true, new(false, null, 400, 3)));
+        Assert.Null(selection.Evaluate(character, true, new(false, null, 400, 3)).Preset);
         clock = 500;
         var resumed = selection.Evaluate(character, true, new(true, "cogni", 500, 3, 2));
         Assert.Equal((byte)2, resumed.Preset); Assert.True(resumed.MenuQualified);
@@ -117,7 +117,7 @@ public sealed class GenusActivePresetSelectionTests
         long clock = 100;
         var selection = new GenusActivePresetSelection(() => clock);
         var first = Character();
-        selection.Resolve(first, true, new(null, null, 0, 1));
+        selection.Evaluate(first, true, new(null, null, 0, 1));
         clock = 200;
         var old = new GenusMenuSnapshot(true, "special", 200, 1, 3);
         Assert.True(selection.Evaluate(first, true, old).MenuQualified);
@@ -134,11 +134,11 @@ public sealed class GenusActivePresetSelectionTests
         long clock = 100;
         var selection = new GenusActivePresetSelection(() => clock);
         var character = Character(preset: null);
-        Assert.Null(selection.Resolve(character, true, new(null, null, 0, 1)));
+        Assert.Null(selection.Evaluate(character, true, new(null, null, 0, 1)).Preset);
         clock = 200;
-        Assert.Null(selection.Resolve(character, true, new(null, "cogni", 200, 1, 3)));
-        Assert.Null(selection.Resolve(character, true, new(true, "unknown", 200, 1, 3)));
-        Assert.Null(selection.Resolve(character, true, new(true, "cogni", 200, 1, 0)));
-        Assert.Null(selection.Resolve(character, true, new(true, "cogni", 200, 1, null)));
+        Assert.Null(selection.Evaluate(character, true, new(null, "cogni", 200, 1, 3)).Preset);
+        Assert.Null(selection.Evaluate(character, true, new(true, "unknown", 200, 1, 3)).Preset);
+        Assert.Null(selection.Evaluate(character, true, new(true, "cogni", 200, 1, 0)).Preset);
+        Assert.Null(selection.Evaluate(character, true, new(true, "cogni", 200, 1, null)).Preset);
     }
 }

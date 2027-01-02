@@ -6,7 +6,7 @@
             <label class="switch" style="@Style(LootItemRarity.Legend)"><input type="checkbox" role="switch" data-gear="legend" @bind:get="Wanted.LegendGear" @bind:set="value => Save(Wanted with { LegendGear = value })" /><span class="switch-track" aria-hidden="true"></span><span>@UiText.T("Blau")</span></label>
             <label class="switch" style="@Style(LootItemRarity.Rare)"><input type="checkbox" role="switch" data-gear="rare" @bind:get="Wanted.RareGear" @bind:set="value => Save(Wanted with { RareGear = value })" /><span class="switch-track" aria-hidden="true"></span><span>@UiText.T("Grün")</span></label>
             <label class="switch" style="@Style(LootItemRarity.Common)"><input type="checkbox" role="switch" data-gear="common" @bind:get="Wanted.CommonGear" @bind:set="value => Save(Wanted with { CommonGear = value })" /><span class="switch-track" aria-hidden="true"></span><span>@UiText.T("Common")</span></label>
-            <small>@UiText.T("Ausgeschaltetes Gear zählt auf dieser Seite nicht mit. Gespeichert bleibt alles.")</small>
+            <small>@UiText.T("Ausgeschaltetes Gear zählt hier und in den Overlay-Widgets für Market-Kina nicht mit. Gespeichert bleibt alles.")</small>
         </fieldset>
         @if (FilterError is not null) { <p class="loot-simple-status error" role="alert">@UiText.T(FilterError)</p> }
 
@@ -35,22 +35,32 @@
             </section>
 
             <section class="loot-simple-total" aria-labelledby="loot-simple-kina">
-                <h2 id="loot-simple-kina">@UiText.T("Gewonnene Kina insgesamt")</h2>
-                <strong data-testid="loot-total-kina">@Number(_kina.Total)</strong>
-                @if (Loaded)
-                {
-                    <p>@UiText.T("Ungebunden") <LootKina Value="_kina.Unbound" /> · @UiText.T("Gebunden") <LootKina Value="_kina.Bound" Bound="true" />@if (_kina.Unknown > 0) { <span> · @UiText.F("{0} ohne bekannte Kina", Number(_kina.Unknown))</span> }</p>
-                    @if (_kina.Market is { } market) { <p data-testid="loot-total-market">@UiText.F("Ungebunden enthält {0} Market-Kina (geschätzt)", Number(market))</p> }
-                }
+                <h2 id="loot-simple-kina">@(PeriodLimited ? UiText.T("Gewonnene Kina im Zeitraum") : UiText.T("Gewonnene Kina insgesamt"))</h2>
+                <div class="loot-range" role="group" aria-label="@UiText.T("Zeitraum")" title="@PeriodNote">
+                    <span class="loot-length-choices">
+                        @foreach (var (period, label) in Periods)
+                        {
+                            <button type="button" data-period="@period" aria-pressed="@(Wanted.KinaPeriod == period ? "true" : "false")" @onclick="() => Save(Wanted with { KinaPeriod = period })">@UiText.T(label)</button>
+                        }
+                    </span>
+                    <span class="loot-range-dates @(Wanted.KinaPeriod == LootKinaPeriod.Custom ? "chosen" : "")">
+                        <label>@UiText.T("Von")<input id="loot-kina-from" type="date" max="@Day(Today)" value="@Day(ShownDays.From)" @onchange="e => ChangeDay(e, first: true)" /></label>
+                        <label>@UiText.T("bis")<input id="loot-kina-to" type="date" max="@Day(Today)" value="@Day(ShownDays.To)" @onchange="e => ChangeDay(e, first: false)" /></label>
+                    </span>
+                </div>
+                <div class="loot-kina-split" title="@(Loaded && _kina.Unknown > 0 ? UiText.F("{0} ohne bekannte Kina", Number(_kina.Unknown)) : null)">
+                    <div><span>@UiText.T("Ungebunden")</span><strong data-testid="loot-total-unbound"><LootKina Value="_kina.Unbound" /></strong></div>
+                    <div><span>@UiText.T("Gebunden")</span><strong data-testid="loot-total-bound"><LootKina Value="_kina.Bound" Bound="true" /></strong></div>
+                </div>
                 @if (_chart.Length > 1)
                 {
-                    <div class="loot-kina-chart" role="img" aria-label="@UiText.F("Kina der letzten {0} Sessions", _chart.Length)">
+                    <div class="loot-kina-chart" role="img" aria-label="@ChartLabel">
                         @foreach (var bar in _chart)
                         {
                             <i class="@(bar.Live ? "live" : "")" style="@FormattableString.Invariant($"height:{bar.Percent:0.#}%")" title="@bar.Title"></i>
                         }
                     </div>
-                    <small>@UiText.F("Kina der letzten {0} Sessions", _chart.Length)</small>
+                    <small>@ChartLabel</small>
                 }
             </section>
         </div>
@@ -76,7 +86,7 @@
 
         <section aria-labelledby="loot-simple-sessions">
             <div class="loot-list-head">
-                <h3 id="loot-simple-sessions">@UiText.T("Letzte Sessions")@if (_listed.Length < _tab.Sessions.Length) { <small data-testid="loot-listed">@UiText.F("{0} von {1}", Number(_listed.Length), Number(_tab.Sessions.Length))</small> }</h3>
+                <h3 id="loot-simple-sessions">@(PeriodLimited ? UiText.T("Sessions im Zeitraum") : UiText.T("Letzte Sessions"))@if (PeriodLimited || _listed.Length < _tab.PeriodSessions.Length) { <small data-testid="loot-listed">@(_listed.Length < _tab.PeriodSessions.Length ? UiText.F("{0} von {1}", Number(_listed.Length), Number(_tab.PeriodSessions.Length)) : Number(_listed.Length))</small> }</h3>
                 @if (_tab.Sessions.Length > 0)
                 {
                     <div class="loot-length" role="group" aria-label="@UiText.T("Mindestlänge")">
@@ -105,6 +115,10 @@
                 {
                     <button type="button" class="loot-simple-more" @onclick="ShowMore">@UiText.F("Weitere Sessions anzeigen ({0})", Number(_listed.Length - _shown))</button>
                 }
+            }
+            else if (_tab.PeriodSessions.Length == 0 && _tab.Sessions.Length > 0)
+            {
+                <p class="loot-simple-empty">@UiText.T("Keine gespeicherte Session in diesem Zeitraum.")</p>
             }
             else if (_tab.Sessions.Length > 0)
             {
@@ -156,6 +170,16 @@
     private LootTrackerItemTotals _totals => _tab.ItemTotals;
     private LootTrackerKinaTotals _kina => _tab.KinaTotals;
     private bool Loaded => Snapshot.At is not null;
+    private static readonly (LootKinaPeriod Period, string Label)[] Periods =
+        [(LootKinaPeriod.All, "Gesamt"), (LootKinaPeriod.Today, "Heute"), (LootKinaPeriod.Week, "7 Tage"), (LootKinaPeriod.Month, "30 Tage")];
+    private DateOnly Today => LootLifetimeDay.Of(Snapshot.At ?? DateTimeOffset.Now);
+    private bool PeriodLimited => Filter.KinaPeriod != LootKinaPeriod.All;
+    /// <summary>A custom period shows the days as entered, the others the days they stand for now.</summary>
+    private (DateOnly? From, DateOnly? To) ShownDays => Wanted.KinaPeriod == LootKinaPeriod.Custom ? (Wanted.KinaFrom, Wanted.KinaTo) : Wanted.KinaDays(Today);
+    private string PeriodNote => UiText.T("Eine Session zählt zu dem Tag, an dem sie begann.")
+        + (Snapshot.Deleted.SessionsWithoutDay is > 0 and var count ? " " + UiText.F("{0} gelöschte Sessions haben kein Datum und zählen nur bei „Gesamt“.", Number(count)) : "");
+    private string ChartLabel => PeriodLimited ? UiText.F("Kina der letzten {0} Sessions im Zeitraum", _chart.Length) : UiText.F("Kina der letzten {0} Sessions", _chart.Length);
+    private static string Day(DateOnly? day) => day?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "";
     internal static System.Globalization.CultureInfo Culture => System.Globalization.CultureInfo.GetCultureInfo(UiText.Language == "de" ? "de-DE" : "en-US");
 
     protected override void OnParametersSet()
@@ -165,7 +189,7 @@
             && read.Filter == Filter && read.Language == UiText.Language) return;
         _read = (Snapshot, Market, Filter, UiText.Language);
         _tab.Read(Snapshot, Market, Filter);
-        _listed = [.. _tab.Sessions.Where(row => Filter.Lists(row.Session))];
+        _listed = _tab.Listed;
         if (!ReferenceEquals(_items, _tab.Items))
         {
             _items = _tab.Items;
@@ -177,7 +201,7 @@
 
     private KinaBar[] Chart()
     {
-        var known = _tab.Sessions.Where(row => row.Kina is not null).Take(PageSize).Reverse().ToArray();
+        var known = _tab.PeriodSessions.Where(row => row.Kina is not null).Take(PageSize).Reverse().ToArray();
         var top = known.Length == 0 ? 0 : known.Max(row => row.Kina!.Value);
         return top <= 0 ? [] : [.. known.Select(row => new KinaBar(100d * row.Kina!.Value / top, row.Session.Status == LootTrackerSessionStatus.Live,
             (LootTrackerPresentation.SessionName(row.Session) ?? UiText.T("Unbenannte Session")) + " · "
@@ -199,6 +223,20 @@
             }
         }
         finally { _wanted = null; _saving = false; }
+    }
+    /// <summary>The first day alone ends today; an emptied field leaves its side open, and two empty ones mean everything.</summary>
+    private Task ChangeDay(ChangeEventArgs e, bool first)
+    {
+        DateOnly? day = null;
+        if (e.Value?.ToString() is { Length: > 0 } text)
+        {
+            // While the year is being typed, the browser already reports dates such as 0002-12-24.
+            if (!DateOnly.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var typed)
+                || typed.Year < 2000) return Task.CompletedTask;
+            day = typed;
+        }
+        var (from, to) = ShownDays;
+        return Save(Wanted with { KinaPeriod = LootKinaPeriod.Custom, KinaFrom = first ? day : from, KinaTo = first ? to ?? (day is null ? null : Today) : day });
     }
     protected void ShowMore() => _shown += PageSize;
     protected void ToggleItems() => _allItems = !_allItems;

@@ -25,8 +25,8 @@ public sealed class MonsterLootIconCatalogTests
         Assert.Equal("loot-icons/i-pet.png", catalog.PetSoulAsset(1004));
         Assert.Null(catalog.ItemAsset(1004)); Assert.Null(catalog.PetSoulAsset(210350009));
         Assert.Equal(new[] { "loot-icons/i-fera.png", "loot-icons/i-cogni.png", "loot-icons/i-natura.png",
-            "loot-icons/i-varian.png", "loot-icons/i-special.png" }, Enumerable.Range(1, 5).Select(catalog.SoulCrystalAsset));
-        Assert.Null(catalog.SoulCrystalAsset(0)); Assert.Null(catalog.SoulCrystalAsset(6));
+            "loot-icons/i-varian.png", "loot-icons/i-special.png" }, Enumerable.Range(1, 5).Select(type => catalog.DropAsset("SoulCrystal:" + type)));
+        Assert.Null(catalog.DropAsset("SoulCrystal:0")); Assert.Null(catalog.DropAsset("SoulCrystal:6"));
     }
 
     [Theory]
@@ -92,7 +92,7 @@ public sealed class MonsterLootIconCatalogTests
         Assert.NotNull(catalog.ItemAsset(930100031)); Assert.NotNull(catalog.ItemAsset(930100001));
         Assert.NotNull(catalog.ItemAsset(210350009));
         Assert.NotNull(catalog.DropAsset("UniversalSoulCrystal:930500001"));
-        Assert.All(Enumerable.Range(1, 5), type => Assert.NotNull(catalog.SoulCrystalAsset(type)));
+        Assert.All(Enumerable.Range(1, 5), type => Assert.NotNull(catalog.DropAsset("SoulCrystal:" + type)));
         Assert.NotNull(catalog.PetSoulAsset(1004));
     }
 }

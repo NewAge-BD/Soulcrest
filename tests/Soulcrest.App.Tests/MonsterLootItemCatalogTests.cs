@@ -24,6 +24,24 @@ public sealed class MonsterLootItemCatalogTests
         Assert.Equal(currency, catalog.IsCurrency(id));
     }
 
+    [Theory]
+    [InlineData("Item:210350009", 210350009)]
+    [InlineData("item:210350009", 210350009)] // spelling in older sessions
+    [InlineData("ITEM:210350009", null)]
+    [InlineData("Soul:210350009", null)]
+    [InlineData("Item:", null)]
+    [InlineData("Item:0", null)]
+    [InlineData("Item:-5", null)]
+    [InlineData("Item: 5", null)]
+    [InlineData("Item:99999999999", null)]
+    [InlineData("210350009", null)]
+    [InlineData(null, null)]
+    public void OnlyAnItemKeyWithAPositiveNumberNamesAnItem(string? key, int? expected)
+    {
+        Assert.Equal(expected is not null, LootKey.TryItem(key, out var id));
+        if (expected is { } item) Assert.Equal(item, id);
+    }
+
     [Fact]
     public void EmbeddedProjectionContainsOnlyRuntimeLabelsAndFlagsWithinTheSizeBudget()
     {

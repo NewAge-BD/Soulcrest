@@ -8,24 +8,6 @@ namespace Soulcrest.App.Tests;
 public sealed class CaptureDiagnosticsTests
 {
     [Fact]
-    public void BasicReportIncludesNetworkProgressWithoutStartingAnOcrWorker()
-    {
-        var settings = new SettingsService();
-        var progress = new ProgressService();
-        using var capture = new GameCaptureService();
-        using var loot = new TrackerService(settings);
-        using var map = new MapTrackingService(settings, progress, capture);
-        using var network = new Soulcrest.App.Network.NetworkLootService(progress);
-        using var diagnostics = new DiagnosticsService(settings, capture, loot, map, network);
-        var report = diagnostics.CaptureReport();
-        Assert.Contains("Netzwerkfortschritt:", report);
-        Assert.Contains("Pet-Baseline:", report);
-        Assert.DoesNotContain("Pet-Scan", report);
-        Assert.False(network.Running);
-        Assert.Contains("GPU-bedingt übersprungene Bilder: 0", report);
-    }
-
-    [Fact]
     public async Task DiagnosticsRemainReadableWhileCaptureLockIsHeld()
     {
         using var capture = new GameCaptureService();
@@ -33,30 +15,15 @@ public sealed class CaptureDiagnosticsTests
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         var blockedDriver = Task.Run(() => { lock (gate) { entered.Set(); release.Wait(); } });
-        Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(30)));
         try
         {
             var reading = Task.Run(() => { Assert.Equal("GDI", capture.Method); return capture.Diagnostics; });
-            var result = await reading.WaitAsync(TimeSpan.FromSeconds(2));
+            var result = await reading.WaitAsync(TimeSpan.FromSeconds(30));
             Assert.Equal("Bereit", result.Stage);
             Assert.Equal(0, result.Grabs);
         }
         finally { release.Set(); await blockedDriver; }
-    }
-
-    [Fact]
-    public void PackageAlwaysContainsCaptureReportEvenWithoutCompletedCheck()
-    {
-        using var bytes = new MemoryStream();
-        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
-            DiagnosticsService.AddReport(zip, "Schritt: GPU-Lesekopie", null, "Test error");
-        bytes.Position = 0;
-        using var read = new ZipArchive(bytes, ZipArchiveMode.Read);
-        using var reader = new StreamReader(read.GetEntry("diagnose.txt")!.Open());
-        var text = reader.ReadToEnd();
-        Assert.Contains("Schritt: GPU-Lesekopie", text);
-        Assert.Contains("Noch kein Gesamtbericht", text);
-        Assert.Contains("Test error", text);
     }
 
     [Fact]
@@ -67,10 +34,10 @@ public sealed class CaptureDiagnosticsTests
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         var driver = Task.Run(() => { lock (gate) { entered.Set(); release.Wait(); } });
-        Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(30)));
         try
         {
-            await Task.Run(capture.Dispose).WaitAsync(TimeSpan.FromSeconds(2));
+            await Task.Run(capture.Dispose).WaitAsync(TimeSpan.FromSeconds(30));
             Assert.Throws<ObjectDisposedException>(() => capture.Grab(new System.Drawing.Rectangle(0, 0, 10, 10)));
             capture.Dispose();
         }

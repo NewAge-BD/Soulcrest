@@ -71,8 +71,9 @@ reichen 4 Erkennungen pro Sekunde (100–160 ms je Bild).
 1. Karte im Spiel öffnen (Minimap oder Karte, die dem Spieler folgt).
 2. Der **Kartenbereich** kommt je Charakter aus den Spieleinstellungen (`GameHudService`). Passt er nicht, zieht man mit
    **Kartenbereich markieren** einen Rahmen nur um den Kartenausschnitt, ohne Rahmen und Knöpfe. Das gilt für diesen Charakter.
-   Reihenfolge: eigene Markierung, Position aus dem Spiel, zuletzt gespeicherte Position, gemeinsamer Bereich älterer Versionen.
-   „Spieleinstellungen aktualisieren“ liest Position und UI-Größe neu. Berechnet wird nur für Fenster ab 16:9 mit 1080 bis 2160 Zeilen
+   Reihenfolge: eigene Markierung, Position aus dem Spiel, zuletzt gespeicherte Position, gemeinsamer Bereich älterer Versionen, Standardposition
+   des Spiels für einen Charakter, den die Datei nicht nennt. Nennt sie ihn ohne eigenes HUD, gilt die Standardposition als Position aus dem Spiel.
+   „Spieleinstellungen aktualisieren“ liest Position und UI-Größe neu. „Datei angeben …“ zeigt Soulcrest die Datei, wenn es sie nicht findet. Berechnet wird nur für Fenster ab 16:9 mit 1080 bis 2160 Zeilen
    ohne Titelleiste. Startet das Spiel nach Soulcrest, holt der Welteintritt oder der Start des Trackings die Position nach.
 3. **Spieler verfolgen**. Das Vorschaubild zeigt ein rotes Kreuz. Liegt es nicht auf der
    Spielfigur, klickt man im Vorschaubild auf die Figur (Anker wird gespeichert).

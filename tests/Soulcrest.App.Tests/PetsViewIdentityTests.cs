@@ -100,9 +100,9 @@ public sealed class PetsViewIdentityTests
         var pet = Sourced(1146);
         await using var fixture = new Fixture([pet]);
         var at = new DateTimeOffset(2026, 10, 12, 12, 0, 0, TimeSpan.Zero);
-        var context = new NetworkProgressContext(new(101, 501, 1001, "Synthetic Alpha"), 1, 1, at);
-        Assert.True(fixture.Progress.BindNetworkContext(context));
-        Assert.True(fixture.Progress.ApplyNetworkSnapshot(new PetProgressSnapshot(
+        var context = new PetProgressContext(1, 1, at);
+        Assert.True(fixture.Progress.BindPetSession(context));
+        Assert.True(fixture.Progress.ApplyPetSnapshot(new PetProgressSnapshot(
             new Dictionary<int, int> { [1146] = level }, new Dictionary<int, int> { [1146] = balance }),
             context with { Sequence = 2, At = at.AddSeconds(1) }));
         var before = fixture.ProfileBytes;
@@ -127,9 +127,9 @@ public sealed class PetsViewIdentityTests
         var pet = Sourced(1146);
         await using var fixture = new Fixture([pet], language: language);
         var at = new DateTimeOffset(2026, 10, 12, 12, 0, 0, TimeSpan.Zero);
-        var context = new NetworkProgressContext(new(101, 501, 1001, "Synthetic Alpha"), 1, 1, at);
-        Assert.True(fixture.Progress.BindNetworkContext(context));
-        Assert.True(fixture.Progress.ApplyNetworkSnapshot(new PetProgressSnapshot(
+        var context = new PetProgressContext(1, 1, at);
+        Assert.True(fixture.Progress.BindPetSession(context));
+        Assert.True(fixture.Progress.ApplyPetSnapshot(new PetProgressSnapshot(
             new Dictionary<int, int> { [1146] = 1 }, new Dictionary<int, int> { [1146] = 3 }),
             context with { Sequence = 2, At = at.AddSeconds(1) }));
         fixture.Progress.SetSouls(pet.Id, fixture.Progress.Thresholds.Max);
@@ -477,7 +477,7 @@ public sealed class PetsViewIdentityTests
     {
         var pet = Sourced(1093);
         await using var fixture = new Fixture([pet, Sourced(1146)],
-            dungeonMaps: PetDungeonMapCatalog.ForPet(1093).Take(1).ToArray());
+            dungeonMaps: PetDungeonMapCatalog.All.Where(map => map.Spawns.Any(spawn => spawn.PetNumber == 1093)).Take(1).ToArray());
         fixture.Ui.Navigate("pets");
         fixture.Settings.Current.LastMap = "verteron";
         var before = fixture.ProfileBytes;

@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Collections;
 using PacketDotNet;
 using SharpPcap;
 using Soulcrest.App.Network;

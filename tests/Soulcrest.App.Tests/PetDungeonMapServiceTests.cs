@@ -143,7 +143,7 @@ public sealed class PetDungeonMapServiceTests
     public void OneMissingSharedImageHidesOnlyItsScenesAndCountsTheImageOnce()
     {
         using var fixture = new Fixture();
-        var maps = PetDungeonMapCatalog.ForPet(1199).ToArray();
+        var maps = PetDungeonMapCatalog.All.Where(map => map.Spawns.Any(spawn => spawn.PetNumber == 1199)).ToArray();
         var missing = maps[0].Image;
         var service = new PetDungeonMapService(fixture.Progress, maps, image => image != missing);
         var scenes = service.For(fixture.Pet(1199), "en").Scenes;

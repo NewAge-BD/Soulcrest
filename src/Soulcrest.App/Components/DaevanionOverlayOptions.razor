@@ -78,7 +78,6 @@
     }
     private void ClearHighlights()
     {
-        var previous = Settings.Current.DaevanionHighlightedStatIds;
         try
         {
             Settings.Update(settings => settings.DaevanionHighlightedStatIds = []);
@@ -86,7 +85,6 @@
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            Settings.Current.DaevanionHighlightedStatIds = previous;
             _highlightFeedback = "Hervorhebungen konnten nicht gespeichert werden."; _highlightError = true;
             System.Diagnostics.Trace.TraceWarning("Daevanion highlight preference: {0}", error.GetType().Name);
         }

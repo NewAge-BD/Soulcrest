@@ -1,8 +1,6 @@
 using System.Collections.Immutable;
-using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Soulcrest.App.Components;
@@ -84,8 +82,10 @@ public sealed class LootTrackerSimpleViewTests
     public async Task ExportPreview(string language)
     {
         var deleted = new LootLifetimeTotals { Sessions = 132, Items = 9_412, KinaUnbound = 1_930_400, KinaBound = 2_204_950,
-            Loot = [new("Item:510116011", "saved name", 5_204) { MarketKina = 3_205_664 }, new("Item:630512004", "saved name", 4_208)] };
-        var html = await Render(language, ExampleSnapshot() with { Deleted = deleted }, "Loot-Session läuft.", open: 1, market: ExampleMarket());
+            Loot = [new("Item:510116011", "saved name", 5_204) { MarketKina = 3_205_664 }, new("Item:630512004", "saved name", 4_208)],
+            Days = [new(new(2026, 12, 24), 3) { KinaBound = 96_400, MarketKina = 141_000 }] };
+        var html = await Render(language, ExampleSnapshot() with { Deleted = deleted }, "Loot-Session läuft.", open: 1, market: ExampleMarket(),
+            filter: new() { KinaPeriod = LootKinaPeriod.Custom, KinaFrom = new(2026, 12, 24), KinaTo = new(2026, 12, 25) });
         Assert.Contains("class=\"live open\"", html);
         Assert.DoesNotContain("loot-tile-unknown", html);
         if (Environment.GetEnvironmentVariable("SOULCREST_LOOT_SIMPLE_PREVIEW") is not { Length: > 0 } output) return;
@@ -97,18 +97,56 @@ public sealed class LootTrackerSimpleViewTests
     }
 
     [Theory]
-    [InlineData("de", "1.700", "Ungebunden 1.500 · Gebunden 200 · 1 ohne bekannte Kina")]
-    [InlineData("en", "1,700", "Unbound 1,500 · Bound 200 · 1 without known Kina")]
-    public async Task KinaAddsBothKindsAndNeverCountsAnUnknownSessionAsZero(string language, string total, string note)
+    [InlineData("de", "1.500", "1 ohne bekannte Kina")]
+    [InlineData("en", "1,500", "1 without known Kina")]
+    public async Task KinaIsAddedPerKindAndNeverCountsAnUnknownSessionAsZero(string language, string unbound, string note)
     {
         var html = await Render(language, new([Session(1, 1) with { KinaUnbound = 1000, KinaBound = 200 },
             Session(2, 1) with { KinaUnbound = 500 }, Session(3, 1)], Now));
-        Assert.Contains("data-testid=\"loot-total-kina\">" + total + "<", html);
-        Assert.Contains(note, Regex.Replace(html, "<[^>]+>", ""));
+        Assert.Equal((unbound, "200"), KinaTotals(html));
+        Assert.Contains("title=\"" + note + "\"", html);
         // Twelve minutes each: both kinds have their own rate and are never mixed.
         Assert.Equal([language == "de" ? "5.000" : "5,000", language == "de" ? "2.500" : "2,500", "—"], Rates(html, "unbound"));
         Assert.Equal([language == "de" ? "1.000" : "1,000", "—", "—"], Rates(html, "bound"));
-        Assert.Contains("data-testid=\"loot-total-kina\">—<", await Render(language, new([Session(3, 1)], Now)));
+        Assert.Equal(("—", "—"), KinaTotals(await Render(language, new([Session(3, 1)], Now))));
+    }
+
+    /// <summary>User request 2027-01-02: "from day X to day Y I farmed this much"; the two kinds stand side by side without further text.</summary>
+    [Fact]
+    public async Task ThePeriodLimitsTheKinaAndTheSessionListAndSaysWhichDaysItMeans()
+    {
+        static string Date(DateOnly day) => day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        static (string, string) Fields(string html) => (Field(html, "from"), Field(html, "to"));
+        static string Field(string html, string name) => Regex.Match(html, $"id=\"loot-kina-{name}\"[^>]*value=\"([^\"]*)\"").Groups[1].Value;
+        var today = LootLifetimeDay.Of(Now);
+        LootTrackerSession Before(int days, long bound) => Session(days * 24, 10) with { KinaBound = bound, Loot = [Item(LootTabSessionsTests.Material, 10)] };
+        var deleted = new LootLifetimeTotals { Sessions = 5, KinaBound = 90_000 }.Add(LootLifetimeTotals.Of(Before(2, 20)));
+        await using var page = await Page.Open(new([Before(1, 1), Before(3, 300), Before(10, 4_000)], Now) { Deleted = deleted });
+        var html = await page.View.Html();
+        Assert.Equal(("—", "94.321"), KinaTotals(html)); Assert.Contains("Gewonnene Kina insgesamt", html); Assert.Equal(("", ""), Fields(html));
+        Assert.Matches("data-period=\"All\" aria-pressed=\"true\"", html); Assert.Contains("Kina der letzten 3 Sessions<", html);
+        Assert.Contains("Eine Session zählt zu dem Tag, an dem sie begann. 5 gelöschte Sessions haben kein Datum und zählen nur bei „Gesamt“.", html);
+        // One tile for the item of all sessions and one in each row.
+        async Task Drawn(int rows, int tiles) => Assert.Equal((rows, tiles), (await page.View.Renders<LootSessionRow>(), await page.View.Renders<LootItemTile>()));
+        await Drawn(3, 4);
+
+        html = await page.View.Click("[data-period='Week']");
+        Assert.Equal(("—", "321"), KinaTotals(html)); Assert.Contains("Gewonnene Kina im Zeitraum", html); Assert.Equal((Date(today.AddDays(-6)), Date(today)), Fields(html));
+        Assert.Contains("data-testid=\"loot-total-items\">40<", html); Assert.Contains("Kina der letzten 2 Sessions im Zeitraum", html);
+        // User decision 2027-01-02: the list shows the sessions behind the Kina above. Neither the rows that stay nor the items are drawn again.
+        Assert.Equal(2, Regex.Matches(html, "data-session=\"").Count); Assert.Matches("Sessions im Zeitraum<small data-testid=\"loot-listed\">2</small>", html);
+        await Drawn(2, 3);
+
+        html = await page.View.Change("#loot-kina-from", Date(today.AddDays(-2)));
+        Assert.Equal(("—", "21"), KinaTotals(html)); Assert.DoesNotMatch("data-period=\"\\w+\" aria-pressed=\"true\"", html);
+        Assert.Equal(new() { KinaPeriod = LootKinaPeriod.Custom, KinaFrom = today.AddDays(-2), KinaTo = today }, page.Filter);
+        await page.View.Change("#loot-kina-to", "0002-12-24"); Assert.Equal(today, page.Filter.KinaTo); // the year is still being typed
+        html = await page.View.Change("#loot-kina-to", Date(today.AddDays(-2)));
+        Assert.Equal(("—", "20"), KinaTotals(html)); Assert.Contains("Keine gespeicherte Session in diesem Zeitraum.", html); // its only session is deleted
+        Assert.Equal(("—", "4.320"), KinaTotals(await page.View.Change("#loot-kina-from", "")));
+        html = await page.View.Change("#loot-kina-to", ""); Assert.Equal(new(), page.Filter); Assert.Equal(("—", "94.321"), KinaTotals(html));
+        html = await page.View.Change("#loot-kina-from", Date(today.AddDays(-1))); Assert.Equal((Date(today.AddDays(-1)), Date(today)), Fields(html));
+        await Drawn(1, 2); // the items never follow the period
     }
 
     [Fact]
@@ -173,8 +211,8 @@ public sealed class LootTrackerSimpleViewTests
         var html = await Render("de", new([session], Now), open: 1, market: Market(session.Id,
             (LootTabSessionsTests.Material, new(5_000, 1, LootValueGap.NoOffer)), (LootTabSessionsTests.UniqueGear, new(null, 2, LootValueGap.Unverified)),
             (LootTabSessionsTests.GreenGear, new(400, 0, LootValueGap.None))));
-        Assert.Contains("data-testid=\"loot-total-kina\">6.600<", html);
-        Assert.Contains("Ungebunden enthält 5.400 Market-Kina (geschätzt)", html); Assert.Matches("data-detail=\"market\".*?<b>5.400</b>.*?<small>27.000 /h</small>", html);
+        Assert.Equal(("6.400", "200"), KinaTotals(html)); // without a note on the market share (user decision 2027-01-02)
+        Assert.DoesNotContain("Ungebunden enthält", html); Assert.Matches("data-detail=\"market\".*?<b>5.400</b>.*?<small>27.000 /h</small>", html);
         Assert.Equal(["32.000"], Rates(html, "unbound"));
         var row = Regex.Match(html, "<button[^>]*loot-simple-row.*?</button>", RegexOptions.Singleline).Value;
         Assert.Equal(["loot-icons/" + Icon(930100031), "loot-icons/" + Icon(930100001)],
@@ -291,9 +329,9 @@ public sealed class LootTrackerSimpleViewTests
         Assert.Contains(note, Regex.Replace(html, "<[^>]+>", "")); Assert.Contains("data-testid=\"loot-total-items\">" + total + "<", html);
     }
 
-    /// <summary>User requests 2027-01-01: the newest 100 sessions stay and the number can be changed.</summary>
+    /// <summary>User decision 2027-01-02: the number only says how many sessions the list shows.</summary>
     [Fact]
-    public async Task TheNumberOfKeptSessionsAndTheShortestLengthAreSettings()
+    public async Task TheNumberOfListedSessionsAndTheShortestLengthAreSettings()
     {
         await using var panel = await Panel.Open();
         var html = await panel.Change("#loot-maximum-sessions", "250");
@@ -301,7 +339,12 @@ public sealed class LootTrackerSimpleViewTests
         await panel.Change("#loot-minimum-minutes", "0");
         foreach (var (field, invalid) in new[] { ("#loot-maximum-sessions", "10001"), ("#loot-maximum-sessions", "-1"), ("#loot-minimum-minutes", "1441"), ("#loot-minimum-minutes", "") })
             Assert.Contains("Bitte eine ganze Zahl ab 0 eingeben.", await panel.Change(field, invalid));
-        Assert.Equal(new(20, 0, 250), new SettingsService().GetLootRetention());
+        var saved = new SettingsService();
+        Assert.Equal((new(20, 0), 250), (saved.GetLootRetention(), saved.Current.LootTab.ListedSessions));
+
+        html = await Render("de", new([Session(3, 10), Session(1, 10), Session(2, 10)], Now), filter: new() { ListedSessions = 2 });
+        Assert.Equal(["session-1", "session-2"], Regex.Matches(html, "data-session=\"([^\"]+)\"").Select(match => match.Groups[1].Value));
+        Assert.Contains("2 von 3", html); Assert.Contains("data-testid=\"loot-total-items\">30<", html);
     }
 
     /// <summary>The number the user typed is the policy the automatic cleanup reads.</summary>
@@ -388,8 +431,9 @@ public sealed class LootTrackerSimpleViewTests
         private RenderedView _view = null!;
         private Panel()
         {
-            _provider = new ServiceCollection().AddLogging().AddSingleton(new SettingsService()).BuildServiceProvider();
-            UiText.Language = "de";
+            var settings = new SettingsService();
+            settings.Update(s => s.UiLanguage = "de"); // every save applies the saved language again
+            _provider = new ServiceCollection().AddLogging().AddSingleton(settings).BuildServiceProvider();
             _renderer = new(_provider, _provider.GetRequiredService<ILoggerFactory>());
         }
         internal static async Task<Panel> Open()
@@ -399,11 +443,7 @@ public sealed class LootTrackerSimpleViewTests
             return panel;
         }
         internal Task<string> Threshold(string value) => Change("#loot-small-threshold", value);
-        internal Task<string> Change(string field, string value)
-        {
-            UiText.Language = "de"; // a test that reloads the settings also reloads their language
-            return _view.Change(field, value);
-        }
+        internal Task<string> Change(string field, string value) => _view.Change(field, value);
         public async ValueTask DisposeAsync()
         {
             await _renderer.CloseAsync(); await _provider.DisposeAsync();
@@ -452,6 +492,8 @@ public sealed class LootTrackerSimpleViewTests
     private static Dictionary<string, LootSessionMarketValue> Market(string session, params (int Item, LootItemMarketValue Value)[] items) =>
         new() { [session] = new(items.ToImmutableDictionary(row => "Item:" + row.Item, row => row.Value), Now, Now) };
     private static string Icon(int item) => MonsterLootIconCatalog.Default.ItemAsset(item)!.Split('/')[^1];
+    private static (string Unbound, string Bound) KinaTotals(string html) => (KinaTotal(html, "unbound"), KinaTotal(html, "bound"));
+    private static string KinaTotal(string html, string kind) => Regex.Match(html, $"data-testid=\"loot-total-{kind}\">.*?<b>([^<]+)</b>", RegexOptions.Singleline).Groups[1].Value;
     private static IEnumerable<string> Rates(string html, string kind) => Cells(html, kind).Select(cell => cell.Rate);
     /// <summary>Total and hourly value of one column, newest session first; empty where the column says nothing about a session.</summary>
     private static IEnumerable<(string Total, string Rate)> Cells(string html, string kind) =>
@@ -469,7 +511,7 @@ public sealed class LootTrackerSimpleViewTests
     };
 
     private static async Task<string> Render(string language, LootTrackerSnapshot snapshot, string? status = null, int? open = null,
-        IReadOnlyDictionary<string, LootSessionMarketValue>? market = null, string? openId = null)
+        IReadOnlyDictionary<string, LootSessionMarketValue>? market = null, string? openId = null, LootTabFilter? filter = null)
     {
         var before = UiText.Language;
         try
@@ -479,7 +521,7 @@ public sealed class LootTrackerSimpleViewTests
             await using var provider = new ServiceCollection().AddLogging().AddSingleton(settings).BuildServiceProvider();
             await using var renderer = new ViewRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
             var view = await renderer.RenderAsync<LootTrackerSimpleView>((nameof(LootTrackerSimpleView.Snapshot), snapshot),
-                (nameof(LootTrackerSimpleView.SourceStatus), status), (nameof(LootTrackerSimpleView.Market), market), (nameof(LootTrackerSimpleView.SettingsContent),
+                (nameof(LootTrackerSimpleView.SourceStatus), status), (nameof(LootTrackerSimpleView.Market), market), (nameof(LootTrackerSimpleView.Filter), filter ?? new()), (nameof(LootTrackerSimpleView.SettingsContent),
                     (RenderFragment)(builder => { builder.OpenComponent<LootTrackerSettingsPanel>(0); builder.CloseComponent(); })));
             openId ??= open is { } hours ? "session-" + hours : null;
             return openId is not null ? await view.Click($"[data-session='{openId}'] .loot-simple-row") : await view.Html();

@@ -14,7 +14,7 @@ public sealed class LifeskillSessionStoreTests
         using var fixture = new Fixture(schemaVersion: 2);
         fixture.Failed(0);
         fixture.Position(0);
-        fixture.Store.Checkpoint(fixture.State);
+        fixture.Checkpoint();
         fixture.Failed(40);
         fixture.Position(40);
         fixture.Position(60);
@@ -30,11 +30,7 @@ public sealed class LifeskillSessionStoreTests
         Assert.Equal(TimeSpan.FromSeconds(40), session.Elapsed);
         Assert.Equal(2, Assert.Single(session.RouteSegments).Points.Length);
         Assert.Equal(LootTrackerSessionStatus.Interrupted, session.Status);
-        fixture.Store.Checkpoint(fixture.State);
-        var checkpoint = JsonSerializer.Deserialize<LifeskillCheckpoint>(
-            File.ReadAllText(Path.Combine(fixture.Root, fixture.Id, "summary-v1.json")))!;
-        Assert.Equal(2, checkpoint.SchemaVersion);
-        Assert.Equal(2, checkpoint.FailedHarvestCount);
+        fixture.Checkpoint();
         Assert.Equal(2, Assert.Single(fixture.Store.Read().Sessions).FailedHarvestCount);
     }
 
@@ -46,10 +42,9 @@ public sealed class LifeskillSessionStoreTests
         Assert.Equal(0, Assert.Single(current.Store.Read().Sessions).FailedHarvestCount);
         using var legacy = new Fixture();
         legacy.Harvest(1, 0);
-        legacy.Store.Checkpoint(legacy.State);
+        legacy.Checkpoint();
         Assert.Null(Assert.Single(legacy.Store.Read().Sessions).FailedHarvestCount);
-        Assert.False(legacy.State.CanApply(new() { Sequence = legacy.State.Sequence + 1,
-            Kind = LifeskillEventKind.Failed, At = At }));
+        legacy.AssertRefused(new() { Kind = LifeskillEventKind.Failed, At = At });
     }
 
     [Fact]
@@ -76,12 +71,10 @@ public sealed class LifeskillSessionStoreTests
     {
         using var fixture = new Fixture(schemaVersion: 2);
         fixture.Failed(10);
-        var next = new LifeskillSessionEvent { SchemaVersion = 2, Sequence = fixture.State.Sequence + 1,
-            Kind = LifeskillEventKind.Failed, At = At.AddSeconds(20), Elapsed = TimeSpan.FromSeconds(20) };
-        Assert.False(fixture.State.CanApply(next with { Items = [new("item:101", "Example item", LootTrackerLootKind.Item, 1)] }));
-        Assert.False(fixture.State.CanApply(next with { Elapsed = TimeSpan.Zero }));
-        Assert.False(fixture.State.CanApply(next with { Sequence = fixture.State.Sequence }));
-        Assert.True(fixture.State.CanApply(next));
+        var next = new LifeskillSessionEvent { Kind = LifeskillEventKind.Failed, At = At.AddSeconds(20), Elapsed = TimeSpan.FromSeconds(20) };
+        fixture.AssertRefused(next with { Items = [new("item:101", "Example item", LootTrackerLootKind.Item, 1)] });
+        fixture.AssertRefused(next with { Elapsed = TimeSpan.Zero });
+        fixture.AssertAccepted(next);
         File.AppendAllText(fixture.Journal, File.ReadAllLines(fixture.Journal)[^1] + "\n");
         var loaded = fixture.Store.Read();
         Assert.Contains("invalid-journal-record", loaded.Issues);
@@ -93,7 +86,7 @@ public sealed class LifeskillSessionStoreTests
     {
         using var fixture = new Fixture();
         fixture.Harvest(3, 0);
-        fixture.Store.Checkpoint(fixture.State);
+        fixture.Checkpoint();
         fixture.Harvest(2, 10); // Durable journal is newer than the checkpoint.
         var loaded = fixture.Store.Read();
         var session = Assert.Single(loaded.Sessions);
@@ -116,7 +109,7 @@ public sealed class LifeskillSessionStoreTests
         using var fixture = new Fixture();
         fixture.Harvest(2, 0);
         fixture.Add(new() { Kind = LifeskillEventKind.Completed, At = At, Elapsed = TimeSpan.Zero });
-        fixture.Store.Checkpoint(fixture.State);
+        fixture.Checkpoint();
         var session = Assert.Single(fixture.Store.Read().Sessions);
         Assert.Equal(LootTrackerSessionStatus.Completed, session.Status);
         Assert.Equal("Example character A", session.Character?.Name);
@@ -196,33 +189,14 @@ public sealed class LifeskillSessionStoreTests
     {
         using var fixture = new Fixture();
         fixture.Harvest(3, 0);
-        fixture.Store.Checkpoint(fixture.State);
-        var path = Path.Combine(fixture.Root, fixture.Id, "summary-v1.json");
-        var saved = JsonSerializer.Deserialize<LifeskillCheckpoint>(File.ReadAllText(path))!;
-        File.WriteAllText(path, JsonSerializer.Serialize(saved with { ThroughSequence = 500 }));
+        fixture.Checkpoint();
+        Assert.Empty(fixture.Store.Read().Issues);
+        fixture.Checkpoint(through: 500);
         var loaded = fixture.Store.Read();
         Assert.Contains("invalid-session-checkpoint", loaded.Issues);
         File.AppendAllText(fixture.Journal, JsonSerializer.Serialize(new LifeskillSessionEvent
             { SchemaVersion = 2, Sequence = 3, Kind = LifeskillEventKind.Harvested }) + "\n");
         Assert.Contains("invalid-journal-record", fixture.Store.Read().Issues);
-    }
-
-    [Fact]
-    public void SmallCheckpointOmitsRoutePointsAndJournalOmitsNetworkIdentifiersAndTargets()
-    {
-        using var fixture = new Fixture();
-        fixture.Harvest(3, 0);
-        for (var index = 0; index < 50; index++)
-            fixture.Add(new() { Kind = LifeskillEventKind.Position, At = At.AddSeconds(index),
-                Elapsed = TimeSpan.FromSeconds(index), MapId = "sample-map", MapName = "Sample map", X = index, Y = index });
-        fixture.Store.Checkpoint(fixture.State);
-        var checkpoint = File.ReadAllText(Path.Combine(fixture.Root, fixture.Id, "summary-v1.json"));
-        Assert.DoesNotContain("Route", checkpoint);
-        Assert.DoesNotContain("Points", checkpoint);
-        Assert.True(checkpoint.Length < 1500);
-        var journal = File.ReadAllText(fixture.Journal);
-        foreach (var forbidden in new[] { "TargetKey", "EntityKey", "ServerId", "NetworkCharacterId", "Generation", "Stream", "Endpoint" })
-            Assert.DoesNotContain(forbidden, journal);
     }
 
     [Fact]
@@ -244,13 +218,6 @@ public sealed class LifeskillSessionStoreTests
     }
 
     [Fact]
-    public void StoreRejectsAPathInsteadOfTreatingItAsASessionId()
-    {
-        using var fixture = new Fixture();
-        Assert.Throws<InvalidDataException>(() => fixture.Store.Append("../other", new()));
-    }
-
-    [Fact]
     public void SchemaThreeReplaysFrozenVisitsAndRouteWithoutAnyCatalogueLookup()
     {
         using var fixture = new Fixture(schemaVersion: 3);
@@ -263,8 +230,7 @@ public sealed class LifeskillSessionStoreTests
         fixture.Add(new() { Kind = LifeskillEventKind.Gap, At = At.AddSeconds(3) });
         fixture.Add(new() { Kind = LifeskillEventKind.Failed, At = At.AddSeconds(4), Elapsed = TimeSpan.FromSeconds(4),
             GatherVisit = first with { Id = Guid.NewGuid().ToString("N"), Section = 1, At = At.AddSeconds(4), Succeeded = false } });
-        fixture.Store.Checkpoint(fixture.State);
-        var live = fixture.State.Snapshot();
+        fixture.Checkpoint();
         var saved = Assert.Single(fixture.Store.Read().Sessions);
         Assert.Equal(1, saved.FarmRouteVersion);
         Assert.Empty(saved.RouteSegments);
@@ -272,32 +238,11 @@ public sealed class LifeskillSessionStoreTests
         Assert.Equal(2, saved.FarmRoutePoints.Length);
         Assert.Equal(2, saved.FarmRoutePoints[0].VisitCount);
         Assert.Equal(1, saved.FarmRoutePoints[0].FailureCount);
-        Assert.Equal(live.GatherVisits.ToArray(), saved.GatherVisits.ToArray());
-        Assert.Equal(live.FarmRoutePoints.ToArray(), saved.FarmRoutePoints.ToArray());
+        Assert.Equal(first, saved.GatherVisits[0]);
         Assert.Equal(2, saved.ItemCount);
         Assert.Equal(2, saved.FailedHarvestCount);
-        var checkpoint = File.ReadAllText(Path.Combine(fixture.Root, fixture.Id, "summary-v1.json"));
-        Assert.DoesNotContain("GatherVisit", checkpoint);
-        Assert.DoesNotContain("FarmRoute", checkpoint);
         var savedAgain = Assert.Single(fixture.Store.Read().Sessions);
         Assert.Equal(saved.GatherVisits.ToArray(), savedAgain.GatherVisits.ToArray());
-    }
-
-    [Fact]
-    public void RepeatedSnapshotsReuseTheBuiltFarmRouteUntilAnotherVisitChangesIt()
-    {
-        using var fixture = new Fixture(schemaVersion: 3);
-        var visit = new LootTrackerGatherVisit(Guid.NewGuid().ToString("N"), 0, "sample-map", "Sample map",
-            10, 10, 10, 10, At, false, "Example place");
-        fixture.Add(new() { Kind = LifeskillEventKind.Failed, At = At, GatherVisit = visit });
-        var first = fixture.State.Snapshot();
-        var second = fixture.State.Snapshot(TimeSpan.FromSeconds(5));
-        Assert.True(first.FarmRoutePoints == second.FarmRoutePoints);
-        fixture.Add(new() { Kind = LifeskillEventKind.Failed, At = At,
-            GatherVisit = visit with { Id = Guid.NewGuid().ToString("N") } });
-        var third = fixture.State.Snapshot();
-        Assert.False(first.FarmRoutePoints == third.FarmRoutePoints);
-        Assert.Equal(2, Assert.Single(third.FarmRoutePoints).VisitCount);
     }
 
     [Fact]
@@ -306,20 +251,18 @@ public sealed class LifeskillSessionStoreTests
         using var fixture = new Fixture(schemaVersion: 3);
         var visit = new LootTrackerGatherVisit(Guid.NewGuid().ToString("N"), 0, "sample-map", "Sample map",
             10, 10, 10, 10, At, false, "Example place");
-        var attempt = new LifeskillSessionEvent { SchemaVersion = 3, Sequence = 2, Kind = LifeskillEventKind.Failed,
-            At = At, GatherVisit = visit };
-        Assert.True(fixture.State.CanApply(attempt));
-        Assert.False(fixture.State.CanApply(attempt with { GatherVisit = visit with { Section = 1 } }));
-        Assert.False(fixture.State.CanApply(attempt with { GatherVisit = visit with { Succeeded = true } }));
-        Assert.False(fixture.State.CanApply(attempt with { GatherVisit = visit with { CatalogNodeId = "node-1", GatherableId = null } }));
-        Assert.False(fixture.State.CanApply(attempt with { GatherVisit = visit with { X = double.NaN } }));
-        Assert.False(fixture.State.CanApply(attempt with { GatherVisit = visit with { OriginalX = 9000 } }));
-        Assert.False(fixture.State.CanApply(attempt with { GatherVisit = visit with { At = At.AddSeconds(1) } }));
+        var attempt = new LifeskillSessionEvent { Kind = LifeskillEventKind.Failed, At = At, GatherVisit = visit };
+        fixture.AssertAccepted(attempt);
+        fixture.AssertRefused(attempt with { GatherVisit = visit with { Section = 1 } });
+        fixture.AssertRefused(attempt with { GatherVisit = visit with { Succeeded = true } });
+        fixture.AssertRefused(attempt with { GatherVisit = visit with { CatalogNodeId = "node-1", GatherableId = null } });
+        fixture.AssertRefused(attempt with { GatherVisit = visit with { X = -1 } });
+        fixture.AssertRefused(attempt with { GatherVisit = visit with { OriginalX = 9000 } });
+        fixture.AssertRefused(attempt with { GatherVisit = visit with { At = At.AddSeconds(1) } });
         fixture.Add(attempt);
-        Assert.False(fixture.State.CanApply(attempt with { Sequence = 3 }));
-        Assert.True(fixture.State.CanApply(attempt with { Sequence = 3, GatherVisit = null }));
-        Assert.False(fixture.State.CanApply(new() { SchemaVersion = 3, Sequence = 3,
-            Kind = LifeskillEventKind.Position, At = At, MapId = "sample-map", X = 10, Y = 10 }));
+        fixture.AssertRefused(attempt);
+        fixture.AssertAccepted(attempt with { GatherVisit = null });
+        fixture.AssertRefused(new() { Kind = LifeskillEventKind.Position, At = At, MapId = "sample-map", X = 10, Y = 10 });
     }
 
     [Fact]
@@ -327,10 +270,8 @@ public sealed class LifeskillSessionStoreTests
     {
         using var fixture = new Fixture(schemaVersion: 3);
         fixture.Failed(0);
-        fixture.Store.Checkpoint(fixture.State);
-        var failingCleanup = new LifeskillSessionStore(fixture.Root,
-            (path, line) => File.AppendAllText(path, line), (path, value) => JsonFile.Save(path, value),
-            delete: _ => throw new IOException("Synthetic cleanup failure."));
+        fixture.Checkpoint();
+        var failingCleanup = new LifeskillSessionStore(fixture.Root, move: null, delete: _ => throw new IOException("Synthetic cleanup failure."));
         Assert.True(failingCleanup.Delete(fixture.Id));
         Assert.False(Directory.Exists(Path.Combine(fixture.Root, fixture.Id)));
         var tombstone = Assert.Single(Directory.GetDirectories(fixture.Root));
@@ -350,11 +291,9 @@ public sealed class LifeskillSessionStoreTests
     {
         using var fixture = new Fixture();
         fixture.Harvest(1, 0);
-        fixture.Store.Checkpoint(fixture.State);
+        fixture.Checkpoint();
         var before = File.ReadAllBytes(fixture.Journal);
-        var store = new LifeskillSessionStore(fixture.Root,
-            (path, line) => File.AppendAllText(path, line), (path, value) => JsonFile.Save(path, value),
-            move: (_, _) => throw new IOException("Synthetic rename failure."));
+        var store = new LifeskillSessionStore(fixture.Root, move: (_, _) => throw new IOException("Synthetic rename failure."), delete: null);
         Assert.Throws<IOException>(() => store.Delete(fixture.Id));
         Assert.Equal(before, File.ReadAllBytes(fixture.Journal));
         Assert.Equal(fixture.Id, Assert.Single(store.Read().Sessions).Id);
@@ -370,18 +309,18 @@ public sealed class LifeskillSessionStoreTests
     {
         using var fixture = new Fixture();
         var calls = 0;
-        var store = new LifeskillSessionStore(fixture.Root,
-            (_, _) => calls++, (_, _) => calls++, (_, _) => calls++, _ => calls++);
+        var store = new LifeskillSessionStore(fixture.Root, (_, _) => calls++, _ => calls++);
         Assert.Throws<InvalidDataException>(() => store.Delete(id));
         Assert.Equal(0, calls);
         Assert.True(Directory.Exists(Path.Combine(fixture.Root, fixture.Id)));
     }
 
     [Fact]
-    public void StoreRejectsUncRootsAndLeavesUnrecognizedTombstoneDirectoriesAlone()
+    public void StoreRejectsUncAndAlternateStreamRootsAndLeavesUnrecognizedTombstoneDirectoriesAlone()
     {
         Assert.Throws<InvalidDataException>(() => new LifeskillSessionStore(@"\\example.invalid\share\sessions"));
         using var fixture = new Fixture();
+        Assert.Throws<InvalidDataException>(() => new LifeskillSessionStore(fixture.Root + ":stream"));
         Directory.CreateDirectory(Path.Combine(fixture.Root, ".deleted-unrelated"));
         fixture.Store.Read();
         Assert.True(Directory.Exists(Path.Combine(fixture.Root, ".deleted-unrelated")));
@@ -424,7 +363,7 @@ public sealed class LifeskillSessionStoreTests
         Assert.Equal(2, recovered.RouteSegments.Length);
         Assert.All(recovered.RouteSegments, segment => Assert.Single(segment.Points));
         Assert.Equal(TimeSpan.FromSeconds(5), recovered.Elapsed);
-        Assert.Equal(0, fixture.State.RouteSection); Assert.Empty(recovered.FarmRoutePoints);
+        Assert.Empty(recovered.FarmRoutePoints);
         Assert.Equal(2, recovered.TimelineEvents.Length);
     }
 
@@ -446,11 +385,13 @@ public sealed class LifeskillSessionStoreTests
         public string Id { get; } = Guid.NewGuid().ToString("N");
         public string Journal => Path.Combine(Root, Id, "events-0001.jsonl");
         public LifeskillSessionStore Store { get; }
-        public LifeskillSessionState State { get; }
+        private readonly int _schemaVersion;
+        private long _sequence;
         public Fixture(int schemaVersion = 1)
         {
-            Store = new(Root); State = new(Id);
-            Add(new() { SchemaVersion = schemaVersion, Kind = LifeskillEventKind.Started, At = At,
+            Store = new(Root); _schemaVersion = schemaVersion;
+            Directory.CreateDirectory(Path.Combine(Root, Id));
+            Add(new() { Kind = LifeskillEventKind.Started, At = At,
                 Character = new("11111111111111111111111111111111", "Example character A", 1000, 200) });
         }
         public void Failed(int second) => Add(new() { Kind = LifeskillEventKind.Failed,
@@ -461,12 +402,19 @@ public sealed class LifeskillSessionStoreTests
         public void Position(int second) => Add(new() { Kind = LifeskillEventKind.Position,
             At = At.AddSeconds(second), Elapsed = TimeSpan.FromSeconds(second),
             MapId = "sample-map", MapName = "Sample map", X = second, Y = second });
-        public void Add(LifeskillSessionEvent entry)
+        public void Add(LifeskillSessionEvent entry) =>
+            File.AppendAllText(Journal, JsonSerializer.Serialize(entry with { Sequence = ++_sequence, SchemaVersion = _schemaVersion }) + "\n");
+        public void Checkpoint(long? through = null) => File.WriteAllText(Path.Combine(Root, Id, "summary-v1.json"),
+            JsonSerializer.Serialize(new { SchemaVersion = _schemaVersion, SessionId = Id, ThroughSequence = through ?? _sequence, ItemCount = 999 }));
+        public void AssertAccepted(LifeskillSessionEvent entry) => Assert.Empty(IssuesWith(entry));
+        public void AssertRefused(LifeskillSessionEvent entry) => Assert.Contains("invalid-journal-record", IssuesWith(entry));
+        /// <summary>Reads the journal with one more line and then takes that line back.</summary>
+        private IReadOnlyList<string> IssuesWith(LifeskillSessionEvent entry)
         {
-            var next = entry with { Sequence = State.Sequence + 1,
-                SchemaVersion = State.Started ? State.SchemaVersion : entry.SchemaVersion };
-            Assert.True(State.TryApply(next));
-            Store.Append(Id, next);
+            var before = File.ReadAllBytes(Journal);
+            Add(entry);
+            try { return Store.Read().Issues; }
+            finally { _sequence--; File.WriteAllBytes(Journal, before); }
         }
         public void Dispose() { if (Directory.Exists(Root)) Directory.Delete(Root, recursive: true); }
     }

@@ -29,8 +29,6 @@ public sealed class NetworkTrackerSettingsTests
             Assert.Equal(1, source.Starts);
             tracker.StartIfEnabled();
             Assert.Equal(1, source.Starts);
-            source.Emit();
-            Assert.Equal(2, tracker.SessionTotals["swarm"]);
             Assert.True(new SettingsService().Current.LootTrackingEnabled);
             tracker.Dispose();
             Assert.True(new SettingsService().Current.LootTrackingEnabled);
@@ -41,7 +39,6 @@ public sealed class NetworkTrackerSettingsTests
             Assert.Equal(1, source.Starts);
             tracker.Start();
             Assert.Equal(2, source.Starts);
-            Assert.Empty(tracker.SessionTotals);
         }
         finally { settings.Update(s => s.LootTrackingEnabled = before); }
     }
@@ -57,9 +54,8 @@ public sealed class NetworkTrackerSettingsTests
         public long Messages => 0;
         public IReadOnlyList<int> UnknownPets => [];
         public event Action? Changed;
-        public event Action<NetworkSoul>? SoulGained;
+        public event Action<NetworkSoul>? SoulGained { add { } remove { } }
         public void Start() { Starts++; Running = true; Changed?.Invoke(); }
         public void Stop() { Running = false; Changed?.Invoke(); }
-        public void Emit() => SoulGained?.Invoke(new NetworkSoul(DateTimeOffset.Now, 1, "swarm", "Swarm", 2));
     }
 }

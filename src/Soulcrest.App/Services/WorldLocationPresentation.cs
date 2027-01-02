@@ -22,7 +22,7 @@ public static class WorldLocationPresentation
         // Current map-package names may supersede historical client names for the same world/Abyss
         // map. A concrete dungeon layer or mode must keep its independently observed context name.
         var preferPackageName = snapshot.Kind == WorldContextKind.OpenWorld
-            || snapshot is { Kind: WorldContextKind.Instance, Category: "Abyss", InstanceLayer: false, Mode: null };
+            || snapshot is { IsAbyss: true, InstanceLayer: false, Mode: null };
         var name = (preferPackageName ? packageName : null)
             ?? (UiText.Language == "de" ? snapshot.NameDe ?? snapshot.NameEn : snapshot.NameEn ?? snapshot.NameDe)
             ?? packageName;

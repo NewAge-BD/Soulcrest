@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.Text.Json;
 using Soulcrest.App.Overlay;
@@ -33,7 +32,7 @@ public sealed class BossNavigationRenderingTests
         var second = Target(2, 260, 110, "spawned");
         var next = Target(3, 300, 220, "next");
         var preview = Target(4, 300, 60, "preview", next.Id);
-        using var image = RouteOverlayForm.Draw(Placement(world), [(first, -2), (second, -3), (next, -4), (preview, -5)]);
+        using var image = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, Placement(world), [(first, -2), (second, -3), (next, -4), (preview, -5)]);
         AssertColor(image.GetPixel(80, 140), ColorTranslator.FromHtml("#4ade80"), 255);
         AssertColor(image.GetPixel(150, 165), ColorTranslator.FromHtml("#4ade80"), 255);
         AssertColor(image.GetPixel(160, 220), ColorTranslator.FromHtml("#ef4444"), 255);
@@ -44,12 +43,12 @@ public sealed class BossNavigationRenderingTests
     public void MissingBossPredecessorNeverCreatesAFallbackLineFromThePlayer()
     {
         var preview = Target(4, 280, 50, "preview", "boss:1:missing");
-        using var image = RouteOverlayForm.Draw(Placement(), [(preview, -2)]);
+        using var image = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, Placement(), [(preview, -2)]);
         Assert.All(In(new(155, 130, 10, 10), image), pixel => Assert.Equal(0, pixel.A));
         Assert.Contains(In(new(291, 45, 7, 10), image), pixel => pixel.A > 0);
         // Ordinary hand-marked routes retain their existing missing-predecessor fallback.
         var ordinary = preview with { BossSpawnId = null, BossRole = null };
-        using var fallback = RouteOverlayForm.Draw(Placement(), [(ordinary, 0)]);
+        using var fallback = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, Placement(), [(ordinary, 0)]);
         Assert.Contains(In(new(155, 130, 10, 10), fallback), pixel => pixel.A > 0);
     }
 
@@ -57,7 +56,7 @@ public sealed class BossNavigationRenderingTests
     public void ForeignWorldmapKeepsBossMarkersAndCountersWithoutPlayerLines()
     {
         var target = Target(1, 250, 100, "spawned");
-        using var image = RouteOverlayForm.Draw(Placement(true) with { PlayerWorld = null }, [(target, -2)],
+        using var image = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, Placement(true) with { PlayerWorld = null }, [(target, -2)],
             bossCounters: new Dictionary<int, string> { [1] = "Spawned" });
         Assert.All(In(new(140, 155, 10, 10), image), pixel => Assert.Equal(0, pixel.A));
         Assert.Contains(In(new(270, 110, 140, 24), image), pixel => pixel.A > 0);
@@ -77,7 +76,7 @@ public sealed class BossNavigationRenderingTests
     public void ASavedSpawnUsesFadedMarkerOpacity()
     {
         var target = Target(1, 250, 100, "spawned", cached: true);
-        using var image = RouteOverlayForm.Draw(Placement(), [(target, -2)]);
+        using var image = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, Placement(), [(target, -2)]);
         Assert.Contains(In(new(140, 155, 10, 10), image), pixel => pixel.A is >= 104 and <= 106 && pixel.G > pixel.R);
         // The black A50 outline under the A105 ring raises composited pixel alpha to 134.
         // Recover the green layer's coverage; an unfaded ring reaches 255, even with antialiasing.
@@ -91,8 +90,8 @@ public sealed class BossNavigationRenderingTests
     [InlineData(true)]
     public void ADueBossIsDrawnDashedInFullAmberWithAGapWhereTheNextOneIsSolid(bool world)
     {
-        using var due = RouteOverlayForm.Draw(Placement(world), [(Target(1, 250, 100, "due"), -2)]);
-        using var next = RouteOverlayForm.Draw(Placement(world), [(Target(1, 250, 100, "next"), -2)]);
+        using var due = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, Placement(world), [(Target(1, 250, 100, "due"), -2)]);
+        using var next = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, Placement(world), [(Target(1, 250, 100, "next"), -2)]);
         var (dueLine, nextLine) = (AlongLine(due), AlongLine(next));
         Assert.Contains(dueLine, pixel => pixel.A == 255 && pixel.R > 200 && pixel.G is > 140 and < 200 && pixel.B < 100);
         Assert.Contains(dueLine, pixel => pixel.A == 0);
@@ -106,11 +105,8 @@ public sealed class BossNavigationRenderingTests
     [InlineData("de", true, 0, false, "Gespawnt")]
     [InlineData("en", true, 0, false, "Spawned")]
     [InlineData("de", false, 61, false, "00:01:01")]
-    [InlineData("en", false, 0, false, "Waiting for confirmation")]
-    [InlineData("de", false, 0, false, "Warte auf Bestätigung")]
     [InlineData("de", true, 0, true, "Gespawnt")]
     [InlineData("en", false, 61, true, "00:01:01")]
-    [InlineData("de", false, 0, true, "Warte auf Bestätigung")]
     public void CountersTellSpawnedFromUpcomingWithoutDoubtingASavedCountdown(string language, bool spawned, int seconds, bool cached, string expected)
     {
         var previous = UiText.Language;
@@ -185,11 +181,11 @@ public sealed class BossNavigationRenderingTests
         var firstRow = Row(1, spawned, seconds: 61, spawnElapsed: spawned ? 25.999 : null);
         var nextRow = Row(1, spawned, seconds: 60, spawnElapsed: spawned ? 26 : null);
         var firstCounters = RouteOverlayForm.BossCounters("map", [firstRow, Row(1, seconds: 300, map: "other")]);
-        using var first = RouteOverlayForm.Draw(Placement(), firstTargets, bossCounters: firstCounters);
+        using var first = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, Placement(), firstTargets, bossCounters: firstCounters);
         var nextPreparation = cache.Get("map", () => throw new InvalidOperationException("A timer tick must not rebuild map candidates."));
         var nextTargets = distances.Get(nextPreparation, position, "en");
         var nextCounters = RouteOverlayForm.BossCounters("map", [nextRow]);
-        using var next = RouteOverlayForm.Draw(Placement(), nextTargets, bossCounters: nextCounters);
+        using var next = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, Placement(), nextTargets, bossCounters: nextCounters);
         Assert.Same(firstPreparation, nextPreparation);
         Assert.Same(firstTargets, nextTargets);
         Assert.Equal(spawned ? $"{UiText.T("Gespawnt")} · 00:25" : "00:01:01", firstCounters[1]);

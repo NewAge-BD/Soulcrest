@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.Globalization;
 using Soulcrest.App.Overlay;
@@ -24,12 +23,12 @@ public sealed class PetLevelUpOverlayTests
         {
             fixture.Upgrade(1135, level);
             Refresh(fixture.Form);
-            var active = Assert.IsType<PetOverlayForm.LevelUpRow>(Cached(fixture.Form));
+            var active = Assert.IsType<PetOverlayForm.LevelUpRow>(fixture.Form.ShownContent.LevelUp);
             Assert.Equal(fixture.Name(1135), active.Name);
             Assert.Equal(level, active.Level);
             Assert.False(active.IsMax);
-            Assert.Empty(Rows(fixture.Form, focus: true));
-            var inline = Assert.Single(Rows(fixture.Form, focus: false));
+            Assert.Empty(fixture.Form.ShownContent.Focus);
+            var inline = Assert.Single(fixture.Form.ShownContent.Loot);
             Assert.Equal(Fixture.Id(1135), inline.PetId);
             Assert.Same(active, inline.LevelUp);
             Assert.Equal(0, inline.Quantity);
@@ -37,11 +36,11 @@ public sealed class PetLevelUpOverlayTests
         }
         fixture.Upgrade(1135, 3);
         Refresh(fixture.Form);
-        var row = Assert.IsType<PetOverlayForm.LevelUpRow>(Cached(fixture.Form));
+        var row = Assert.IsType<PetOverlayForm.LevelUpRow>(fixture.Form.ShownContent.LevelUp);
         Assert.Equal(fixture.Name(1135), row.Name);
         Assert.Equal(3, row.Level);
         Assert.True(row.IsMax);
-        Assert.Empty(Rows(fixture.Form, focus: false));
+        Assert.Empty(fixture.Form.ShownContent.Loot);
         Assert.Equal(PetOverlayForm.LootLogicalHeight(0, 0, celebrating: true), fixture.Form.Height);
         Assert.Empty(fixture.Progress.Recent());
         Assert.False(File.Exists(Path.Combine(fixture.Folder, "events.jsonl")));
@@ -94,10 +93,8 @@ public sealed class PetLevelUpOverlayTests
         Assert.Null(Current(fixture.Form));
         fixture.Upgrade(1135, 2);
         Assert.Equal(fixture.Name(1135), Assert.IsType<PetOverlayForm.LevelUpRow>(Current(fixture.Form)).Name);
-        var animation = Animation(fixture.Form);
-        var afterDuration = Stopwatch.GetTimestamp() + (long)Math.Ceiling(PetLevelUpAnimation.DurationSeconds * Stopwatch.Frequency) + 1;
-        Assert.Null(animation.Sample(afterDuration)); // neither the old waiting pet nor suppressed upgrades survived
-        Assert.Null(Current(fixture.Form));
+        fixture.Clock.Advance(TimeSpan.FromSeconds(30));
+        Assert.Null(Current(fixture.Form)); // neither the old waiting pet nor suppressed upgrades survived
         AssertUnshown(fixture.Form);
     });
 
@@ -115,8 +112,7 @@ public sealed class PetLevelUpOverlayTests
         fixture.Upgrade(1135, 1);
         fixture.Upgrade(1163, 1);
         Refresh(fixture.Form);
-        var animation = Animation(fixture.Form);
-        var started = animation._startedAt;
+        fixture.Clock.Advance(TimeSpan.FromSeconds(10));
         var first = Assert.IsType<PetOverlayForm.LevelUpRow>(Current(fixture.Form));
         var settingsBefore = File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null;
         SetHidden(true);
@@ -128,14 +124,14 @@ public sealed class PetLevelUpOverlayTests
         fixture.Form.AnimateLevelUp(null, EventArgs.Empty);
         Assert.False(fixture.Form.Visible);
         Assert.Equal(first.PetId, Assert.IsType<PetOverlayForm.LevelUpRow>(Current(fixture.Form)).PetId);
-        Assert.Equal(started, animation._startedAt);
         SetHidden(false);
         Assert.True(fixture.Form.Visible);
         Assert.True(fixture.Form.Locked);
         Assert.Equal(first.PetId, Assert.IsType<PetOverlayForm.LevelUpRow>(Current(fixture.Form)).PetId);
-        Assert.Equal(started, animation._startedAt);
-        var next = animation.Sample(Stopwatch.GetTimestamp() + (long)Math.Ceiling(PetLevelUpAnimation.DurationSeconds * Stopwatch.Frequency));
-        Assert.Equal(Fixture.Id(1163), Assert.IsType<PetLevelUpAnimation.Frame>(next).Change.PetId);
+        fixture.Clock.Advance(TimeSpan.FromSeconds(19));
+        Assert.Equal(first.PetId, Assert.IsType<PetOverlayForm.LevelUpRow>(Current(fixture.Form)).PetId);
+        fixture.Clock.Advance(TimeSpan.FromSeconds(1)); // 30 seconds after the upgrade, however often the panel was hidden
+        Assert.Equal(Fixture.Id(1163), Assert.IsType<PetOverlayForm.LevelUpRow>(Current(fixture.Form)).PetId);
         Assert.Empty(fixture.Progress.Recent());
         Assert.False(File.Exists(Path.Combine(fixture.Folder, "events.jsonl")));
         Assert.Equal(settingsBefore, File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null);
@@ -155,8 +151,7 @@ public sealed class PetLevelUpOverlayTests
         fixture.Upgrade(1135, 1);
         Refresh(fixture.Form);
         SetHidden(true);
-        // Use the same monotonic source as production instead of sleeping for 30 seconds.
-        Animation(fixture.Form)._startedAt = Stopwatch.GetTimestamp() - 31 * Stopwatch.Frequency;
+        fixture.Clock.Advance(TimeSpan.FromSeconds(30));
         fixture.Form.AnimateLevelUp(null, EventArgs.Empty);
         Assert.Null(Current(fixture.Form));
         fixture.Upgrade(1163, 1);
@@ -179,25 +174,26 @@ public sealed class PetLevelUpOverlayTests
         using var fixture = new Fixture();
         fixture.Upgrade(1135, 2);
         Refresh(fixture.Form);
-        var started = Animation(fixture.Form)._startedAt;
-        var before = File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null;
         var progressBefore = File.ReadAllBytes(Path.Combine(fixture.Folder, "progress.json"));
         var legacyHeight = fixture.Form.Height;
-        fixture.Form._dragStart = new Point(20, 20);
+        var position = (fixture.Settings.Current.OverlayX, fixture.Settings.Current.OverlayY);
+        fixture.Form.ToggleManualInteraction();
+        fixture.Form.PressMouse(new(20, 20));
         var requestedTheme = OverlayThemeDefinition.Resolve(themeId);
         fixture.Settings.Current.OverlayTheme = requestedTheme.Id;
         Refresh(fixture.Form);
-        Assert.Same(OverlayThemeDefinition.Legacy, fixture.Form._theme);
         Assert.Equal(legacyHeight, fixture.Form.Height);
-        fixture.Form._dragStart = null; // Release an unmodified synthetic gesture; no layout write.
+        fixture.Form.Capture = false; // Windows releases it together with the button.
+        fixture.Form.LoseCapture();
         Refresh(fixture.Form);
-        Assert.Same(requestedTheme, fixture.Form._theme);
         Assert.NotEqual(legacyHeight, fixture.Form.Height);
-        Assert.Equal(started, Animation(fixture.Form)._startedAt);
         Assert.Equal(2, Assert.IsType<PetOverlayForm.LevelUpRow>(Current(fixture.Form)).Level);
-        Assert.Equal(before, File.Exists(AppPaths.SettingsFile) ? File.ReadAllBytes(AppPaths.SettingsFile) : null);
+        Assert.Equal(position, (fixture.Settings.Current.OverlayX, fixture.Settings.Current.OverlayY));
         Assert.Equal(progressBefore, File.ReadAllBytes(Path.Combine(fixture.Folder, "progress.json")));
-        AssertUnshown(fixture.Form);
+        fixture.Clock.Advance(TimeSpan.FromSeconds(29));
+        Assert.NotNull(Current(fixture.Form));
+        fixture.Clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Null(Current(fixture.Form));
     });
 
     [Fact]
@@ -214,7 +210,6 @@ public sealed class PetLevelUpOverlayTests
         fixture.Upgrade(1135, 2);
         Assert.Equal(2, sourceEvents);
         Assert.Null(Current(fixture.Form));
-        Assert.Null(Animation(fixture.Form).Sample(long.MaxValue));
         Assert.Empty(fixture.Progress.Recent());
         Assert.False(fixture.Form.IsHandleCreated);
     });
@@ -225,25 +220,22 @@ public sealed class PetLevelUpOverlayTests
         using var fixture = new Fixture();
         var baseHeight = fixture.Form.Height;
         fixture.Upgrade(1135, 2);
-        // Reseed the confirmed event at a visible sweep phase rather than waiting for real time.
-        Animation(fixture.Form).Clear();
-        Animation(fixture.Form).Enqueue(new(PetIdTable.Find(1135)!.CatalogId!, 2, false),
-            Stopwatch.GetTimestamp() - Stopwatch.Frequency);
+        fixture.Clock.Advance(TimeSpan.FromSeconds(1)); // a visible sweep phase
         Refresh(fixture.Form);
-        var cached = Assert.IsType<PetOverlayForm.LevelUpRow>(Cached(fixture.Form));
+        var cached = Assert.IsType<PetOverlayForm.LevelUpRow>(fixture.Form.ShownContent.LevelUp);
         Assert.Equal(2, cached.Level);
         Assert.True(fixture.Form.Height > baseHeight);
         var height = fixture.Form.Height;
         var before = Paint(fixture.Form);
         fixture.Upgrade(1135, 3); // a worker event changes the queue between layout and paint
-        Assert.Same(cached, Cached(fixture.Form));
+        Assert.Same(cached, fixture.Form.ShownContent.LevelUp);
         Assert.Equal(height, fixture.Form.Height);
         Assert.Equal(before, Paint(fixture.Form)); // painting must not sample the newer event independently
         Refresh(fixture.Form);
-        var updated = Assert.IsType<PetOverlayForm.LevelUpRow>(Cached(fixture.Form));
+        var updated = Assert.IsType<PetOverlayForm.LevelUpRow>(fixture.Form.ShownContent.LevelUp);
         Assert.Equal(3, updated.Level);
         Assert.True(updated.IsMax);
-        Assert.Empty(Rows(fixture.Form, focus: false));
+        Assert.Empty(fixture.Form.ShownContent.Loot);
         Assert.NotEqual(height, fixture.Form.Height);
         Assert.Equal(PetOverlayForm.LootLogicalHeight(0, 0, celebrating: true), fixture.Form.Height);
         Assert.NotEqual(before, Paint(fixture.Form));
@@ -260,13 +252,13 @@ public sealed class PetLevelUpOverlayTests
         {
             fixture.Upgrade(1135, level);
             Refresh(fixture.Form);
-            var focus = Assert.Single(Rows(fixture.Form, focus: true));
+            var focus = Assert.Single(fixture.Form.ShownContent.Focus);
             Assert.Equal(Fixture.Id(1135), focus.PetId);
             Assert.Equal(level, Assert.IsType<PetOverlayForm.LevelUpRow>(focus.LevelUp).Level);
             Assert.Equal(level, focus.Level);
             Assert.Equal(fixture.Progress.SoulsInLevel(Fixture.Id(1135)), focus.Current);
             Assert.Equal(2, focus.Quantity);
-            Assert.Empty(Rows(fixture.Form, focus: false));
+            Assert.Empty(fixture.Form.ShownContent.Loot);
             Assert.Equal(PetOverlayForm.LootLogicalHeight(1, 0), fixture.Form.Height);
         }
         Assert.Equal(2, Assert.Single(fixture.Progress.Recent()).Quantity);
@@ -281,14 +273,14 @@ public sealed class PetLevelUpOverlayTests
         fixture.Mark(1163, 200);
         fixture.Upgrade(1135, 1);
         Refresh(fixture.Form);
-        Assert.NotNull(Assert.Single(Rows(fixture.Form, focus: true)).LevelUp);
-        Assert.Empty(Rows(fixture.Form, focus: false));
+        Assert.NotNull(Assert.Single(fixture.Form.ShownContent.Focus).LevelUp);
+        Assert.Empty(fixture.Form.ShownContent.Loot);
         fixture.Unmark(first);
         Refresh(fixture.Form);
-        var focus = Assert.Single(Rows(fixture.Form, focus: true));
+        var focus = Assert.Single(fixture.Form.ShownContent.Focus);
         Assert.Equal(Fixture.Id(1163), focus.PetId);
         Assert.Null(focus.LevelUp);
-        var recent = Assert.Single(Rows(fixture.Form, focus: false));
+        var recent = Assert.Single(fixture.Form.ShownContent.Loot);
         Assert.Equal(Fixture.Id(1135), recent.PetId);
         Assert.Equal(1, Assert.IsType<PetOverlayForm.LevelUpRow>(recent.LevelUp).Level);
         Assert.Equal(0, recent.Quantity);
@@ -305,25 +297,24 @@ public sealed class PetLevelUpOverlayTests
         fixture.Gain(1135, 2);
         fixture.Gain(1163, 1);
         Refresh(fixture.Form);
-        Assert.Contains(Rows(fixture.Form, focus: false), row => row.PetId == Fixture.Id(1135));
+        Assert.Contains(fixture.Form.ShownContent.Loot, row => row.PetId == Fixture.Id(1135));
         fixture.Upgrade(1135, 3);
         Refresh(fixture.Form);
-        Assert.True(Assert.IsType<PetOverlayForm.LevelUpRow>(Cached(fixture.Form)).IsMax);
-        Assert.DoesNotContain(Rows(fixture.Form, focus: false), row => row.PetId == Fixture.Id(1135));
+        Assert.True(Assert.IsType<PetOverlayForm.LevelUpRow>(fixture.Form.ShownContent.LevelUp).IsMax);
+        Assert.DoesNotContain(fixture.Form.ShownContent.Loot, row => row.PetId == Fixture.Id(1135));
         Assert.Equal(PetOverlayForm.LootLogicalHeight(0, 1, celebrating: true), fixture.Form.Height);
         fixture.Gain(1135, 1); // a new soul for an already completed pet must also stay out of Recent Loot
         Refresh(fixture.Form);
-        Assert.DoesNotContain(Rows(fixture.Form, focus: false), row => row.PetId == Fixture.Id(1135));
+        Assert.DoesNotContain(fixture.Form.ShownContent.Loot, row => row.PetId == Fixture.Id(1135));
         var ledger = fixture.Progress.Recent().ToArray();
         Assert.Equal(3, ledger.Length);
         Assert.Equal(3, ledger.Where(row => row.PetId == Fixture.Id(1135)).Sum(row => row.Quantity));
         var journalPath = Path.Combine(fixture.Folder, "events.jsonl");
         var journal = File.ReadAllBytes(journalPath);
-        var afterDuration = Stopwatch.GetTimestamp() + (long)Math.Ceiling(PetLevelUpAnimation.DurationSeconds * Stopwatch.Frequency) + 1;
-        Assert.Null(Animation(fixture.Form).Sample(afterDuration));
+        fixture.Clock.Advance(TimeSpan.FromSeconds(30));
         Refresh(fixture.Form);
-        Assert.Null(Cached(fixture.Form));
-        var remaining = Assert.Single(Rows(fixture.Form, focus: false));
+        Assert.Null(fixture.Form.ShownContent.LevelUp);
+        var remaining = Assert.Single(fixture.Form.ShownContent.Loot);
         Assert.Equal(Fixture.Id(1163), remaining.PetId);
         Assert.Null(remaining.LevelUp);
         Assert.Equal(PetOverlayForm.LootLogicalHeight(0, 1), fixture.Form.Height);
@@ -338,7 +329,7 @@ public sealed class PetLevelUpOverlayTests
         using var fixture = new Fixture();
         fixture.Mark(1135, 100);
         Refresh(fixture.Form);
-        Assert.Single(Rows(fixture.Form, focus: true));
+        Assert.Single(fixture.Form.ShownContent.Focus);
         fixture.Form.Show();
         AssertUnshown(fixture.Form);
         fixture.Progress.SetSouls(Fixture.Id(1135), 4);
@@ -349,7 +340,7 @@ public sealed class PetLevelUpOverlayTests
         Refresh(fixture.Form);
         Assert.True(fixture.Form.IsHandleCreated);
         Assert.True(fixture.Form.Visible);
-        Assert.Equal(1, Assert.Single(Rows(fixture.Form, focus: true)).Quantity);
+        Assert.Equal(1, Assert.Single(fixture.Form.ShownContent.Focus).Quantity);
     });
 
     [Fact]
@@ -363,12 +354,12 @@ public sealed class PetLevelUpOverlayTests
         fixture.Form.Hide();
         Refresh(fixture.Form);
         Assert.Null(Current(fixture.Form));
-        Assert.Null(Cached(fixture.Form));
+        Assert.Null(fixture.Form.ShownContent.LevelUp);
         AssertUnshown(fixture.Form);
         fixture.Upgrade(1135, 2);
         Refresh(fixture.Form);
         Assert.True(fixture.Form.Visible);
-        Assert.Equal(2, Cached(fixture.Form)!.Level);
+        Assert.Equal(2, fixture.Form.ShownContent.LevelUp!.Level);
     });
 
     [Fact]
@@ -395,17 +386,17 @@ public sealed class PetLevelUpOverlayTests
         fixture.Gain(1135, 1);
         Refresh(fixture.Form);
         Assert.True(fixture.Form.Visible);
-        fixture.AgeLoot(TimeSpan.FromMinutes(1));
+        fixture.Clock.Advance(TimeSpan.FromMinutes(1));
         Refresh(fixture.Form);
         Assert.False(fixture.Form.Visible);
-        Assert.Single(Rows(fixture.Form, focus: true));
-        Assert.Equal(0, Assert.Single(Rows(fixture.Form, focus: true)).Quantity);
+        Assert.Single(fixture.Form.ShownContent.Focus);
+        Assert.Equal(0, Assert.Single(fixture.Form.ShownContent.Focus).Quantity);
         fixture.Form.Show(); // External Show cannot revive an expired pickup or a focus-only panel.
         Assert.False(fixture.Form.Visible);
         fixture.Gain(1163, 2);
         Refresh(fixture.Form);
         Assert.True(fixture.Form.Visible);
-        Assert.Equal(2, Assert.Single(Rows(fixture.Form, focus: false)).Quantity);
+        Assert.Equal(2, Assert.Single(fixture.Form.ShownContent.Loot).Quantity);
     });
 
     [Theory]
@@ -419,22 +410,21 @@ public sealed class PetLevelUpOverlayTests
         fixture.Gain(1135, 1);
         Refresh(fixture.Form);
         Assert.True(fixture.Form.Visible);
-        fixture.AgeLoot(TimeSpan.FromMinutes(1));
+        fixture.Clock.Advance(TimeSpan.FromMinutes(1));
         Refresh(fixture.Form);
         Assert.False(fixture.Form.Visible);
         fixture.Upgrade(1135, level);
         Refresh(fixture.Form);
         Assert.True(fixture.Form.Visible);
-        Assert.Equal(level, Assert.IsType<PetOverlayForm.LevelUpRow>(Cached(fixture.Form)).Level);
-        Assert.Equal(level == 3, Cached(fixture.Form)!.IsMax);
-        var animation = Animation(fixture.Form);
-        var beforeEnd = Stopwatch.GetTimestamp() + 29 * Stopwatch.Frequency;
-        Assert.NotNull(animation.Sample(beforeEnd));
+        Assert.Equal(level, Assert.IsType<PetOverlayForm.LevelUpRow>(fixture.Form.ShownContent.LevelUp).Level);
+        Assert.Equal(level == 3, fixture.Form.ShownContent.LevelUp!.IsMax);
+        fixture.Clock.Advance(TimeSpan.FromSeconds(29));
+        Refresh(fixture.Form);
         Assert.True(fixture.Form.Visible);
-        Assert.Null(animation.Sample(beforeEnd + 2 * Stopwatch.Frequency));
+        fixture.Clock.Advance(TimeSpan.FromSeconds(1));
         Refresh(fixture.Form);
         Assert.False(fixture.Form.Visible);
-        Assert.Null(Cached(fixture.Form));
+        Assert.Null(fixture.Form.ShownContent.LevelUp);
     });
 
     [Fact]
@@ -449,7 +439,7 @@ public sealed class PetLevelUpOverlayTests
         fixture.Form.Show();
         Refresh(fixture.Form);
         Assert.False(fixture.Form.Visible);
-        fixture.AgeLoot(TimeSpan.FromMinutes(1));
+        fixture.Clock.Advance(TimeSpan.FromMinutes(1));
         fixture.Form.SetSuppressed(false);
         Assert.False(fixture.Form.Visible);
         fixture.Gain(1163, 1);
@@ -457,10 +447,7 @@ public sealed class PetLevelUpOverlayTests
         Assert.True(fixture.Form.Visible);
     });
 
-    private static IReadOnlyList<PetOverlayForm.LootRow> Rows(PetOverlayForm form, bool focus) => focus ? form._focusRows : form._lootRows;
-
     private static void Refresh(PetOverlayForm form) => form.RefreshLayout();
-    private static PetOverlayForm.LevelUpRow? Cached(PetOverlayForm form) => form._levelUpRow;
     private static byte[] Paint(PetOverlayForm form)
     {
         using var image = new Bitmap(form.Width, form.Height);
@@ -472,7 +459,6 @@ public sealed class PetLevelUpOverlayTests
     }
 
     private static PetOverlayForm.LevelUpRow? Current(PetOverlayForm form) => form.CurrentLevelUp();
-    private static PetLevelUpAnimation Animation(PetOverlayForm form) => form._levelUps;
     private static void AssertUnshown(PetOverlayForm form)
     {
         Assert.False(form.IsHandleCreated);
@@ -491,6 +477,15 @@ public sealed class PetLevelUpOverlayTests
         return completed.Task.WaitAsync(TimeSpan.FromSeconds(20));
     }
 
+    private sealed class ManualTime : TimeProvider
+    {
+        private readonly DateTimeOffset _start = DateTimeOffset.UtcNow;
+        private TimeSpan _elapsed;
+        internal void Advance(TimeSpan time) => _elapsed += time;
+        public override DateTimeOffset GetUtcNow() => _start + _elapsed;
+        public override long GetTimestamp() => (long)(_elapsed.TotalSeconds * TimestampFrequency);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly Dictionary<string, byte[]?> _backups = [];
@@ -502,6 +497,7 @@ public sealed class PetLevelUpOverlayTests
         internal SettingsService Settings { get; }
         internal ProgressService Progress { get; }
         internal PetOverlayForm Form { get; }
+        internal ManualTime Clock { get; } = new();
 
         internal Fixture(bool enabled = true)
         {
@@ -533,7 +529,7 @@ public sealed class PetLevelUpOverlayTests
             Assert.True(Progress.BindPetSession(Context(0)));
             _tracker = new TrackerService(Settings, null);
             _targets = new MapTargetsService();
-            Form = new PetOverlayForm(Progress, _tracker, Settings, _targets);
+            Form = new PetOverlayForm(Progress, _tracker, Settings, _targets, Clock);
             AssertUnshown(Form);
         }
         internal static string Id(int number) => PetIdTable.Find(number)!.CatalogId!;
@@ -543,18 +539,13 @@ public sealed class PetLevelUpOverlayTests
         internal void Snapshot(int number, int level, int souls) =>
             Assert.True(Progress.ApplyPetSnapshot(new(new Dictionary<int, int> { [number] = level },
                 new Dictionary<int, int> { [number] = souls }), Context(++_sequence)));
-        internal void AgeLoot(TimeSpan age)
-        {
-            var recent = Progress._recent;
-            for (var index = 0; index < recent.Count; index++) recent[index] = recent[index] with { At = DateTimeOffset.Now - age };
-        }
         internal string Mark(int number, double x)
         {
             Assert.True(_targets.Toggle("altgard", x, 200, Name(number), "Pets", null, petId: Id(number)));
             return Assert.Single(_targets.Targets, target => target.PetId == Id(number)).Id;
         }
         internal void Unmark(string id) => _targets.Remove(id);
-        private static PetProgressContext Context(long sequence) => new(1, sequence, DateTimeOffset.UtcNow);
+        private PetProgressContext Context(long sequence) => new(1, sequence, Clock.GetUtcNow());
 
         public void Dispose()
         {

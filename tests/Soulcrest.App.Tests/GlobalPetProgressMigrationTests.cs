@@ -26,7 +26,7 @@ public sealed class GlobalPetProgressMigrationTests
             Pets = new() { [Id] = new() { Souls = 90 } },
             Servers = new()
             {
-                [502] = new() { ServerId = 502, NetworkBaselineAt = At,
+                [502] = new() { ServerId = 502,
                     Pets = new()
                     {
                         [Id] = new() { Souls = 42, Focus = true, UpdatedAt = At, Source = "synthetic-manual",
@@ -50,7 +50,6 @@ public sealed class GlobalPetProgressMigrationTests
         var progress = f.Load();
         Assert.Equal(bytes, File.ReadAllBytes(f.Path));
         Assert.Empty(f.Backups());
-        Assert.Null(progress.ActiveServerId);
         Assert.Equal(42, progress.Souls(Id));
         Assert.Equal(17, progress.Souls("synthetic-unmapped"));
         Assert.True(progress.IsFocus(Id));
@@ -64,7 +63,6 @@ public sealed class GlobalPetProgressMigrationTests
         var saved = JsonFile.Load<ProgressProfile>(f.Path);
         Assert.Equal(3, saved.SchemaVersion);
         Assert.Null(saved.ServerId);
-        Assert.Null(saved.ActiveServerId);
         Assert.Empty(saved.Servers);
         Assert.Equal(42, saved.Pets[Id].Souls);
         Assert.Equal(2, saved.NetworkPets[Number].Level);
@@ -74,7 +72,6 @@ public sealed class GlobalPetProgressMigrationTests
         Assert.True(saved.NetworkPets[Number].BalanceObserved);
         Assert.False(saved.NetworkPets[Number].HasBaseline);
         Assert.Equal(14, saved.NetworkPets[999_999].EarnedTotal);
-        Assert.Equal(At, saved.NetworkBaselineAt);
         Assert.Equal(bytes, File.ReadAllBytes(Assert.Single(f.Backups())));
 
         var archive = Assert.IsType<JsonElement>(saved.LegacyServerSnapshot);
@@ -165,7 +162,6 @@ public sealed class GlobalPetProgressMigrationTests
         var archive = JsonFile.Load<ProgressProfile>(f.Path).LegacyServerSnapshot!.Value.GetRawText();
         var reloaded = f.Load();
         Assert.Equal(0, reloaded.Souls(Id));
-        Assert.Null(reloaded.ActiveServerId);
         Assert.True(reloaded.BindPetSession(Context(0)));
         Assert.True(reloaded.ApplyPetGain([new(Number, 2)], Context(1)));
         Assert.Equal(2, reloaded.Souls(Id));

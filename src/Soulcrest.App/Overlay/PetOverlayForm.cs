@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using Soulcrest.App.Services;
@@ -22,8 +21,9 @@ public sealed partial class PetOverlayForm : ResizableOverlayForm
     private static readonly Color AccentColor = Color.FromArgb(94, 234, 212);
     internal sealed record LootRow(string Name, string Genus, int Level, bool IsMax, int Current, int Needed,
         Image? Icon = null, int Quantity = 0, int Alpha = 255, string? SoulName = null, string? PetId = null, LevelUpRow? LevelUp = null);
-    internal IReadOnlyList<LootRow> _focusRows = [];
-    internal IReadOnlyList<LootRow> _lootRows = [];
+    private IReadOnlyList<LootRow> _focusRows = [];
+    private IReadOnlyList<LootRow> _lootRows = [];
+    private readonly TimeProvider _time;
     private readonly Dictionary<string, Image?> _icons = [];
     private readonly ProgressService _progress;
     private readonly TrackerService _tracker;
@@ -35,11 +35,13 @@ public sealed partial class PetOverlayForm : ResizableOverlayForm
     // corner can be dragged and the opposite one stays put.
     private const int BaseWidth = 360;
     private const double MinScale = 0.6, MaxScale = 2.5;
-    internal OverlayThemeDefinition _theme = OverlayThemeDefinition.Legacy;
+    private OverlayThemeDefinition _theme = OverlayThemeDefinition.Legacy;
     private int _logicalHeight = LootLogicalHeight(0, 0);
 
-    public PetOverlayForm(ProgressService progress, TrackerService tracker, SettingsService settings, MapTargetsService targets) : base(settings)
+    public PetOverlayForm(ProgressService progress, TrackerService tracker, SettingsService settings, MapTargetsService targets,
+        TimeProvider? time = null) : base(settings)
     {
+        _time = time ?? TimeProvider.System;
         _progress = progress;
         _tracker = tracker;
         _targets = targets;
@@ -77,6 +79,9 @@ public sealed partial class PetOverlayForm : ResizableOverlayForm
         try { base.SetVisibleCore(enabled && !Hidden && content); }
         finally { _hidingEmptyContent = previous; }
     }
+
+    /// <summary>The rows and the level-up card of the present picture.</summary>
+    internal (IReadOnlyList<LootRow> Focus, IReadOnlyList<LootRow> Loot, LevelUpRow? LevelUp) ShownContent => (_focusRows, _lootRows, _levelUpRow);
 
     /// <summary>Focus/status alone never opens the panel; confirmed level-up feedback retains its full duration.</summary>
     internal static bool HasActiveNotification(IReadOnlyList<LootRow> focus, IReadOnlyList<LootRow> drops, LevelUpRow? levelUp) =>
@@ -154,12 +159,12 @@ public sealed partial class PetOverlayForm : ResizableOverlayForm
         }
         var levelUp = CurrentLevelUp();
         var focus = SelectFocusTarget(_settings.Current, _targets.Targets, _targets.Progression);
-        var loot = LootToasts(_progress.Recent(), _progress.Catalog, focus?.PetId, DateTimeOffset.Now,
+        var loot = LootToasts(_progress.Recent(), _progress.Catalog, focus?.PetId, _time.GetLocalNow(),
             includePet: id => !_progress.IsMax(id), priorityPetId: levelUp is { IsMax: false } ? levelUp.PetId : null);
         _baseFocusRows = focus?.PetId is { } petId ? [BuildRow(petId, loot.FocusQuantity, target: focus)] : [];
         _baseLootRows = loot.Drops.Select(toast =>
         {
-            var left = ToastDuration - (DateTimeOffset.Now - toast.Last);
+            var left = ToastDuration - (_time.GetLocalNow() - toast.Last);
             var alpha = (int)Math.Clamp(left.TotalSeconds / 10 * 255, 60, 255);
             return BuildRow(toast.PetId, toast.Quantity, alpha);
         }).ToList();

@@ -15,9 +15,7 @@ internal sealed class DaevanionHighlightForm : OverlayForm
     private readonly DaevanionAnimationTelemetry _telemetry = new();
     internal DaevanionSnapshot? _shown;
     private string _selection = "";
-    private bool _recordings;
     private bool _disposing;
-    private bool? _appliedRecordings;
     private Bitmap? _surface;
     internal DaevanionAnimationHealth Diagnostics => _telemetry.Snapshot;
 
@@ -31,6 +29,7 @@ internal sealed class DaevanionHighlightForm : OverlayForm
     internal void Present(DaevanionSnapshot snapshot, IReadOnlySet<string> selected, bool visibleInRecordings, bool animationFrame = false)
     {
         if (_disposing || IsDisposed) return;
+        VisibleInRecordings = visibleInRecordings;
         var presentationStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         if (!snapshot.Board.Nodes.Any(node => node.Kind == Soulcrest.Core.Daevanion.DaevanionNodeKind.Stat
             && node.Effects.Any(effect => effect.StatId is { } id && selected.Contains(id))))
@@ -41,7 +40,7 @@ internal sealed class DaevanionHighlightForm : OverlayForm
             var current = _currentSource();
             if (current is null || !DaevanionOverlayForm.HasSameBoard(snapshot, current)) { Suppress(); return; }
             if (HasSameVisibleGeometry(snapshot, current))
-            { _shown = current; ApplyRecordingVisibility(visibleInRecordings); BringForward(); return; }
+            { _shown = current; BringForward(); return; }
             // A new tooltip mask needs a replacement surface, never an empty interval.
             snapshot = current;
         }
@@ -69,11 +68,9 @@ internal sealed class DaevanionHighlightForm : OverlayForm
             if (latest is null) { Suppress(); return; }
             artwork = ReconcileHighlight(image, current, latest, area.Location);
             if (artwork is null) { Suppress(); return; }
-            _recordings = visibleInRecordings;
             var target = new Rectangle(latest.GameBounds.X + area.X, latest.GameBounds.Y + area.Y, area.Width, area.Height);
             if (Bounds != target) Bounds = target;
             _ = Handle;
-            ApplyRecordingVisibility(visibleInRecordings);
             LayeredOverlayPresenter.Configure(this, true, 1);
             var final = _currentSource();
             if (final is null) { Suppress(); return; }
@@ -192,7 +189,7 @@ internal sealed class DaevanionHighlightForm : OverlayForm
             finally { initialSourceMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(sourceStarted).TotalMilliseconds; }
             if (current is null) { Suppress(); return; }
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            Present(current, _selectedStats(), _recordings, animationFrame: true);
+            Present(current, _selectedStats(), VisibleInRecordings, animationFrame: true);
             if (_disposing || IsDisposed || !_animation.Enabled) return;
             // A fixed delay after rendering adds that work to every frame and drifts below 30Hz.
             // Instead wait only for the next monotonic slot, dropping missed slots under UI load.
@@ -216,26 +213,14 @@ internal sealed class DaevanionHighlightForm : OverlayForm
         Hide(); _surface?.Dispose(); _surface = null; _nativeSurface.Reset();
     }
 
-    private void ApplyRecordingVisibility(bool value)
-    {
-        _recordings = value;
-        if (!IsHandleCreated || _appliedRecordings == value) return;
-        NativeMethods.SetCaptureVisibility(Handle, value); _appliedRecordings = value;
-    }
-
     private void BringForward()
     {
         // Newly shown node artwork must not cover the independent highlight layer.
         if (Visible && IsHandleCreated) SetWindowPos(Handle, new nint(-1), 0, 0, 0, 0, 0x0010 | 0x0001 | 0x0002);
     }
 
-    protected override void OnHandleCreated(EventArgs e)
-    {
-        base.OnHandleCreated(e);
-        NativeMethods.SetCaptureVisibility(Handle, _recordings); _appliedRecordings = _recordings;
-    }
     protected override void OnHandleDestroyed(EventArgs e)
-    { _animation.Stop(); _pacing.Reset(); _nativeSurface.Reset(); _shown = null; _appliedRecordings = null; base.OnHandleDestroyed(e); }
+    { _animation.Stop(); _pacing.Reset(); _nativeSurface.Reset(); _shown = null; base.OnHandleDestroyed(e); }
     protected override void OnDpiChanged(DpiChangedEventArgs e) { e.Cancel = true; base.OnDpiChanged(e); }
     protected override void OnPaintBackground(PaintEventArgs e) { }
 

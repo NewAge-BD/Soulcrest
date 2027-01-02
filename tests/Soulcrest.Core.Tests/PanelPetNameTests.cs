@@ -44,11 +44,4 @@ public sealed class PetNameOverridesTests
     [Fact]
     public void ShippedOverridesNameCrestlich() =>
         Assert.Equal("Crestlich", PetNameOverrides.Shipped["crestlich-01"]);
-
-    [Fact]
-    public void IconNamedPetsArePlaceholders()
-    {
-        Assert.True(PetNameOverrides.IsPlaceholder(new PetDefinition { Id = "crestlich-02", En = "Crestlich 02", IconName = "Crestlich 02", Genus = "fera" }));
-        Assert.False(PetNameOverrides.IsPlaceholder(new PetDefinition { Id = "brax", En = "Brax", IconName = "Brax 01", Genus = "fera" }));
-    }
 }

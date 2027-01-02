@@ -170,7 +170,7 @@ public sealed class DropRarityAlertSettingsTests
         {
             File.Delete(AppPaths.SettingsFile);
             var settings = new SettingsService();
-            foreach (var rarity in DropRarityAlertSettings.SupportedRarities)
+            foreach (var rarity in new[] { LootItemRarity.Unique, LootItemRarity.Epic, LootItemRarity.Mythic, LootItemRarity.Special })
                 Assert.Equal(new DropRarityAlertSettings(), settings.GetLootDropRarityAlert(rarity));
             settings.SetLootDropRarityAlert(LootItemRarity.Unique, new(Enabled: false));
             settings.SetLootDropRarityAlert(LootItemRarity.Epic, new(SoundEnabled: false));

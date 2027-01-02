@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.Text;
 using System.Text.Json;

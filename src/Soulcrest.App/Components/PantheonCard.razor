@@ -1,0 +1,28 @@
+@* One decoration with its combat score and the share of each of its God Stats. *@
+@using Soulcrest.App.Services
+@using Soulcrest.Core.Pantheon
+
+<article class="pn-card @State" @attributes="AdditionalAttributes">
+    <div class="pn-card-icon pn-grade-@Item.Grade">@if (State == "equipped") { <b title="@UiText.T("Ausgerüstet")">E</b> }@if (Item.IconPath.Length > 0) { <img src="@Item.IconPath" alt="" loading="lazy" /> } else { <span aria-hidden="true">◇</span> }</div>
+    <div class="pn-card-head">
+        <h4><ItemName ItemId="Item.ItemId" Text="@Item.ShortName(UiText.Language)" /></h4>
+        <p>@if (Scores is not null) { <CombatScoreTag Gain="@(!Scores.Placed)" Share="Scores.Of(Item.Effects)" /> }<small>@CombatPantheonView.KindLabel(Item.Category)@if (StateLabel is { } label) { <text> · @UiText.T(label)</text> }</small></p>
+    </div>
+    <ul>
+        @foreach (var effect in Item.Effects.OrderBy(effect => CombatPantheonView.GodOrder(effect.StatId)))
+        {
+            <li class="@(Wanted?.Contains(effect.StatId) == true ? "wanted" : null)">@if (CombatWorkspaceCatalog.IconPath(effect.StatId) is { } icon) { <img src="@icon" alt="" /> }<span>@CombatPantheonView.StatLabel(effect.StatId)</span><strong>+@effect.Amount</strong>@if (Scores is not null) { <CombatScoreTag Gain="@(!Scores.Placed)" Share="Scores.Of(effect.StatId, effect.Amount)" /> }</li>
+        }
+    </ul>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public PantheonDecor Item { get; set; } = null!;
+    /// <summary>equipped, owned, missing or unknown.</summary>
+    [Parameter] public string State { get; set; } = "unknown";
+    [Parameter] public PantheonScores? Scores { get; set; }
+    /// <summary>God Stats with a goal.</summary>
+    [Parameter] public IReadOnlyCollection<string>? Wanted { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+    private string? StateLabel => State switch { "equipped" => "Ausgerüstet", "missing" => "Fehlend", _ => null };
+}

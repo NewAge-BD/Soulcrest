@@ -37,7 +37,7 @@ public sealed class CraftingCalculatorService : IDisposable
         CraftingStockService? stock = null)
         : this(settings, client, cache, CraftingCatalog.Default, () => proficiency.Snapshot, () =>
         {
-            var own = source.Running ? source is NetworkLootService native ? native.OwnCharacterSnapshot : source.OwnCharacter : null;
+            var own = source.Running ? source.OwnCharacterSnapshot : null;
             var bound = own is null ? null : profiles.TryGetBoundCharacter(own);
             var selected = bound?.ProfileId ?? proficiency.Snapshot.ProfileId ?? profiles.ActiveId;
             return (selected, bound?.ProfileId == selected ? own?.Identity.ServerId : null);

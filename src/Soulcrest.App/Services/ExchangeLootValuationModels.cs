@@ -46,44 +46,17 @@ public sealed record ExchangeLootValuationEntry(string SessionId, string Profile
 }
 
 public sealed record ExchangeLootValuationSnapshot(ImmutableArray<ExchangeLootValuationEntry> Entries,
-    string Status, bool StatusIsError, bool OnlineEnabled, int PendingCount);
-
-public sealed record ExchangeLootValuationBasis(int ServerId, string? ServerName, string Region,
-    string Faction, decimal SalesTaxPercent, decimal RegistrationFeePercent);
-
-public sealed record ExchangeLootValuationSummary(long? NetKina, long? GrossKina,
-    int PricedRows, int EligibleRows, int UnknownRows, bool Complete, int PendingRows,
-    bool ReferenceOnly, DateTimeOffset? OldestObservedAt, DateTimeOffset? NewestObservedAt)
+    string Status, bool StatusIsError, bool OnlineEnabled, int PendingCount)
 {
-    public long? ReferenceGrossKina { get; init; }
-    public long? ReferenceNetKina { get; init; }
-    public int ReferenceRows { get; init; }
-    public long? PricedQuantity { get; init; }
-    public long? EligibleQuantity { get; init; }
-    public long? UnknownQuantity { get; init; }
-    public long? PendingQuantity { get; init; }
-    public ImmutableArray<ExchangeLootValuationBasis> Bases { get; init; } = [];
+    /// <summary>Sessions with a final value, whose receipts are therefore not part of <see cref="Entries"/>.</summary>
+    public int SettledSessions { get; init; }
+    public int SettledReceipts { get; init; }
 }
 
 public static class ExchangeLootValuation
 {
-    public static bool TryItemId(string key, out int itemId)
-    {
-        itemId = 0;
-        return (key.StartsWith("Item:", StringComparison.Ordinal) || key.StartsWith("item:", StringComparison.Ordinal))
-            && int.TryParse(key.AsSpan(5), System.Globalization.NumberStyles.None,
-                System.Globalization.CultureInfo.InvariantCulture, out itemId) && itemId > 0;
-    }
-
-    public static bool Eligible(LootTrackerLoot row)
-    {
-        if (row.Kind != LootTrackerLootKind.Item || row.Quantity <= 0 || !TryItemId(row.Id, out var id)) return false;
-        var catalog = MonsterLootItemCatalog.Default;
-        var trade = catalog.TradeFacts(id);
-        return !catalog.IsAutomaticallyConsumedSoul(id) && !catalog.IsCurrency(id)
-            && trade.HasTradeCategory != false
-            && trade.ExchangeType is not (LootItemExchangeType.NonExchangeable or LootItemExchangeType.SoulBindOnAcquire);
-    }
+    public static bool Eligible(LootTrackerLoot row) => row.Kind == LootTrackerLootKind.Item && row.Quantity > 0
+        && LootKey.TryItem(row.Id, out var id) && !MonsterLootItemCatalog.Default.IsUnsellable(id);
 
     public static ExchangeLootValuationEntry? Evaluate(ExchangeLootValuationEntry entry,
         ExchangeMarketQuote quote, DateTimeOffset now, string? serverName = null)
@@ -93,11 +66,9 @@ public static class ExchangeLootValuation
             || quote.Listings <= 0 || !ExchangeMarketCache.IsUsable(quote, now) || entry.Quantity <= 0) return null;
         try
         {
-            var grossDecimal = checked(quote.UnitPrice * entry.Quantity);
-            var gross = checked((long)decimal.Floor(grossDecimal));
+            var gross = checked((long)decimal.Floor(quote.UnitPrice * entry.Quantity));
             var reference = MonsterLootItemCatalog.Default.IsGear(entry.ItemId);
-            var net = checked((long)decimal.Floor(grossDecimal
-                * (1m - entry.Model.SalesTaxPercent / 100m - entry.Model.RegistrationFeePercent / 100m)));
+            var net = entry.Model.Net(quote.UnitPrice, entry.Quantity);
             return entry with
             {
                 Status = reference ? ExchangeLootValueStatus.ReferenceOnly : ExchangeLootValueStatus.Estimated,

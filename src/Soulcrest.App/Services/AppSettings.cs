@@ -1,12 +1,24 @@
-using System.Drawing;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Soulcrest.App.Services;
 
-/// <summary>Everything the user can choose, stored as one file. Each area has its own part; a value keeps its name in the file forever.</summary>
+/// <summary>
+/// Everything the user can choose, stored as one file. Each area has its own part; a value keeps its name in the file forever.
+/// Lists and dictionaries are replaced as a whole and never edited: other threads read them while they change.
+/// </summary>
 public sealed partial class AppSettings
 {
+    private static readonly FieldInfo[] Fields = typeof(AppSettings).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    /// <summary>The same values with the same lists.</summary>
+    internal AppSettings Copy() => (AppSettings)MemberwiseClone();
+    internal void TakeOver(AppSettings other)
+    {
+        foreach (var field in Fields) field.SetValue(this, field.GetValue(other));
+    }
+
     public string NameLanguage { get; set; } = "en";
     public string UiLanguage { get; set; } = "";
 

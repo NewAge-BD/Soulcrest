@@ -22,6 +22,9 @@ public static class CombatScoreShareText
         return (IsRough(known) ? "≈ " : "") + (points < 0 ? "−" : gain && points > 0 ? "+" : "") + Math.Abs(points).ToString("#,0", Culture) + " CP";
     }
 
+    /// <summary>Points of skill levels, always with their sign.</summary>
+    public static string SkillLevels(int score, bool estimated = false) => (estimated ? "≈ " : "") + score.ToString("+#,0;−#,0;0", Culture);
+
     /// <summary>The number as shown. A negative share smaller than its uncertainty says nothing but "about zero".</summary>
     public static double Points(CombatScoreShare share)
     {

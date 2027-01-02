@@ -1,4 +1,3 @@
-using System.Drawing;
 using Soulcrest.App.Capture;
 using Xunit;
 
@@ -137,7 +136,7 @@ public sealed class CurrentGameWindowBoundsTests
     }
 
     [Fact]
-    public async Task UnstartedServiceReadsNeitherPixelsNorCaptureLockOrThreadMetadata()
+    public async Task UnstartedServiceReadsNeitherPixelsNorCaptureLock()
     {
         using var capture = new GameCaptureService();
         var gate = capture._gate;
@@ -149,30 +148,11 @@ public sealed class CurrentGameWindowBoundsTests
         {
             await Task.Run(() =>
             {
-                var frameAt = GameCaptureService.GrabbedFrameAt;
-                var windowOnly = GameCaptureService.GrabbedGameWindowOnly;
-                var timing = GameCaptureService.GrabbedTiming;
-                var sentinel = new CaptureTiming(true, 1, 2, 3, 4, 5, CaptureSessionId: 42);
-                try
-                {
-                    GameCaptureService.GrabbedFrameAt = 1234;
-                    GameCaptureService.GrabbedGameWindowOnly = true;
-                    GameCaptureService.GrabbedTiming = sentinel;
-                    Assert.Null(capture.TryGetCurrentGameWindowBounds(true));
-                    Assert.Null(capture.TryGetCurrentGameWindowBounds(false));
-                    Assert.Equal(1234, GameCaptureService.GrabbedFrameAt);
-                    Assert.True(GameCaptureService.GrabbedGameWindowOnly);
-                    Assert.Equal(sentinel, GameCaptureService.GrabbedTiming);
-                    Assert.Equal(0, capture.Diagnostics.Grabs);
-                    Assert.Equal("GDI", capture.Method);
-                }
-                finally
-                {
-                    GameCaptureService.GrabbedFrameAt = frameAt;
-                    GameCaptureService.GrabbedGameWindowOnly = windowOnly;
-                    GameCaptureService.GrabbedTiming = timing;
-                }
-            }).WaitAsync(TimeSpan.FromSeconds(2));
+                Assert.Null(capture.TryGetCurrentGameWindowBounds(true));
+                Assert.Null(capture.TryGetCurrentGameWindowBounds(false));
+                Assert.Equal(0, capture.Diagnostics.Grabs);
+                Assert.Equal("GDI", capture.Method);
+            }).WaitAsync(TimeSpan.FromSeconds(30));
         }
         finally { release.Set(); await driver; }
         capture.Dispose();

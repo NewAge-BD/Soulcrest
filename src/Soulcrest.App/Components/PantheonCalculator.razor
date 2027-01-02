@@ -3,16 +3,16 @@
 @using Soulcrest.App.Services
 @implements IDisposable
 
-<CombatScoreSummary Items="ScoreItems" />
-<div class="pc" data-pantheon-calculator>
+@{ _shown = Current; }
+<div class="pn-calculator" data-pantheon-calculator>
     @if (Planner.StorageError)
     {
-        <p class="pc-alert" role="alert">@UiText.T("Pantheon-Ziele konnten nicht gespeichert werden.")</p>
+        <p class="pn-alert" role="alert">@UiText.T("Pantheon-Ziele konnten nicht gespeichert werden.")</p>
     }
     @if (Planner.Failed)
     {
-        <p class="pc-alert" role="alert" data-pantheon-failed>@UiText.T("Die Kombination konnte nicht berechnet werden.")
-            <button type="button" class="pc-reset" data-pantheon-retry @onclick="Planner.Retry">@UiText.T("Erneut versuchen")</button></p>
+        <p class="pn-alert" role="alert" data-pantheon-failed>@UiText.T("Die Kombination konnte nicht berechnet werden.")
+            <button type="button" class="pn-button" data-pantheon-retry @onclick="Planner.Retry">@UiText.T("Erneut versuchen")</button></p>
     }
     @if (!Planner.IsFactionKnown)
     {
@@ -21,87 +21,90 @@
     else
     {
         var plan = Planner.Plan;
-        <div class="pc-bar">
-            <div class="pc-switch" role="group" aria-label="@UiText.T("Gegenstände für die Berechnung")">
-                <button type="button" data-pantheon-pool="all" aria-pressed="@(Planner.OwnedOnly ? "false" : "true")" @onclick="() => Planner.SetOwnedOnly(false)">@UiText.T("Alle Gegenstände")</button>
-                <button type="button" data-pantheon-pool="owned" aria-pressed="@(Planner.OwnedOnly ? "true" : "false")" disabled="@(!Snapshot.IsOwnershipKnown)"
-                        title="@(Snapshot.IsOwnershipKnown ? null : UiText.T("Besitz noch nicht erkannt."))" @onclick="() => Planner.SetOwnedOnly(true)">@UiText.T("Nur im Besitz")</button>
-            </div>
-            <p>@UiText.T("Trage ein, wie viel du mindestens möchtest. Die Höchstwerte der anderen Attribute passen sich sofort an.")</p>
-            <button type="button" class="pc-reset" data-pantheon-reset disabled="@(Planner.Goals.Count == 0)" @onclick="Reset">@UiText.T("Ziele zurücksetzen")</button>
-        </div>
-        <div class="pc-gods">
-            @foreach (var stat in Gods)
-            {
-                var id = stat.Id;
-                var name = CombatWorkspaceCatalog.StatLabel(stat);
-                var goal = Planner.Goals.GetValueOrDefault(id);
-                var limit = Planner.Limit(id);
-                var open = Planner.OpenLimits.GetValueOrDefault(id);
-                var total = plan?.Totals[id];
-                var known = Snapshot.AreEffectsKnown;
-                var change = total - Snapshot.EquippedEffects.Where(effect => effect.StatId == id).Sum(effect => effect.Amount);
-                <article @key="id" data-pantheon-god="@id" data-limit="@limit" class="@(goal > 0 ? total < goal && !Planner.Calculating ? "short" : "target" : "")">
-                    <h4>@if (CombatWorkspaceCatalog.IconPath(id) is { } icon) { <img src="@icon" alt="" /> }<span>@name</span></h4>
-                    <div class="pc-step">
-                        <button type="button" data-pantheon-less="@id" aria-label="@(UiText.T("Ziel senken") + " · " + name)" disabled="@(goal == 0)" @onclick="() => Set(id, Planner.Step(id, -1))">−</button>
-                        <input @key="_revisions.GetValueOrDefault(id)" type="text" inputmode="numeric" data-pantheon-goal="@id" placeholder="·" aria-label="@(UiText.T("Mindestwert") + " · " + name)"
-                               value="@(goal > 0 ? goal.ToString() : "")" @onchange="e => Enter(id, e.Value?.ToString())" />
-                        <button type="button" data-pantheon-more="@id" aria-label="@(UiText.T("Ziel erhöhen") + " · " + name)" disabled="@(limit is null || goal >= limit)" @onclick="() => Set(id, Planner.Step(id, 1))">+</button>
-                        <button type="button" class="pc-max" data-pantheon-max="@id" aria-label="@(UiText.T("Höchstwert übernehmen") + " · " + name)" disabled="@(limit is null || goal >= limit)" @onclick="() => Set(id, limit ?? goal)">@UiText.T("Max.")</button>
-                    </div>
-                    <p class="pc-limit">@UiText.T("Möglich") <b>@(limit?.ToString() ?? "–")</b>@if (limit < open) { <s title="@UiText.T("Ohne die anderen Ziele")">@open</s> }</p>
-                    <p class="pc-result"><span>@UiText.T("Ergebnis")</span><strong>@(total?.ToString() ?? "–")</strong>
-                        @if (known && change is not null) { <small class="@(change > 0 ? "up" : change < 0 ? "down" : "")" title="@UiText.T("Verglichen mit deiner Ausrüstung")">@(change > 0 ? "+" + change : change < 0 ? "−" + -change : "±0")</small> }
-                    </p>
-                </article>
-            }
-        </div>
-        @if (plan is null)
-        {
-            if (!Planner.Failed) { <p class="pt-no-results" role="status">@UiText.T("Kombination wird berechnet …")</p> }
-        }
-        else
-        {
-            @if (!plan.Reachable)
-            {
-                <p class="pc-alert" role="alert" data-pantheon-unreachable>@UiText.T("Diese Ziele sind zusammen nicht erreichbar. Gezeigt wird die nächstbeste Kombination.")</p>
-            }
-            <div class="pc-heading">
-                <h3>@UiText.T("Beste Kombination")</h3>
-                @if (Snapshot.IsOwnershipKnown)
-                {
-                    <span data-pantheon-plan-owned>@UiText.F("{0} von {1} im Besitz", plan.Items.Count(Owned), plan.Items.Count)</span>
-                }
-                else { <span>@UiText.T("Besitz noch nicht erkannt.")</span> }
-                <small>@UiText.T("Freie Plätze füllt der Rechner mit der höchsten Summe aller Attribute.")</small>
-            </div>
-            @foreach (var category in new[] { PantheonDecorCategory.Colossus, PantheonDecorCategory.Statue, PantheonDecorCategory.Artwork })
-            {
-                var items = plan.Items.Where(item => item.Category == category).ToArray();
-                var places = PantheonCatalog.Default.Slots.Count(slot => slot.Category == category);
-                <section class="pc-group" data-pantheon-plan-category="@category">
-                    <h4>@CombatPantheonView.CategoryLabel(category) <span>@items.Length / @places</span></h4>
-                    <div class="pc-items">
-                        @foreach (var item in items)
-                        {
-                            var state = !Snapshot.IsOwnershipKnown ? "unknown" : Placed(item) ? "equipped" : Owned(item) ? "owned" : "missing";
-                            <article @key="item.Id" data-pantheon-plan-item="@item.Id" data-state="@state" class="@state">
-                                @if (item.IconPath.Length > 0) { <img src="@item.IconPath" alt="" /> } else { <span class="pt-icon-missing" aria-hidden="true">◇</span> }
-                                <div>
-                                    <h5><ItemName ItemId="item.ItemId" Text="@item.Name(UiText.Language)" /></h5>
-                                    <p>@foreach (var effect in item.Effects.OrderByDescending(effect => Planner.Goals.ContainsKey(effect.StatId)).ThenBy(effect => CombatPantheonView.GodOrder(effect.StatId)))
-                                        { <span class="@(Planner.Goals.ContainsKey(effect.StatId) ? "wanted" : "")">@CombatPantheonView.StatLabel(effect.StatId) <b>+@effect.Amount</b></span> }</p>
+        var rated = Rated(plan);
+        var highest = plan is null || rated is null ? 0 : plan.Totals.Max(row => rated.Of(row.Key, row.Value)?.Value ?? 0);
+        <div class="pn-layout">
+            <div class="pn-side">
+                <div class="pn-total">
+                    <h3>@UiText.T("Beste Kombination")</h3>
+                    @if (plan is not null)
+                    {
+                        <small data-pantheon-plan-owned>@(Snapshot.IsOwnershipKnown ? UiText.F("{0} von {1} im Besitz", plan.Items.Count(item => Snapshot.OwnedIds.Contains(item.Id)), plan.Items.Count) : UiText.T("Besitz noch nicht erkannt."))</small>
+                    }
+                    @if (Scores is not null)
+                    {
+                        var (best, change) = Snapshot.AreEffectsKnown && plan is not null ? Compare(Scores, plan.Totals, Snapshot.EquippedEffects) : (null, null);
+                        var worn = Snapshot.AreEffectsKnown ? _worn!.Of(Snapshot.EquippedEffects) : null;
+                        <strong title="@CombatScoreShareText.Hint(best)" data-score-summary-item="best" data-score-summary-value="@CombatScoreShareText.Machine(best)">@CombatScoreShareText.Text(best)</strong>
+                        <b class="@Direction(change is { } net ? CombatScoreShareText.Points(net) : 0)" title="@UiText.T("Unterschied zu deiner Ausrüstung")" data-score-summary-item="change" data-score-summary-value="@CombatScoreShareText.Machine(change)">@CombatScoreShareText.Text(change, true)</b>
+                        <InfoTip>@CombatPantheonView.CombatScoreExplanation</InfoTip>
+                        <p class="pn-note">@UiText.T("Ausgerüstet"): <span data-score-summary-item="equipped" data-score-summary-value="@CombatScoreShareText.Machine(worn)">@CombatScoreShareText.Text(worn)</span> · @UiText.T("Der Rechner sucht nach God Stats, nicht nach Combat Score.")</p>
+                    }
+                    else { <p class="pn-note" data-score-summary>@UiText.T("Der Combat Score braucht die Statwerte dieses Charakters. Logge dich einmal ein.")</p> }
+                </div>
+                <div class="pn-stats">
+                    @foreach (var stat in CombatPantheonView.PlannedGods)
+                    {
+                        var id = stat.Id;
+                        var name = CombatWorkspaceCatalog.StatLabel(stat);
+                        var goal = Planner.Goals.GetValueOrDefault(id);
+                        var limit = Planner.Limit(id);
+                        var open = Planner.OpenLimits.GetValueOrDefault(id);
+                        int? total = plan?.Totals[id];
+                        var difference = total - Worn(id);
+                        <PantheonStatTile @key="id" Stat="stat" Total="total" Limit="limit" Rated="rated is not null" Share="@(total is { } points ? rated?.Of(id, points) : null)" Highest="highest"
+                                          Class="@(goal > 0 ? total < goal && !Planner.Calculating ? "short" : "target" : "")" Open="OpenStat == id" Toggle="() => OpenStatChanged.InvokeAsync(OpenStat == id ? null : id)">
+                            <ChildContent>
+                                <div class="pn-step">
+                                    <button type="button" data-pantheon-less="@id" aria-label="@(UiText.T("Ziel senken") + " · " + name)" disabled="@(goal == 0)" @onclick="() => Set(id, Planner.Step(id, -1))">−</button>
+                                    <input @key="_revisions.GetValueOrDefault(id)" type="text" inputmode="numeric" data-pantheon-goal="@id" placeholder="@UiText.T("min.")" title="@UiText.T("Trage ein, wie viel du mindestens möchtest. Die Höchstwerte der anderen Attribute passen sich sofort an.")" aria-label="@(UiText.T("Mindestwert") + " · " + name)"
+                                           value="@(goal > 0 ? goal.ToString() : "")" @onchange="e => Enter(id, e.Value?.ToString())" />
+                                    <button type="button" data-pantheon-more="@id" aria-label="@(UiText.T("Ziel erhöhen") + " · " + name)" disabled="@(limit is null || goal >= limit)" @onclick="() => Set(id, Planner.Step(id, 1))">+</button>
                                 </div>
-                                @if (Scores is not null) { <CombatScoreTag Class="slot" Gain="@(state != "equipped")" Share="@(Share(item, state == "equipped"))" /> }
-                                @if (state != "unknown") { <em>@UiText.T(state switch { "equipped" => "Ausgerüstet", "owned" => "Vorhanden", _ => "Fehlend" })</em> }
-                            </article>
-                        }
-                        @if (items.Length < places) { <p class="pc-free">@UiText.F("{0} Plätze bleiben frei", places - items.Length)</p> }
+                                <p class="pn-limit"><button type="button" data-pantheon-max="@id" title="@UiText.T("Höchstwert übernehmen")" aria-label="@(UiText.T("Höchstwert übernehmen") + " · " + name)" disabled="@(limit is null || goal >= limit)" @onclick="() => Set(id, limit ?? goal)">@UiText.T("Max.") <b>@(limit?.ToString() ?? "–")</b></button>@if (limit < open) { <s title="@UiText.T("Ohne die anderen Ziele")">@open</s> }</p>
+                            </ChildContent>
+                            <Beside>@if (difference is { } points && points != 0) { <small class="@Direction(points)" title="@UiText.T("Verglichen mit deiner Ausrüstung")">@(points > 0 ? "+" : "−")@Math.Abs(points)</small> }</Beside>
+                        </PantheonStatTile>
+                    }
+                </div>
+                @if (CombatPantheonView.PlannedGods.FirstOrDefault(stat => stat.Id == OpenStat) is { } opened)
+                {
+                    <PantheonStatEffects Stat="opened" Points="plan?.Totals[opened.Id]" Worn="Worn(opened.Id)" Planned="true" Scores="rated" Overview="Overview" OverviewSaved="OverviewSaved" OpenOverview="OpenOverview" Close="() => OpenStatChanged.InvokeAsync(null)" />
+                }
+                @if (plan is not null) { <PantheonCircle Places="PantheonPlace.Planned(plan.Items, Snapshot)" Scores="rated" /> }
+            </div>
+            <div class="pn-side" data-pantheon-browser>
+                <div class="pn-total"><h3>@UiText.T("Items der Kombination")</h3><small>@UiText.T("Freie Plätze füllt der Rechner mit der höchsten Summe aller Attribute.")</small></div>
+                <div class="pn-tools">
+                    <div class="pn-switch" role="group" aria-label="@UiText.T("Gegenstände für die Berechnung")">
+                        <button type="button" data-pantheon-pool="all" aria-pressed="@(Planner.OwnedOnly ? "false" : "true")" @onclick="() => Planner.SetOwnedOnly(false)">@UiText.T("Alle Gegenstände")</button>
+                        <button type="button" data-pantheon-pool="owned" aria-pressed="@(Planner.OwnedOnly ? "true" : "false")" disabled="@(!Snapshot.IsOwnershipKnown)"
+                                title="@(Snapshot.IsOwnershipKnown ? null : UiText.T("Besitz noch nicht erkannt."))" @onclick="() => Planner.SetOwnedOnly(true)">@UiText.T("Nur im Besitz")</button>
                     </div>
-                </section>
-            }
-        }
+                    @if (Planner.Calculating) { <span class="pn-note" role="status">@UiText.T("Kombination wird berechnet …")</span> }
+                    <button type="button" class="pn-button" data-pantheon-reset disabled="@(Planner.Goals.Count == 0)" @onclick="Reset">@UiText.T("Ziele zurücksetzen")</button>
+                </div>
+                @if (plan is not null)
+                {
+                    @if (!plan.Reachable)
+                    {
+                        <p class="pn-alert" role="alert" data-pantheon-unreachable>@UiText.T("Diese Ziele sind zusammen nicht erreichbar. Gezeigt wird die nächstbeste Kombination.")</p>
+                    }
+                    <div class="pn-cards" role="list" aria-label="@UiText.T("Items der Kombination")">
+                        @* What is still to be placed comes first. *@
+                        @foreach (var (item, state) in plan.Items.Select(item => (item, CombatPantheonView.StateOf(item, Snapshot)))
+                            .OrderBy(row => row.Item2 == "equipped").ThenByDescending(row => rated?.Of(row.item.Effects)?.Value ?? 0))
+                        {
+                            <PantheonCard @key="item.Id" Item="item" State="@state" Scores="rated" Wanted="Planner.Goals.Keys.ToArray()" role="listitem" data-pantheon-plan-item="@item.Id" data-state="@state" />
+                        }
+                    </div>
+                    @foreach (var slots in PantheonCatalog.Default.Slots.GroupBy(slot => slot.Category))
+                    {
+                        if (slots.Count() - plan.Items.Count(item => item.Category == slots.Key) is > 0 and var free) { <p class="pn-note">@CombatPantheonView.CategoryLabel(slots.Key): @UiText.F("{0} Plätze bleiben frei", free)</p> }
+                    }
+                }
+            </div>
+        </div>
     }
 </div>
 
@@ -111,39 +114,42 @@
     [Parameter] public string? Faction { get; set; }
     /// <summary>Null while the stat values of this character are unknown.</summary>
     [Parameter] public CharacterStatScores? Scores { get; set; }
-    /// <summary>What the equipped pieces give now, shown before the combination.</summary>
-    [Parameter] public IReadOnlyList<CombatScoreSummaryItem> EquippedScore { get; set; } = [];
-    private IReadOnlyList<CombatScoreSummaryItem> ScoreItems
+    [Parameter] public CharacterCombatSnapshot Overview { get; set; } = CharacterCombatSnapshot.Empty;
+    [Parameter] public bool OverviewSaved { get; set; }
+    [Parameter] public EventCallback<string> OpenOverview { get; set; }
+    /// <summary>The God Stat whose values are shown.</summary>
+    [Parameter] public string? OpenStat { get; set; }
+    [Parameter] public EventCallback<string?> OpenStatChanged { get; set; }
+
+    private PantheonScores? _worn;
+    private (CharacterStatScores Scores, PantheonPlan Plan, PantheonSnapshot Snapshot, PantheonScores Result)? _rated;
+    /// <summary>Everything is rated as if the combination was placed. While the real placement is unknown, each item is rated as an addition.</summary>
+    private PantheonScores? Rated(PantheonPlan? plan)
     {
-        get
-        {
-            if (Scores is not { } scores || !Planner.IsFactionKnown) return EquippedScore;
-            var (best, change) = Snapshot.AreEffectsKnown && Planner.Plan is { } plan ? Compare(scores, plan.Totals, Snapshot.EquippedEffects) : (null, null);
-            string[] notes = !Snapshot.AreEffectsKnown ? [UiText.T("Belegung noch nicht erkannt.")] : [];
-            return [.. EquippedScore, new("best", UiText.T("Beste Kombination"), best, false, notes),
-                new("change", UiText.T("Unterschied zu deiner Ausrüstung"), change, true, [UiText.T("Der Rechner sucht nach God Stats, nicht nach Combat Score."), .. notes])];
-        }
+        if (Scores is not { } scores || plan is null) return null;
+        if (_rated is { } kept && ReferenceEquals(kept.Scores, scores) && ReferenceEquals(kept.Plan, plan) && ReferenceEquals(kept.Snapshot, Snapshot)) return kept.Result;
+        var result = Snapshot.AreEffectsKnown ? new PantheonScores(scores.Wearing(PantheonScores.Net(plan.Totals, Snapshot.EquippedEffects)), true) : new(scores, false);
+        _rated = (scores, plan, Snapshot, result);
+        return result;
     }
     /// <summary>What the combination gives in place of the equipped pieces and how much that is more or less than now.</summary>
     internal static (CombatScoreShare? Best, CombatScoreShare? Change) Compare(CharacterStatScores scores, IReadOnlyDictionary<string, int> totals, IReadOnlyList<PantheonGodEffect> equipped)
     {
-        var worn = equipped.Select(effect => (effect.StatId, (decimal)effect.Amount)).ToArray();
-        var net = totals.Select(total => (total.Key, (decimal)total.Value)).Concat(worn.Select(effect => (effect.StatId, -effect.Item2))).GroupBy(effect => effect.Item1, effect => effect.Item2)
-            .Select(group => (group.Key, group.Sum())).Where(effect => effect.Item2 != 0).ToArray();
-        return (scores.Exchanged(worn, net), net.Length == 0 ? new CombatScoreShare(0, 0) : scores.Adding(net));
+        var net = PantheonScores.Net(totals, equipped);
+        return (scores.Exchanged(equipped.Select(effect => (effect.StatId, (decimal)effect.Amount)), net), net.Length == 0 ? new CombatScoreShare(0, 0) : scores.Adding(net));
     }
-    private CombatScoreShare? Share(PantheonDecor item, bool equipped)
-    {
-        var points = item.Effects.Select(effect => (effect.StatId, (decimal)effect.Amount));
-        return equipped ? Scores?.Removing(points) : Scores?.Adding(points);
-    }
+    private int? Worn(string stat) => Snapshot.AreEffectsKnown ? Snapshot.EquippedEffects.Where(effect => effect.StatId == stat).Sum(effect => effect.Amount) : null;
+    private static string Direction(double change) => change > 0 ? "up" : change < 0 ? "down" : "";
+
     private PantheonPlanService? _followed;
     // Only the edited field is created anew; the one the user moved on to keeps its focus and text.
     private readonly Dictionary<string, int> _revisions = new(StringComparer.Ordinal);
-    private static IReadOnlyList<CombatStatOverviewRowDefinition> Gods { get; } =
-        CombatPantheonView.Gods.Where(stat => PantheonPlanner.Stats.Contains(stat.Id)).ToArray();
-    private bool Owned(PantheonDecor item) => Snapshot.OwnedIds.Contains(item.Id);
-    private bool Placed(PantheonDecor item) => Snapshot.Slots.Any(slot => slot.IsKnown && slot.DecorId == item.Id);
+
+    // The page around it is drawn many times a second in combat; only a new answer, goal or value is drawn here.
+    private (PantheonPlan?, bool, bool, bool, bool, IReadOnlyDictionary<string, int>, int, PantheonSnapshot, CharacterStatScores?, string, string?, CharacterCombatSnapshot?, bool) _shown;
+    private (PantheonPlan?, bool, bool, bool, bool, IReadOnlyDictionary<string, int>, int, PantheonSnapshot, CharacterStatScores?, string, string?, CharacterCombatSnapshot?, bool) Current =>
+        (Planner.Plan, Planner.Failed, Planner.Calculating, Planner.OwnedOnly, Planner.StorageError, Planner.Goals, _revisions.Values.Sum(), Snapshot, Scores, UiText.Language, OpenStat, OpenStat is null ? null : Overview, Planner.IsFactionKnown);
+    protected override bool ShouldRender() => _shown != Current && base.ShouldRender();
 
     protected override void OnParametersSet()
     {
@@ -152,13 +158,15 @@
             if (_followed is not null) _followed.Changed -= Refresh;
             _followed = Planner; _followed.Changed += Refresh;
         }
+        if (!ReferenceEquals(_wornOf, Scores)) (_wornOf, _worn) = (Scores, Scores is null ? null : new(Scores, true));
         Planner.Follow(Snapshot, Faction);
     }
+    private CharacterStatScores? _wornOf;
     private void Refresh() => _ = InvokeAsync(() => { if (_followed is not null) StateHasChanged(); });
     public void Dispose() { if (_followed is not null) _followed.Changed -= Refresh; _followed = null; }
 
     private void Renew(string stat) => _revisions[stat] = _revisions.GetValueOrDefault(stat) + 1;
-    private void Reset() { foreach (var stat in Gods) Renew(stat.Id); Planner.Reset(); }
+    private void Reset() { foreach (var stat in CombatPantheonView.PlannedGods) Renew(stat.Id); Planner.Reset(); }
     private void Set(string stat, int value) { Renew(stat); Planner.SetGoal(stat, value); }
 
     // An empty field removes the goal; anything that is not a number restores the previous value.

@@ -16,8 +16,11 @@ public sealed partial class AppSettings
     /// <summary>User request 2027-01-01: finished sessions shorter than this are deleted, Abyss included; zero disables it.</summary>
     public int LootTrackerMinimumSessionMinutes { get; set; } = LootRetentionPolicy.DefaultMinimumMinutes;
 
-    /// <summary>User request 2027-01-01: only this many of the newest finished sessions are kept; zero keeps all.</summary>
-    public int LootTrackerMaximumSessions { get; set; } = LootRetentionPolicy.DefaultMaximumSessions;
+    /// <summary>
+    /// Retired 2027-01-02, always zero. Release 0.30.0 and the test builds around it delete every session above this number and read zero as "keep all";
+    /// without the value they would fall back to 100. The list length is <see cref="LootTabFilter.ListedSessions"/>.
+    /// </summary>
+    public int LootTrackerMaximumSessions { get; set; }
 
     public LootTabFilter LootTab { get; set; } = new();
 

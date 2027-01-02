@@ -24,13 +24,13 @@ public sealed class SettingsService
 
     public event Action? Changed;
 
-    /// <summary>Publish a main-window theme only after its atomic save succeeds.</summary>
+    /// <summary>Also remembers a failed save for the diagnostics.</summary>
     public void SetAppTheme(string? theme)
     {
         bool changed;
         lock (_gate)
         {
-            try { changed = StoreLocked(() => Current.AppTheme, value => Current.AppTheme = value, AppThemeDefinition.NormalizeId(theme)); }
+            try { changed = SetLocked(s => s.AppTheme, (s, value) => s.AppTheme = value, AppThemeDefinition.NormalizeId(theme)); }
             catch (Exception error)
             {
                 _appThemeSaveError = error.GetType().Name;
@@ -43,65 +43,61 @@ public sealed class SettingsService
     }
 
     public void SetOverlayTheme(string? theme) => SetOption(
-        () => Current.OverlayTheme, value => Current.OverlayTheme = value, OverlayThemeDefinition.NormalizeId(theme));
+        s => s.OverlayTheme, (s, value) => s.OverlayTheme = value, OverlayThemeDefinition.NormalizeId(theme));
 
-    /// <summary>Only the achievement display duration changes; a failed save retains the previous value.</summary>
     public void SetAchievementOverlayDisplaySeconds(int seconds) => SetOption(
-        () => Current.AchievementOverlayDisplaySeconds, value => Current.AchievementOverlayDisplaySeconds = value,
+        s => s.AchievementOverlayDisplaySeconds, (s, value) => s.AchievementOverlayDisplaySeconds = value,
         SettingsRules.DisplaySeconds(seconds));
     public void SetLifeskillTrackingEnabled(bool enabled) => SetOption(
-        () => Current.LifeskillTrackingEnabled, value => Current.LifeskillTrackingEnabled = value, enabled);
+        s => s.LifeskillTrackingEnabled, (s, value) => s.LifeskillTrackingEnabled = value, enabled);
     public void SetMonsterLootTrackingEnabled(bool enabled) => SetOption(
-        () => Current.MonsterLootTrackingEnabled, value => Current.MonsterLootTrackingEnabled = value, enabled);
+        s => s.MonsterLootTrackingEnabled, (s, value) => s.MonsterLootTrackingEnabled = value, enabled);
     public void SetLootDropAlertsEnabled(bool enabled) => SetOption(
-        () => Current.LootDropAlertsEnabled, value => Current.LootDropAlertsEnabled = value, enabled);
+        s => s.LootDropAlertsEnabled, (s, value) => s.LootDropAlertsEnabled = value, enabled);
     public void SetLootTrackerSmallSessionItemThreshold(long threshold) => SetOption(
-        () => Current.LootTrackerSmallSessionItemThreshold, value => Current.LootTrackerSmallSessionItemThreshold = value,
+        s => s.LootTrackerSmallSessionItemThreshold, (s, value) => s.LootTrackerSmallSessionItemThreshold = value,
         LootRetentionPolicy.NormalizeItemThreshold(threshold));
     public void SetLootTrackerMinimumSessionMinutes(int minutes) => SetOption(
-        () => Current.LootTrackerMinimumSessionMinutes, value => Current.LootTrackerMinimumSessionMinutes = value,
+        s => s.LootTrackerMinimumSessionMinutes, (s, value) => s.LootTrackerMinimumSessionMinutes = value,
         LootRetentionPolicy.NormalizeMinimumMinutes(minutes));
-    public void SetLootTrackerMaximumSessions(int sessions) => SetOption(
-        () => Current.LootTrackerMaximumSessions, value => Current.LootTrackerMaximumSessions = value,
-        LootRetentionPolicy.NormalizeMaximumSessions(sessions));
 
     public void SetLootTab(LootTabFilter filter) => SetOption(
-        () => Current.LootTab, value => Current.LootTab = value, LootTabFilter.Normalize(filter));
+        s => s.LootTab, (s, value) => s.LootTab = value, LootTabFilter.Normalize(filter));
+    public void SetLootListedSessions(int sessions) => Update(s => s.LootTab = LootTabFilter.Normalize(s.LootTab with { ListedSessions = sessions }));
 
-    /// <summary>Cleanup must not observe a candidate value before its settings transaction commits or rolls back.</summary>
+    /// <summary>Both limits of the same moment.</summary>
     public LootRetentionPolicy GetLootRetention()
     {
         lock (_gate) return new(LootRetentionPolicy.NormalizeItemThreshold(Current.LootTrackerSmallSessionItemThreshold),
-            LootRetentionPolicy.NormalizeMinimumMinutes(Current.LootTrackerMinimumSessionMinutes),
-            LootRetentionPolicy.NormalizeMaximumSessions(Current.LootTrackerMaximumSessions));
+            LootRetentionPolicy.NormalizeMinimumMinutes(Current.LootTrackerMinimumSessionMinutes));
     }
 
     public void SetAbyssTrackingEnabled(bool enabled) => SetOption(
-        () => Current.AbyssTrackingEnabled, value => Current.AbyssTrackingEnabled = value, enabled);
+        s => s.AbyssTrackingEnabled, (s, value) => s.AbyssTrackingEnabled = value, enabled);
     public void SetAbyssRankReducedMotion(bool enabled) => SetOption(
-        () => Current.AbyssRankReducedMotion, value => Current.AbyssRankReducedMotion = value, enabled);
+        s => s.AbyssRankReducedMotion, (s, value) => s.AbyssRankReducedMotion = value, enabled);
     public void SetAbyssRankSoundEnabled(bool enabled) => SetOption(
-        () => Current.AbyssRankSoundEnabled, value => Current.AbyssRankSoundEnabled = value, enabled);
+        s => s.AbyssRankSoundEnabled, (s, value) => s.AbyssRankSoundEnabled = value, enabled);
     public void SetAbyssRankSoundVolume(double volume) => SetOption(
-        () => Current.AbyssRankSoundVolume, value => Current.AbyssRankSoundVolume = value, SettingsRules.Volume(volume));
+        s => s.AbyssRankSoundVolume, (s, value) => s.AbyssRankSoundVolume = value, SettingsRules.Volume(volume));
     public void SetAbyssKillFeedEnabled(bool enabled) => SetOption(
-        () => Current.AbyssKillFeedEnabled, value => Current.AbyssKillFeedEnabled = value, enabled);
+        s => s.AbyssKillFeedEnabled, (s, value) => s.AbyssKillFeedEnabled = value, enabled);
     public void SetAbyssKillFeedShowKills(bool enabled) => SetOption(
-        () => Current.AbyssKillFeedShowKills, value => Current.AbyssKillFeedShowKills = value, enabled);
+        s => s.AbyssKillFeedShowKills, (s, value) => s.AbyssKillFeedShowKills = value, enabled);
     public void SetAbyssKillFeedShowDeaths(bool enabled) => SetOption(
-        () => Current.AbyssKillFeedShowDeaths, value => Current.AbyssKillFeedShowDeaths = value, enabled);
+        s => s.AbyssKillFeedShowDeaths, (s, value) => s.AbyssKillFeedShowDeaths = value, enabled);
     public void SetAbyssKillFeedShowAssists(bool enabled) => SetOption(
-        () => Current.AbyssKillFeedShowAssists, value => Current.AbyssKillFeedShowAssists = value, enabled);
+        s => s.AbyssKillFeedShowAssists, (s, value) => s.AbyssKillFeedShowAssists = value, enabled);
     public void SetHideShopWings(bool enabled) => SetOption(
-        () => Current.HideShopWings, value => Current.HideShopWings = value, enabled);
+        s => s.HideShopWings, (s, value) => s.HideShopWings = value, enabled);
     public void SetWingSort(string sort) => SetOption(
-        () => Current.WingSort, value => Current.WingSort = value, sort);
+        s => s.WingSort, (s, value) => s.WingSort = value, sort);
     public void SetLootDropSoundEnabled(bool enabled) => SetOption(
-        () => Current.LootDropSoundEnabled, value => Current.LootDropSoundEnabled = value, enabled);
+        s => s.LootDropSoundEnabled, (s, value) => s.LootDropSoundEnabled = value, enabled);
     public void SetLootDropAnimationsEnabled(bool enabled) => SetOption(
-        () => Current.LootDropAnimationsEnabled, value => Current.LootDropAnimationsEnabled = value, enabled);
+        s => s.LootDropAnimationsEnabled, (s, value) => s.LootDropAnimationsEnabled = value, enabled);
     public void SetLootDropSoundVolume(double volume) => SetOption(
-        () => Current.LootDropSoundVolume, value => Current.LootDropSoundVolume = value, SettingsRules.Volume(volume));
+        s => s.LootDropSoundVolume, (s, value) => s.LootDropSoundVolume = value, SettingsRules.Volume(volume));
 
     public DropRarityAlertSettings GetLootDropRarityAlert(LootItemRarity rarity)
     {
@@ -117,33 +113,28 @@ public sealed class SettingsService
         lock (_gate)
         {
             if (Current.LootDropRarityAlerts.TryGetValue(rarity, out var existing) && existing == normalized) return;
-            StoreLocked(() => Current.LootDropRarityAlerts, alerts => Current.LootDropRarityAlerts = alerts,
-                new(Current.LootDropRarityAlerts) { [rarity] = normalized });
+            SaveLocked(s => s.LootDropRarityAlerts = new(s.LootDropRarityAlerts) { [rarity] = normalized });
         }
         Changed?.Invoke();
     }
 
-    internal void SetOption<T>(Func<T> read, Action<T> write, T value)
+    /// <summary>Changes one value. Nothing is saved or announced when it is the same as before.</summary>
+    internal void SetOption<T>(Func<AppSettings, T> read, Action<AppSettings, T> write, T value)
     {
         lock (_gate)
-            if (!StoreLocked(read, write, value)) return;
+            if (!SetLocked(read, write, value)) return;
         Changed?.Invoke();
     }
 
-    /// <summary>Publishes a value only once it is on disk; a failed save keeps the previous one. False when nothing changed.</summary>
-    private bool StoreLocked<T>(Func<T> read, Action<T> write, T value)
+    private bool SetLocked<T>(Func<AppSettings, T> read, Action<AppSettings, T> write, T value)
     {
-        var previous = read();
-        if (EqualityComparer<T>.Default.Equals(previous, value)) return false;
-        write(value);
-        try { JsonFile.Save(AppPaths.SettingsFile, Current); }
-        catch { write(previous); throw; }
+        if (EqualityComparer<T>.Default.Equals(read(Current), value)) return false;
+        SaveLocked(s => write(s, value));
         return true;
     }
 
-    private bool StoreMarketProfileLocked(string profileId, ExchangeMarketProfileSettings value) => StoreLocked(
-        () => Current.ExchangeMarketProfiles, profiles => Current.ExchangeMarketProfiles = profiles,
-        new(Current.ExchangeMarketProfiles, StringComparer.Ordinal) { [profileId] = value });
+    private void SaveMarketProfileLocked(string profileId, ExchangeMarketProfileSettings value) => SaveLocked(s =>
+        s.ExchangeMarketProfiles = new(s.ExchangeMarketProfiles, StringComparer.Ordinal) { [profileId] = value });
 
     public ExchangeMarketProfileSettings GetExchangeMarketProfile(string? profileId)
     {
@@ -169,7 +160,7 @@ public sealed class SettingsService
         lock (_gate)
         {
             if (Current.ExchangeMarketProfiles.TryGetValue(profileId, out var old) && old == value) return;
-            StoreMarketProfileLocked(profileId, value);
+            SaveMarketProfileLocked(profileId, value);
         }
         Changed?.Invoke();
     }
@@ -185,7 +176,7 @@ public sealed class SettingsService
                 ? ExchangeMarketProfileSettings.Normalize(saved) : new();
             var next = current with { SalesTaxPercent = salesTaxPercent, RegistrationFeePercent = registrationFeePercent };
             if (next == current) return;
-            StoreMarketProfileLocked(profileId, next);
+            SaveMarketProfileLocked(profileId, next);
         }
         Changed?.Invoke();
     }
@@ -204,24 +195,33 @@ public sealed class SettingsService
             if (!Current.OnlineMarketPricesEnabled || !current.AutomaticServerSelection || !stillCurrent()) return false;
             var next = current with { Region = selection.Region, Faction = selection.Faction, ServerId = selection.ServerId, GameServerKey = selection.GameServerKey, AutoDetectServer = true };
             if (next == current) return true;
-            StoreMarketProfileLocked(profileId, next);
+            SaveMarketProfileLocked(profileId, next);
             changed = true;
         }
         if (changed) Changed?.Invoke();
         return true;
     }
 
+    /// <summary>
+    /// Changes any values together. They count once they are on disk; when saving fails, everything stays as it was and the
+    /// caller gets the exception. The change runs on a copy that shares its lists with <see cref="Current"/>, so it
+    /// replaces a list or dictionary and never edits one.
+    /// </summary>
     public void Update(Action<AppSettings> change)
     {
         lock (_gate)
-        {
-            var networkEnabled = Current.LootTrackingEnabled;
-            change(Current);
-            if (networkEnabled != Current.LootTrackingEnabled) Interlocked.Increment(ref _networkTrackingRevision);
-            SettingsRules.Normalize(Current);
-            UiText.Language = Current.UiLanguage;
-            JsonFile.Save(AppPaths.SettingsFile, Current);
-        }
+            SaveLocked(s => { change(s); SettingsRules.Normalize(s); });
         Changed?.Invoke();
+    }
+
+    private void SaveLocked(Action<AppSettings> change)
+    {
+        var next = Current.Copy();
+        change(next);
+        JsonFile.Save(AppPaths.SettingsFile, next);
+        var tracking = Current.LootTrackingEnabled;
+        Current.TakeOver(next);
+        if (tracking != Current.LootTrackingEnabled) Interlocked.Increment(ref _networkTrackingRevision);
+        UiText.Language = Current.UiLanguage;
     }
 }

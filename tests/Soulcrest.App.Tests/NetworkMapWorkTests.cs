@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Services;
@@ -281,11 +280,9 @@ public sealed class NetworkMapWorkTests
             Tracking.CaptureFrameForTests = (area, scale) =>
             {
                 Interlocked.Increment(ref _readbacks);
-                GameCaptureService.GrabbedFrameAt = Stopwatch.GetTimestamp();
-                GameCaptureService.GrabbedGameWindowOnly = true;
-                GameCaptureService.GrabbedTiming = default;
+                var at = Stopwatch.GetTimestamp();
                 AfterReadback?.Invoke();
-                return new Mat(Math.Max(1, (int)(area.Height * scale)), Math.Max(1, (int)(area.Width * scale)), MatType.CV_8UC3, Scalar.All(70));
+                return new(new Mat(Math.Max(1, (int)(area.Height * scale)), Math.Max(1, (int)(area.Width * scale)), MatType.CV_8UC3, Scalar.All(70)), at, true);
             };
             Tracking.SearchStartedForTests = (map, world) => Searches.Add((map, world));
             if (references)

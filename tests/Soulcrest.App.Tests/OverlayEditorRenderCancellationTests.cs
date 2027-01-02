@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.DependencyInjection;
 using Soulcrest.App.OverlayEditorKit;
-using Soulcrest.App.Services;
 using Xunit;
 
 namespace Soulcrest.App.Tests;

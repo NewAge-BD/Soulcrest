@@ -118,7 +118,6 @@ public sealed record CombatSourceReport
 
 public sealed record CombatEvaluation
 {
-    public string ModelVersion { get; init; } = CombatScoreModel.Version;
     public CombatKnowledgeStatus Status { get; init; }
     public decimal? ModelTotal { get; init; }
     public decimal KnownSubtotal { get; init; }

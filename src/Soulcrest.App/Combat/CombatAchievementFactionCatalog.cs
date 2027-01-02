@@ -7,9 +7,6 @@ namespace Soulcrest.App.Combat;
 
 public enum CombatAchievementFaction { Unknown, All, Asmodian, Elyos }
 
-public sealed record CombatAchievementFactionDefinition(int Id, CombatAchievementFaction Faction,
-    IReadOnlyList<int> StageIds);
-
 /// <summary>
 /// Reference metadata for faction selection in the achievement browser only. This catalogue
 /// never establishes availability, ownership, progress, completion, claims or tracking scope.
@@ -27,27 +24,18 @@ public sealed class CombatAchievementFactionCatalog
     };
     private static readonly Lazy<CombatAchievementFactionCatalog> Embedded = new(LoadEmbedded);
     private readonly FrozenDictionary<int, CombatAchievementFaction> _families;
-    private readonly FrozenDictionary<int, CombatAchievementFaction> _stages;
 
     public static CombatAchievementFactionCatalog Default => Embedded.Value;
     public int MetadataBuild { get; }
-    public IReadOnlyList<CombatAchievementFactionDefinition> Definitions { get; }
 
-    private CombatAchievementFactionCatalog(int metadataBuild,
-        IReadOnlyList<CombatAchievementFactionDefinition> definitions)
+    private CombatAchievementFactionCatalog(int metadataBuild, Dictionary<int, CombatAchievementFaction> families)
     {
         MetadataBuild = metadataBuild;
-        Definitions = Array.AsReadOnly(definitions.ToArray());
-        _families = definitions.ToFrozenDictionary(row => row.Id, row => row.Faction);
-        _stages = definitions.SelectMany(row => row.StageIds.Select(id => (Id: id, row.Faction)))
-            .ToFrozenDictionary(row => row.Id, row => row.Faction);
+        _families = families.ToFrozenDictionary();
     }
 
     public CombatAchievementFaction FindFamily(int achievementId) =>
         _families.GetValueOrDefault(achievementId, CombatAchievementFaction.Unknown);
-
-    public CombatAchievementFaction FindStage(int stageId) =>
-        _stages.GetValueOrDefault(stageId, CombatAchievementFaction.Unknown);
 
     public bool IncludesFamily(int achievementId, string? faction) => Includes(FindFamily(achievementId), faction);
 
@@ -68,28 +56,26 @@ public sealed class CombatAchievementFactionCatalog
             if (file is not { Schema: 1, MetadataBuild: > 0, ReferenceOnly: true,
                 Families: { Length: > 0 and <= MaximumFamilies } })
                 throw new InvalidDataException("Unsupported achievement faction metadata.");
-            var familyIds = new HashSet<int>();
+            var families = new Dictionary<int, CombatAchievementFaction>();
             var stageIds = new HashSet<int>();
-            var definitions = new List<CombatAchievementFactionDefinition>();
             foreach (var row in file.Families)
             {
-                if (row is null || row.Id <= 0 || !familyIds.Add(row.Id)
+                if (row is null || row.Id <= 0 || families.ContainsKey(row.Id)
                     || row.StageIds is not { Length: > 0 and <= 10000 })
                     throw new InvalidDataException("Invalid or duplicate achievement faction definition.");
-                var faction = row.Faction switch
+                families.Add(row.Id, row.Faction switch
                 {
                     "Unknown" => CombatAchievementFaction.Unknown,
                     "All" => CombatAchievementFaction.All,
                     "Asmodian" => CombatAchievementFaction.Asmodian,
                     "Elyos" => CombatAchievementFaction.Elyos,
                     _ => throw new InvalidDataException("Unknown achievement faction metadata value.")
-                };
+                });
                 foreach (var stageId in row.StageIds)
                     if (stageId <= 0 || !stageIds.Add(stageId) || stageIds.Count > MaximumStages)
                         throw new InvalidDataException("Invalid or duplicate achievement faction stage.");
-                definitions.Add(new(row.Id, faction, Array.AsReadOnly(row.StageIds.ToArray())));
             }
-            return new(file.MetadataBuild, definitions);
+            return new(file.MetadataBuild, families);
         }
         catch (JsonException error)
         {

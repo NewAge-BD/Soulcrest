@@ -4,11 +4,10 @@ namespace Soulcrest.App.Services;
 
 public sealed record EventTimerDefinition(string Id, string Title, string Description, string Symbol,
     string Color, AlertSchedule Schedule, int DurationMinutes, int PortalMinutes, string SourceUrl);
+/// <summary>Choice of the former combined overlay, read from older alert files; it only preselects the timer strip.</summary>
 public sealed record EventTimerPresentation
 {
     public bool ShowOverlay { get; init; }
-    public bool AlwaysShowOverlay { get; init; }
-    public int OverlayLeadMinutes { get; init; } = 15;
 }
 public sealed record EventTimerSnapshot(EventTimerDefinition Definition, EventWindow Window,
     EventAlert? Reminder, EventTimerPresentation Presentation);

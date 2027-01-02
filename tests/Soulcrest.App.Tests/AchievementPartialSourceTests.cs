@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Drawing.Imaging;
 using System.Text;
+using Microsoft.Extensions.DependencyInjection;
 using Soulcrest.App.Combat;
 using Soulcrest.App.Network;
 using Soulcrest.App.Overlay;
@@ -102,6 +103,26 @@ public sealed class AchievementPartialSourceTests
         Assert.Empty(fixture.Service.View.Milestones);
         Assert.Equal("received-partial", fixture.Store.Load(fixture.Binding).Snapshot!.Coverage);
         Assert.Equal(0, fixture.Network.AchievementDiagnostics.Lists5683Framed);
+    }
+
+    [Fact]
+    public async Task DiagnosisTellsAPartialChangeFromAMissingFullListWithoutNamingTheCharacter()
+    {
+        using var fixture = new Fixture();
+        await using var services = new ServiceCollection().AddSingleton(fixture.Network).AddSingleton(fixture.Service).BuildServiceProvider();
+        var contributor = DiagnosticContributors.Create(services).Single(item => item.FeatureIds.Contains("combat-achievements"));
+        fixture.Login();
+        fixture.Send(Rows(false, (Riding, 4, 0)), 4);
+        await fixture.Drain();
+
+        var result = contributor.Collect("combat-achievements");
+
+        Assert.Equal("Partial", result.Facts["sourceStatus"]);
+        Assert.Equal(0L, result.Facts["receivedLists"]);
+        Assert.Equal(1L, result.Facts["receivedUpdates"]);
+        Assert.Equal(1L, result.Facts["acceptedBaselines"]);
+        Assert.Equal(0L, result.Facts["acceptedUpdates"]);
+        Assert.DoesNotContain("Synthetic", System.Text.Json.JsonSerializer.Serialize(result));
     }
 
     [Fact]

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Text.Json;
-using System.Drawing;
 using OpenCvSharp;
 using Soulcrest.App.Services;
 using Soulcrest.App.Capture;

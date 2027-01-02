@@ -13,7 +13,7 @@ public sealed class LootSessionDiagnosticsTests
     [InlineData(false)]
     public void MissingWorldContextIsAnExplicitAnonymousFactIndependentOfAnEmptySessionList(bool waiting)
     {
-        var result = DiagnosticContributors.LootSessionSnapshot(new([], At), false, false, new(20, 5, 100), 0, false, At, true, waiting);
+        var result = DiagnosticContributors.LootSessionSnapshot(new([], At), false, false, new(20, 5), 0, false, At, true, waiting);
         Assert.Equal(DiagnosticStatus.Waiting, result.Status);
         Assert.Equal(waiting, result.Facts["waitingForWorldContext"]);
         Assert.Equal(0, result.Facts["liveSessions"]);
@@ -30,7 +30,7 @@ public sealed class LootSessionDiagnosticsTests
             new() { Status = LootTrackerSessionStatus.Live, Kind = LootTrackerSessionKind.Abyss },
             new() { Status = LootTrackerSessionStatus.Interrupted }
         ], At);
-        var result = DiagnosticContributors.LootSessionSnapshot(snapshot, true, false, new(20, 5, 100), 7, false, At, true);
+        var result = DiagnosticContributors.LootSessionSnapshot(snapshot, true, false, new(20, 5), 7, false, At, true);
         Assert.Equal("loot-sessions", result.FeatureId);
         Assert.Equal(DiagnosticStatus.Healthy, result.Status);
         Assert.Equal(At.ToUniversalTime(), result.CheckedAt);
@@ -43,9 +43,10 @@ public sealed class LootSessionDiagnosticsTests
         Assert.Equal(20, result.Facts["idlePauseSeconds"]);
         Assert.Equal(120, result.Facts["idleCloseSeconds"]);
         Assert.Equal(20L, result.Facts["smallSessionItemThreshold"]);
-        Assert.Equal(5, result.Facts["minimumSessionMinutes"]); Assert.Equal(100, result.Facts["maximumSavedSessions"]);
+        Assert.Equal(5, result.Facts["minimumSessionMinutes"]); Assert.DoesNotContain("maximumSavedSessions", result.Facts.Keys);
         Assert.Equal(true, result.Facts["automaticDeletionEnabled"]);
         Assert.Equal(7L, result.Facts["automaticallyDeletedSessions"]);
+        Assert.Equal(1, result.Facts["expiredSessionsNotYetDeleted"]); // the interrupted one has no length; running ones never expire
         Assert.Equal(false, result.Facts["sessionCleanupIncomplete"]);
         Assert.Equal(true, result.Facts["abyssSessionsExcludedFromItemRule"]);
         Assert.Equal(true, result.Facts["snapshotFresh"]);
@@ -58,7 +59,7 @@ public sealed class LootSessionDiagnosticsTests
     [Fact]
     public void TheDiagnosisTellsARecordedButNotYetShownSessionFromNone()
     {
-        var pending = DiagnosticContributors.LootSessionSnapshot(new([], At), true, false, new LootRetentionPolicy(20, 5, 100), 0, false, At, true, startPending: true, emptyAbyssVisits: 3);
+        var pending = DiagnosticContributors.LootSessionSnapshot(new([], At), true, false, new LootRetentionPolicy(20, 5), 0, false, At, true, startPending: true, emptyAbyssVisits: 3);
         Assert.Equal(DiagnosticStatus.Healthy, pending.Status);
         Assert.Equal(0, pending.Facts["liveSessions"]);
         Assert.Equal(true, pending.Facts["sessionStartPending"]);
@@ -68,10 +69,10 @@ public sealed class LootSessionDiagnosticsTests
     [Fact]
     public void TheDiagnosisTellsConvertedSessionsFromThoseStillInTheOldFormat()
     {
-        var unread = DiagnosticContributors.LootSessionSnapshot(new([], At), true, false, new(20, 5, 100), 0, false, At, true);
-        Assert.Equal(false, unread.Facts["historyRead"]); Assert.Null(unread.Facts["sessionsConvertedThisStart"]); Assert.Null(unread.Facts["sessionsInOldFormat"]);
-        var read = DiagnosticContributors.LootSessionSnapshot(new([], At), true, false, new(20, 5, 100), 0, false, At, true, storage: new(214, 1));
-        Assert.Equal(true, read.Facts["historyRead"]); Assert.Equal(214, read.Facts["sessionsConvertedThisStart"]); Assert.Equal(1, read.Facts["sessionsInOldFormat"]);
+        var unread = DiagnosticContributors.LootSessionSnapshot(new([], At), true, false, new(20, 5), 0, false, At, true);
+        Assert.Equal(false, unread.Facts["historyRead"]); Assert.Null(unread.Facts["sessionsConvertedThisStart"]); Assert.Null(unread.Facts["sessionsInOldFormat"]); Assert.Null(unread.Facts["sessionsFromOverview"]);
+        var read = DiagnosticContributors.LootSessionSnapshot(new([], At), true, false, new(20, 5), 0, false, At, true, storage: new(214, 1) { FromOverview = 90 });
+        Assert.Equal(true, read.Facts["historyRead"]); Assert.Equal(214, read.Facts["sessionsConvertedThisStart"]); Assert.Equal(1, read.Facts["sessionsInOldFormat"]); Assert.Equal(90, read.Facts["sessionsFromOverview"]);
         Assert.Equal(DiagnosticStatus.Healthy, read.Status);
     }
 
@@ -97,7 +98,7 @@ public sealed class LootSessionDiagnosticsTests
     public void ZeroOrInvalidNegativeThresholdIsReportedDisabledAndCleanupFailureRemainsVisible(long threshold)
     {
         var result = DiagnosticContributors.LootSessionSnapshot(LootTrackerSnapshot.Empty, true, true,
-            new(LootRetentionPolicy.NormalizeItemThreshold(threshold), 0, 0), -1, true, At, true);
+            new(LootRetentionPolicy.NormalizeItemThreshold(threshold), 0), -1, true, At, true);
         Assert.Equal(DiagnosticStatus.Error, result.Status);
         Assert.Equal(0L, result.Facts["smallSessionItemThreshold"]);
         Assert.Equal(false, result.Facts["automaticDeletionEnabled"]);
@@ -110,7 +111,7 @@ public sealed class LootSessionDiagnosticsTests
     [InlineData(true, false, DiagnosticStatus.Waiting)]
     public void DisabledOrUnavailableTrackingDoesNotReportHealthy(bool enabled, bool available, DiagnosticStatus expected)
     {
-        var result = DiagnosticContributors.LootSessionSnapshot(new([], At), available, false, new(20, 5, 100), 0, false, At, enabled);
+        var result = DiagnosticContributors.LootSessionSnapshot(new([], At), available, false, new(20, 5), 0, false, At, enabled);
         Assert.Equal(expected, result.Status);
         Assert.Equal(enabled, result.Facts["trackingEnabled"]);
     }
@@ -123,7 +124,7 @@ public sealed class LootSessionDiagnosticsTests
     public void SnapshotAgeAndTimeDirectionAreCheckedEvenWhenTheCachedSourceFlagIsTrue(int observedSeconds, bool fresh)
     {
         var result = DiagnosticContributors.LootSessionSnapshot(new([], At.AddSeconds(observedSeconds)),
-            true, false, new(20, 5, 100), 0, false, At, true);
+            true, false, new(20, 5), 0, false, At, true);
         Assert.Equal(fresh ? DiagnosticStatus.Healthy : DiagnosticStatus.Waiting, result.Status);
         Assert.Equal(fresh, result.Facts["snapshotFresh"]);
         Assert.Equal(-observedSeconds * 1_000L, result.Facts["snapshotAgeMilliseconds"]);

@@ -1,4 +1,3 @@
-using System.Drawing;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.OverlayEditorKit;
 using OverlayLayout = Soulcrest.App.Services.OverlayLayout;
@@ -150,7 +149,7 @@ public sealed class OverlayEditorPlacementTests
         form.RefreshState();
         Assert.Equal(1, presentation.Reads);
         Assert.Equal(2, raster.Reads);
-        var previews = form._previews;
+        var previews = form.Previews;
         Assert.Equal(OverlayRegistry.All.Count(item => item.CanPlace) + 2, previews.Count);
         Assert.All(previews.Where(item => item.Editor is not null), item => Assert.Equal(360, item.Image.Width));
         Assert.Equal(1.5, previews.Single(item => item.Id == OverlayPlacementService.EditorKey("default")).Layout.Scale);
@@ -169,8 +168,7 @@ public sealed class OverlayEditorPlacementTests
         using var form = new OverlayPlacementForm(fixture.Settings, service, native, new Examples(), raster);
         _ = form.Handle;
         form.RefreshState();
-        Assert.IsType<CancellationTokenSource>(form._renderCancellation);
-        var previews = form._previews;
+        var previews = form.Previews;
         Assert.NotEmpty(previews);
         if (closeFirst)
         {
@@ -181,34 +179,37 @@ public sealed class OverlayEditorPlacementTests
         else form.Dispose();
         form.Dispose();
         Assert.True(form.IsDisposed);
-        Assert.Null(form._renderCancellation);
         Assert.Empty(previews);
     });
 
-    [Fact]
-    public Task ExternalKitRevisionCancelsADirtyGestureBeforeItCanOverwriteTheNewerPlacement() => RunSta(() =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ADraggedEditorWindowIsSavedUnlessItWasPlacedElsewhereMeanwhile(bool placedElsewhere) => RunSta(() =>
     {
         using var fixture = new Fixture();
         fixture.Editor.SaveAsync(fixture.Editor.Settings).GetAwaiter().GetResult();
         using var service = fixture.Placement();
         service.StartEditor("left", "default");
         using var native = new OverlayPreviewRenderer(new PetCatalog([]));
-        using var form = new OverlayPlacementForm(fixture.Settings, service, native);
+        using var raster = new Raster();
+        using var form = new OverlayPlacementForm(fixture.Settings, service, native, new Examples(), raster);
+        _ = form.Handle;
+        form.RefreshState();
         var window = service.Items.Single(item => item.IsEditor).Editor!;
-        var key = OverlayPlacementService.EditorKey(window.Id);
-        form._previews.Add(new(key, window.Name, new Bitmap(360, 260), new(-1500, 100, 1.2), window));
-        form._gestureId = key;
-        form._gestureChanged = true;
-        form._gestureLayout = new OverlayLayout(-1600, 80, 1);
-        form._gestureEditorSettings = window.Settings;
-        form._gestureMonitor = Left;
-        fixture.Editor.SavePlacementAsync(window.Id, "left", .8, .7, 1.7).GetAwaiter().GetResult();
+        var shown = form.Previews.Single(item => item.Editor is not null).Layout;
+        var at = new Point(shown.X - Left.Bounds.X + 60, shown.Y - Left.Bounds.Y + 60);
+        form.PressMouse(at);
+        form.DragMouse(at + new Size(160, 96));
+        if (placedElsewhere) fixture.Editor.SavePlacementAsync(window.Id, "left", .8, .7, 1.7).GetAwaiter().GetResult();
         var before = File.ReadAllBytes(fixture.Path);
-        form.FinishGesture();
-        Assert.Null(form._gestureId);
-        Assert.Equal(before, File.ReadAllBytes(fixture.Path));
-        Assert.Equal(1.7, fixture.Editor.Settings.Scale);
-        Assert.False(form.IsHandleCreated);
+        form.ReleaseMouse(at + new Size(160, 96));
+        // The save returns to this thread, so its messages must keep running.
+        for (var end = Environment.TickCount64 + 10_000; !form.PendingPlacementSave.IsCompleted && Environment.TickCount64 < end; Thread.Sleep(5))
+            Application.DoEvents();
+        Assert.True(form.PendingPlacementSave.IsCompletedSuccessfully);
+        Assert.Equal(placedElsewhere, before.SequenceEqual(File.ReadAllBytes(fixture.Path)));
+        Assert.Equal(placedElsewhere ? 1.7 : 1, fixture.Editor.Settings.Scale);
     });
 
     [Fact]
@@ -223,9 +224,9 @@ public sealed class OverlayEditorPlacementTests
         using var image = new Bitmap(1280, 720);
         using var graphics = Graphics.FromImage(image);
         form.DrawControls(graphics);
-        var buttons = form._buttons;
-        Assert.InRange(buttons.Count, 6, 17);
-        Assert.All(buttons, button => Assert.InRange(button.Bounds.Bottom, 0, 667));
+        var buttons = form.ControlBounds.ToArray();
+        Assert.InRange(buttons.Length, 6, 17);
+        Assert.All(buttons, button => Assert.InRange(button.Bottom, 0, 667));
         Assert.True(service.Items.Count(item => item.CanPlace) > OverlayPlacementForm.ListPageSize(720));
     });
 
@@ -233,7 +234,7 @@ public sealed class OverlayEditorPlacementTests
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() => { try { action(); completion.SetResult(); } catch (Exception error) { completion.SetException(error); } });
-        thread.SetApartmentState(ApartmentState.STA); thread.Start(); return completion.Task;
+        thread.SetApartmentState(ApartmentState.STA); thread.IsBackground = true; thread.Start(); return completion.Task.WaitAsync(TimeSpan.FromSeconds(30));
     }
     private sealed class Fixture : IDisposable
     {

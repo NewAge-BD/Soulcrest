@@ -2,6 +2,7 @@ using System.Text.Json;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Combat;
 using Soulcrest.App.Network;
+using Soulcrest.App.Overlay;
 using Soulcrest.App.OverlayEditorKit;
 using Soulcrest.App.Services;
 using Xunit;
@@ -287,6 +288,24 @@ public sealed class DiagnosticContributorCoverageTests
         Assert.Equal(enabled, settings.Current.LootTrackingEnabled);
     }
 
+    [Theory]
+    [InlineData("tcp-reset", "tcp-reset")]
+    [InlineData("Synthetic private reason 192.0.2.8", "other")]
+    public void NetworkDiagnosisNamesOnlyKnownResetReasonsAndNeverTheCharacter(string reason, string exported)
+    {
+        using var network = new NetworkLootService(new ProgressService());
+        network.ObserveIdentity("synthetic-own", new(101, 501, 300, "Synthetic profile"), DateTimeOffset.UnixEpoch.AddDays(20000));
+        var contributor = DiagnosticContributors.Create(new ExistingOnlyProvider(network)).Single(item => item.FeatureIds.Contains("network"));
+        Assert.Equal(true, contributor.Collect("network").Facts["identityBound"]);
+
+        network.ProcessProgressGap("*", reason);
+
+        var result = contributor.Collect("network");
+        Assert.Equal(false, result.Facts["identityBound"]);
+        Assert.Equal(exported, result.Facts["lastResetReason"]);
+        Assert.DoesNotContain("Synthetic p", JsonSerializer.Serialize(result));
+    }
+
     [Fact]
     public void PetDungeonDiagnosticsExposeOnlyAnonymousCatalogCountsWithoutStartingSources()
     {
@@ -344,6 +363,22 @@ public sealed class DiagnosticContributorCoverageTests
         Assert.Equal(DiagnosticStatus.Error, contributor.Collect("overlay-loot").Status);
         settings.Current.OverlayEnabled = false;
         Assert.Equal(DiagnosticStatus.Disabled, contributor.Collect("overlay-loot").Status);
+    }
+
+    [Fact]
+    public void AnOverlayThatIgnoresTheRecordingSettingIsNoLongerHealthy()
+    {
+        var settings = new SettingsService();
+        settings.Current.OverlayEnabled = true;
+        var runtime = new DiagnosticOverlayRuntime(); var refusals = new CaptureRefusals();
+        runtime.Observe("loot", visible: true, handleCreated: true, disposed: false);
+        var contributor = DiagnosticContributors.Create(new ExistingOnlyProvider(settings, runtime, refusals))
+            .Single(item => item.FeatureIds.Contains("overlay-loot"));
+        Assert.Equal(DiagnosticStatus.Healthy, contributor.Collect("overlay-loot").Status);
+        refusals.Add(2);
+        var refused = contributor.Collect("overlay-loot");
+        Assert.Equal(DiagnosticStatus.Warning, refused.Status);
+        Assert.Equal(2, refused.Facts["recordingSettingRefusedWindows"]);
     }
 
     private sealed class ExistingOnlyProvider(params object[] instances) : IServiceProvider

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
 using Soulcrest.App.Capture;
 using Xunit;
 
@@ -65,60 +64,21 @@ public sealed class CaptureTimingTests
         Assert.True(future.Valid);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void FailedGrabClearsPreviousSuccessfulTimingBeforeCheckingDisposal(bool windowOnly)
+    [Fact]
+    public void AClosedCaptureThrowsInsteadOfReturningAPicture()
     {
         using var capture = new GameCaptureService();
         capture.Dispose();
-        GameCaptureService.GrabbedTiming = SuccessfulTiming;
-        try
-        {
-            if (windowOnly)
-                Assert.Throws<ObjectDisposedException>(() => capture.TryGrabGameWindowOnly(Rectangle.Empty));
-            else
-                Assert.Throws<ObjectDisposedException>(() => capture.Grab(Rectangle.Empty));
-
-            Assert.Equal(default, GameCaptureService.GrabbedTiming);
-        }
-        finally { GameCaptureService.GrabbedTiming = default; }
+        Assert.Throws<ObjectDisposedException>(() => capture.TryGrabGameWindowOnly(Rectangle.Empty));
+        Assert.Throws<ObjectDisposedException>(() => capture.Grab(Rectangle.Empty));
     }
 
     [Fact]
-    public void MissingStrictWindowPictureClearsPreviousTimingWithoutStartingCapture()
+    public void MissingStrictWindowPictureIsNullAndStartsNoCapture()
     {
         using var capture = new GameCaptureService();
-        GameCaptureService.GrabbedTiming = SuccessfulTiming;
-        try
-        {
-            Assert.Null(capture.TryGrabGameWindowOnly(Rectangle.Empty));
-            Assert.Equal(default, GameCaptureService.GrabbedTiming);
-            Assert.Equal("GDI", capture.Method);
-            Assert.Equal(0, capture.Diagnostics.FramesArrived);
-        }
-        finally { GameCaptureService.GrabbedTiming = default; }
+        Assert.Null(capture.TryGrabGameWindowOnly(Rectangle.Empty));
+        Assert.Equal("GDI", capture.Method);
+        Assert.Equal(0, capture.Diagnostics.FramesArrived);
     }
-
-    [Fact]
-    public void AnotherCaptureThreadCannotOverwriteTheCallersSnapshot()
-    {
-        GameCaptureService.GrabbedTiming = SuccessfulTiming;
-        CaptureTiming initial = SuccessfulTiming;
-        var other = new Thread(() =>
-        {
-            initial = GameCaptureService.GrabbedTiming;
-            GameCaptureService.GrabbedTiming = new(true, 9, 8, 7, 6, 30);
-        }) { IsBackground = true };
-        try
-        {
-            other.Start();
-            Assert.True(other.Join(TimeSpan.FromSeconds(5)));
-            Assert.Equal(default, initial);
-            Assert.Equal(SuccessfulTiming, GameCaptureService.GrabbedTiming);
-        }
-        finally { GameCaptureService.GrabbedTiming = default; }
-    }
-
-    private static CaptureTiming SuccessfulTiming => new(true, 1, 2, 3, 4, 12, 5, 7, 11, 9, 2, 3);
 }

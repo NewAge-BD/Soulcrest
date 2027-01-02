@@ -47,11 +47,13 @@ public sealed class RouteFileTests : IDisposable
         }
     }
 
-    private static JsonObject Document()
+    private JsonObject Document()
     {
-        using var stream = new MemoryStream();
-        RouteFile.Write(stream, Routes());
-        return JsonNode.Parse(stream.ToArray())!.AsObject();
+        var path = Path.Combine(_folder, "document.soulroute");
+        RouteFile.Save(path, Routes());
+        var document = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        File.Delete(path); // some tests check that nothing else appears in the folder
+        return document;
     }
 
     [Fact]
@@ -81,12 +83,10 @@ public sealed class RouteFileTests : IDisposable
     }
 
     [Fact]
-    public void StreamImportAndExportLeaveTheCallersStreamOpen()
+    public void ImportLeavesTheCallersStreamOpen()
     {
-        using var stream = new MemoryStream();
-        RouteFile.Write(stream, Routes());
-        Assert.True(stream.CanWrite);
-        stream.Position = 0;
+        RouteFile.Save(Library, Routes());
+        using var stream = new MemoryStream(File.ReadAllBytes(Library));
         AssertRoutes(Routes(), RouteFile.Read(stream));
         Assert.True(stream.CanRead);
     }
@@ -273,10 +273,9 @@ public sealed class RouteFileTests : IDisposable
         Assert.NotNull(bundled);
         var imported = RouteFile.Read(bundled!);
         AssertRoutes(routes, imported);
-        using var exported = new MemoryStream();
-        RouteFile.Write(exported, imported);
-        exported.Position = 0;
-        AssertRoutes(imported, RouteFile.Read(exported));
+        var exported = Path.Combine(_folder, "exported.soulroute");
+        RouteFile.Save(exported, imported);
+        AssertRoutes(imported, RouteFile.Load(exported));
 
         var deletedId = routes[0].Id;
         RouteFile.Save(Library, routes.Skip(1).ToArray());

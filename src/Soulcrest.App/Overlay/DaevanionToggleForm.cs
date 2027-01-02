@@ -9,10 +9,9 @@ internal sealed class DaevanionToggleForm : OverlayForm
     private readonly Func<bool> _canInteract;
     private readonly DaevanionToggleKind _kind;
     private readonly ToolTip _tooltip = new() { InitialDelay = 350, ReshowDelay = 100, AutoPopDelay = 4000, ShowAlways = true };
-    private bool _contentVisible = true, _hover, _pressed, _ready, _rendering, _disposing, _visibleInRecordings;
+    private bool _contentVisible = true, _hover, _pressed, _ready, _rendering, _disposing;
     private string _language = "en";
     private string _tooltipText = "";
-    private bool? _appliedCaptureVisibility;
     private long _saveErrorUntil;
 
     internal DaevanionToggleForm(Func<bool> canInteract, DaevanionToggleKind kind = DaevanionToggleKind.Content)
@@ -44,13 +43,8 @@ internal sealed class DaevanionToggleForm : OverlayForm
             using var shape = DaevanionToggleRenderer.Shape(new(0, 0, Width, Height));
             var previous = Region; Region = new Region(shape); previous?.Dispose();
         }
-        _visibleInRecordings = visibleInRecordings;
+        VisibleInRecordings = visibleInRecordings;
         _ = Handle;
-        if (_appliedCaptureVisibility != visibleInRecordings)
-        {
-            NativeMethods.SetCaptureVisibility(Handle, visibleInRecordings);
-            _appliedCaptureVisibility = visibleInRecordings;
-        }
         SetTooltip(Stopwatch.GetTimestamp() < _saveErrorUntil ? SaveErrorText(language) : TooltipText(contentVisible, language, _kind));
         if (changed || !Visible)
         {
@@ -93,13 +87,6 @@ internal sealed class DaevanionToggleForm : OverlayForm
     internal static string SaveErrorText(string language) => language.StartsWith("de", StringComparison.OrdinalIgnoreCase)
         ? "Anzeige konnte nicht gespeichert werden." : "Display preference could not be saved.";
 
-    protected override void OnHandleCreated(EventArgs e)
-    {
-        base.OnHandleCreated(e);
-        NativeMethods.SetCaptureVisibility(Handle, _visibleInRecordings);
-        _appliedCaptureVisibility = _visibleInRecordings;
-    }
-
     protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
         // Layout supplies physical pixels from the target monitor; WinForms must not apply a second scale.
@@ -127,7 +114,7 @@ internal sealed class DaevanionToggleForm : OverlayForm
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = false; if (_ready && !RenderSurface()) Suppress(); }
     protected override void OnMouseCaptureChanged(EventArgs e) { base.OnMouseCaptureChanged(e); if (!Capture) CancelPress(); }
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) CancelPress(); }
-    protected override void OnHandleDestroyed(EventArgs e) { _ready = false; _appliedCaptureVisibility = null; CancelPress(); base.OnHandleDestroyed(e); }
+    protected override void OnHandleDestroyed(EventArgs e) { _ready = false; CancelPress(); base.OnHandleDestroyed(e); }
     protected override void OnPaintBackground(PaintEventArgs e) { }
 
     private bool Hit(Point point) => ClientRectangle.Contains(point) && (Region is null || Region.IsVisible(point));

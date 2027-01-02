@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.Text.Json.Nodes;
 using Soulcrest.App.Overlay;
@@ -14,12 +13,12 @@ public sealed class HiddenCubeGroupTests
     public void ExplicitGroupsKeepExistingMarkersAndTheirCompleteUndirectedConnections()
     {
         using var fixture = new Fixture();
-        var groups = MapPetMarkers.LoadHiddenCubeGroups(fixture.Path);
+        var groups = fixture.Groups;
         Assert.Equal(["a", "b"], groups.Select(g => g.Id));
         Assert.Equal([0, 1, 2], groups[0].Markers);
         Assert.Equal([(0, 1), (1, 2)], groups[0].Connections.Select(c => (c.FromMarker, c.ToMarker)));
         Assert.Equal(new HiddenCubeConnection(0, 1, 20, 30, 130, 30), groups[0].Connections[0]);
-        var symbols = MapPetMarkers.LoadSymbols(fixture.Path);
+        var symbols = fixture.Symbols;
         Assert.Equal(6, symbols.Count); // grouping adds metadata and edges, never additional map markers
         Assert.Equal(["#5edec7", "#5edec7", "#5edec7", "#f4ae68", "#f4ae68", null], symbols.Select(s => s.OutlineColor));
         Assert.All(groups, g => Assert.All(g.Connections, c =>
@@ -55,7 +54,7 @@ public sealed class HiddenCubeGroupTests
             case "blank-id": group["id"] = " "; break;
         }
         fixture.Save();
-        Assert.Equal("b", Assert.Single(MapPetMarkers.LoadHiddenCubeGroups(fixture.Path)).Id);
+        Assert.Equal("b", Assert.Single(fixture.Groups).Id);
     }
 
     [Fact]
@@ -64,11 +63,11 @@ public sealed class HiddenCubeGroupTests
         using var fixture = new Fixture();
         fixture.Data["hiddenCubeGroups"]!.AsArray().Add(fixture.Data["hiddenCubeGroups"]![0]!.DeepClone());
         fixture.Save();
-        Assert.Equal("b", Assert.Single(MapPetMarkers.LoadHiddenCubeGroups(fixture.Path)).Id);
+        Assert.Equal("b", Assert.Single(fixture.Groups).Id);
         fixture.Data["hiddenCubeGroups"]![2]!["id"] = "overlap";
         foreach (var marker in fixture.Data["markers"]!.AsArray().Take(3)) marker![7] = null;
         fixture.Save();
-        Assert.Equal("b", Assert.Single(MapPetMarkers.LoadHiddenCubeGroups(fixture.Path)).Id);
+        Assert.Equal("b", Assert.Single(fixture.Groups).Id);
     }
 
     [Theory]
@@ -101,7 +100,7 @@ public sealed class HiddenCubeGroupTests
                 Assert.Equal("b", Assert.Single(SaveAndRead()).Id);
                 break;
         }
-        IReadOnlyList<HiddenCubeGroup> SaveAndRead() { fixture.Save(); return MapPetMarkers.LoadHiddenCubeGroups(fixture.Path); }
+        IReadOnlyList<HiddenCubeGroup> SaveAndRead() { fixture.Save(); return fixture.Groups; }
     }
 
     [Fact]
@@ -110,8 +109,8 @@ public sealed class HiddenCubeGroupTests
         using var fixture = new Fixture();
         fixture.Data.Remove("hiddenCubeGroups");
         fixture.Save();
-        Assert.Empty(MapPetMarkers.LoadHiddenCubeGroups(fixture.Path));
-        Assert.Equal(6, MapPetMarkers.LoadSymbols(fixture.Path).Count);
+        Assert.Empty(fixture.Groups);
+        Assert.Equal(6, fixture.Symbols.Count);
     }
 
     [Fact]
@@ -174,20 +173,20 @@ public sealed class HiddenCubeGroupTests
     public void NativeBitmapShowsSeparatedUndirectedGroupsWithoutTargetsAndHidesThemWithLayer(bool worldMap)
     {
         using var fixture = new Fixture();
-        var groups = MapPetMarkers.LoadHiddenCubeGroups(fixture.Path);
+        var groups = fixture.Groups;
         var placement = Placement(worldMap);
-        using var image = RouteOverlayForm.Draw(placement, [], hiddenCubeGroups: groups);
+        using var image = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, [], hiddenCubeGroups: groups);
         Assert.True(image.GetPixel(80, 30).A > 0);
         Assert.True(image.GetPixel(130, 70).A > 0);
         Assert.True(image.GetPixel(280, 65).A > 0);
         Assert.Equal(0, image.GetPixel(180, 30).A); // no edge between the two confirmed groups
         Assert.Equal(0, image.GetPixel(80, 36).A); // thin line, no directional chevron
         Assert.NotEqual(image.GetPixel(80, 30).ToArgb(), image.GetPixel(280, 65).ToArgb());
-        using var hidden = RouteOverlayForm.Draw(placement, [], hiddenCubeGroups: []);
+        using var hidden = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, [], hiddenCubeGroups: []);
         Assert.Equal(0, hidden.GetPixel(80, 30).A);
         if (Environment.GetEnvironmentVariable("SOULCREST_CUBE_PREVIEW") is { Length: > 0 } preview)
         {
-            using var shown = RouteOverlayForm.Draw(placement, [], resources: MapPetMarkers.LoadSymbols(fixture.Path)
+            using var shown = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, [], resources: fixture.Symbols
                 .Where(s => s.Category == "Collectibles/Hidden Cube")
                 .Select(s => new RouteOverlayForm.ResourceSymbol(s.X, s.Y, null, OutlineColor: s.OutlineColor)).ToArray(), hiddenCubeGroups: groups);
             using var background = new Bitmap(shown.Width, shown.Height);
@@ -202,12 +201,12 @@ public sealed class HiddenCubeGroupTests
     public void SegmentCrossingViewportDrawsEvenWhenBothEndpointsAreOutsideAndStaysClipped()
     {
         var group = new HiddenCubeGroup("across", 1, "#5edec7", [0, 1], [new(0, 1, -50, 50, 500, 50)]);
-        using var image = RouteOverlayForm.Draw(Placement(false), [], hiddenCubeGroups: [group]);
+        using var image = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, Placement(false), [], hiddenCubeGroups: [group]);
         Assert.True(image.GetPixel(190, 50).A > 0);
         Assert.Equal(0, image.GetPixel(1, 50).A);
         Assert.Equal(0, image.GetPixel(378, 50).A);
         var outside = group with { Connections = [new(0, 1, -50, -10, 500, -10)] };
-        using var hidden = RouteOverlayForm.Draw(Placement(false), [], hiddenCubeGroups: [outside]);
+        using var hidden = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, Placement(false), [], hiddenCubeGroups: [outside]);
         Assert.Equal(0, hidden.GetPixel(190, 3).A);
     }
 
@@ -218,10 +217,10 @@ public sealed class HiddenCubeGroupTests
     {
         var directory = TestPrerequisites.MapDataDirectory;
         Assert.NotNull(directory);
-        var path = System.IO.Path.Combine(directory, mapId, "data.js");
+        var path = Path.Combine(directory, mapId, "data.js");
         Assert.True(File.Exists(path), $"Required map package data missing: {mapId}");
         Assert.Contains("hiddenCubeGroups", File.ReadAllText(path), StringComparison.Ordinal);
-        var groups = MapPetMarkers.LoadHiddenCubeGroups(path);
+        var groups = MapPetMarkers.HiddenCubeGroupsFor(directory, mapId);
         // Own spawn groups (user decision 2026-10-17); existing cube coordinates remain unchanged.
         Assert.Equal(groupCount, groups.Count);
         Assert.All(groups, group => Assert.Matches($"^{mapId}-cubes-spawn--?[0-9]+$", group.Id));
@@ -236,11 +235,11 @@ public sealed class HiddenCubeGroupTests
         const int size = 1024;
         var placement = new MapPlacement("altgard", new MapFix(.125, 0, 0, 0, .125, 0, 100, 100, .3, false), 1,
             new Rectangle(0, 0, size, size), default, WorldMap: true);
-        using var image = RouteOverlayForm.Draw(placement, [], hiddenCubeGroups: groups);
+        using var image = RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, [], hiddenCubeGroups: groups);
         using var background = new Bitmap(size, size);
         using var graphics = Graphics.FromImage(background);
         graphics.Clear(Color.FromArgb(29, 39, 47));
-        var tilePath = System.IO.Path.Combine(directory, "altgard", "tiles", "0_0_0.webp");
+        var tilePath = Path.Combine(directory, "altgard", "tiles", "0_0_0.webp");
         if (File.Exists(tilePath))
         {
             using var tile = OpenCvSharp.Cv2.ImRead(tilePath);
@@ -254,12 +253,12 @@ public sealed class HiddenCubeGroupTests
         {
             var fix = new MapFix(scale, 0, width / 2.0 - 4096 * scale, 0, scale, height / 2.0 - 4096 * scale, 100, 100, .3, false);
             var viewport = new MapPlacement("altgard", fix, 1, new Rectangle(0, 0, width, height), default, WorldMap: name == "worldmap");
-            for (var i = 0; i < 5; i++) using (RouteOverlayForm.Draw(viewport, [], hiddenCubeGroups: groups)) { }
+            for (var i = 0; i < 5; i++) using (RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, viewport, [], hiddenCubeGroups: groups)) { }
             var elapsed = System.Diagnostics.Stopwatch.StartNew();
-            for (var i = 0; i < 20; i++) using (RouteOverlayForm.Draw(viewport, [], hiddenCubeGroups: groups)) { }
+            for (var i = 0; i < 20; i++) using (RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, viewport, [], hiddenCubeGroups: groups)) { }
             var withGroups = elapsed.Elapsed.TotalMilliseconds / 20;
             elapsed.Restart();
-            for (var i = 0; i < 20; i++) using (RouteOverlayForm.Draw(viewport, [])) { }
+            for (var i = 0; i < 20; i++) using (RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, viewport, [])) { }
             File.AppendAllText(preview + ".timings.txt", $"{name}: groups {withGroups:F2} ms/frame, empty {elapsed.Elapsed.TotalMilliseconds / 20:F2} ms/frame{Environment.NewLine}");
         }
     }
@@ -270,8 +269,12 @@ public sealed class HiddenCubeGroupTests
 
     private sealed class Fixture : IDisposable
     {
-        internal string Directory { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "soulcrest-cube-groups-" + Guid.NewGuid().ToString("N"));
-        internal string Path => System.IO.Path.Combine(Directory, "test", "data.js");
+        private readonly string _root = Path.Combine(Path.GetTempPath(), "soulcrest-cube-groups-" + Guid.NewGuid().ToString("N"));
+        private int _saved;
+        /// <summary>The map package as last saved. The app reads a package once, so every save is a new one.</summary>
+        internal string Directory => Path.Combine(_root, _saved.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        internal IReadOnlyList<HiddenCubeGroup> Groups => MapPetMarkers.HiddenCubeGroupsFor(Directory, "test");
+        internal IReadOnlyList<MapResource> Symbols => MapPetMarkers.SymbolsFor(Directory, "test");
         internal JsonObject Data { get; } = JsonNode.Parse("""
             {"categories":[{"group":"Collectibles","name":"Hidden Cube"},{"group":"Resources","name":"Gem"}],"icons":[],
              "markers":[[0,20,30,"Cube",null,-1,null,{"hiddenCubeGroup":"a"}],[0,130,30,"Cube",null,-1,null,{"hiddenCubeGroup":"a"}],
@@ -280,8 +283,13 @@ public sealed class HiddenCubeGroupTests
              "hiddenCubeGroups":[{"id":"a","number":1,"color":"#5edec7","markers":[0,1,2],"connections":[[0,1],[1,2]]},
                                  {"id":"b","number":2,"color":"#f4ae68","markers":[3,4],"connections":[[3,4]]}]}
             """)!.AsObject();
-        internal Fixture() { System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!); Save(); }
-        internal void Save() => File.WriteAllText(Path, "window.SoulcrestMaps[\"test\"] = " + Data.ToJsonString() + ";");
-        public void Dispose() => System.IO.Directory.Delete(Directory, true);
+        internal Fixture() => Save();
+        internal void Save()
+        {
+            _saved++;
+            var map = System.IO.Directory.CreateDirectory(Path.Combine(Directory, "test")).FullName;
+            File.WriteAllText(Path.Combine(map, "data.js"), "window.SoulcrestMaps[\"test\"] = " + Data.ToJsonString() + ";");
+        }
+        public void Dispose() => System.IO.Directory.Delete(_root, true);
     }
 }

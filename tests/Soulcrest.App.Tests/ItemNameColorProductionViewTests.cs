@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
@@ -243,7 +242,7 @@ public sealed class ItemNameColorProductionViewTests
         var item = DecorExample();
         return new()
         {
-            [nameof(CombatPantheonView.Faction)] = Factions.Asmodian, [nameof(CombatPantheonView.StartWithCollection)] = true,
+            [nameof(CombatPantheonView.Faction)] = Factions.Asmodian,
             [nameof(CombatPantheonView.Snapshot)] = new PantheonSnapshot
             {
                 SourceKind = PantheonSourceKind.Saved, ObservedAt = At, IsOwnershipKnown = true,

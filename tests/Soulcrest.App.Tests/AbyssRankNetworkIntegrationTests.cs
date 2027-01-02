@@ -1,5 +1,4 @@
 using System.Text;
-using System.Reflection;
 using Soulcrest.App.Network;
 using Soulcrest.App.OverlayEditorKit;
 using Soulcrest.App.Services;
@@ -137,10 +136,6 @@ public sealed class AbyssRankNetworkIntegrationTests
         var overlay = OverlayEditorPresentation.Project(f.Loot.OverlayState, null, null, f.Clock.GetUtcNow(), TimeZoneInfo.Utc, "en");
         Assert.Equal("5", overlay.Metrics["abyss-points"].Value);
 
-        await f.Loot.DeleteSessionAsync(session.Id);
-        Assert.Empty(f.Loot.Snapshot.Sessions);
-        Assert.Equal(new SavedAbyssValue(717_427, farmAt), f.Progress.Read(Fixture.Profile)!.FarmedAbyssPoints);
-        Assert.Equal(1_282_573, f.Tracker.ProgressSnapshot.Remaining);
     }
 
     [Fact]
@@ -802,7 +797,7 @@ public sealed class AbyssRankNetworkIntegrationTests
         public async Task Drain()
         {
             await Tracker.DrainAsync();
-            await Loot.DrainAsync();
+            await Loot.FlushAsync();
         }
 
         public async ValueTask DisposeAsync()

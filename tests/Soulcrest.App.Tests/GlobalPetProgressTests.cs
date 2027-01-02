@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
 using Soulcrest.Core.Pets;
@@ -28,10 +27,8 @@ public sealed class GlobalPetProgressTests
         Assert.True(progress.ApplyPetGain([new(Number, 2)], Context(1)));
         Assert.False(progress.ApplyPetGain([new(Number, 2)], Context(1)));
         Assert.Equal(2, progress.Souls(Id));
-        Assert.Null(progress.ActiveServerId);
         Assert.Null(progress.ObservedLevel(Id));
         Assert.Null(progress.AvailableSouls(Id));
-        Assert.Null(progress.NetworkBaselineAt);
         Assert.Equal(ProgressFreshness.Unknown, progress.EntrySnapshot(Id).Freshness);
         Assert.Equal("?", progress.ReadMerchantCounter(Id).Counter);
         Assert.Equal(2, Assert.Single(progress.Recent()).Quantity);
@@ -191,28 +188,6 @@ public sealed class GlobalPetProgressTests
         Assert.Equal(8, progress.Souls(Id));
         Assert.True(progress.ApplyPetGain([new(Number, 2)], Context(2)));
         Assert.Equal(10, progress.Souls(Id));
-    }
-
-    [Fact]
-    public void LegacyIdentityWrappersKeepTheirValidationWithoutSelectingServerCollections()
-    {
-        using var f = new Folder();
-        var progress = f.Load();
-        NetworkProgressContext Legacy(long sequence, long character = 101, int server = 501, string name = "Synthetic global") =>
-            new(new(character, server, 1001, name), 1, sequence, At.AddSeconds(sequence));
-        Assert.False(progress.BindNetworkContext(Legacy(0, character: 0)));
-        Assert.False(progress.BindNetworkContext(Legacy(0, server: 0)));
-        Assert.False(progress.BindNetworkContext(Legacy(0, name: "")));
-        Assert.True(progress.BindNetworkContext(Legacy(0)));
-        Assert.True(progress.ApplyNetworkSnapshot(Snapshot(1, 3), Legacy(1)));
-        Assert.True(progress.BindNetworkContext(Legacy(2, character: 202, server: 502)));
-        Assert.Equal(8, progress.Souls(Id));
-        Assert.False(progress.ApplyNetworkGain([new(Number, 2)], Legacy(3)));
-        Assert.False(progress.ApplyNetworkAcquisition(new(9999, Number, 2), Legacy(3, character: 202, server: 502)));
-        Assert.True(progress.ApplyNetworkGain([new(Number, 2)], Legacy(3, character: 202, server: 502)));
-        Assert.Null(progress.ActiveServerId);
-        Assert.Equal(10, progress.Souls(Id));
-        Assert.Equal(ProgressFreshness.Fresh, progress.EntrySnapshot(Id).Freshness);
     }
 
     [Fact]

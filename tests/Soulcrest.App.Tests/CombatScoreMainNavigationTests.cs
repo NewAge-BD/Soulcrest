@@ -1,6 +1,3 @@
-using System.Net;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -8,7 +5,6 @@ using Soulcrest.App.Capture;
 using Soulcrest.App.Components;
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
-using Soulcrest.Core.Daevanion;
 using Xunit;
 
 namespace Soulcrest.App.Tests;
@@ -28,7 +24,6 @@ public sealed class CombatScoreMainNavigationTests
         var navigation = html[start..html.IndexOf("</nav>", start, StringComparison.Ordinal)];
 
         Assert.Equal(1, navigation.Split(">Combat Score Calculator</button>", StringSplitOptions.None).Length - 1);
-        Assert.DoesNotContain("Daevanion Board Calculator", navigation);
         Assert.DoesNotContain("data-combat-score-workspace", html);
     }
 
@@ -43,7 +38,6 @@ public sealed class CombatScoreMainNavigationTests
         Assert.Contains("data-combat-score-workspace", html);
         Assert.Contains("data-workspace-section=\"daevanion\"", html);
         Assert.Contains("data-daevanion-boards", html);
-        Assert.DoesNotContain("data-daevanion-calculator", html);
         Assert.Contains("class=\"active\" aria-current=\"page\"", html);
 
         html = await fixture.ClickCalculator();
@@ -52,7 +46,6 @@ public sealed class CombatScoreMainNavigationTests
         Assert.Equal("stat-overview", fixture.Ui.CombatScoreSection);
         Assert.Contains("data-workspace-section=\"stat-overview\"", html);
         Assert.Contains("data-stat-overview", html);
-        Assert.DoesNotContain("data-daevanion-calculator", html);
     }
 
     private sealed class Fixture : IAsyncDisposable

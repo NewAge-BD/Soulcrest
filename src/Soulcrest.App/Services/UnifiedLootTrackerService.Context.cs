@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using Soulcrest.App.Network;
 using Soulcrest.Core.Network;
 
@@ -12,19 +11,14 @@ public sealed partial class UnifiedLootTrackerService
     private DateTimeOffset? _rankAt;
     private long _rankSequence;
 
-    private static bool IsAbyss(WorldContextSnapshot world) => world.Kind == WorldContextKind.Instance && world.Category == "Abyss";
-    private static bool QualifiedWorld(WorldContextSnapshot world, OwnCharacterContext? own, DateTimeOffset at) => own is not null
-        && world.Status == WorldContextStatus.Confirmed && world.BindingGeneration == own.Generation
-        && world.ObservedAt is { } observed && observed != default && observed <= at
-        && (world.Kind == WorldContextKind.OpenWorld && world.InstanceLayer != true || IsAbyss(world));
+    private static bool QualifiedWorld(WorldContextSnapshot world, OwnCharacterContext? own, DateTimeOffset at) =>
+        world.ConfirmedFor(own, at) && (world.IsOpenWorld || world.IsAbyss);
 
     // User request 2026-11-24: own AP income is independent of the area classification.
     // A complete Own can confirm a positive map ID even when its region is not in the catalog.
     // Other loot channels and positions retain the narrower QualifiedWorld contract above.
-    private static bool QualifiedApWorld(WorldContextSnapshot world, OwnCharacterContext? own, DateTimeOffset at) => own is not null
-        && world.Status == WorldContextStatus.Confirmed && world.MapDataId is > 0
-        && world.BindingGeneration == own.Generation
-        && world.ObservedAt is { } observed && observed != default && observed <= at;
+    private static bool QualifiedApWorld(WorldContextSnapshot world, OwnCharacterContext? own, DateTimeOffset at) =>
+        world.ConfirmedFor(own, at) && world.MapDataId is > 0;
 
     private static bool QualifiedActivityWorld(WorldContextSnapshot world, OwnCharacterContext own, DateTimeOffset at,
         GainChannel channel) => channel == GainChannel.AbyssPoints ? QualifiedApWorld(world, own, at) : QualifiedWorld(world, own, at);

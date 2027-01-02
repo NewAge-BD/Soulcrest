@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
-using System.Text;
 
 namespace Soulcrest.App.Overlay;
 
@@ -75,7 +73,7 @@ internal sealed class MerchantOverlayHealth
         {
             // Restrict diagnostics to implementation-owned tokens, never exception messages.
             if (reason is not ("disabled" or "no-offers" or "offer-count" or "not-foreground"
-                or "capture-held" or "capture-missing" or "not-window-capture" or "frame-stale"
+                or "capture-held" or "capture-missing" or "frame-stale"
                 or "frame-size-mismatch" or "layout-missing" or "confirming-layout" or "layout-ready"
                 or "no-pet-offers" or "badge-bounds-invalid" or "capture-error")) reason = "unknown";
             if (reason == "layout-missing") _layoutMisses++;
@@ -127,17 +125,5 @@ internal sealed class MerchantOverlayHealth
                 Age(_analysisAt), Age(_frameAt), _layoutMisses, _captureMisses, _held, _renders, _errors,
                 Array.AsReadOnly(_transitions.ToArray()));
         }
-    }
-
-    public string Report()
-    {
-        var state = Snapshot();
-        var text = new StringBuilder("\n[Händler-Overlay]\n");
-        text.AppendLine($"Beobachtung: {state.Observation}; Anzeige: {state.Presentation}");
-        text.AppendLine($"Worker: {state.WorkerState}; Platzierung verborgen: {state.PlacementHidden}; Vordergrund gesperrt: {state.ForegroundSuppressed}");
-        text.AppendLine($"Bildalter bei letzter Analyse (ms): {state.FrameAgeMilliseconds?.ToString("F1", CultureInfo.InvariantCulture) ?? "unbekannt"}");
-        text.AppendLine($"Layoutausfälle: {state.LayoutMisses}; Aufnahmeaussetzer: {state.CaptureMisses}; kurz überbrückt: {state.Held}; Übergaben: {state.Renders}; Fehler: {state.Errors}");
-        foreach (var entry in state.Transitions) text.AppendLine($"{entry.At:O} {entry.Reason}");
-        return text.ToString();
     }
 }

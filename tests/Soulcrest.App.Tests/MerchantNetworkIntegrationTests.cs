@@ -95,7 +95,6 @@ public sealed class MerchantNetworkIntegrationTests
         Assert.Equal((byte)0x91, emitted[1].Message[0]);
         Assert.Null(f.Merchant.Snapshot!.ServerId);
         Assert.Equal("?", Assert.Single(f.Merchant.Rows).Counter);
-        Assert.Null(f.Progress.ActiveServerId);
         Assert.False(File.Exists(f.ProgressPath));
         Assert.False(File.Exists(f.EventsPath));
     }

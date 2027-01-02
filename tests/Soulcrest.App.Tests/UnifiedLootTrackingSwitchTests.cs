@@ -1,4 +1,3 @@
-using System.Drawing;
 using OpenCvSharp;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Network;
@@ -122,8 +121,8 @@ public sealed partial class UnifiedLootTrackerServiceTests
                 CaptureFrameForTests = (_, _) =>
                 {
                     Interlocked.Increment(ref _frames);
-                    GameCaptureService.GrabbedFrameAt = 0; // an old picture: the loop looks again after 250 ms
-                    return new Mat(4, 4, MatType.CV_8UC3, Scalar.All(70));
+                    // A picture of unknown age: the loop looks again after 250 ms.
+                    return new(new Mat(4, 4, MatType.CV_8UC3, Scalar.All(70)), FrameAt: 0, GameWindowOnly: false);
                 }
             };
             Buttons = new(Tracking, new MapTargetsService(), null!, Settings); // the network source serves Boss Rush only

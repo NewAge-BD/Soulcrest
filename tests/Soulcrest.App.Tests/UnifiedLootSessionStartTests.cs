@@ -1,6 +1,5 @@
 using Soulcrest.App.Network;
 using Soulcrest.App.Services;
-using Soulcrest.Core.Network;
 using Xunit;
 
 namespace Soulcrest.App.Tests;

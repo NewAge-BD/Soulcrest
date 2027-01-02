@@ -40,7 +40,7 @@ public sealed class ArcanaDraftTests
     }
 
     [Fact]
-    public void CardSetsAreIndependentOfGoalsAndPersistPerClass()
+    public async Task CardSetsAreIndependentOfGoalsAndPersistPerClass()
     {
         using var folder = new TempFolder();
         var path = Path.Combine(folder.FullName, "drafts.json");
@@ -62,7 +62,7 @@ public sealed class ArcanaDraftTests
         Assert.Equal("indomitability", restored.SelectedSet(ArcanaCard.Bell).Id);
         Assert.Equal("Justice", restored.SelectedSet(ArcanaCard.Scale).Stat);
         Assert.Equal("Life", restored.SelectedSet(ArcanaCard.Scale).SecondStat);
-        restored.Reset();
+        await restored.ClearArcana();
         Assert.Equal("protection", restored.SelectedSet(ArcanaCard.Scale).Id);
     }
 
@@ -92,68 +92,81 @@ public sealed class ArcanaDraftTests
         public void Dispose() => Directory.Delete(FullName, true);
     }
 
+    private static async Task Calculated(ArcanaDraft draft)
+    {
+        for (var wait = 0; draft.Checking && wait < 500; wait++) await Task.Delay(20);
+        Assert.False(draft.Checking);
+    }
+
     [Fact]
-    public void RestartRestoresOnlyAcceptedGoalsAndClassChoice()
+    public async Task RestartRestoresOnlyAcceptedGoalsAndClassChoice()
     {
         using var folder = new TempFolder();
         var path = Path.Combine(folder.FullName, "drafts.json");
         var draft = new ArcanaDraft(path);
         draft.Select("", "Gladiator");
-        Assert.True(draft.Change(11020000, "9"));
-        Assert.True(draft.Change(11010000, "0"));
-        Assert.False(draft.Change(11020000, "15"));
+        await draft.Edit(11020000, new(Arcana: 9));
+        await draft.Edit(11010000, new(Arcana: 0));
+        Assert.Null(draft.Problem);
+        await draft.Edit(11020000, new(Arcana: 15));
+        Assert.NotNull(draft.Problem);
         draft.Select("Cleric", "Gladiator");
-        Assert.True(draft.Change(17010000, "4"));
+        await draft.Edit(17010000, new(Arcana: 4));
 
         var restored = new ArcanaDraft(path);
         restored.Select(restored.Selection, "Gladiator");
+        await Calculated(restored);
         Assert.Equal("Cleric", restored.ClassId);
         Assert.Equal(4, restored.Goals[17010000]);
-        restored.Reset();
+        await restored.ClearArcana();
         restored.Select("", "Gladiator");
+        await Calculated(restored);
         Assert.Equal(2, restored.Goals.Count);
         Assert.Equal(0, restored.Goals[11010000]);
         Assert.Equal(9, restored.Goals[11020000]);
 
-        var reset = new ArcanaDraft(path);
-        Assert.Equal("", reset.Selection);
-        reset.Select(reset.Selection, "Cleric");
-        Assert.Empty(reset.Goals);
+        var cleared = new ArcanaDraft(path);
+        Assert.Equal("", cleared.Selection);
+        cleared.Select(cleared.Selection, "Cleric");
+        await Calculated(cleared);
+        Assert.Empty(cleared.Goals);
     }
 
     [Fact]
-    public void UnreadableDraftStaysIntactAndCalculatorRemainsUsable()
+    public async Task UnreadableDraftStaysIntactAndCalculatorRemainsUsable()
     {
         using var folder = new TempFolder();
         var path = Path.Combine(folder.FullName, "drafts.json");
         File.WriteAllText(path, "{");
         var draft = new ArcanaDraft(path);
         draft.Select("", "Gladiator");
-        Assert.True(draft.Change(11020000, "4"));
+        await draft.Edit(11020000, new(Arcana: 4));
+        Assert.Equal(4, draft.Goals[11020000]);
         Assert.True(draft.StorageError);
         Assert.Equal("{", File.ReadAllText(path));
     }
 
     [Fact]
-    public void ButtonsUseTargetsAndAutomaticClassChangesKeepDraftsSeparate()
+    public async Task ButtonsUseTargetsAndAutomaticClassChangesKeepDraftsSeparate()
     {
         var draft = new ArcanaDraft();
         draft.Select("", "Gladiator");
         const int id = 11020000;
         Assert.Equal(1, draft.Step(id, 1));
         Assert.Equal(0, draft.Step(id, -1));
-        Assert.True(draft.Change(id, "12"));
+        await draft.Edit(id, new(Arcana: 12));
         Assert.Equal(9, draft.Plan.Allowed[11190000].Max());
-        Assert.False(draft.Change(11190000, "10"));
-        Assert.False(draft.Change(id, "13"));
+        await draft.Edit(id, new(Arcana: 13));
+        Assert.NotNull(draft.Problem);
         Assert.Equal(12, draft.Goals[id]);
         draft.Select("Cleric", "Gladiator");
         Assert.Empty(draft.Goals);
         draft.Select("", "Gladiator");
+        await Calculated(draft);
         Assert.Equal(12, draft.Goals[id]);
-        Assert.True(draft.Change(id, "0"));
+        await draft.Edit(id, new(Arcana: 0));
         Assert.DoesNotContain(draft.Plan.Cards.Values.SelectMany(lines => lines), line => line.SkillId == id);
-        Assert.True(draft.Change(id, ""));
+        await draft.Edit(id, new());
         Assert.Empty(draft.Goals);
         Assert.Equal(12, draft.Plan.Allowed[11190000].Max());
         var contributor = DiagnosticContributors.Create(new DiagnosticServiceRegistry(draft))

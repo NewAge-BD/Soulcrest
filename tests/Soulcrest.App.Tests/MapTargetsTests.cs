@@ -1,10 +1,10 @@
-using System.Drawing;
 using OpenCvSharp;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Soulcrest.Core.Network;
 using Soulcrest.Core.Pets;
 using Soulcrest.Ocr.MapTracking;
+using Soulcrest.Core.Progress;
 using Xunit;
 
 namespace Soulcrest.App.Tests;
@@ -273,7 +273,7 @@ public sealed class RouteOverlayDrawingTests
             new(1100, 700, icon, "St. 1 · 6/25", false), // reference (550, 350) -> frame (100, 100)
             new(1150, 1000, icon, "St. 3 · max", true),
         };
-        using var bitmap = Soulcrest.App.Overlay.RouteOverlayForm.Draw(placement, [(near, 0), (far, 1)], pets);
+        using var bitmap = Soulcrest.App.Overlay.RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, [(near, 0), (far, 1)], pets);
         bitmap.Save(Path.Combine(Path.GetTempPath(), "soulcrest-route-overlay.png"));
 
         Assert.Equal(new System.Drawing.Size(500, 400), bitmap.Size);
@@ -302,7 +302,7 @@ public sealed class RouteOverlayDrawingTests
     {
         var fix = new MapFix(2, 0, -1000, 0, 2, -600, 50, 60, 0.3, false);
         var placement = new MapPlacement("altgard", fix, 2, new Rectangle(1800, 100, 500, 400), new Point2d(250, 200));
-        using var bitmap = Soulcrest.App.Overlay.RouteOverlayForm.Draw(placement, [], souls: [new(1100, 700)]); // frame (100, 100)
+        using var bitmap = Soulcrest.App.Overlay.RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, [], souls: [new(1100, 700)]); // frame (100, 100)
 
         var dot = bitmap.GetPixel(100, 100);
         Assert.True(dot.R > 200 && dot.G < 150, "Quellmonster-Punkt fehlt");
@@ -316,7 +316,7 @@ public sealed class RouteOverlayDrawingTests
         var fix = new MapFix(2, 0, -1000, 0, 2, -600, 50, 60, 0.3, false);
         var placement = new MapPlacement("altgard", fix, 2, new Rectangle(1800, 100, 500, 400), new Point2d(250, 200));
         var zones = new Soulcrest.App.Overlay.RouteOverlayForm.GuardZones([new GuardPost(1100, 700), new GuardPost(1104, 700)], RadiusWorld: 10);
-        using var bitmap = Soulcrest.App.Overlay.RouteOverlayForm.Draw(placement, [], guards: zones); // frames (100, 100) and (104, 100), radius 10
+        using var bitmap = Soulcrest.App.Overlay.RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, [], guards: zones); // frames (100, 100) and (104, 100), radius 10
 
         var single = bitmap.GetPixel(93, 100);  // inside the first circle only
         var overlap = bitmap.GetPixel(102, 100); // inside both
@@ -338,7 +338,7 @@ public sealed class RouteOverlayDrawingTests
             new(1100, 700, herb), // reference (550, 350) -> frame (100, 100)
             new(1200, 700, null), // without icon: a dot at frame (200, 100)
         };
-        using var bitmap = Soulcrest.App.Overlay.RouteOverlayForm.Draw(placement, [], resources: resources);
+        using var bitmap = Soulcrest.App.Overlay.RouteOverlayForm.DrawThemed(OverlayThemeDefinition.Legacy, placement, [], resources: resources);
 
         var icon = bitmap.GetPixel(100, 100);
         Assert.True(icon.G > 150 && icon.R < 100, "Ressourcen-Icon fehlt");
@@ -449,9 +449,9 @@ public sealed class MapZoomPlausibilityTests
                 Genus = source.Genus, NumericId = source.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) }]);
             var progress = new ProgressService(Path.Combine(folder, "progress.json"), catalog);
             var now = DateTimeOffset.UtcNow;
-            NetworkProgressContext Context(long sequence) => new(new(901, 701, 1701, "Synthetic Cleaner"), 1, sequence, now);
-            Assert.True(progress.BindNetworkContext(Context(1)));
-            Assert.True(progress.ApplyNetworkSnapshot(new(new Dictionary<int, int> { [source.Id] = 1 },
+            PetProgressContext Context(long sequence) => new(1, sequence, now);
+            Assert.True(progress.BindPetSession(Context(1)));
+            Assert.True(progress.ApplyPetSnapshot(new(new Dictionary<int, int> { [source.Id] = 1 },
                 new Dictionary<int, int> { [source.Id] = 24 }), Context(2)));
             using var targets = new MapTargetsService();
             targets.Clear();
@@ -459,15 +459,15 @@ public sealed class MapZoomPlausibilityTests
             targets.Toggle("altgard", 100, 100, source.En, "Pets · Fera", null, petId: petId);
             var targetId = Assert.Single(targets.Targets).Id;
 
-            Assert.True(progress.ApplyNetworkGain([new(source.Id, 2)], Context(3)));
+            Assert.True(progress.ApplyPetGain([new(source.Id, 2)], Context(3)));
             Assert.Equal(2, progress.Thresholds.Level(progress.Souls(petId))); // Enough earned souls, still unspent.
             Assert.Equal(1, progress.ObservedLevel(petId));
             Assert.Equal(26, progress.AvailableSouls(petId));
             Assert.Equal(targetId, Assert.Single(targets.Targets).Id);
 
-            Assert.True(progress.ApplyNetworkSpent([new(source.Id, 25)], Context(4)));
+            Assert.True(progress.ApplyPetSpent([new(source.Id, 25)], Context(4)));
             Assert.Equal(targetId, Assert.Single(targets.Targets).Id);
-            Assert.True(progress.ApplyNetworkAcquisition(new(1701, source.Id, 2), Context(5)));
+            Assert.True(progress.ApplyPetAcquisition(new(1701, source.Id, 2), Context(5)));
             Assert.Equal(2, progress.ObservedLevel(petId));
             Assert.Empty(targets.Targets);
         }
@@ -494,24 +494,23 @@ public sealed class MapZoomPlausibilityTests
                 Genus = source.Genus, NumericId = source.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) }]);
             var progress = new ProgressService(Path.Combine(folder, "progress.json"), catalog);
             var now = DateTimeOffset.UtcNow;
-            NetworkProgressContext Context(long sequence) => new(new(901, 701, 1701, "Synthetic Cleaner"), 1, sequence, now);
-            Assert.True(progress.BindNetworkContext(Context(1)));
+            PetProgressContext Context(long sequence) => new(1, sequence, now);
+            Assert.True(progress.BindPetSession(Context(1)));
             using var targets = new MapTargetsService();
             targets.Clear();
             using var cleaner = new FarmedTargetCleaner(targets, progress, new SettingsService());
             targets.Toggle("altgard", 100, 100, source.En, "Pets · Fera", null, petId: petId);
             var targetId = Assert.Single(targets.Targets).Id;
 
-            Assert.True(progress.ApplyNetworkGain([new(source.Id, 30)], Context(2)));
+            Assert.True(progress.ApplyPetGain([new(source.Id, 30)], Context(2)));
             Assert.Equal(2, progress.Thresholds.Level(progress.Souls(petId)));
             Assert.Equal(0, progress.Level(petId));
             Assert.Equal(30, progress.SoulsInLevel(petId));
             Assert.Null(progress.AvailableSouls(petId));
             Assert.Null(progress.ObservedLevel(petId));
-            Assert.Null(progress.NetworkBaselineAt);
             Assert.Equal(targetId, Assert.Single(targets.Targets).Id);
 
-            Assert.True(progress.ApplyNetworkAcquisition(new(1701, source.Id, 2), Context(3)));
+            Assert.True(progress.ApplyPetAcquisition(new(1701, source.Id, 2), Context(3)));
             Assert.Equal(2, progress.ObservedLevel(petId));
             Assert.Empty(targets.Targets);
         }

@@ -24,7 +24,6 @@ internal sealed record OverlayLivePlacement(Rectangle Bounds, double Scale, stri
 /// <summary>Own layered surface with a persistent lock choice, mandatory hotspot and separate runtime input gates.</summary>
 internal sealed class OverlayEditorLiveWindow : OverlayForm, IOverlayEditorLiveSurface
 {
-    private readonly OverlayCaptureVisibility _captureVisibility = new();
     internal readonly OverlayLockButton _lockButton;
     private readonly LayeredOverlaySurface _native = new();
     private Bitmap? _scaled;
@@ -35,7 +34,8 @@ internal sealed class OverlayEditorLiveWindow : OverlayForm, IOverlayEditorLiveS
     private Bitmap? _frame;
     private Rectangle _committedBounds;
     private bool _presentationAllowed, _locked = true, _savingLock;
-    internal bool _savingPlacement, _blocked, _endingGesture, _recordings;
+    internal bool _blocked;
+    private bool _savingPlacement, _endingGesture;
     private Gesture? _gesture;
     private sealed record Gesture(Point Pointer, Rectangle Bounds, double Scale, OverlaySettings Settings,
         OverlayMonitor Monitor, OverlayPlacementGrip Grip);
@@ -99,8 +99,7 @@ internal sealed class OverlayEditorLiveWindow : OverlayForm, IOverlayEditorLiveS
         if (IsDisposed || Disposing) return;
         _ = Handle;
         LayeredOverlayPresenter.Configure(this, true, 1);
-        _captureVisibility.Apply(Handle, visibleInRecordings);
-        if (_recordings != visibleInRecordings) { _recordings = visibleInRecordings; _lockButton.SetVisibleInRecordings(visibleInRecordings); }
+        VisibleInRecordings = _lockButton.VisibleInRecordings = visibleInRecordings;
         if (_gesture is null && !_savingPlacement) { Bounds = bounds; _committedBounds = bounds; }
         var previous = _frame;
         _frame = image.Clone(new Rectangle(Point.Empty, image.Size), PixelFormat.Format32bppPArgb);
@@ -298,12 +297,6 @@ internal sealed class OverlayEditorLiveWindow : OverlayForm, IOverlayEditorLiveS
         base.OnVisibleChanged(e);
         if (!Visible) CancelGesture();
         RefreshInteraction();
-    }
-
-    protected override void OnHandleDestroyed(EventArgs e)
-    {
-        _captureVisibility.Reset();
-        base.OnHandleDestroyed(e);
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)

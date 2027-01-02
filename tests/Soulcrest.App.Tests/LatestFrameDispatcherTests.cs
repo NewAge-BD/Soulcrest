@@ -240,11 +240,12 @@ public sealed class LatestFrameDispatcherTests
         var worker = new ManualQueue();
         var ui = new ManualQueue();
         var frame = new TestFrame(1);
+        var failure = new InvalidOperationException();
         var errors = new List<Exception>();
         var attempts = 0;
         using var dispatcher = new LatestFrameDispatcher<TestFrame>(() =>
         {
-            if (++attempts == 1) throw new InvalidOperationException("compose");
+            if (++attempts == 1) throw failure;
             return frame;
         }, ui.Post, _ => { }, errors.Add, worker.Post);
         dispatcher.Request();
@@ -252,7 +253,7 @@ public sealed class LatestFrameDispatcherTests
         dispatcher.Request();
         worker.RunNext();
         ui.RunNext();
-        Assert.Equal("compose", Assert.Single(errors).Message);
+        Assert.Same(failure, Assert.Single(errors));
         Assert.Equal(1, frame.DisposeCount);
     }
 
@@ -262,13 +263,14 @@ public sealed class LatestFrameDispatcherTests
         var worker = new ManualQueue();
         var ui = new ManualQueue();
         var frames = new List<TestFrame>();
+        var failure = new InvalidOperationException();
         var errors = new List<Exception>();
         var posts = 0;
         var shown = new List<int?>();
         using var dispatcher = new LatestFrameDispatcher<TestFrame>(
             () => AddFrame(frames, frames.Count + 1), action =>
             {
-                if (++posts == 1) throw new InvalidOperationException("post");
+                if (++posts == 1) throw failure;
                 ui.Post(action);
             }, frame => shown.Add(frame?.Id), errors.Add, worker.Post);
         dispatcher.Request();
@@ -277,7 +279,7 @@ public sealed class LatestFrameDispatcherTests
         dispatcher.Request();
         worker.RunNext();
         ui.RunNext();
-        Assert.Equal("post", Assert.Single(errors).Message);
+        Assert.Same(failure, Assert.Single(errors));
         Assert.Equal(new int?[] { 2 }, shown);
         Assert.All(frames, frame => Assert.Equal(1, frame.DisposeCount));
     }
@@ -288,11 +290,12 @@ public sealed class LatestFrameDispatcherTests
         var worker = new ManualQueue();
         var ui = new ManualQueue();
         var frames = new List<TestFrame>();
+        var failure = new InvalidOperationException();
         var errors = new List<Exception>();
         using var dispatcher = new LatestFrameDispatcher<TestFrame>(
             () => AddFrame(frames, frames.Count + 1), ui.Post, frame =>
             {
-                if (frame?.Id == 1) throw new InvalidOperationException("present");
+                if (frame?.Id == 1) throw failure;
             }, errors.Add, worker.Post);
         dispatcher.Request();
         worker.RunNext();
@@ -300,7 +303,7 @@ public sealed class LatestFrameDispatcherTests
         dispatcher.Request();
         worker.RunNext();
         ui.RunNext();
-        Assert.Equal("present", Assert.Single(errors).Message);
+        Assert.Same(failure, Assert.Single(errors));
         Assert.All(frames, frame => Assert.Equal(1, frame.DisposeCount));
     }
 
@@ -309,19 +312,20 @@ public sealed class LatestFrameDispatcherTests
     {
         var worker = new ManualQueue();
         var ui = new ManualQueue();
+        var failure = new InvalidOperationException();
         var errors = new List<Exception>();
         var frame = new TestFrame(1);
         var schedules = 0;
         using var dispatcher = new LatestFrameDispatcher<TestFrame>(() => frame, ui.Post, _ => { }, errors.Add, action =>
         {
-            if (++schedules == 1) throw new InvalidOperationException("worker");
+            if (++schedules == 1) throw failure;
             worker.Post(action);
         });
         dispatcher.Request();
         dispatcher.Request();
         worker.RunNext();
         ui.RunNext();
-        Assert.Equal("worker", Assert.Single(errors).Message);
+        Assert.Same(failure, Assert.Single(errors));
         Assert.Equal(1, frame.DisposeCount);
     }
 

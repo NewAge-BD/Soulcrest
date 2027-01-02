@@ -16,8 +16,7 @@ public sealed partial class NetworkLootService
     {
         if (_ownCharacter is not { } own || _abyssBoundKinaRejected || _kinaFormatRejected) return;
         var world = WorldContext.Snapshot;
-        if (world is not { Status: WorldContextStatus.Confirmed, Category: "Abyss", ObservedAt: { } worldAt }
-            || world.BindingGeneration != own.Generation) return;
+        if (!world.IsAbyss || !world.ConfirmedFor(own)) return;
         var previous = _abyssBoundKinaWallet ?? (ReferenceEquals(_kinaCharacter, own) ? _boundKina : null);
         // A login wallet is already an identity binding, even before the first reward.
         // Reusing that key for another item must revoke this comparison, not leave a stale zero.
@@ -33,7 +32,7 @@ public sealed partial class NetworkLootService
                 || IsAbyssBoundKinaWalletDecrease(record, previous))
             || changes.AllChanges.Count(change => change.Item.InstanceKey == record.Item.InstanceKey) != 1
             || record.ModificationType == 0 && previous is not null
-            || own.ObservedAt is not { } ownAt || ownAt == default || at == default || at < ownAt || at < worldAt
+            || !own.KnownAt(at) || !world.ConfirmedFor(own, at)
             || at > DateTimeOffset.UtcNow || _abyssBoundKinaAt is { } previousAt && at < previousAt
             || _abyssBoundKinaWallet is not null && !ReferenceEquals(_abyssBoundKinaCharacter, own)
             || previous is not null && (previous.InstanceKey != record.Item.InstanceKey

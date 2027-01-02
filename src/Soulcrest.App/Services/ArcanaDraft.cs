@@ -73,12 +73,13 @@ public sealed partial class ArcanaDraft
         Changed?.Invoke();
     }
     private readonly Dictionary<string, Dictionary<string, string>> _sets = [];
-    private readonly string? _path;
+    private readonly ProtectedFile _file;
     private readonly Dictionary<string, Dictionary<int, int>> _drafts = [];
-    public bool StorageError { get; private set; }
+    public bool StorageError => _file.Error;
 
     public ArcanaDraft(string? path = null, string? legacyPath = null)
     {
+        _file = new(path, MaximumFileBytes);
         if (legacyPath != null && File.Exists(legacyPath))
         {
             var legacy = new ArcanaDraft(legacyPath);
@@ -91,14 +92,8 @@ public sealed partial class ArcanaDraft
                 _sets = legacy._sets;
             }
         }
-        if (path is null) return;
-        _path = path;
-        try
+        if (_file.Load<SavedDraft>(saved => saved.Drafts != null) is { } saved)
         {
-            if (!File.Exists(path)) return;
-            if (new FileInfo(path).Length > MaximumFileBytes) throw new InvalidDataException();
-            var saved = System.Text.Json.JsonSerializer.Deserialize<SavedDraft>(File.ReadAllText(path));
-            if (saved?.Drafts == null) throw new InvalidDataException();
             _builds = saved.Builds ?? [];
             _accessoryTargets = saved.AccessoryTargets ?? [];
             CountAccessoryGoals();
@@ -106,7 +101,8 @@ public sealed partial class ArcanaDraft
                 b.Skills.Values.Any(s => s == null) || b.Gear.Values.Any(g => g?.Lines == null)))
             {
                 _builds.Clear();
-                throw new InvalidDataException();
+                _file.Reject();
+                return;
             }
             foreach (var (key, build) in _builds)
                 foreach (var (piece, binding) in build.Gear.ToArray())
@@ -158,29 +154,14 @@ public sealed partial class ArcanaDraft
                     _drafts[key] = goals;
             LoadPresets(saved.Presets, saved.ActivePresets, classes);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
-            InvalidDataException or System.Text.Json.JsonException)
-        {
-            // Never replace a file we could not read.
-            _path = null;
-            StorageError = true;
-        }
     }
 
     private void Save()
     {
-        if (_path is null) return;
-        try
-        {
-            JsonFile.Save(_path, new SavedDraft(Selection, _drafts, _sets, OverlayEnabled, PanelOverlayEnabled, _builds, _accessoryTargets, _presets, _activePresets, ShowTargetBuild, SoulbindOverlayEnabled, _cooldowns, _cooldownReductions, _stigma, _ownStigma, UseLiveGear, _liveSkills, _liveStigma, _liveCooldownReductions, _liveFreeSlots,
+        if (_file.Stores)
+            _file.Save(new SavedDraft(Selection, _drafts, _sets, OverlayEnabled, PanelOverlayEnabled, _builds, _accessoryTargets, _presets, _activePresets, ShowTargetBuild, SoulbindOverlayEnabled, _cooldowns, _cooldownReductions, _stigma, _ownStigma, UseLiveGear, _liveSkills, _liveStigma, _liveCooldownReductions, _liveFreeSlots,
                 _liveSets.ToDictionary(s => s.Key, s => s.Value.ToDictionary(c => c.Key.ToString(), c => c.Value)),
                 _liveCards.ToDictionary(s => s.Key, s => s.Value.ToDictionary(c => c.Key.ToString(), c => c.Value))));
-            StorageError = false;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            StorageError = true;
-        }
     }
 
     private ArcanaCalculator _calculator = null!;
@@ -288,31 +269,18 @@ public sealed partial class ArcanaDraft
         Save();
     }
 
-    public void Reset() => Apply([]);
-
     public int Step(int id, int delta) => Goals.TryGetValue(id, out var current)
         ? current + delta : delta > 0 ? 1 : 0;
 
-    public bool Change(int id, string? text)
-    {
-        var next = new Dictionary<int, int>(Goals);
-        if (!Plan.Allowed.TryGetValue(id, out var allowed)) return false;
-        if (string.IsNullOrWhiteSpace(text)) next.Remove(id);
-        else if (int.TryParse(text, out int level) && allowed.Contains(level)) next[id] = level;
-        else return false;
-        return Apply(next);
-    }
-
-    private bool Apply(Dictionary<int, int> goals, bool persist = true)
+    /// <summary>Shows a plan for stored goals; saving is the task of an edit.</summary>
+    private void Show(Dictionary<int, int> goals)
     {
         var start = Stopwatch.GetTimestamp();
         var plan = _calculator.Calculate(goals);
         Volatile.Write(ref _health, new Summary(plan != null, plan?.Cards.Count ?? 0,
             plan?.Allowed.Count ?? 0, goals.Count, Stopwatch.GetElapsedTime(start).TotalMilliseconds));
-        if (plan is null) return false;
+        if (plan is null) return;
         _drafts[_key] = goals;
         Plan = plan;
-        if (persist) Save();
-        return true;
     }
 }

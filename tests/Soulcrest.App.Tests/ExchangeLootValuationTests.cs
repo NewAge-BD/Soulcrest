@@ -1,12 +1,11 @@
 using System.Collections.Immutable;
 using System.Net;
-using System.Text.Json;
 using Soulcrest.App.Services;
 using Xunit;
 
 namespace Soulcrest.App.Tests;
 
-public sealed class ExchangeLootValuationTests
+public sealed partial class ExchangeLootValuationTests
 {
     private const int Material = 610530001, OtherMaterial = 610530005, Gear = 210230006, BoundGear = 210230081;
     private static readonly DateTimeOffset At = new(2026, 11, 1, 12, 0, 0, TimeSpan.Zero);
@@ -110,13 +109,12 @@ public sealed class ExchangeLootValuationTests
         await using var f = new Fixture(); await f.Service.FlushAsync();
         var first = f.Source.Commit(Material, 2, Model()); await f.Service.FlushAsync();
         var original = f.Source.Snapshot;
-        Assert.Equal(17, f.Service.GetSessionSummary(f.Source.Session).NetKina);
+        Assert.Equal(new(17, 0, LootValueGap.None), f.Value());
         Assert.Equal(2, Assert.Single(f.Source.Session.Loot).Quantity);
         f.Clock.Advance(TimeSpan.FromSeconds(5));
         f.Source.Commit(Material, 1, Model(8, tax: 20, fee: 5)); await f.Service.FlushAsync();
-        var summary = f.Service.GetSessionSummary(f.Source.Session);
-        Assert.Equal(25, summary.NetKina); Assert.Equal(2, summary.PricedRows); Assert.True(summary.Complete);
-        Assert.Equal(17, f.Service.GetSessionSummary(original.Sessions[0]).NetKina);
+        Assert.Equal(new(25, 0, LootValueGap.None), f.Value()); // 17 and 1 x 11 after 20 % + 5 % fees.
+        Assert.Equal(new(17, 0, LootValueGap.None), Value(f.Service, original.Sessions[0]));
         Assert.Equal(1, f.Source.Session.TimelineEvents.Count(x => x.Id == first.Fact.Id));
         Assert.Equal(At, f.Source.Session.StartedAt); Assert.Equal(3, f.Source.Session.ItemCount);
         Assert.Contains(f.Client.Requests, x => x.Server == 8);
@@ -130,18 +128,18 @@ public sealed class ExchangeLootValuationTests
         var store = new ExchangeLootValuationStore(files.Root);
         await using (var service = new ExchangeLootValuationService(() => true, source, client, cache, store, clock))
         {
-            await service.FlushAsync(); Assert.Empty(client.Requests); Assert.Null(service.GetSessionSummary(source.Session).NetKina);
+            await service.FlushAsync(); Assert.Empty(client.Requests); Assert.Equal(new(null, 2, LootValueGap.NotRecorded), Value(service, source.Session));
         }
         var pending = new ExchangeLootValuationEntry(source.Session.Id, source.ProfileId, fact.Fact.Id, Material, 2, At, Model(), ExchangeLootValueStatus.Pending);
         Assert.True(new ExchangeLootValuationStore(files.Root).Put(pending));
         await using (var resumed = new ExchangeLootValuationService(() => true, source, client, cache, new(files.Root), clock))
         {
-            await resumed.FlushAsync(); Assert.Equal(17, resumed.GetSessionSummary(source.Session).NetKina);
+            await resumed.FlushAsync(); Assert.Equal(17, Value(resumed, source.Session).NetKina);
             await resumed.FlushAsync(); Assert.Single(client.Requests);
         }
         clock.Advance(TimeSpan.FromDays(3));
         await using var frozen = new ExchangeLootValuationService(() => true, source, client, cache, new(files.Root), clock);
-        await frozen.FlushAsync(); Assert.Equal(17, frozen.GetSessionSummary(source.Session).NetKina); Assert.Single(client.Requests);
+        await frozen.FlushAsync(); Assert.Equal(17, Value(frozen, source.Session).NetKina); Assert.Single(client.Requests);
     }
 
     [Theory]
@@ -155,7 +153,7 @@ public sealed class ExchangeLootValuationTests
         await using var service = new ExchangeLootValuationService(() => true, source, client, Cache(clock), new(files.Root), clock);
         await service.FlushAsync();
         Assert.Equal(new LootItemMarketValue(priced ? 17 : null, priced ? 0 : 2, priced ? LootValueGap.None : LootValueGap.NotRecorded),
-            service.GetSessionValues([source.Session])[source.Session.Id].Items["Item:" + Material]);
+            Value(service, source.Session));
         Assert.Equal(priced ? 1 : 0, client.Requests.Count);
     }
 
@@ -170,10 +168,9 @@ public sealed class ExchangeLootValuationTests
         if (!offered) f.Client.Reply = (_, _, _) => Task.FromResult(ImmutableArray<ExchangeMarketQuote>.Empty);
         f.Source.Commit(unclassified, 2, Model()); await f.Service.FlushAsync();
         Assert.Equal(new[] { unclassified }, Assert.Single(f.Client.Requests).Items);
-        Assert.Equal(offered ? 17L : null, f.Service.GetSessionSummary(f.Source.Session).NetKina);
+        Assert.Equal(offered ? 17L : null, f.Value(unclassified).NetKina);
         f.Clock.Advance(TimeSpan.FromMinutes(11)); await f.Service.FlushAsync();
-        Assert.Equal(offered ? ExchangeLootValueStatus.Estimated : ExchangeLootValueStatus.Unknown,
-            Assert.Single(f.Service.Snapshot.Entries).Status);
+        Assert.Equal(offered ? new(17, 0, LootValueGap.None) : new(null, 2, LootValueGap.TradeUnknown), f.Value(unclassified));
     }
 
     /// <summary>A session appears about ten seconds after its first find. Its prices must not wait: the app may be closed before.</summary>
@@ -185,7 +182,7 @@ public sealed class ExchangeLootValuationTests
         Assert.Equal(0, f.Service.Snapshot.PendingCount); Assert.Single(f.Client.Requests);
         f.Clock.Advance(TimeSpan.FromSeconds(10)); f.Source.Hidden = false; f.Source.Signal(); await f.Service.FlushAsync();
         Assert.Single(f.Client.Requests);
-        Assert.NotNull(f.Service.GetSessionSummary(f.Source.Session).NetKina);
+        Assert.Equal(new(17, 0, LootValueGap.None), f.Value());
     }
 
     [Fact]
@@ -193,11 +190,11 @@ public sealed class ExchangeLootValuationTests
     {
         await using var f = new Fixture(); f.Client.Reply = (_, _, _) => Task.FromResult(ImmutableArray<ExchangeMarketQuote>.Empty);
         f.Source.Commit(Material, 1, Model()); await f.Service.FlushAsync();
-        Assert.Equal(1, f.Service.Snapshot.PendingCount); Assert.Null(f.Service.GetSessionSummary(f.Source.Session).NetKina);
+        Assert.Equal(1, f.Service.Snapshot.PendingCount); Assert.Equal(new(null, 1, LootValueGap.Pending), f.Value());
         f.Clock.Advance(TimeSpan.FromMinutes(1)); await f.Service.FlushAsync(); Assert.Equal(2, f.Client.Requests.Count);
         f.Clock.Advance(TimeSpan.FromMinutes(10)); await f.Service.FlushAsync();
-        Assert.Equal(ExchangeLootValueStatus.Unknown, Assert.Single(f.Service.Snapshot.Entries).Status);
         f.Client.Reply = null; await f.Service.FlushAsync(); Assert.Equal(2, f.Client.Requests.Count);
+        Assert.Equal(new(null, 1, LootValueGap.NoOffer), f.Value());
     }
 
     [Fact]
@@ -206,7 +203,7 @@ public sealed class ExchangeLootValuationTests
         await using var f = new Fixture { Online = false };
         f.Cache.PutQuotes([Quote() with { CapturedAt = At.AddHours(-1), FetchedAt = At.AddMinutes(-20) }]);
         f.Source.Commit(Material, 1, Model()); await f.Service.FlushAsync();
-        Assert.Equal(9, f.Service.GetSessionSummary(f.Source.Session).NetKina); Assert.Empty(f.Client.Requests);
+        Assert.Equal(new(9, 0, LootValueGap.None), f.Value()); Assert.Empty(f.Client.Requests);
         f.Clock.Advance(TimeSpan.FromHours(2)); f.Source.Commit(OtherMaterial, 1, Model()); await f.Service.FlushAsync();
         Assert.Equal(1, f.Service.Snapshot.PendingCount); Assert.Empty(f.Client.Requests);
     }
@@ -217,7 +214,7 @@ public sealed class ExchangeLootValuationTests
         await using var f = new Fixture(); f.Client.Reply = (_, _, _) => Task.FromResult(ImmutableArray<ExchangeMarketQuote>.Empty);
         f.Source.Commit(Material, 2, Model()); await f.Service.FlushAsync(); Assert.Equal(1, f.Service.Snapshot.PendingCount);
         f.Clock.Advance(TimeSpan.FromMinutes(1)); f.Client.Reply = null; await f.Service.FlushAsync();
-        Assert.Equal(17, f.Service.GetSessionSummary(f.Source.Session).NetKina); Assert.Equal(0, f.Service.Snapshot.PendingCount);
+        Assert.Equal(new(17, 0, LootValueGap.None), f.Value()); Assert.Equal(0, f.Service.Snapshot.PendingCount);
     }
 
     [Fact]
@@ -225,7 +222,7 @@ public sealed class ExchangeLootValuationTests
     {
         await using var f = new Fixture { Online = false }; f.Cache.PutQuotes([Quote()]);
         f.Source.Commit(Material, 1, Model() with { Region = "asia" }); await f.Service.FlushAsync();
-        Assert.Null(f.Service.GetSessionSummary(f.Source.Session).NetKina); Assert.Empty(f.Client.Requests);
+        Assert.Null(f.Value().NetKina); Assert.Empty(f.Client.Requests);
     }
 
     [Fact]
@@ -233,19 +230,21 @@ public sealed class ExchangeLootValuationTests
     {
         await using var f = new Fixture(); f.Source.Commit(Gear, 1, Model()); f.Source.Commit(BoundGear, 1, Model());
         await f.Service.FlushAsync();
-        var value = f.Service.GetSessionSummary(f.Source.Session);
-        Assert.Equal(8, value.NetKina); Assert.Equal(value.NetKina, value.ReferenceNetKina);
-        Assert.True(value.ReferenceOnly); Assert.Equal(1, value.EligibleRows); Assert.True(value.Complete);
+        Assert.Equal(new(8, 0, LootValueGap.None), f.Value(Gear));
+        Assert.DoesNotContain("Item:" + BoundGear, f.Service.GetSessionValues([f.Source.Session])[f.Source.Session.Id].Items.Keys);
+        Assert.Equal(ExchangeLootValueStatus.ReferenceOnly, Assert.Single(f.Service.Snapshot.Entries).Status);
         Assert.DoesNotContain(f.Client.Requests.SelectMany(x => x.Items), x => x == BoundGear);
     }
 
     [Fact]
-    public async Task SummaryRejectsSameQuantityFromWrongProfileOrDifferentFactTime()
+    public async Task AReceiptOfAnotherProfileOrDropTimeIsNotCounted()
     {
         await using var f = new Fixture(); f.Source.Commit(Material, 1, Model()); await f.Service.FlushAsync();
         var session = f.Source.Session;
-        Assert.Null(f.Service.GetSessionSummary(session with { Character = session.Character! with { ProfileId = Id() } }).NetKina);
-        Assert.Null(f.Service.GetSessionSummary(session with { TimelineEvents = [session.TimelineEvents[0] with { At = At.AddSeconds(1) }] }).NetKina);
+        Assert.Equal(new(8, 0, LootValueGap.None), Value(f.Service, session));
+        var notRecorded = new LootItemMarketValue(null, 1, LootValueGap.NotRecorded);
+        Assert.Equal(notRecorded, Value(f.Service, session with { Character = session.Character! with { ProfileId = Id() } }));
+        Assert.Equal(notRecorded, Value(f.Service, session with { TimelineEvents = [session.TimelineEvents[0] with { At = At.AddSeconds(1) }] }));
     }
 
     [Fact]
@@ -290,7 +289,7 @@ public sealed class ExchangeLootValuationTests
     }
 
     [Fact]
-    public async Task RetryAfterIsRespectedAndCoverageKeepsPartialQuantitiesAndCapturedBases()
+    public async Task RetryAfterIsRespectedAndALatePriceStillUsesTheFeesOfItsDrop()
     {
         await using var f = new Fixture();
         f.Source.Commit(Material, 2, Model()); await f.Service.FlushAsync();
@@ -298,12 +297,10 @@ public sealed class ExchangeLootValuationTests
         f.Source.Commit(OtherMaterial, 3, Model(8, 20, 4)); await f.Service.FlushAsync();
         var calls = f.Client.Requests.Count;
         f.Clock.Advance(TimeSpan.FromMinutes(4)); await f.Service.FlushAsync(); Assert.Equal(calls, f.Client.Requests.Count);
-        var summary = f.Service.GetSessionSummary(f.Source.Session);
-        Assert.Equal(5, summary.EligibleQuantity); Assert.Equal(2, summary.PricedQuantity);
-        Assert.Equal(3, summary.UnknownQuantity); Assert.Equal(3, summary.PendingQuantity);
-        Assert.Contains(summary.Bases, b => b.ServerId == 8 && b.SalesTaxPercent == 20 && b.RegistrationFeePercent == 4);
+        Assert.Equal(new(17, 0, LootValueGap.None), f.Value()); Assert.Equal(new(null, 3, LootValueGap.Pending), f.Value(OtherMaterial));
         f.Clock.Advance(TimeSpan.FromMinutes(1)); f.Client.Reply = null; await f.Service.FlushAsync();
-        Assert.Equal(calls + 1, f.Client.Requests.Count); Assert.Equal(5, f.Service.GetSessionSummary(f.Source.Session).PricedQuantity);
+        Assert.Equal(calls + 1, f.Client.Requests.Count);
+        Assert.Equal(new(25, 0, LootValueGap.None), f.Value(OtherMaterial)); // 3 x 11 after 20 % + 4 % fees.
     }
 
     [Fact]
@@ -350,7 +347,7 @@ public sealed class ExchangeLootValuationTests
         Assert.Single(f.Client.Requests);
         Assert.Equal(6, f.Source.Session.ItemCount);
         Assert.True(f.Service.Snapshot.StatusIsError);
-        Assert.Null(f.Service.GetSessionSummary(f.Source.Session).NetKina);
+        Assert.Equal(new(null, 4, LootValueGap.Pending), f.Value());
     }
 
     [Fact]
@@ -380,13 +377,13 @@ public sealed class ExchangeLootValuationTests
         Assert.Single(f.Client.Requests);
         Assert.Empty(f.Client.AverageRequests);
         Assert.Equal(17, editor.Snapshot.NetKina); // Current offer10 * quantity2 * .88, floored once.
-        Assert.Equal(17, f.Service.GetSessionSummary(f.Source.Session).NetKina); // Frozen offer10.
+        Assert.Equal(17, f.Value().NetKina); // Frozen offer10.
         var frozen = f.Service.Snapshot.Entries;
         f.Cache.PutQuotes([new(7, Material, 20, 2, f.Clock.GetUtcNow(), f.Clock.GetUtcNow())]);
         await editor.RefreshAsync(); await f.Service.FlushAsync();
         Assert.Equal(35, editor.Snapshot.NetKina);
         Assert.Equal(frozen, f.Service.Snapshot.Entries);
-        Assert.Equal(17, f.Service.GetSessionSummary(f.Source.Session).NetKina);
+        Assert.Equal(17, f.Value().NetKina);
         Assert.Single(f.Client.Requests); Assert.Empty(f.Client.AverageRequests);
     }
 
@@ -416,13 +413,13 @@ public sealed class ExchangeLootValuationTests
         f.Cache.PutQuotes([new(7, Material, 10, 2, f.Clock.GetUtcNow(), f.Clock.GetUtcNow())]);
         await f.Service.FlushAsync();
         Assert.False(f.Service.Snapshot.StatusIsError);
-        Assert.Equal(17, f.Service.GetSessionSummary(f.Source.Session).NetKina);
+        Assert.Equal(17, f.Value().NetKina);
         Assert.Single(f.Client.Requests);
         var frozen = f.Service.Snapshot.Entries;
         f.Cache.PutQuotes([new(7, Material, 20, 2, f.Clock.GetUtcNow(), f.Clock.GetUtcNow())]);
         await f.Service.FlushAsync();
         Assert.Equal(frozen, f.Service.Snapshot.Entries);
-        Assert.Equal(17, f.Service.GetSessionSummary(f.Source.Session).NetKina);
+        Assert.Equal(17, f.Value().NetKina);
     }
 
     /// <summary>User decision 2027-01-01: expensive gear keeps the value it had when it dropped, also without an open overlay.</summary>
@@ -434,7 +431,7 @@ public sealed class ExchangeLootValuationTests
         await using var f = new Fixture(); var usualNow = (decimal)usual; f.Client.UsualPrice = () => usualNow;
         f.Client.Reply = (server, items, _) => Task.FromResult(items.Select(id => new ExchangeMarketQuote(server, id, offer, 2, f.Clock.GetUtcNow(), f.Clock.GetUtcNow())).ToImmutableArray());
         f.Source.Commit(LootTabSessionsTests.UniqueGear, 1, Model()); await f.Service.FlushAsync();
-        LootItemMarketValue Shown(ExchangeLootValuationService service) => service.GetSessionValues([f.Source.Session])[f.Source.Session.Id].Items["Item:" + LootTabSessionsTests.UniqueGear];
+        LootItemMarketValue Shown(ExchangeLootValuationService service) => Value(service, f.Source.Session, LootTabSessionsTests.UniqueGear);
         Assert.Equal(new(net, 0, LootValueGap.None), Shown(f.Service));
         Assert.Equal((7, LootTabSessionsTests.UniqueGear), Assert.Single(f.Client.UsualPriceRequests));
         Assert.Equal(Math.Min(offer, usual * (offer > usual * 3 ? 1 : 3)), Assert.Single(f.Service.Snapshot.Entries).CheckedUnitPrice);
@@ -518,6 +515,10 @@ public sealed class ExchangeLootValuationTests
         Assert.Equal(90_000, Assert.Single(new ExchangeLootValuationStore(files.Root).ReadAll()).CheckedUnitPrice);
     }
 
+    /// <summary>What the loot tab shows for one item of a session.</summary>
+    private static LootItemMarketValue Value(ExchangeLootValuationService service, LootTrackerSession session, int item = Material) =>
+        service.GetSessionValues([session])[session.Id].Items["Item:" + item];
+
     private sealed class Services(ExchangeLootValuationService service) : IServiceProvider
     { public object? GetService(Type type) => type == typeof(ExchangeLootValuationService) ? service : null; }
 
@@ -559,6 +560,9 @@ public sealed class ExchangeLootValuationTests
         }
         public void Delete() => SessionDeleted?.Invoke(Session.Id);
         public void Restart() => Session = UnifiedLootSessionStore.FinalState(Session);
+        /// <summary>Ended, and read from disk again at the next start.</summary>
+        public void Finish() => Session = UnifiedLootSessionStore.FinalState(Session) with { Status = LootTrackerSessionStatus.Completed, EndedAt = Session.LastLootAt };
+        public void Rename(long quantity) => Session = Session with { Loot = [Session.Loot[0] with { Quantity = quantity }], ItemCount = quantity };
         public void Signal() => Changed?.Invoke();
     }
     private sealed class Client(Clock clock) : IExchangeMarketClient, IExchangeMarketAverageClient, IExchangeMarketReferenceClient
@@ -598,6 +602,7 @@ public sealed class ExchangeLootValuationTests
             Source = new(Clock); Client = new(Clock); Cache = ExchangeLootValuationTests.Cache(Clock);
             Service = new(() => Online, Source, Client, Cache, new(Files.Root), Clock);
         }
+        public LootItemMarketValue Value(int item = Material) => ExchangeLootValuationTests.Value(Service, Source.Session, item);
         public async ValueTask DisposeAsync() { await Service.DisposeAsync(); Files.Dispose(); }
     }
 }

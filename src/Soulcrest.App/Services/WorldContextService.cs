@@ -19,6 +19,17 @@ public sealed record WorldContextSnapshot(WorldContextStatus Status, WorldContex
     public string? CategoryNameEn { get; init; }
     public string? ModeNameDe { get; init; }
     public string? ModeNameEn { get; init; }
+
+    public bool IsOpenWorld => Kind == WorldContextKind.OpenWorld && InstanceLayer != true;
+    /// <summary>The Abyss is an instance for the game and an area of its own for Soulcrest.</summary>
+    public bool IsAbyss => Kind == WorldContextKind.Instance && Category == "Abyss";
+
+    /// <summary>The server placed this login of the own character here. Alone it says nothing about a fact from before the entry.</summary>
+    public bool ConfirmedFor(OwnCharacterContext own) => Status == WorldContextStatus.Confirmed && BindingGeneration == own.Generation;
+    /// <summary>The only test for booking a fact: this login was already here at that moment.</summary>
+    public bool ConfirmedFor(OwnCharacterContext? own, DateTimeOffset at) => own is not null && ConfirmedFor(own.Generation, at);
+    public bool ConfirmedFor(long ownGeneration, DateTimeOffset at) => Status == WorldContextStatus.Confirmed
+        && BindingGeneration == ownGeneration && ObservedAt is { } observed && observed != default && observed <= at;
 }
 
 /// <summary>Only a complete Own can confirm location. No TTL, persisted run ID, or capture of its own.</summary>

@@ -284,7 +284,6 @@ public sealed class MerchantServiceTests
     {
         using var f = new Fixture(legacyTotal: 105, legacyServer: null);
         f.Accept(List(Offers()), server: null);
-        Assert.Null(f.Progress.ActiveServerId);
         Assert.All(f.Merchant.Rows, row => { Assert.Equal("?", row.Counter); Assert.False(row.IsMax); });
     }
 
@@ -297,13 +296,13 @@ public sealed class MerchantServiceTests
         var snapshot = f.Merchant.Snapshot;
         var changed = 0;
         f.Merchant.Changed += () => changed++;
-        Assert.True(f.Progress.ApplyNetworkGain([new(FirstPet.Id, 2)], Context(3)));
+        Assert.True(f.Progress.ApplyPetGain([new(FirstPet.Id, 2)], Context(3)));
         Assert.Equal("5/25", f.FirstRow.Counter);
-        Assert.True(f.Progress.ApplyNetworkSpent([new(FirstPet.Id, 5)], Context(4)));
+        Assert.True(f.Progress.ApplyPetSpent([new(FirstPet.Id, 5)], Context(4)));
         Assert.Equal("0/25", f.FirstRow.Counter);
-        Assert.True(f.Progress.ApplyNetworkSnapshot(Pets(2, 6), Context(5)));
+        Assert.True(f.Progress.ApplyPetSnapshot(Pets(2, 6), Context(5)));
         Assert.Equal("6/75", f.FirstRow.Counter);
-        Assert.True(f.Progress.ApplyNetworkSnapshot(Pets(3, 0), Context(6)));
+        Assert.True(f.Progress.ApplyPetSnapshot(Pets(3, 0), Context(6)));
         Assert.Equal("max", f.FirstRow.Counter);
         Assert.True(f.FirstRow.IsMax);
         Assert.True(f.FirstRow.IsFresh);
@@ -317,11 +316,11 @@ public sealed class MerchantServiceTests
     public void LegacyFarmTotalAndSeededDeltaCannotInventObservedBalanceOrMax()
     {
         using var f = new Fixture(legacyTotal: 105);
-        Assert.True(f.Progress.BindNetworkContext(Context(1)));
+        Assert.True(f.Progress.BindPetSession(Context(1)));
         f.Accept(List(Offers()));
         Assert.Equal("?", f.FirstRow.Counter);
         Assert.False(f.FirstRow.IsMax);
-        Assert.True(f.Progress.ApplyNetworkGain([new(FirstPet.Id, 2)], Context(2)));
+        Assert.True(f.Progress.ApplyPetGain([new(FirstPet.Id, 2)], Context(2)));
         Assert.Equal(107, f.Progress.Souls(FirstId));
         Assert.Equal("?", f.FirstRow.Counter);
         Assert.False(f.FirstRow.IsMax);
@@ -331,8 +330,8 @@ public sealed class MerchantServiceTests
     public void ObservedLevelControlsMaxEvenWhenTheSeparateBalanceIsUnknown()
     {
         using var f = new Fixture();
-        Assert.True(f.Progress.BindNetworkContext(Context(1)));
-        Assert.True(f.Progress.ApplyNetworkAcquisition(new(1001, FirstPet.Id, 3), Context(2)));
+        Assert.True(f.Progress.BindPetSession(Context(1)));
+        Assert.True(f.Progress.ApplyPetAcquisition(new(1001, FirstPet.Id, 3), Context(2)));
         f.Accept(List(Offers()));
         Assert.Equal("max", f.FirstRow.Counter);
         Assert.True(f.FirstRow.IsMax);
@@ -346,8 +345,8 @@ public sealed class MerchantServiceTests
     public void LargeEarnedTotalDoesNotOverrideTheObservedLevelAndManualCounterStaysExplicit()
     {
         using var f = new Fixture();
-        Assert.True(f.Progress.BindNetworkContext(Context(1)));
-        Assert.True(f.Progress.ApplyNetworkSnapshot(Pets(1, 100), Context(2)));
+        Assert.True(f.Progress.BindPetSession(Context(1)));
+        Assert.True(f.Progress.ApplyPetSnapshot(Pets(1, 100), Context(2)));
         f.Accept(List(Offers()));
         Assert.Equal("100/25", f.FirstRow.Counter);
         Assert.False(f.FirstRow.IsMax);
@@ -358,13 +357,14 @@ public sealed class MerchantServiceTests
     }
 
     [Fact]
-    public void ChangingTheCharacterServerKeepsTheGlobalMerchantCounter()
+    public void ANewPetSessionKeepsTheGlobalMerchantCounterAndUpdatesIt()
     {
         using var f = new Fixture();
         f.Baseline();
         f.Accept(List(Offers()));
-        Assert.True(f.Progress.BindNetworkContext(Context(3, server: 502)));
-        Assert.True(f.Progress.ApplyNetworkSnapshot(Pets(2, 17), Context(4, server: 502)));
+        Assert.True(f.Progress.BindPetSession(Context(0, generation: 2)));
+        Assert.Equal("3/25", f.FirstRow.Counter);
+        Assert.True(f.Progress.ApplyPetSnapshot(Pets(2, 17), Context(1, generation: 2)));
         Assert.Equal("17/75", f.FirstRow.Counter);
     }
 
@@ -779,8 +779,7 @@ public sealed class MerchantServiceTests
     private static byte[] Status(byte group = 77, ushort result = 0) =>
         [(byte)0x93, (byte)0x56, (byte)result, (byte)(result >> 8), group];
 
-    private static NetworkProgressContext Context(long sequence, int server = 501) =>
-        new(new(101, server, 1001, "Synthetic Merchant Profile"), 1, sequence, At.AddSeconds(sequence));
+    private static PetProgressContext Context(long sequence, long generation = 1) => new(generation, sequence, At.AddSeconds(sequence));
 
     private static PetProgressSnapshot Pets(int firstLevel, int firstBalance) => new(
         new Dictionary<int, int> { [FirstPet.Id] = firstLevel, [SecondPet.Id] = 2 },
@@ -828,8 +827,8 @@ public sealed class MerchantServiceTests
 
         internal void Baseline()
         {
-            Assert.True(Progress.BindNetworkContext(Context(1)));
-            Assert.True(Progress.ApplyNetworkSnapshot(Pets(1, 3), Context(2)));
+            Assert.True(Progress.BindPetSession(Context(1)));
+            Assert.True(Progress.ApplyPetSnapshot(Pets(1, 3), Context(2)));
         }
 
         internal void Accept(byte[] message, int? server = 501, long generation = 1)

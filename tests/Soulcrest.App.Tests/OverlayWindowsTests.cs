@@ -1,5 +1,3 @@
-using System.Drawing;
-using System.Windows.Forms;
 using Soulcrest.App.Overlay;
 using Soulcrest.App.Services;
 using Xunit;

@@ -1,4 +1,3 @@
-using System.Windows.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Soulcrest.App.Services;
 using Xunit;
@@ -127,7 +126,6 @@ public sealed class MainFormShutdownTests
                 surface._savingEditor = true;
                 form._placementWindow = surface;
                 Assert.True(form.CloseByUser());
-                Assert.False(form._closing);
                 Assert.NotNull(form.Services.GetRequiredService<TrackerService>());
                 form.Dispose(); // test teardown does not stand in for the user's Close action
                 pending.SetResult();

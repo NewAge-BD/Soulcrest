@@ -11,11 +11,9 @@ public sealed record ResourceNodeDefinition(string Id, string MapId, int Gathera
 public sealed class ResourceNodeCatalog
 {
     private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };
-    private readonly ImmutableDictionary<string, ResourceNodeDefinition> _byId;
     private readonly ImmutableDictionary<string, ImmutableArray<ResourceNodeDefinition>> _byMap;
     public static ResourceNodeCatalog Empty { get; } = new([]);
     public ImmutableArray<ResourceNodeDefinition> Nodes { get; }
-    public bool HasData => !Nodes.IsDefaultOrEmpty;
 
     public ResourceNodeCatalog() : this(Load(AppPaths.FindMapData()).Nodes) { }
 
@@ -28,12 +26,10 @@ public sealed class ResourceNodeCatalog
             || node.X < 0 || node.Y < 0 || !double.IsFinite(node.NativeX) || !double.IsFinite(node.NativeY))
             || Nodes.Select(node => node.Id).Distinct(StringComparer.Ordinal).Count() != Nodes.Length)
             throw new InvalidDataException("Invalid resource-node catalogue.");
-        _byId = Nodes.ToImmutableDictionary(node => node.Id, StringComparer.Ordinal);
         _byMap = Nodes.GroupBy(node => node.MapId, StringComparer.Ordinal).ToImmutableDictionary(
             group => group.Key, group => group.ToImmutableArray(), StringComparer.Ordinal);
     }
 
-    public ResourceNodeDefinition? Find(string nodeId) => _byId.GetValueOrDefault(nodeId);
     public IReadOnlyList<ResourceNodeDefinition> ForMap(string mapId) =>
         _byMap.TryGetValue(mapId, out var nodes) ? nodes : [];
 

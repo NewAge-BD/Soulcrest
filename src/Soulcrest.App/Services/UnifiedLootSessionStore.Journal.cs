@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Collections.Immutable;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -38,7 +37,7 @@ public sealed partial class UnifiedLootSessionStore
         {
             var state = CompleteLine(session);
             _write(path, 0, state);
-            if (!CompleteLine(ReadState(id, path, out _)).AsSpan().SequenceEqual(state))
+            if (!CompleteLine(ReadState(id, ReadContent(path), out _)).AsSpan().SequenceEqual(state))
                 throw new InvalidDataException("The saved session differs from its journal.");
         }
         catch (Exception error) when (IsStorageError(error)) { Remove(path); return false; }
@@ -49,7 +48,7 @@ public sealed partial class UnifiedLootSessionStore
     /// <summary>A file that is still open is removed at a later start.</summary>
     private static void Remove(string path)
     {
-        try { if (File.Exists(path)) { ValidateLocalPath(path); File.Delete(path); } }
+        try { if (File.Exists(path)) { SafeStorage.Check(path); File.Delete(path); } }
         catch (Exception error) when (IsStorageError(error)) { }
     }
 
@@ -77,7 +76,7 @@ public sealed partial class UnifiedLootSessionStore
         CancellationToken cancellation)
     {
         damaged = false;
-        var path = Path.Combine(directory, JournalFile); ValidateLocalPath(path);
+        var path = Path.Combine(directory, JournalFile); SafeStorage.Check(path);
         if (!File.Exists(path)) return null;
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 8192, FileOptions.SequentialScan);
         var buffer = new byte[8192]; var line = new ArrayBufferWriter<byte>();
@@ -216,7 +215,7 @@ public sealed partial class UnifiedLootSessionStore
 
     private static bool CheckCheckpoint(string id, string directory, long sequence, ICollection<string> issues)
     {
-        var path = Path.Combine(directory, CheckpointFile); ValidateLocalPath(path);
+        var path = Path.Combine(directory, CheckpointFile); SafeStorage.Check(path);
         if (!File.Exists(path)) return false;
         try
         {

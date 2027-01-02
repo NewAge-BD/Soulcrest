@@ -236,6 +236,7 @@ public static partial class DiagnosticContributors
             if (Existing<AchievementStateService>() is not { } source) return Missing();
             var snapshot = source.CurrentOwnSnapshot;
             var tracker = Existing<AchievementTrackerService>()?.Snapshot;
+            var ingress = Existing<NetworkLootService>()?.AchievementDiagnostics;
             return Result(snapshot.State.Issues.Length > 0 || snapshot.State.HistoryGap ? DiagnosticStatus.Warning
                 : snapshot.IsLive ? DiagnosticStatus.Healthy : snapshot.IsHistorical ? DiagnosticStatus.Warning : DiagnosticStatus.Waiting,
                 ("live", snapshot.IsLive), ("historical", snapshot.IsHistorical), ("hasProgressEvidence", snapshot.HasProgressEvidence),
@@ -247,6 +248,10 @@ public static partial class DiagnosticContributors
                 ("historyGap", snapshot.State.HistoryGap), ("saving", snapshot.State.Saving), ("issues", snapshot.State.Issues.Length),
                 ("checkpointWrites", source.StorageActivity.Writes), ("fullHistoryReads", source.StorageActivity.FullReads),
                 ("trackerRows", tracker?.Rows.Length), ("trackerLive", tracker?.IsLive),
+                ("sourceStatus", ingress is null ? null : EnumValue(ingress.SourceStatus)),
+                ("receivedLists", ingress?.Lists5683Framed), ("receivedUpdates", ingress?.Updates5684Framed), ("receivedRewards", ingress?.Rewards5686Framed),
+                ("acceptedBaselines", ingress?.AcceptedBaselines), ("acceptedUpdates", ingress?.AcceptedUpdates), ("acceptedRewards", ingress?.AcceptedRewards),
+                ("queueOverflows", ingress?.QueueOverflows), ("subscriberFailures", ingress?.SubscriberFailures),
                 ("observedAtUtc", snapshot.State.ObservedAt?.ToUniversalTime()));
         }
 
@@ -262,6 +267,14 @@ public static partial class DiagnosticContributors
                 ("elapsedMs", health?.ElapsedMs), ("combatScoreAvailable", Existing<CharacterCombatStateService>() is { } character ? ScoreAvailable(character) : null));
         }
 
+        /// <summary>Values behind the ten God Stats whose gain the Pantheon tab can only name as a percentage.</summary>
+        private static int GodStatEffectsWithoutAmount(CharacterCombatStateService character)
+        {
+            var (snapshot, saved) = character.StatOverview;
+            var rows = CharacterAttributeEffects.Rows(snapshot, saved);
+            return Soulcrest.Core.Pantheon.PantheonPlanner.Stats.Sum(stat => CharacterAttributeEffects.Between(rows, stat, stat, 0, 1).Count(effect => effect.Amount is null));
+        }
+
         private DiagnosticResult Pantheon()
         {
             // PantheonStateService.Snapshot calls Refresh and may persist profiles. Read the producer only.
@@ -275,6 +288,8 @@ public static partial class DiagnosticContributors
                 ("catalogueDecorations", Soulcrest.Core.Pantheon.PantheonCatalog.Default.Items.Count),
                 ("ownedDecorationsMissingInCatalogue", missing?.Length), ("placedDecorationsMissingInCatalogue", missing?.Count(pair => pair.Value != 0)),
                 ("missingDecorationIds", missing is null ? null : string.Join(',', missing.Take(20).Select(pair => pair.Key))),
+                ("combatScoreAvailable", Existing<CharacterCombatStateService>() is { } character ? ScoreAvailable(character) : null),
+                ("godStatEffectsWithoutAmount", Existing<CharacterCombatStateService>() is { } values ? GodStatEffectsWithoutAmount(values) : null),
                 ("presentationServiceAvailable", Existing<PantheonStateService>() is not null));
             return result.Status == DiagnosticStatus.Healthy && missing is { Length: > 0 }
                 ? Result(DiagnosticStatus.Warning, [.. result.Facts.Select(fact => (fact.Key, fact.Value))]) : result;

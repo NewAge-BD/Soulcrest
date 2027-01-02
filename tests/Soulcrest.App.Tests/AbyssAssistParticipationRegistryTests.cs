@@ -211,17 +211,6 @@ public sealed class AbyssAssistParticipationRegistryTests
     }
 
     [Fact]
-    public void ExistingQualifiedKillJoinNeverStartsReturningEstimatedAssists()
-    {
-        var registry = new AbyssPlayerRegistry(); var context = Context();
-        Assert.True(Appear(registry, context)); Assert.True(Damage(registry, context));
-        Assert.False(registry.TryConsumeOwnKillWithMetadata(context, OtherKill, At.AddSeconds(3), Now,
-            out var name, out var classId, out var grade));
-        Assert.Null(name); Assert.Null(classId); Assert.Null(grade);
-        Assert.False(Takedown(registry, context, OtherKill, 4, out _));
-    }
-
-    [Fact]
     public void ClearOnOwnDeathRemovesEveryParticipationWithoutDiscardingLiveOpponentMetadata()
     {
         var registry = new AbyssPlayerRegistry(); var context = Context();

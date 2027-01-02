@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace Soulcrest.App.Overlay;
 
 /// <summary>
@@ -6,13 +8,20 @@ namespace Soulcrest.App.Overlay;
 /// </summary>
 public abstract class OverlayForm : Form
 {
+    private readonly OverlayCaptureVisibility _capture;
+
     private protected OverlayForm()
     {
+        _capture = new(this);
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
     }
+
+    /// <summary>Whether recordings and screenshots show the window; not until the overlay allows it.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool VisibleInRecordings { get => _capture.Visible; set => _capture.Visible = value; }
 
     /// <summary>Read when Windows creates the window; call <see cref="NativeMethods.SetClickThrough"/> for a later change.</summary>
     private protected virtual bool ClickThrough => true;

@@ -213,73 +213,48 @@ public sealed class CharacterCombatStateService : IDisposable
     }
 
     /// <summary>Saved observations for the bound own profile, otherwise the selected local profile; always historical.</summary>
-    public ProfileTitleSnapshot? SavedTitles
-    {
-        get
-        {
-            lock (_gate) if (_disposed) return null;
-            if (_exploration is null) return null;
-            if (OtherProfile is { } other) return _exploration.TryGetSavedTitles(other);
-            var running = _source.Running;
-            var evidence = _source.CombatSnapshot;
-            var own = evidence.Character;
-            var profile = running && own is not null ? _resolve(own) : null;
-            var profileId = profile?.ProfileId is { Length: > 0 } id && _source.Running
-                && ReferenceEquals(evidence, _source.CombatSnapshot) ? id : null;
-            var result = _exploration.TryGetSavedTitles(profileId ?? _exploration.ViewedId);
-            // Neither producer is called under our lock. A character/profile transition
-            // during the historical read must not return the previous character's history.
-            if (profileId is not null && (own is null || _resolve(own)?.ProfileId != profileId)
-                || profileId is null && result is not null && _exploration.ViewedId != result.ProfileId) return null;
-            lock (_gate) if (_disposed) return null;
-            return ReferenceEquals(evidence, _source.CombatSnapshot) && _source.Running == running ? result : null;
-        }
-    }
+    public ProfileTitleSnapshot? SavedTitles => OfViewed(static (store, id) => store.TryGetSavedTitles(id), static saved => saved.ProfileId);
 
     /// <summary>Saved observations for the bound own profile, otherwise the selected local profile; always historical.</summary>
-    public ProfileWingSnapshot? SavedWings
+    public ProfileWingSnapshot? SavedWings => OfViewed(static (store, id) => store.TryGetSavedWings(id), static saved => saved.ProfileId);
+
+    /// <summary>
+    /// Shared saved rolls with exactly the bound or selected profile's active preset. Never a live domain. Unlike titles and wings they stay unknown
+    /// while the running character is not bound to a profile yet: the preset of another character would be taken for its own.
+    /// </summary>
+    public ProfileGenusInsightSnapshot? SavedGenusInsight => History(static (store, id) => store.TryGetSavedGenusInsight(id), static saved => saved.ProfileId,
+        static store => store.ActiveId, whileUnbound: false);
+
+    private T? OfViewed<T>(Func<ExplorationService, string?, T?> read, Func<T, string?> profileOf) where T : class
     {
-        get
-        {
-            lock (_gate) if (_disposed) return null;
-            if (_exploration is null) return null;
-            if (OtherProfile is { } other) return _exploration.TryGetSavedWings(other);
-            var running = _source.Running;
-            var evidence = _source.CombatSnapshot;
-            var own = evidence.Character;
-            var profile = running && own is not null ? _resolve(own) : null;
-            var profileId = profile?.ProfileId is { Length: > 0 } id && _source.Running
-                && ReferenceEquals(evidence, _source.CombatSnapshot) ? id : null;
-            var result = _exploration.TryGetSavedWings(profileId ?? _exploration.ViewedId);
-            // Neither producer is called under our lock. A character/profile transition
-            // during the historical read must not return the previous character's history.
-            if (profileId is not null && (own is null || _resolve(own)?.ProfileId != profileId)
-                || profileId is null && result is not null && _exploration.ViewedId != result.ProfileId) return null;
-            lock (_gate) if (_disposed) return null;
-            return ReferenceEquals(evidence, _source.CombatSnapshot) && _source.Running == running ? result : null;
-        }
+        lock (_gate) if (_disposed) return null;
+        if (_exploration is null) return null;
+        return OtherProfile is { } other ? read(_exploration, other)
+            : History((store, id) => read(store, id ?? store.ViewedId), profileOf, static store => store.ViewedId, whileUnbound: true);
     }
 
-    /// <summary>Shared saved rolls with exactly the bound or selected profile's active preset. Never a live domain.</summary>
-    public ProfileGenusInsightSnapshot? SavedGenusInsight
+    /// <summary>
+    /// Reads history of the bound own character, or of the locally chosen profile without one. Neither producer is called under our lock, so a
+    /// character or profile can change during the read; then the history of the previous character must not be returned.
+    /// </summary>
+    /// <param name="read">Gets null for the locally chosen profile.</param>
+    /// <param name="chosen">The locally chosen profile, to notice another choice during the read.</param>
+    /// <param name="whileUnbound">Whether a running character without a profile shows the locally chosen one.</param>
+    private T? History<T>(Func<ExplorationService, string?, T?> read, Func<T, string?> profileOf, Func<ExplorationService, string?> chosen, bool whileUnbound) where T : class
     {
-        get
-        {
-            lock (_gate) if (_disposed) return null;
-            if (_exploration is null) return null;
-            var running = _source.Running;
-            var evidence = _source.CombatSnapshot;
-            var own = evidence.Character;
-            var profile = running && own is not null ? _resolve(own) : null;
-            if (running && own is not null && profile is null) return null;
-            var profileId = profile?.ProfileId is { Length: > 0 } id && _source.Running
-                && ReferenceEquals(evidence, _source.CombatSnapshot) ? id : null;
-            var result = _exploration.TryGetSavedGenusInsight(profileId);
-            if (profileId is not null && (own is null || _resolve(own)?.ProfileId != profileId)
-                || profileId is null && result is not null && _exploration.ActiveId != result.ProfileId) return null;
-            lock (_gate) if (_disposed) return null;
-            return ReferenceEquals(evidence, _source.CombatSnapshot) && _source.Running == running ? result : null;
-        }
+        lock (_gate) if (_disposed) return null;
+        if (_exploration is null) return null;
+        var running = _source.Running;
+        var evidence = _source.CombatSnapshot;
+        var own = running ? evidence.Character : null;
+        var profile = own is null ? null : _resolve(own);
+        if (own is not null && profile is null && !whileUnbound) return null;
+        var profileId = profile?.ProfileId is { Length: > 0 } id && _source.Running
+            && ReferenceEquals(evidence, _source.CombatSnapshot) ? id : null;
+        var result = read(_exploration, profileId);
+        if (profileId is not null ? _resolve(own!)?.ProfileId != profileId : result is not null && chosen(_exploration) != profileOf(result)) return null;
+        lock (_gate) if (_disposed) return null;
+        return ReferenceEquals(evidence, _source.CombatSnapshot) && _source.Running == running ? result : null;
     }
 
     /// <summary>Another saved profile opened on the character pages; the live character and its overlay stay untouched.</summary>
@@ -294,35 +269,30 @@ public sealed class CharacterCombatStateService : IDisposable
         return true;
     }
 
-    internal bool PersistObservedGenusPreset(CharacterCombatSnapshot expected, byte preset, Func<bool>? sourceStillCurrent = null)
-    {
-        lock (_gate) if (_disposed) return false;
-        if (_exploration is null || !expected.IsFresh || string.IsNullOrWhiteSpace(expected.ProfileId)) return false;
-        var evidence = _source.CombatSnapshot;
-        if (!_source.Running || evidence.Character is not { } own || own.Generation != expected.Generation
-            || evidence.Generation != expected.Generation || evidence.Sequence != expected.Sequence
-            || _resolve(own)?.ProfileId != expected.ProfileId
-            || !ReferenceEquals(evidence, _source.CombatSnapshot)) return false;
-        if (sourceStillCurrent?.Invoke() == false || !ReferenceEquals(evidence, _source.CombatSnapshot)
-            || _resolve(own)?.ProfileId != expected.ProfileId) return false;
-        return _exploration.ApplyObservedGenusPreset(own, expected.ProfileId, preset, DateTimeOffset.UtcNow);
-    }
+    internal bool PersistObservedGenusPreset(CharacterCombatSnapshot expected, byte preset, Func<bool>? sourceStillCurrent = null) =>
+        StillOwn(expected, sourceStillCurrent) is { } own && _exploration!.ApplyObservedGenusPreset(own, expected.ProfileId!, preset, DateTimeOffset.UtcNow);
 
     /// <summary>Persist already accepted shared rolls only while both their source and this own binding still agree.</summary>
     internal bool PersistObservedSharedGenus(CharacterCombatSnapshot expected, NetworkCombatDomain<PetProgressSnapshot> domain,
         Func<bool> sourceStillCurrent)
     {
-        lock (_gate) if (_disposed) return false;
-        if (_exploration is null || !expected.IsFresh || string.IsNullOrWhiteSpace(expected.ProfileId)) return false;
-        var evidence = _source.CombatSnapshot;
-        if (!_source.Running || evidence.Character is not { } own || own.Generation != expected.Generation
-            || evidence.Generation != expected.Generation || evidence.Sequence != expected.Sequence
-            || _resolve(own)?.ProfileId != expected.ProfileId || !ReferenceEquals(evidence, _source.CombatSnapshot)) return false;
-        if (!sourceStillCurrent() || !ReferenceEquals(evidence, _source.CombatSnapshot)
-            || _resolve(own)?.ProfileId != expected.ProfileId) return false;
+        if (StillOwn(expected, sourceStillCurrent) is not { } own) return false;
         // Global collection evidence deliberately has no character-local preset authority.
         var shared = domain.Value is { } value ? domain with { Value = value with { SelectedGenusPanel = null } } : domain;
-        return _exploration.ApplyNetworkGenusInsight(own, expected.ProfileId, shared);
+        return _exploration!.ApplyNetworkGenusInsight(own, expected.ProfileId!, shared);
+    }
+
+    /// <summary>The own character while the values shown before still belong to it, checked before and after the caller's own check; otherwise null.</summary>
+    private OwnCharacterContext? StillOwn(CharacterCombatSnapshot expected, Func<bool>? sourceStillCurrent)
+    {
+        lock (_gate) if (_disposed) return null;
+        if (_exploration is null || !expected.IsFresh || string.IsNullOrWhiteSpace(expected.ProfileId)) return null;
+        var evidence = _source.CombatSnapshot;
+        if (!_source.Running || evidence.Character is not { } own || own.Generation != expected.Generation
+            || evidence.Generation != expected.Generation || evidence.Sequence != expected.Sequence) return null;
+        bool Bound() => _resolve(own)?.ProfileId == expected.ProfileId;
+        bool Current() => ReferenceEquals(evidence, _source.CombatSnapshot);
+        return Bound() && Current() && sourceStillCurrent?.Invoke() != false && Current() && Bound() ? own : null;
     }
 
     private void ProfileChanged()
@@ -377,23 +347,19 @@ public sealed class CharacterCombatStateService : IDisposable
             if (_pending is not null && !_workerRunning) { _workerRunning = true; startWorker = true; }
         }
         if (_exploration is not null && next.IsFresh && own is not null && evidence.Generation == own.Generation
-            && next.ProfileId is { } profileId
-            && _source.Running && ReferenceEquals(evidence, _source.CombatSnapshot)
-            && _resolve(own)?.ProfileId == profileId)
+            && next.ProfileId is { } profileId && StillBound())
         {
             _exploration.ApplyNetworkGear(own, next);
             _exploration.ApplyNetworkStats(own, next);
             _exploration.ApplyNetworkTitleOwnership(own, profileId, next.TitleOwnership);
             // The title callback can reentrantly publish a later source/profile revision.
-            if (_source.Running && ReferenceEquals(evidence, _source.CombatSnapshot)
-                && _resolve(own)?.ProfileId == profileId)
-                _exploration.ApplyNetworkWingOwnership(own, profileId, next.WingOwnership);
-            if (_source.Running && ReferenceEquals(evidence, _source.CombatSnapshot)
-                && _resolve(own)?.ProfileId == profileId)
-                _exploration.ApplyNetworkGenusInsight(own, profileId, next.Pets);
+            if (StillBound()) _exploration.ApplyNetworkWingOwnership(own, profileId, next.WingOwnership);
+            if (StillBound()) _exploration.ApplyNetworkGenusInsight(own, profileId, next.Pets);
         }
         SafeEvent.Raise(Changed, "Charakterwerte");
         if (startWorker) _runProjection(ProjectPending);
+
+        bool StillBound() => _source.Running && ReferenceEquals(evidence, _source.CombatSnapshot) && _resolve(own!)?.ProfileId == next.ProfileId;
     }
 
     private void ProjectPending()

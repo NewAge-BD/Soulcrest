@@ -12,10 +12,6 @@ public static class PetNameOverrides
     /// <summary>The sourced overrides embedded from data/pets/name-overrides.json (id -> English name).</summary>
     public static IReadOnlyDictionary<string, string> Shipped { get; } = LoadShipped();
 
-    /// <summary>A pet named after its icon ("Crestlich 01", "KrallWar 01 V01"): the real name is unknown.</summary>
-    public static bool IsPlaceholder(PetDefinition pet) =>
-        pet.IconName is { Length: > 0 } icon && string.Equals(pet.En, icon, StringComparison.Ordinal);
-
     public static IEnumerable<PetDefinition> Apply(IEnumerable<PetDefinition> pets, IReadOnlyDictionary<string, string> names) =>
         pets.Select(p => names.TryGetValue(p.Id, out var name) && !string.IsNullOrWhiteSpace(name) ? p with { En = name } : p);
 

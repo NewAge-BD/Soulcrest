@@ -11,7 +11,7 @@ public sealed class DiagnosticsExploration(ITestOutputHelper output)
     [DiagnosticFact(liveDesktop: true)]
     [Trait("Category", "Diagnostic")]
     [Trait("DiagnosticKind", "LiveDesktop")]
-    public void WritesTheReport()
+    public async Task WritesTheReport()
     {
         TestPrerequisites.RequiredFlag("SOULCREST_DIAG");
         var settings = new SettingsService();
@@ -21,7 +21,7 @@ public sealed class DiagnosticsExploration(ITestOutputHelper output)
         using var map = new MapTrackingService(settings, progress, capture);
         using var diagnostics = new DiagnosticsService(settings, capture, loot, map);
         using (capture.Grab(new System.Drawing.Rectangle(0, 0, 200, 200))) { }
-        diagnostics.Check();
+        await diagnostics.CheckAsync(diagnostics.Features.Select(feature => feature.Id));
         output.WriteLine(File.ReadAllText(diagnostics.ReportPath));
     }
 }

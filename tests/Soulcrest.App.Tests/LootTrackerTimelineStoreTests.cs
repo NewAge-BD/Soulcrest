@@ -9,19 +9,16 @@ public sealed class LootTrackerTimelineStoreTests
     private static readonly DateTimeOffset At = new(2026, 10, 27, 8, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void VersionFiveKeepsTimelineDeltasWithTotalsAndRecoversOnlyTheCommittedPrefixOnce()
+    public void VersionFiveRecoversTimelineAndTotalsOfTheCommittedPrefixOnce()
     {
-        using var f = new Fixture(); var initial = f.Session(); f.Store.Append(initial);
+        using var f = new Fixture(); var initial = f.Session(); f.Journals.Append(initial);
         var ap = Fact(LootTrackerTimelineEventKind.AbyssPoints, 1) with { Amount = 10 };
         var gain = initial with { AbyssPoints = 10, LastPresenceAt = ap.At, LastLootAt = ap.At,
             Elapsed = ap.Elapsed, TimelineEvents = [ap] };
-        f.Store.Append(gain);
+        f.Journals.Append(gain);
         var rank = Fact(LootTrackerTimelineEventKind.RankPoints, 2) with { Amount = -5 };
-        f.Store.Append(gain with { RankPointsLost = 5, LastPresenceAt = rank.At, LastLootAt = rank.At,
+        f.Journals.Append(gain with { RankPointsLost = 5, LastPresenceAt = rank.At, LastLootAt = rank.At,
             Elapsed = rank.Elapsed, TimelineEvents = [ap, rank] });
-        var lines = File.ReadAllLines(f.Journal).Select(line => JsonNode.Parse(line)!.AsObject()).ToArray();
-        Assert.All(lines, line => { Assert.Equal(5, line["SchemaVersion"]!.GetValue<int>()); Assert.Empty(line["Snapshot"]!["TimelineEvents"]!.AsArray()); });
-        Assert.Equal(new[] { 0, 1, 1 }, lines.Select(line => line["TimelineEventDelta"]!.AsArray().Count));
         File.AppendAllText(f.Journal, "{\"SchemaVersion\":5");
         var read = new FarmLootSessionStore(f.Root).Read(); var session = Assert.Single(read.Sessions);
         Assert.Contains("incomplete-farm-journal-tail", read.Issues);
@@ -36,7 +33,7 @@ public sealed class LootTrackerTimelineStoreTests
     [InlineData("stage-down")]
     [InlineData("missing-availability")]
     [InlineData("reward-with-amount")]
-    public void InvalidExactFactsCannotCommit(string invalid)
+    public void InvalidExactFactsAreNotRead(string invalid)
     {
         using var f = new Fixture();
         var fact = Fact(LootTrackerTimelineEventKind.AbyssPoints, 0) with { Amount = 10 };
@@ -51,18 +48,16 @@ public sealed class LootTrackerTimelineStoreTests
                 Metric = LootTrackerTimelineMetric.AbyssPoints },
             _ => fact with { Kind = LootTrackerTimelineEventKind.Drop, Loot = [new("Item:1", "Synthetic item", LootTrackerLootKind.Item, 1)] }
         };
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(f.Session() with { TimelineEvents = [fact] }));
-        Assert.False(File.Exists(f.Journal));
+        OldFarmJournal.AssertLastRefused(f.Session() with { TimelineEvents = [fact] });
     }
 
     [Fact]
-    public void ExactHistoryCannotBeEditedAndVersionFiveCannotLoseItsDeltaOrDowngrade()
+    public void VersionFiveCannotLoseItsDeltaOrDowngrade()
     {
         using var f = new Fixture();
         var fact = Fact(LootTrackerTimelineEventKind.AbyssPoints, 0) with { Amount = 10 };
         var first = f.Session() with { TimelineEvents = [fact], AbyssPoints = 10 };
-        f.Store.Append(first);
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(first with { TimelineEvents = [fact with { Amount = 20 }] }));
+        f.Journals.Append(first);
         var line = File.ReadAllLines(f.Journal).Single(); var json = JsonNode.Parse(line)!.AsObject();
         json.Remove("TimelineEventDelta"); File.WriteAllText(f.Journal, json.ToJsonString() + "\n");
         Assert.Empty(new FarmLootSessionStore(f.Root).Read().Sessions);
@@ -76,26 +71,25 @@ public sealed class LootTrackerTimelineStoreTests
     public void AggregateLegacyHistoryDoesNotAcquireExactEventsOrOpponentMetadata()
     {
         using var f = new Fixture(); var legacy = f.Session() with { TimelineVersion = 0, AbyssPoints = 123 };
-        f.Store.Append(legacy);
+        f.Journals.Append(legacy);
         var read = new FarmLootSessionStore(f.Root).Read(); Assert.Empty(read.Issues);
         var session = Assert.Single(read.Sessions); Assert.Equal(0, session.TimelineVersion); Assert.Empty(session.TimelineEvents);
         Assert.Equal(123, session.AbyssPoints);
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(legacy with { TimelineVersion = 1 }));
+        OldFarmJournal.AssertLastRefused(legacy, legacy with { TimelineVersion = 1 });
         var combat = new LootTrackerCombatEvent(Guid.NewGuid().ToString("N"), LootTrackerCombatKind.Kill, At, TimeSpan.Zero)
             with { OpponentClassId = "Assassin" };
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(legacy with { CombatEvents = [combat] }));
+        OldFarmJournal.AssertLastRefused(legacy, legacy with { CombatEvents = [combat] });
     }
 
     [Fact]
-    public void PveCannotStoreAbyssFactsButCanonicalDropsRemainOneLocalEvent()
+    public void PveCannotCarryAbyssFactsButCanonicalDropsRemainOneLocalEvent()
     {
         using var f = new Fixture();
         var pve = f.Session() with { Kind = LootTrackerSessionKind.Grind, LastPresenceAt = null, LastLootAt = At,
             AbyssPoints = null, RankPointsGained = null, RankPointsLost = null };
-        Assert.Throws<InvalidDataException>(() => f.Store.Append(pve with
-            { TimelineEvents = [Fact(LootTrackerTimelineEventKind.RankPoints, 0) with { Amount = 10 }] }));
+        OldFarmJournal.AssertLastRefused(pve with { TimelineEvents = [Fact(LootTrackerTimelineEventKind.RankPoints, 0) with { Amount = 10 }] });
         var drop = Fact(LootTrackerTimelineEventKind.Drop, 0) with { Loot = [new("Item:1", "Synthetic item", LootTrackerLootKind.Item, 2)] };
-        f.Store.Append(pve with { Loot = drop.Loot, ItemCount = 2, TimelineEvents = [drop] });
+        f.Journals.Append(pve with { Loot = drop.Loot, ItemCount = 2, TimelineEvents = [drop] });
         var read = new FarmLootSessionStore(f.Root).Read(); Assert.Empty(read.Issues);
         Assert.Equal(drop.Id, Assert.Single(Assert.Single(read.Sessions).TimelineEvents).Id);
     }
@@ -108,8 +102,9 @@ public sealed class LootTrackerTimelineStoreTests
         public string Root { get; } = Path.Combine(Path.GetTempPath(), "soulcrest-timeline-store-" + Guid.NewGuid().ToString("N"));
         public string Id { get; } = Guid.NewGuid().ToString("N");
         public FarmLootSessionStore Store { get; }
+        public OldFarmJournal Journals { get; }
         public string Journal => Path.Combine(Root, Id, "events-0001.jsonl");
-        public Fixture() => Store = new(Root);
+        public Fixture() { Store = new(Root); Journals = new(Root); }
         public LootTrackerSession Session() => new()
         {
             Id = Id, Kind = LootTrackerSessionKind.Abyss, TimelineVersion = 1, Status = LootTrackerSessionStatus.Live,

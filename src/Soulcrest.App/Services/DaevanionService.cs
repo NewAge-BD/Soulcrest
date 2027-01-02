@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
 using System.Runtime.InteropServices;
 using Soulcrest.App.Capture;
 using Soulcrest.App.Network;
@@ -163,10 +162,9 @@ public sealed class DaevanionService : IDisposable
             if (!allowed && !_stability.HasHypothesis) { Publish(null, "Daevanion-Board nicht erkannt.", revision); return; }
         }
         var scale = CaptureScale(bounds.Value.Size);
-        using var image = _capture.TryGrabGameWindowOnly(bounds.Value, scale);
-        var at = GameCaptureService.GrabbedFrameAt;
-        if (image is null) { ObserveMissingCapture(revision); return; }
-        if (!GameCaptureService.GrabbedGameWindowOnly || !DaevanionLayoutStability.Fresh(at)
+        using var picture = _capture.TryGrabGameWindowOnly(bounds.Value, scale);
+        if (picture is not { Image: var image, FrameAt: var at }) { ObserveMissingCapture(revision); return; }
+        if (!DaevanionLayoutStability.Fresh(at)
             || !MerchantLayoutStability.MatchesCaptureSize(bounds.Value.Size, scale, new(image.Width, image.Height)))
         { _stability.Reset(); Publish(null, "Daevanion-Aufnahme nicht verfügbar.", revision); return; }
         var preferred = _stability.Preferred(key, bounds.Value);

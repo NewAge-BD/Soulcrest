@@ -46,7 +46,7 @@ public static class RouteFile
         JsonFile.Save(path, document);
     }
 
-    public static void Write(Stream stream, IReadOnlyList<SavedRoute> routes)
+    private static void Write(Stream stream, IReadOnlyList<SavedRoute> routes)
     {
         var document = ToDocument(routes);
         _ = FromDocument(document);

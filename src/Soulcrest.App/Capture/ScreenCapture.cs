@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
@@ -65,32 +64,4 @@ public static class ScreenCapture
     [DllImport("gdi32.dll")]
     private static extern bool StretchBlt(nint target, int x, int y, int width, int height, nint source,
         int sourceX, int sourceY, int sourceWidth, int sourceHeight, int rop);
-
-    /// <summary>Cheap fingerprint to skip OCR when the region did not change.</summary>
-    public static ulong Fingerprint(Bitmap bitmap)
-    {
-        var data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-        try
-        {
-            var hash = 14695981039346656037UL;
-            var stepY = Math.Max(1, bitmap.Height / 64);
-            var stepX = Math.Max(1, bitmap.Width / 64);
-            var row = new byte[data.Stride];
-            for (var y = 0; y < bitmap.Height; y += stepY)
-            {
-                Marshal.Copy(data.Scan0 + y * data.Stride, row, 0, data.Stride);
-                for (var x = 0; x < bitmap.Width; x += stepX)
-                {
-                    var i = x * 4;
-                    // Quantise to ignore sensor-like noise from the animated background.
-                    hash = (hash ^ (ulong)((row[i] >> 3) | (row[i + 1] >> 3 << 5) | (row[i + 2] >> 3 << 10))) * 1099511628211UL;
-                }
-            }
-            return hash;
-        }
-        finally
-        {
-            bitmap.UnlockBits(data);
-        }
-    }
 }

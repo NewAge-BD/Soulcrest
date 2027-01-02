@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
@@ -193,7 +192,6 @@ public sealed class CombatTitleInventoryViewTests
             var slots = EquippedIds(html);
             Assert.Contains("data-missing-passive-total=\"Unknown\"", html);
             Assert.Contains("Missing owned effects", html);
-            Assert.DoesNotContain("Missing passive effects", html);
             Assert.Contains("data-owned-passive-value=\"0\"", html);
             await fixture.Click("data-title-category-filter", "Defense");
             await fixture.Click("data-title-origin-filter", "Quest");
@@ -324,7 +322,6 @@ public sealed class CombatTitleInventoryViewTests
             Assert.DoesNotContain("data-equipped-title", html); Assert.DoesNotContain("data-source-observed-at=", html);
             Assert.DoesNotContain(saved.ProfileId, html); Assert.DoesNotContain(saved.Source, html);
             Assert.Contains(UiText.T("Titelbesitz und ausgerüstete Effekte sind charaktergebunden."), html);
-            Assert.DoesNotContain("character-independent", html); Assert.DoesNotContain("charakterübergreifend", html);
         });
     }
 

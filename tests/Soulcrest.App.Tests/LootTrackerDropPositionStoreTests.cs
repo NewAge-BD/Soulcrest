@@ -9,7 +9,7 @@ public sealed class LootTrackerDropPositionStoreTests
 
     [Theory]
     [InlineData(false, false)] [InlineData(false, true)] [InlineData(true, false)] [InlineData(true, true)]
-    public void OptionalDropPositionStaysInTheOldJournalAndIsCheckedButNotSavedOtherwise(bool unified, bool placed)
+    public void OptionalDropPositionIsReadFromTheOldJournalAndIsCheckedButNotSavedOtherwise(bool unified, bool placed)
     {
         using var fixture = new Fixture();
         var session = Session(fixture.Id, unified, placed ? new("sample-map", "Synthetic map", 10.123456789, 20.987654321, At.AddSeconds(1)) : null);
@@ -18,9 +18,10 @@ public sealed class LootTrackerDropPositionStoreTests
         if (unified) Assert.Empty(restored.TimelineEvents);
         else Assert.Equal(session.TimelineEvents[0].Position, Assert.Single(restored.TimelineEvents).Position);
         Assert.Equal(1, restored.ItemCount); Assert.Equal(1, Assert.Single(restored.Loot).Quantity);
-        var text = File.ReadAllText(fixture.Saved(unified));
-        Assert.Contains(unified ? "\"SchemaVersion\":2" : "\"SchemaVersion\":5", text);
-        if (unified || !placed) Assert.DoesNotContain("\"Position\"", text);
+        if (!unified) return;
+        var text = File.ReadAllText(fixture.Saved);
+        Assert.Contains("\"SchemaVersion\":2", text);
+        Assert.DoesNotContain("\"Position\"", text);
     }
 
     [Theory]
@@ -42,8 +43,7 @@ public sealed class LootTrackerDropPositionStoreTests
             "stale" => position with { ObservedAt = At.AddSeconds(-2) }, "future" => position with { ObservedAt = At.AddSeconds(2) },
             _ => position with { ObservedAt = default }
         };
-        Assert.Throws<InvalidDataException>(() => fixture.Append(Session(fixture.Id, unified, position), unified));
-        Assert.False(File.Exists(fixture.Saved(unified)));
+        fixture.AssertRefused(Session(fixture.Id, unified, position), unified);
     }
 
     [Theory]
@@ -54,8 +54,7 @@ public sealed class LootTrackerDropPositionStoreTests
         var session = Session(fixture.Id, unified, new("sample-map", "Synthetic map", 10, 20, At.AddSeconds(1)));
         session = session with { ItemCount = 0, Loot = [], TimelineEvents = [session.TimelineEvents[0] with
             { Kind = LootTrackerTimelineEventKind.Availability, Loot = [], Metric = LootTrackerTimelineMetric.KinaUnbound, Available = true }] };
-        Assert.Throws<InvalidDataException>(() => fixture.Append(session, unified));
-        Assert.False(File.Exists(fixture.Saved(unified)));
+        fixture.AssertRefused(session, unified);
     }
 
     private static LootTrackerSession Session(string id, bool unified, LootTrackerCombatPosition? position) => new()
@@ -73,9 +72,15 @@ public sealed class LootTrackerDropPositionStoreTests
     {
         internal string Root { get; } = Path.Combine(Path.GetTempPath(), "soulcrest-drop-position-" + Guid.NewGuid().ToString("N"));
         internal string Id { get; } = Guid.NewGuid().ToString("N");
-        internal string Saved(bool unified) => Path.Combine(Root, Id, unified ? UnifiedLootSessionStore.StateFile : "events-0001.jsonl");
+        internal string Saved => Path.Combine(Root, Id, UnifiedLootSessionStore.StateFile);
         internal void Append(LootTrackerSession session, bool unified)
-        { if (unified) new UnifiedLootSessionStore(Root).Save(session); else new FarmLootSessionStore(Root).Append(session); }
+        { if (unified) new UnifiedLootSessionStore(Root).Save(session); else new OldFarmJournal(Root).Append(session); }
+        internal void AssertRefused(LootTrackerSession session, bool unified)
+        {
+            if (!unified) { OldFarmJournal.AssertLastRefused(session); return; }
+            Assert.Throws<InvalidDataException>(() => Append(session, unified));
+            Assert.False(File.Exists(Saved));
+        }
         internal LootTrackerSession Read(bool unified) => unified ? Assert.Single(new UnifiedLootSessionStore(Root).Read().Sessions)
             : Assert.Single(new FarmLootSessionStore(Root).Read().Sessions);
         public void Dispose() { if (Directory.Exists(Root)) Directory.Delete(Root, true); }

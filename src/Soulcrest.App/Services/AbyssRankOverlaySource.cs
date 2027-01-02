@@ -34,8 +34,7 @@ public sealed class AbyssRankOverlaySource : IAbyssRankOverlaySource, IDisposabl
             return ProjectRank(progress, feed, settings.AbyssKillFeedEnabled,
                 settings.AbyssKillFeedShowKills, settings.AbyssKillFeedShowDeaths, settings.AbyssKillFeedShowAssists,
                 session, world, _abyss.SourceAvailable && settings.LootTrackingEnabled
-                    && (world.Kind == WorldContextKind.OpenWorld && world.InstanceLayer != true
-                        ? settings.MonsterLootTrackingEnabled : settings.AbyssTrackingEnabled), loot.NotShownYet)
+                    && (world.IsOpenWorld ? settings.MonsterLootTrackingEnabled : settings.AbyssTrackingEnabled), loot.NotShownYet)
                 with { PointLimit = ProjectLimit(progress, Share(progress, session)) };
         }
     }
@@ -81,12 +80,11 @@ public sealed class AbyssRankOverlaySource : IAbyssRankOverlaySource, IDisposabl
         bool requireEntryGeneration, LootTrackerSession? notShownYet = null)
     {
         var now = DateTimeOffset.UtcNow;
-        var abyssWorld = world is { Kind: WorldContextKind.Instance, Category: "Abyss" };
-        var openWorld = world is { Kind: WorldContextKind.OpenWorld, InstanceLayer: not true };
+        var abyssWorld = world is { IsAbyss: true };
+        var openWorld = world is { IsOpenWorld: true };
         var contextCurrent = trackingAvailable && progress.ProfileId is { Length: > 0 }
             && progress.BindingGeneration is > 0 and var binding
-            && world is { Status: WorldContextStatus.Confirmed, ObservedAt: { } observed }
-            && world.BindingGeneration == binding && observed != default && observed <= now;
+            && world?.ConfirmedFor(binding, now) == true;
         bool Bound(LootTrackerSession? row) => row is { Status: LootTrackerSessionStatus.Live, EndedAt: null, Id.Length: > 0 }
             && LootTrackerPresentation.CharacterProfileId(row) == progress.ProfileId;
         bool OpenWorldGain(LootTrackerSession? row) => openWorld && Bound(row) && row!.Kind == LootTrackerSessionKind.Mixed

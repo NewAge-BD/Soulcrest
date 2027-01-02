@@ -15,8 +15,7 @@ internal sealed class DaevanionStatRailForm : OverlayForm
     private Rectangle _toggleBounds;
     private string? _hoverId, _pressedId;
     private string _tooltipText = "";
-    private bool _ready, _rendering, _disposing, _visibleInRecordings;
-    private bool? _appliedCaptureVisibility;
+    private bool _ready, _rendering, _disposing;
     private long _saveErrorUntil;
     private int _page;
 
@@ -79,13 +78,8 @@ internal sealed class DaevanionStatRailForm : OverlayForm
             }
             var previousRegion = Region; Region = region; previousRegion?.Dispose();
         }
-        _visibleInRecordings = visibleInRecordings;
+        VisibleInRecordings = visibleInRecordings;
         _ = Handle;
-        if (_appliedCaptureVisibility != visibleInRecordings)
-        {
-            NativeMethods.SetCaptureVisibility(Handle, visibleInRecordings);
-            _appliedCaptureVisibility = visibleInRecordings;
-        }
         UpdateTooltip();
         if (changed || !Visible)
         {
@@ -108,11 +102,6 @@ internal sealed class DaevanionStatRailForm : OverlayForm
         _saveErrorUntil = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 4;
         var text = SaveErrorText(_source?.Language ?? "en");
         SetTooltip(text); _tooltip.Show(text, this, ClientSize.Width / 2, Math.Min(ClientSize.Height, 32), 4000);
-    }
-    protected override void OnHandleCreated(EventArgs e)
-    {
-        base.OnHandleCreated(e); NativeMethods.SetCaptureVisibility(Handle, _visibleInRecordings);
-        _appliedCaptureVisibility = _visibleInRecordings;
     }
     protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
@@ -156,14 +145,14 @@ internal sealed class DaevanionStatRailForm : OverlayForm
     protected override void OnMouseCaptureChanged(EventArgs e) { base.OnMouseCaptureChanged(e); if (!Capture) CancelPress(); }
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) CancelPress(); }
     protected override void OnHandleDestroyed(EventArgs e)
-    { _ready = false; _appliedCaptureVisibility = null; CancelPress(); base.OnHandleDestroyed(e); }
+    { _ready = false; CancelPress(); base.OnHandleDestroyed(e); }
     protected override void OnPaintBackground(PaintEventArgs e) { }
 
     private void ChangePage(int change)
     {
         if (_source is not { } source || !_canInteract()) return;
         _page = Math.Clamp(_page + change, 0, _layout.PageCount - 1);
-        Present(source, _selected, _toggleBounds, _visibleInRecordings);
+        Present(source, _selected, _toggleBounds, VisibleInRecordings);
     }
     private DaevanionStatRailItem? Hit(Point point) => ClientRectangle.Contains(point)
         && (Region is null || Region.IsVisible(point)) ? _layout.Items.FirstOrDefault(item => item.Bounds.Contains(point)) : null;

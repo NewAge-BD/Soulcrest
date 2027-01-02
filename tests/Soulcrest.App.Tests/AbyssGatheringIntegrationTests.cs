@@ -26,7 +26,7 @@ public sealed class AbyssGatheringIntegrationTests
         Assert.Equal(4, timeline.Loot.Length);
         foreach (var item in session.Loot)
         {
-            Assert.True(MonsterLootItemCatalog.TryItemId(item.Id, out var itemId));
+            Assert.True(LootKey.TryItem(item.Id, out var itemId));
             Assert.Equal(LifeskillItemNameCatalog.Default.Name(itemId, language), item.Name);
             Assert.Equal(MonsterLootItemCatalog.Default.Name(itemId, language), item.Name);
             Assert.NotNull(MonsterLootIconCatalog.Default.DropAsset(item.Id));
@@ -283,7 +283,7 @@ public sealed class AbyssGatheringIntegrationTests
             new(Clock.GetUtcNow(), sequence, Source.OwnCharacter!, 999123999, items.ToImmutableArray())
             { InInstance = true, Object = new(7001, 999456999, 999456999) };
         internal void Gather(long sequence, params NetworkGatheringItem[] items) => Source.Emit(Harvest(sequence, items));
-        internal Task Ready() => Service.DrainAsync();
+        internal Task Ready() => Service.FlushAsync();
         public async ValueTask DisposeAsync()
         {
             await Service.DisposeAsync(); if (Directory.Exists(Root)) Directory.Delete(Root, recursive: true);

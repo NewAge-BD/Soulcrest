@@ -19,9 +19,6 @@ internal static partial class NativeMethods
     internal const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
     internal const uint WDA_NONE = 0x0;
 
-    /// <summary>Shows a window in screen captures or keeps it on the monitor only.</summary>
-    internal static void SetCaptureVisibility(nint hwnd, bool visibleInRecordings) =>
-        SetWindowDisplayAffinity(hwnd, visibleInRecordings ? WDA_NONE : WDA_EXCLUDEFROMCAPTURE);
     internal const int WM_HOTKEY = 0x0312;
     internal const uint MOD_NOREPEAT = 0x4000;
 

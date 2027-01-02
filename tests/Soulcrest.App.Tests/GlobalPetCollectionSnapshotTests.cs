@@ -159,20 +159,6 @@ public sealed class GlobalPetCollectionSnapshotTests
     }
 
     [Fact]
-    public void CharacterAndServerChangesDoNotSelectADifferentPetCollection()
-    {
-        using var f = new Folder(); var progress = f.Load();
-        NetworkProgressContext Legacy(long sequence, long character, int server) =>
-            new(new(character, server, 1001, "SyntheticGlobal"), 1, sequence, At.AddSeconds(sequence));
-        Assert.True(progress.BindNetworkContext(Legacy(0, 101, 501)));
-        Assert.True(progress.ApplyNetworkSnapshot(Levels(2), Legacy(1, 101, 501)));
-        var before = ReadWithoutWrites(f, progress);
-        Assert.True(progress.BindNetworkContext(Legacy(2, 202, 502)));
-        Assert.Equal(before.Pets.ToArray(), ReadWithoutWrites(f, progress).Pets.ToArray());
-        Assert.Null(progress.ActiveServerId);
-    }
-
-    [Fact]
     public void SpecialPetsRemainInTheSnapshotAndAmbiguousSoulIdsAreExcludedExactlyLikeTheMainTab()
     {
         var special = PetIdTable.All.Values.First(pet => pet.Genus.Equals("special", StringComparison.OrdinalIgnoreCase));

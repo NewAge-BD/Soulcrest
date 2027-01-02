@@ -85,7 +85,7 @@ public static partial class DiagnosticContributors
             return Result(rows.Count == 0 ? DiagnosticStatus.Waiting : DiagnosticStatus.Healthy,
                 ("catalogBosses", bosses.Catalogue.Count), ("timerRows", rows.Count),
                 ("cachedRows", rows.Count(row => row.Cached)), ("calendarRows", rows.Count(row => row.Calendar)),
-                ("confirmedSpawns", rows.Count(row => row.Spawned)), ("dueUnconfirmed", rows.Count(row => row.Overdue is not null)), ("expiredTimers", rows.Count(row => row.Expired)),
+                ("confirmedSpawns", rows.Count(row => row.Spawned)), ("dueUnconfirmed", rows.Count(row => row.Phase == BossPhase.Due)), ("expiredTimers", rows.Count(row => row.Expired)),
                 ("capturedAreas", rows.Where(row => !row.Calendar).Select(row => row.Place.MapId).Distinct().Count()), ("navigationRows", bosses.NavigationSchedule.Count),
                 ("navigationEnabled", Settings?.BossRushEnabled), ("remindersEnabled", Settings?.BossAlertsEnabled));
         }

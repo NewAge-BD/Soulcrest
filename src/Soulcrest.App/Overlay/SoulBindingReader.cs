@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using OpenCvSharp;
 using Soulcrest.App.Combat;
-using Soulcrest.App.Services;
 using Soulcrest.Core.Combat;
 using Soulcrest.Core.Text;
 using Windows.Graphics.Imaging;
